@@ -56,8 +56,8 @@ sealed interface BlockingInteraction {
     )
 
     /**
-     * [instruction] is set only for a life bid: the request goes out as `ChooseAnyAmount` and
-     * the text names the bid. Every other number, other effect amounts included, has none and
+     * [instruction] is set only for a life bid and for assist: the request goes out as `ChooseAnyAmount` and
+     * the text says what the number is for. Every other number, other effect amounts included, has none and
      * goes out as `ChooseX`.
      *
      * [sourceAbilityIds] are the Forge IDs the non-spell ability making the choice may be

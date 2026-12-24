@@ -19,6 +19,8 @@ import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.IdType
 import wotc.mtgo.gre.external.messaging.Messages.ModalOption
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputReq
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
 import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.ReplacementEffect
@@ -29,6 +31,18 @@ import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 class DefaultDecisionsTest :
     FunSpec({
         tags(UnitTag)
+
+        test("the default pays little for X and the least for an amount the player gives away") {
+            fun answer(type: NumericInputType) =
+                DefaultDecisions.numericInput(
+                    GREToClientMessage
+                        .newBuilder()
+                        .setNumericInputReq(NumericInputReq.newBuilder().setNumericInputType(type).setMaxValue(5))
+                        .build(),
+                )
+            answer(NumericInputType.ChooseX_ad80) shouldBe SimDecision.NumericInput(3)
+            answer(NumericInputType.ChooseAnyAmount) shouldBe SimDecision.NumericInput(0)
+        }
 
         test("a trigger order is left to the game, and both the automatic answer and a manual pick are valid") {
             val prompt =

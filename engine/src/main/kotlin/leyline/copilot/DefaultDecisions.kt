@@ -9,6 +9,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GroupReq
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
 import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
@@ -117,9 +118,13 @@ internal object DefaultDecisions {
     fun selectReplacement(msg: GREToClientMessage): SimDecision =
         SimDecision.SelectReplacement(msg.selectReplacementReq.replacementsList.first())
 
-    /** Pick a small legal value (min, capped at [NUMERIC_INPUT_DEFAULT_MAX]). */
+    /**
+     * Pick a small legal X (min, capped at [NUMERIC_INPUT_DEFAULT_MAX]), and the least of an amount the
+     * player gives away: a life bid, or mana for another player's spell with assist.
+     */
     fun numericInput(msg: GREToClientMessage): SimDecision {
         val req = msg.numericInputReq
+        if (req.numericInputType == NumericInputType.ChooseAnyAmount) return SimDecision.NumericInput(req.minValue)
         return SimDecision.NumericInput(req.minValue.coerceAtLeast(NUMERIC_INPUT_DEFAULT_MAX.coerceAtMost(req.maxValue)))
     }
 

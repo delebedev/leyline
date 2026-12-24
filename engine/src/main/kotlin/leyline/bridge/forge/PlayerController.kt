@@ -375,7 +375,20 @@ class PlayerController(
                 dividingCardId = { view ->
                     game.findByView(view)?.let { card -> if (card.isImmutable) card.effectSource?.id ?: 0 else card.id } ?: 0
                 },
-            ),
+            ).apply {
+                unanswered =
+                    UnansweredInput(
+                        waiting = { inputQueue.input },
+                        ability = {
+                            val paying =
+                                game.costPaymentStack
+                                    .peek()
+                                    ?.payment
+                                    ?.ability
+                            paying ?: game.stack.firstOrNull()?.spellAbility
+                        },
+                    )
+            },
         )
     }
 
@@ -1370,6 +1383,10 @@ class PlayerController(
         return super.choosePlayerToAssistPayment(optionList, sa, title, max)
     }
 
+    /**
+     * Asks how much of the generic cost to pay, up to what this player can pay now, and pays it at once.
+     * PCHuman takes the payment itself through a desktop input. Helping with nothing keeps the spell going.
+     */
     override fun helpPayForAssistSpell(
         cost: ManaCostBeingPaid,
         sa: SpellAbility,
@@ -1377,7 +1394,20 @@ class PlayerController(
         requested: Int,
     ): Boolean {
         if (NonInteractiveScope.active != null) return false
-        return super.helpPayForAssistSpell(cost, sa, max, requested)
+        val payable = costPaymentCoordinator.payableGenericMana(sa, max)
+        if (payable == 0) return true
+        val amount =
+            numericInputGate.await(
+                sourceCard = sa.hostCard,
+                min = 0,
+                max = payable,
+                defaultOnTimeout = 0,
+                logContext = "helpPayForAssistSpell",
+                instruction = "Assist: choose how much mana to pay for ${sa.hostCard?.name}",
+                sourceAbilityIds = numericSourceAbilityIds(sa),
+            )
+        if (amount > 0 && costPaymentCoordinator.payGenericMana(sa, amount)) cost.decreaseGenericMana(amount)
+        return true
     }
 
     // -- Pay cost to prevent effect ----------------------------------------

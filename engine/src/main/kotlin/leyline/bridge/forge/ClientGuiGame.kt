@@ -29,6 +29,7 @@ import forge.player.PlayerZoneUpdate
 import forge.trackable.TrackableCollection
 import forge.util.FSerializableFunction
 import forge.util.ITriggerEvent
+import forge.util.Localizer
 import leyline.DevCheck
 import leyline.bridge.handoff.DistributionInteractionResult
 import leyline.bridge.handoff.DistributionRouteKind
@@ -43,6 +44,7 @@ import leyline.bridge.handoff.TargetingCandidateValue
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import org.slf4j.LoggerFactory
+import java.util.concurrent.CountDownLatch
 
 /**
  * Web adapter for [IGuiGame]. Routes interactive choice methods through
@@ -66,6 +68,11 @@ class ClientGuiGame(
     private val beforeDividedAllocation: (SpellAbility) -> List<DistributionTargetRef> = { emptyList() },
     private val dividingCardId: (CardView) -> Int = { it.id },
 ) : IGuiGame {
+    /** Set by the controller that owns the input queue. */
+    internal var unanswered = UnansweredInput(waiting = { null }, ability = { null })
+
+    override fun awaitInput(done: CountDownLatch) = unanswered.await(done)
+
     private data class StackTargetOptionSet(
         val candidates: List<TargetingCandidateValue>,
         val finishOptionIndex: Int?,
@@ -942,14 +949,14 @@ class ClientGuiGame(
         playerView: PlayerView,
         message: String,
         card: CardView?,
-    ) {}
+    ) = unanswered.shownFor(card)
 
     override fun updateButtons(
         owner: PlayerView,
         okEnabled: Boolean,
         cancelEnabled: Boolean,
         focusOk: Boolean,
-    ) {}
+    ) = unanswered.offers(Localizer.getInstance().getMessage("lblCancel"), cancelEnabled)
 
     override fun updateButtons(
         owner: PlayerView?,
@@ -958,7 +965,10 @@ class ClientGuiGame(
         enable1: Boolean,
         enable2: Boolean,
         focus1: Boolean,
-    ) {}
+    ) {
+        // Forge's lock screen has no owner and writes from a timer thread, possibly over the input now shown.
+        if (owner != null) unanswered.offers(label2, enable2)
+    }
 
     override fun flashIncorrectAction() {}
 
