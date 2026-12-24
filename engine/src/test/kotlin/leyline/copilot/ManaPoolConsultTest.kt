@@ -132,8 +132,8 @@ class ManaPoolConsultTest :
             }
             assertSoftly {
                 rebuilt(entry("Mountain")) shouldBe ("carried" to false)
-                rebuilt(entry("Mountain", ManaSpecType.DoesNotEmpty), details(DetailKeys.MANA_SPEC_TYPE_DOES_NOT_EMPTY)) shouldBe
-                    ("carried" to true)
+                rebuilt(entry("Mountain", ManaSpecType.DoesNotEmpty)) shouldBe ("carried" to true)
+                rebuilt(entry("Mountain"), details(DetailKeys.MANA_SPEC_TYPE_DOES_NOT_EMPTY)) shouldBe ("carried" to true)
                 rebuilt(entry("Mountain", ManaSpecType.FromCreature)) shouldBe ("approximated" to false)
                 rebuilt(entry("Snow-Covered Mountain")) shouldBe ("approximated" to false)
                 rebuilt(entry("Mountain"), details("another rider")) shouldBe ("approximated" to false)

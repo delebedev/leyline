@@ -27,7 +27,7 @@ internal object SnapshotManaPool {
         prefix: (Int) -> String,
     ): List<String> =
         gsm.playersList.flatMap { player ->
-            val (lasting, emptying) = player.manaPoolList.partition { it.lasts() }
+            val (lasting, emptying) = player.manaPoolList.partition { it.lasts(gsm) }
             listOfNotNull(
                 line("${prefix(player.systemSeatNumber)}manapool", emptying),
                 line("${prefix(player.systemSeatNumber)}persistentmana", lasting),
@@ -46,17 +46,21 @@ internal object SnapshotManaPool {
     /** An entry is at least one mana, also without a stated count. */
     private fun ManaInfo.amount(): Int = count.coerceAtLeast(1)
 
-    private fun ManaInfo.lasts(): Boolean = specsList.any { it.type == ManaSpecType.DoesNotEmpty }
+    private fun ManaInfo.lasts(gsm: GameStateMessage): Boolean =
+        specsList.any { it.type == ManaSpecType.DoesNotEmpty } ||
+            DetailKeys.MANA_SPEC_TYPE_DOES_NOT_EMPTY in riders(gsm)
+
+    /** The detail keys of the `ManaDetails` rows that name this entry. */
+    private fun ManaInfo.riders(gsm: GameStateMessage): List<String> =
+        gsm.persistentAnnotationsList
+            .filter { AnnotationType.ManaDetails in it.typeList && manaId in it.affectedIdsList }
+            .flatMap { row -> row.detailsList.map { it.key } }
 
     /** Whether [this] is snow mana or has a rider, in its specs or its `ManaDetails` row, that the rebuilt mana lacks. */
     private fun ManaInfo.losesProperties(gsm: GameStateMessage): Boolean =
         specsList.any { it.type != ManaSpecType.DoesNotEmpty } ||
             gsm.gameObjectsList.any { it.instanceId == srcInstanceId && SuperType.Snow_a672 in it.superTypesList } ||
-            gsm.persistentAnnotationsList.any { row ->
-                AnnotationType.ManaDetails in row.typeList &&
-                    manaId in row.affectedIdsList &&
-                    row.detailsList.any { it.key != DetailKeys.MANA_SPEC_TYPE_DOES_NOT_EMPTY }
-            }
+            riders(gsm).any { it != DetailKeys.MANA_SPEC_TYPE_DOES_NOT_EMPTY }
 
     /** Mana absent from a rebuilt pool is `missing`; mana whose other properties are lost is `approximated`. */
     fun fidelity(
