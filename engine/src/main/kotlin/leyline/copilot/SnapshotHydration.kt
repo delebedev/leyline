@@ -40,7 +40,8 @@ import forge.game.card.CounterType as ForgeCounterType
  * pending prompt in the source game's id space — no translation layer.
  *
  * Fidelity notes (sorcery-speed consults):
- * - carried: zone contents (battlefield/hand/graveyard/exile), tapped,
+ * - carried: zone contents (battlefield/hand/graveyard/exile), commanders with
+ *   their earlier casts ([SnapshotCommanders]), tapped,
  *   summoning sickness, counters, marked damage (lethal damage is approximated:
  *   held one below toughness until state-based actions run), attachments, life totals,
  *   combat assignments, turn number, active player, and phase; stack abilities
@@ -48,7 +49,8 @@ import forge.game.card.CounterType as ForgeCounterType
  *   seat's own in-flight stack cards ride the hand line so target consults can
  *   rebuild their ability
  * - not yet carried: opponent stack cards, triggering objects of stack
- *   abilities, mana pools and delayed triggers
+ *   abilities, mana pools, delayed triggers, commander damage, and the commander
+ *   status of a card that is face down or under another player's control
  * - recomputed where possible: dynamic abilities from Forge card scripts;
  *   observable current power/toughness is then reconciled, while effect
  *   provenance and duration remain approximate
@@ -351,6 +353,7 @@ object SnapshotHydration {
         fun prefix(seat: Int): String = "p${seat - 1}"
 
         val countersByIid = counterSpecsByInstanceId(gsm)
+        val commanders = SnapshotCommanders.of(gsm)
         val playerSeats = gsm.playersList.mapTo(mutableSetOf()) { it.systemSeatNumber }
         val activeSeat = activeSeatOf(gsm, consultSeat)
         val battlefieldIds =
@@ -457,6 +460,7 @@ object SnapshotHydration {
                 append("|Id:").append(obj.instanceId)
                 if (obj.isTapped) append("|Tapped")
                 if (obj.hasSummoningSickness) append("|SummonSick")
+                append(commanders.puzzleOptions(obj))
                 if (obj.isCombatAttacker(activeSeat)) {
                     append("|Attacking")
                     obj.attackInfo.targetId
@@ -509,6 +513,11 @@ object SnapshotHydration {
                 }.mapNotNull(::cardEntry)
         zoneLine("${prefix(consultSeat)}hand", hand)?.let { lines += it }
 
+        for (seat in listOf(1, 2)) {
+            val command = objects.filter { it.instanceId in commanders.inCommandZone && it.ownerSeatId == seat }
+            zoneLine("${prefix(seat)}command", command.mapNotNull(::cardEntry))?.let { lines += it }
+        }
+
         // Graveyards and exile are public information for both seats.
         for (seat in listOf(1, 2)) {
             for ((zoneType, key) in listOf(ZoneType.Graveyard to "graveyard", ZoneType.Exile to "exile")) {
@@ -544,6 +553,7 @@ object SnapshotHydration {
             allAttachmentTargetsByIid = allAttachmentTargetsByIid,
             attachmentTargetsByIid = attachmentTargetsByIid,
             unresolvedIds = unresolvedIds,
+            commanders = commanders,
             dynamicEffectCount = dynamicEffectCount,
             manaPoolCount = manaPoolCount,
             stackCount = stackCount,
@@ -607,6 +617,7 @@ object SnapshotHydration {
                 verifiedFeature("attachments", projection.allAttachmentTargetsByIid.size, attachmentMismatchIds),
                 verifiedFeature("characteristics", idToCard.size, characteristicMismatchIds),
                 unnamedExileFeature(gsm, projection.projectedIds),
+                projection.commanders.fidelity(projection.projectedIds, idToCard),
                 SnapshotFidelityFeature(
                     "unresolved_cards",
                     if (projection.unresolvedIds.isEmpty()) "carried" else "missing",
@@ -652,6 +663,7 @@ object SnapshotHydration {
         val allAttachmentTargetsByIid: Map<Int, Int>,
         val attachmentTargetsByIid: Map<Int, Int>,
         val unresolvedIds: Set<Int>,
+        val commanders: SnapshotCommanders,
         val dynamicEffectCount: Int,
         val manaPoolCount: Int,
         val stackCount: Int,
