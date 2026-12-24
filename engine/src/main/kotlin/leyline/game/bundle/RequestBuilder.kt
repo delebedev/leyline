@@ -100,7 +100,10 @@ object RequestBuilder {
             else -> null
         }
 
-    /** Whom each committed creature attacks: the chosen recipient, else the first legal one. A creature that can no longer attack is left out. */
+    /**
+     * Whom each committed creature attacks: the chosen recipient, else the first legal one.
+     * A creature that can no longer attack is left out.
+     */
     private fun committedRecipients(
         attacker: Player,
         bridge: GameBridge,
