@@ -1,5 +1,5 @@
 ---
-summary: "Extort: a cast trigger with an optional {W/B} payment that drains each opponent; the surfaces it uses and what is not yet characterised."
+summary: "Extort: a cast trigger with an optional {W/B} payment that drains each opponent; the trigger, the declinable payment and the life change."
 entity: mechanic/Extort
 ---
 # Extort
@@ -7,8 +7,9 @@ entity: mechanic/Extort
 Extort is a triggered ability that fires whenever its controller casts a
 spell and offers an optional payment. If it is paid, each opponent loses one
 life and the controller gains the life lost. The trigger travels as an
-ordinary triggered [Ability](../object_types/Ability.md); the payment and the
-life change are not yet characterised.
+ordinary triggered [Ability](../object_types/Ability.md) with the shared
+ability `102`, the payment as a declinable
+[PayCostsReq](../prompts/PayCostsReq.md) while it resolves.
 
 ## Rules grounding
 
@@ -21,15 +22,23 @@ way" (CR 702.101a). Each instance triggers separately (CR 702.101b).
 | Surface | Entity pages |
 |---|---|
 | Cast trigger | [Ability](../object_types/Ability.md), [AbilityInstanceCreated](../annotations/AbilityInstanceCreated.md), [TriggeringObject](../annotations/TriggeringObject.md) |
-| Optional payment | Not characterised |
+| Optional payment | [PayCostsReq](../prompts/PayCostsReq.md), mana-payment family |
 | Life change | `ModifiedLife` |
 
 ## Trigger lifecycle
 
 1. The extort permanent's controller casts a spell. The extort ability is
-   created with `AbilityInstanceCreated` in the GSM of the cast.
-2. The trigger goes on the stack. Its controller decides whether to pay
-   {W/B} as it resolves.
+   created with `AbilityInstanceCreated` in the GSM of the cast, after the
+   cast's `UserActionTaken`, with a persistent `TriggeringObject` row whose
+   `affectedIds` name the spell.
+2. As the trigger resolves, its controller receives a mana-payment
+   `PayCostsReq` with prompt `11`, `Cost` `o(W/B)` and `allowCancel`
+   `Continue`. Its one `manaCost` entry carries `ManaColor_White` and
+   `ManaColor_Black`, and the trigger's instance as `objectId`.
+3. If it is paid, one GSM carries the mana ability's rows with `ManaPaid`
+   naming the trigger, `ModifiedLife` `-1` for the opponent, `ModifiedLife`
+   `1` for the controller, `ResolutionComplete` and `AbilityInstanceDeleted`.
+4. If it is declined, the trigger completes with no payment and no life change.
 
 ## Sibling shapes
 
@@ -38,11 +47,12 @@ differs only in being triggered by the controller's own cast.
 
 ## Contract
 
-No statement is specific to extort yet.
+Extort adds no statement of its own. Its payment follows
+[PayCostsReq.resolving-optional](../prompts/PayCostsReq.md#PayCostsReq.resolving-optional)
+and
+[PayCostsReq.continue-decline](../prompts/PayCostsReq.md#PayCostsReq.continue-decline).
 
 ## Open points
 
-- Through which prompt is the optional {W/B} payment offered, and how is a
-  declined payment answered?
-- In which GSM do the `ModifiedLife` rows of the drain appear?
-- Does the trigger carry a `TriggeringObject` row naming the cast spell?
+- With several opponents, does each have its own `ModifiedLife` row, and is
+  the controller's gain one row?

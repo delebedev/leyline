@@ -27,7 +27,7 @@ the stack" (CR 702.133a).
 |---|---|
 | Graveyard offer | [Cast](../actions/Cast.md) |
 | Stack marker | [CastingTimeOption](../annotations/CastingTimeOption.md) `type` `13`, `AbilityWordActive` |
-| Discard cost | [ZoneTransfer](../annotations/ZoneTransfer.md) `Discard` |
+| Discard cost | [PayCostsReq](../prompts/PayCostsReq.md) prompt `1024`, [ZoneTransfer](../annotations/ZoneTransfer.md) `Discard` |
 | Accepted cast | [UserActionTaken](../annotations/UserActionTaken.md) |
 | Leaving the stack | [ZoneTransfer](../annotations/ZoneTransfer.md) Stack to Exile |
 
@@ -45,7 +45,11 @@ appears as the cast ability rather than as an alternative.
    `CastingTimeOption` row of `type` `13` with `castAbilityGrpId` `170` and
    no `alternateCostGrpId`, and an `AbilityWordActive` row naming
    `Jump-start`.
-3. The mana is paid. In the GSM after the cast, with no replacement effect
+3. The mana is paid. An object-selection `PayCostsReq` with prompt `1024` and
+   the spell as `CardId` then asks for the discard: `ids` are the cards in
+   hand, `minSel` and `maxSel` are `1`, and `allowCancel` is `Abort`.
+   Cancelling returns the card to the graveyard and the mana.
+4. In the GSM after the cast, with no replacement effect
    changing where it goes, the discarded card gets a new
    instance ID and moves Hand to Graveyard with `category` `Discard`, and
    `UserActionTaken` records `actionType` `1` with `abilityGrpId` `170` and no
@@ -88,7 +92,6 @@ graveyard, but through an alternative cost named in `alternativeGrpId` and
 
 ## Open points
 
-- Which request chooses the card to discard, and with which fields?
 - How is the discard published when a replacement effect sends the card
   elsewhere, such as a madness card going to exile?
 - What `category` does the move to exile carry when the spell is countered?

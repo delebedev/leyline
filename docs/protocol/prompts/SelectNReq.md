@@ -216,9 +216,6 @@ The response rule shared by every request applies here:
   which families?
 - Which outer prompt, `sourceId` and `idType` does a choice among cards
   outside the game, such as a spellbook draft, carry?
-- How is a discard paid as a cost requested: which `context`,
-  `optionContext`, `listType` and `idType` does it carry, and is it a
-  `SelectNReq` at all?
 - Which mana-producing contexts besides a resolving mana ability use
   `ManaFromAbility`?
 - Which outer prompt does a choice per card category among revealed cards
