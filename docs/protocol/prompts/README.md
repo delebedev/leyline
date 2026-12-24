@@ -41,7 +41,7 @@ during resolution usually carry `AllowCancel_No`.
 | [PayCostsReq](PayCostsReq.md) | Pay a cost: mana, objects chosen to pay it, or counters gathered from several permanents. |
 | [SearchFromGroupsReq](SearchFromGroupsReq.md) | Search a hidden zone where the legal cards are split into groups. |
 | [SearchReq](SearchReq.md) | Search a hidden zone and choose cards from it. |
-| [SelectFromGroupsReq](SelectFromGroupsReq.md) | Choose one object for each of several roles, such as an artifact, a creature and a land to sacrifice. |
+| [SelectFromGroupsReq](SelectFromGroupsReq.md) | Choose one object for each of several roles, such as an artifact, a creature and a land to sacrifice, or up to one card of each kind among revealed cards. |
 | [SelectNReq](SelectNReq.md) | Choose values from a bounded domain: trigger order, discard, resolution choices, mana colors. |
 | [SelectReplacementReq](SelectReplacementReq.md) | Choose which of several replacement effects applies first. |
 | [SelectTargetsReq](SelectTargetsReq.md) | Choose targets for a spell or ability, one change at a time, then submit. |
