@@ -20,6 +20,7 @@ Enum values below are written without their type prefix: `Modal` is
 |---|---|---|---|
 | Modes | One `Modal` row | `modalReq` | `23` |
 | Optional cost | One row of `Kicker`, `AdditionalCost`, `Bargain` or `Casualty`, then a `Done` row | `manaCost` on the cost row | `23` |
+| Repeated cost | One `Replicate` row, then a `Done` row *(provisional: replicate)* | `numericInputReq` | `23` |
 | Value of X | One `ChooseX` row | `numericInputReq` | `51` |
 | Hybrid payment | One `ManaType` row per hybrid symbol | `selectManaTypeReq` | `23` |
 | Alternative-cost branch | One `ChooseOrCost` row | `selectNReq` over prompt-bound labels | `23` |
@@ -48,7 +49,7 @@ carries the base cost in `manaCost` and no `ctoId` or `affectedId`.
 | `isRequired` | `true` on rows that must be answered: `Modal`, `ChooseX`, `ManaType`, `ChooseOrCost`, `Selection` and `Done`. Absent on optional cost rows. |
 | `manaCost` | The cost this row adds or, on `Done`, the cost without it. |
 | `modalReq` | `modalOptions` (one `grpId` per mode), `abilityGrpId`, `minSel`, `maxSel`, and `excludedOptions` for modes that cannot be chosen now. Per-mode costs appear in `modeCostSolutions`. `repeatedSelectAllowed` lets the response name a mode more than once (CR 700.2d). A choice whose modes spend a budget, such as a Bloomburrow season's paw points, carries `isWeighted` and a `weight` on each option *(provisional)*. |
-| `numericInputReq` | `numericInputType=ChooseX`, `maxValue`, `stepSize` and `sourceId`. |
+| `numericInputReq` | `numericInputType=ChooseX`, `maxValue`, `stepSize` and `sourceId`. A `Replicate` row has `numericInputType=ChooseAnyAmount`, `minValue=1`, and a `maxValue` that is not the number of times the player can pay; its row carries `promptId=177` *(provisional)*. |
 | `selectManaTypeReq` | `manaColors`, the ways to pay one symbol (for example `ManaColor_TwoGeneric` or a color), and `sourceId`. A hybrid Phyrexian symbol such as `{G/W/P}` has one row listing both colors in printed order, then `ManaColor_Phyrexian`. |
 | `selectNReq` | A [SelectNReq](SelectNReq.md)-shaped selection. `ChooseOrCost` uses `IdType_PromptParameterIndex` with one index per branch. `Selection` uses `SelectionContext_Resolution` with `OptionContext_ActivateCast` over instance IDs. |
 
@@ -163,6 +164,9 @@ abandon the cast or activation, or `UndoReq`.
 
 ## Open points
 
+- How does the answer to a `Replicate` row carry the number of payments? A
+  response that names the row and no number is refused, and the request is sent
+  again.
 - How is a choice whose modes spend a budget, such as a season's paw points,
   presented? The schema has `isWeighted` and a per-option `weight`; no such
   request has been seen. In particular, does `maxSel` on a weighted request
