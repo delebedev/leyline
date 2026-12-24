@@ -5,9 +5,12 @@ import forge.game.keyword.Keyword
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
+import leyline.testkit.beOnBattlefieldOf
 
 class ResolutionCardCostTest :
     SessionTest({
@@ -60,6 +63,42 @@ class ResolutionCardCostTest :
                     human.getZone(ZoneType.Battlefield).cards.count { it.name == "Forest" } shouldBe 3
                     game().isGameOver shouldBe false
                 }
+            }
+        }
+
+        val castTrigger =
+            """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            humanbattlefield=Wastes;Wastes;Wastes;Wastes;Wastes;Wastes;Wastes;Wastes;Wastes
+            humanhand=Herigast, Erupting Nullkite;Grizzly Bears;Mountain
+            humanlibrary=Forest;Forest;Forest;Forest;Forest
+            ailibrary=Plains;Plains;Plains;Plains;Plains
+            """.trimIndent()
+
+        for (accept in listOf(false, true)) {
+            session(
+                if (accept) "exiling the whole hand for a cast trigger draws the cards" else "declining to exile the hand keeps it",
+                puzzle = castTrigger,
+                fullControl = true,
+            ) {
+                holdNextOptionalAction()
+                castSpellByName("Herigast, Erupting Nullkite").shouldBeTrue()
+                passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+                respondToOptionalAction(accept)
+                passUntilResolved()
+
+                assertSoftly {
+                    human.getZone(ZoneType.Exile).cards.map { it.name } shouldContainExactlyInAnyOrder
+                        if (accept) listOf("Grizzly Bears", "Mountain") else emptyList()
+                    human.getZone(ZoneType.Hand).cards.map { it.name } shouldContainExactlyInAnyOrder
+                        if (accept) listOf("Forest", "Forest", "Forest") else listOf("Grizzly Bears", "Mountain")
+                    allMessages.count { it.hasOptionalActionMessage() } shouldBe 1
+                    "Herigast, Erupting Nullkite" should beOnBattlefieldOf(human)
+                }
+                playLand(if (accept) "Forest" else "Mountain").shouldBeTrue()
             }
         }
     })
