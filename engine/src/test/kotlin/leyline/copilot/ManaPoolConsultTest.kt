@@ -81,7 +81,7 @@ class ManaPoolConsultTest :
 
         session(
             "lasting mana stays lasting and mana with another property is approximated",
-            puzzle = board("Hill Giant", "Mountain;Snow-Covered Mountain"),
+            puzzle = board("Hill Giant", "Mountain;Snow-Covered Mountain;Ancient Ziggurat"),
             fullControl = true,
         ) {
             fun entry(
@@ -136,6 +136,7 @@ class ManaPoolConsultTest :
                 rebuilt(entry("Mountain"), details(DetailKeys.MANA_SPEC_TYPE_DOES_NOT_EMPTY)) shouldBe ("carried" to true)
                 rebuilt(entry("Mountain", ManaSpecType.FromCreature)) shouldBe ("approximated" to false)
                 rebuilt(entry("Snow-Covered Mountain")) shouldBe ("approximated" to false)
+                rebuilt(entry("Ancient Ziggurat")) shouldBe ("approximated" to false)
                 rebuilt(entry("Mountain"), details("another rider")) shouldBe ("approximated" to false)
             }
         }

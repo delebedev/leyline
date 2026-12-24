@@ -632,7 +632,7 @@ object SnapshotHydration {
                         "recomputed from Forge card scripts where possible; characteristics are verified separately"
                     },
                 ),
-                SnapshotManaPool.fidelity(gsm, bridge),
+                SnapshotManaPool.fidelity(gsm, bridge, idToCard),
                 SnapshotStackImport.fidelity(projection.stackCount, projection.stackAbilityIds, projection.stackImport),
                 SnapshotPlacementCorrections.namedCardFidelity(projection.clearedNamedCardIds),
                 SnapshotFidelityFeature(

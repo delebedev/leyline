@@ -1,5 +1,6 @@
 package leyline.copilot
 
+import forge.game.card.Card
 import leyline.bridge.types.SeatId
 import leyline.game.codes.DetailKeys
 import leyline.game.state.GameBridge
@@ -8,7 +9,6 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaInfo
 import wotc.mtgo.gre.external.messaging.Messages.ManaSpecType
-import wotc.mtgo.gre.external.messaging.Messages.SuperType
 
 /** The mana each player has floating, as puzzle lines and in the fidelity report. */
 internal object SnapshotManaPool {
@@ -56,20 +56,28 @@ internal object SnapshotManaPool {
             .filter { AnnotationType.ManaDetails in it.typeList && manaId in it.affectedIdsList }
             .flatMap { row -> row.detailsList.map { it.key } }
 
-    /** Whether [this] is snow mana or has a rider, in its specs or its `ManaDetails` row, that the rebuilt mana lacks. */
-    private fun ManaInfo.losesProperties(gsm: GameStateMessage): Boolean =
+    /**
+     * Whether the rebuilt mana lacks something [this] has: a rider in its specs or its `ManaDetails` row, or what
+     * Forge's card for its [source] gives it, which is being snow or a limit on what it pays for.
+     */
+    private fun ManaInfo.losesProperties(
+        gsm: GameStateMessage,
+        source: Card?,
+    ): Boolean =
         specsList.any { it.type != ManaSpecType.DoesNotEmpty } ||
-            gsm.gameObjectsList.any { it.instanceId == srcInstanceId && SuperType.Snow_a672 in it.superTypesList } ||
+            source?.type?.isSnow == true ||
+            source?.manaAbilities.orEmpty().any { !it.manaPart?.manaRestrictions.isNullOrEmpty() } ||
             riders(gsm).any { it != DetailKeys.MANA_SPEC_TYPE_DOES_NOT_EMPTY }
 
     /** Mana absent from a rebuilt pool is `missing`; mana whose other properties are lost is `approximated`. */
     fun fidelity(
         gsm: GameStateMessage,
         bridge: GameBridge,
+        cards: Map<Int, Card>,
     ): SnapshotFidelityFeature {
         val expected = gsm.playersList.associate { player -> player.systemSeatNumber to player.manaPoolList.sumOf { it.amount() } }
         val lost = expected.entries.sumOf { (seat, count) -> count - (bridge.getPlayer(SeatId(seat))?.manaPool?.totalMana() ?: 0) }
-        val special = gsm.playersList.flatMap { it.manaPoolList }.any { it.losesProperties(gsm) }
+        val special = gsm.playersList.flatMap { it.manaPoolList }.any { it.losesProperties(gsm, cards[it.srcInstanceId]) }
         val (status, detail) =
             when {
                 lost != 0 -> "missing" to "$lost floating mana not rebuilt"
