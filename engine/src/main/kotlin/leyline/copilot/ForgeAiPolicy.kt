@@ -667,11 +667,27 @@ class ForgeAiPolicy(
         val req = msg.numericInputReq
         // Not an X: an assist request names another player's spell.
         if (req.numericInputType == NumericInputType.ChooseAnyAmount) return null
-        val ability = cardForInstance(req.sourceId)?.castSA ?: return null
-        if (ability.getSVar("X") != "Count\$xPaid" || ability.payCosts?.hasXInAnyCostPart() != true) return null
+        // A consult against a hydrated game hosts no cast, so the card's own ability stands in for it.
+        val card = cardForInstance(req.sourceId) ?: return null
+        val ability = (card.castSA ?: castableXAbility(card))?.takeIf(::paysX) ?: return null
 
         val min = req.minValue.coerceAtLeast(0)
         return askAi("chooseNumericInput") { choosePayableX(ability, seatPlayer, aiController, min, req.maxValue) }
+    }
+
+    private fun paysX(ability: SpellAbility): Boolean =
+        ability.payCosts?.hasXInAnyCostPart() == true && ability.getSVar("X") == "Count\$xPaid"
+
+    /**
+     * [card]'s castable ability with a chosen X in its cost, preferably one for the zone the card is
+     * in: a graveyard cast pays the flashback cost, not the printed one.
+     */
+    private fun castableXAbility(card: Card): SpellAbility? {
+        val payingX =
+            getAllCastableAbilities(card, seatPlayer, checkTiming = false)
+                .filter(::paysX)
+                .onEach { it.activatingPlayer = seatPlayer }
+        return payingX.firstOrNull { it.restrictions?.checkZoneRestrictions(card, it) == true } ?: payingX.firstOrNull()
     }
 
     fun canChooseStaticColorSelectN(msg: GREToClientMessage): Boolean {
@@ -1064,7 +1080,7 @@ class ForgeAiPolicy(
                     hydrated = SnapshotStackImport.isHydrated(game()),
                     imported = { stackAbilityFor(sourceId) },
                     stackTop = { game().stack.firstOrNull()?.spellAbility },
-                    rebuilt = { rebuiltTargetingSa(sourceId) },
+                    rebuilt = { rebuiltTargetingSa(msg.selectTargetsReq) },
                 )
         val preferredIds =
             costTargets
@@ -1149,18 +1165,101 @@ class ForgeAiPolicy(
     }
 
     /**
-     * Rebuild the targeting ability for [sourceId]'s card so target selection
+     * Rebuild the targeting ability for [req]'s source card so target selection
      * can run without a prompt-bound ability. First castable ability that
      * targets wins — refining by abilityGrpId is a later slice for
-     * multi-face/adventure cards.
+     * multi-face/adventure cards. A modal spell targets with its chosen mode.
      */
-    private fun rebuiltTargetingSa(sourceId: Int): SpellAbility? {
-        val card = cardForInstance(sourceId) ?: return null
+    private fun rebuiltTargetingSa(req: SelectTargetsReq): SpellAbility? {
+        val card = cardForInstance(req.sourceId) ?: return null
         // The spell is already being cast, possibly during another ability's resolution: skip timing.
-        val sa = getAllCastableAbilities(card, seatPlayer, checkTiming = false).firstOrNull { it.usesTargeting() } ?: return null
+        val castable = getAllCastableAbilities(card, seatPlayer, checkTiming = false)
+        val sa =
+            castable.firstOrNull { it.usesTargeting() }
+                ?: castable.firstOrNull { it.api == ApiType.Charm }?.let { rebuiltTargetingMode(req, card, it) }
+                ?: return null
         sa.activatingPlayer = seatPlayer
         return sa
     }
+
+    /**
+     * The targeting step of [root]'s chosen mode that asks for [req]'s targets. A request after a
+     * single choice names the mode's own row, and its index counts the steps of that mode. After
+     * several choices it names the modal ability's row and the index counts the steps of every chosen
+     * mode, so the step is the first possible one that could target exactly what the request offers.
+     */
+    private fun rebuiltTargetingMode(
+        req: SelectTargetsReq,
+        card: Card,
+        root: SpellAbility,
+    ): SpellAbility? {
+        val group = req.targetsList.firstOrNull { it.selectedTargets < it.minTargets } ?: req.targetsList.lastOrNull() ?: return null
+        val modes = root.getAdditionalAbilityList("Choices").orEmpty()
+        val modeGrpIds =
+            bridge
+                .cardGrpId(card)
+                ?.let(bridge.cardRepository::lookupModalOptions)
+                ?.childGrpIds
+                ?.takeIf { it.size == modes.size }
+                .orEmpty()
+        val index = (group.targetIdx - 1).coerceAtLeast(0)
+        val named = modeGrpIds.indexOf(group.targetingAbilityGrpId)
+        if (named >= 0) return modeTargetingStep(card, root, named, index)
+
+        val offered = group.targetsList.mapTo(mutableSetOf()) { it.targetInstanceId }
+        var stepsBefore = 0
+        for ((mode, ability) in modes.withIndex()) {
+            val steps = targetingSteps(ability).size
+            // Modes keep their printed order. Unless one can be chosen twice, the steps before this
+            // one number at most those of the modes printed before it that could be chosen.
+            val first = if (root.hasParam("CanRepeatModes")) 0 else (index - stepsBefore).coerceAtLeast(0)
+            for (step in first..minOf(index, steps - 1)) {
+                modeTargetingStep(card, root, mode, step)?.takeIf { candidateIds(it) == offered }?.let { return it }
+            }
+            if (couldBeChosen(root, ability)) stepsBefore += steps
+        }
+        return null
+    }
+
+    /**
+     * Targeting step [step] of [root]'s mode [mode], chained under a copy of [root] as a chosen mode
+     * is. Its earlier steps hold the targets Forge's AI picks for them, which a later one can depend on.
+     */
+    private fun modeTargetingStep(
+        card: Card,
+        root: SpellAbility,
+        mode: Int,
+        step: Int,
+    ): SpellAbility? {
+        val copy = root.copy(card, seatPlayer, false, true)
+        val chosen = copy.getAdditionalAbilityList("Choices").orEmpty().getOrNull(mode) ?: return null
+        CharmEffect.chainAbilities(copy, mutableListOf(chosen))
+        val steps = targetingSteps(copy.subAbility).onEach { it.activatingPlayer = seatPlayer }
+        val asked = steps.getOrNull(step) ?: return null
+        for (earlier in steps.take(step)) {
+            if (askAi("chooseTargetsFor") { aiController.chooseTargetsFor(earlier) } != true) return null
+        }
+        return asked
+    }
+
+    /**
+     * Forge does not offer a mode that needs a target and has none. The rebuilt board cannot tell that
+     * for a target on the stack, nor for one that may depend on X.
+     */
+    private fun couldBeChosen(
+        root: SpellAbility,
+        mode: SpellAbility,
+    ): Boolean {
+        if (!mode.usesTargeting() || paysX(root) || ZoneType.Stack in mode.targetRestrictions.zone) return true
+        mode.activatingPlayer = seatPlayer
+        return mode.minTargets == 0 || mode.targetRestrictions.hasCandidates(mode)
+    }
+
+    private fun targetingSteps(mode: SpellAbility?): List<SpellAbility> =
+        generateSequence(mode) { it.subAbility }.filter { it.usesTargeting() }.toList()
+
+    private fun candidateIds(ability: SpellAbility): Set<Int> =
+        ability.targetRestrictions.getAllCandidates(ability).mapNotNullTo(mutableSetOf()) { targetInstanceId(it) }
 
     /**
      * True if [instanceId] is on the opponent's side (fallback-target preference).
@@ -1260,11 +1359,7 @@ class ForgeAiPolicy(
         if (!isSingleChooseXCto(options)) return null
         val option = options.single()
         val card = cardForInstance(option.affectedId) ?: return null
-        val sa =
-            getAllCastableAbilities(card, seatPlayer, checkTiming = false)
-                .firstOrNull { it.payCosts?.hasXInAnyCostPart() == true && it.getSVar("X") == "Count\$xPaid" }
-                ?: return null
-        sa.activatingPlayer = seatPlayer
+        val sa = castableXAbility(card) ?: return null
         val req = option.numericInputReq
         val min = req.minValue.coerceAtLeast(0)
         val max = ComputerUtilCost.setMaxXValue(sa, seatPlayer, false).coerceAtMost(req.maxValue)
