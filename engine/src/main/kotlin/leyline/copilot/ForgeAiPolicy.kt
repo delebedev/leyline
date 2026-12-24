@@ -29,6 +29,7 @@ import forge.game.cost.CostSacrifice
 import forge.game.cost.CostTapType
 import forge.game.phase.PhaseType
 import forge.game.player.Player
+import forge.game.player.PlayerActionConfirmMode
 import forge.game.player.PlayerController.BinaryChoiceType
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.LandAbility
@@ -39,8 +40,10 @@ import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.util.collect.FCollection
 import leyline.bridge.coord.copyInSameGame
+import leyline.bridge.forge.PlayerController
 import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.getNonManaActivatedAbilities
+import leyline.bridge.handoff.ForgeQuestion
 import leyline.bridge.handoff.OneShotPayCostsWindowKind
 import leyline.bridge.handoff.PayCostsRouteKind
 import leyline.bridge.interaction.ForgeMessages
@@ -48,6 +51,7 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds
 import leyline.game.codes.CounterTypes
+import leyline.game.mapping.PromptIds
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
@@ -630,12 +634,8 @@ class ForgeAiPolicy(
         val step = ask.step
         // A rebuilt board does not hold the spell being countered, and Forge AI declines to save a missing one.
         if (step.api == ApiType.Counter && SnapshotStackImport.isHydrated(game())) return null
-        // Forge AI weighs who else may pay. A rebuilt board may not know who the ability means.
-        val payers =
-            runCatching { AbilityUtils.getDefinedPlayers(step.hostCard, step.getParamOrDefault("UnlessPayer", "TargetedController"), step) }
-                .getOrNull()
-                ?.takeIf { seatPlayer in it }
-                ?: FCollection(seatPlayer)
+        // Forge AI weighs who else may pay. The seat is being asked, so it is one of them.
+        val payers = unlessPayers(step).takeIf { seatPlayer in it } ?: FCollection(seatPlayer)
         return askAi("willPayUnlessCost") {
             SpellApiToAi.Converter.get(step).willPayUnlessCost(seatPlayer, step, ask.cost, false, payers)
         }
@@ -649,6 +649,89 @@ class ForgeAiPolicy(
         listOf("UnlessCost", "Echo", "CumulativeUpkeep")
             .firstNotNullOfOrNull(step::getParam)
             ?.let { runCatching { Cost(it, false) }.getOrNull() }
+
+    /**
+     * Forge AI's yes or no to the question Forge asked behind an optional action. A rebuilt board is not being
+     * asked anything, so there the question is the one its ability can ask. Null when no question is found.
+     */
+    fun confirmOptionalAction(msg: GREToClientMessage): Boolean? {
+        if (!msg.hasOptionalActionMessage()) return null
+        val question =
+            if (SnapshotStackImport.isHydrated(game())) {
+                rebuiltQuestion(msg)
+            } else {
+                (seatPlayer.controller as? PlayerController)?.openQuestion
+            }
+        return question?.let { askAi("confirmOptionalAction") { it(aiController) } }
+    }
+
+    /**
+     * What the stack ability named by [msg], else the resolving spell, asks its player: whether to use an optional
+     * trigger or an optional step. Null when it can ask several things or offers to cast itself, for a payment,
+     * which is another question, and for a card off the stack, which is only offered.
+     */
+    private fun rebuiltQuestion(msg: GREToClientMessage): ForgeQuestion? {
+        if (msg.prompt.promptId == PromptIds.COMMANDER_RETURN_TO_COMMAND) return null
+        val sourceId = msg.optionalActionMessage.sourceId
+        val card = cardForInstance(sourceId)
+        val onStack = stackAbilityFor(sourceId) ?: game().stack.firstOrNull { it.spellAbility.hostCard == card }?.spellAbility
+        val roots =
+            onStack?.let(::listOf)
+                ?: card
+                    ?.takeIf { SnapshotStackImport.wasOnStack(game(), sourceId) }
+                    ?.spellAbilities
+                    .orEmpty()
+                    .filter { it.isSpell }
+                    .map { it.copy(card, seatPlayer, false, true) }
+        val steps = roots.flatMap(::steps)
+        if (steps.any { asksSeatToPay(it) || offersItself(it) }) return null
+        val trigger = (onStack as? WrappedAbility)?.takeIf { it.decider == seatPlayer && !it.isMandatory }
+        val questions =
+            buildList<ForgeQuestion> {
+                if (trigger != null) add { it.confirmTrigger(trigger) }
+                // An offer to cast another card names that card, not this one.
+                for (step in steps.filter { it.api != ApiType.Play }.mapNotNull(::askedAbility)) {
+                    // Forge names a mode for other steps too, but of these only its discard AI reads it.
+                    val mode = PlayerActionConfirmMode.Random.takeIf { step.api == ApiType.Discard }
+                    add { it.confirmAction(step, mode, null, null) }
+                }
+            }
+        return questions.singleOrNull()
+    }
+
+    /** Whether [step] offers to cast its own card: that offer names the same card as the question before it. */
+    private fun offersItself(step: SpellAbility): Boolean =
+        step.api == ApiType.Play &&
+            step.hasParam("Optional") &&
+            !step.usesTargeting() &&
+            !step.hasParam("Valid") &&
+            step.getParamOrDefault("Defined", "Self") == "Self"
+
+    /** The ability Forge asks its player about before doing [step], or null when it does not ask. */
+    private fun askedAbility(step: SpellAbility): SpellAbility? =
+        when {
+            step.hasParam("RepeatOptionalForEachPlayer") -> step.getAdditionalAbility("RepeatSubAbility")
+            OPTIONAL_STEP_PARAMS.any(step::hasParam) -> step
+            else -> null
+        }
+
+    /** The steps of [root]'s chain, with those Forge keeps beside it, as a repeat does. */
+    private fun steps(root: SpellAbility): List<SpellAbility> =
+        generateSequence((root as? WrappedAbility)?.wrappedAbility ?: root) { it.subAbility }
+            .flatMap { step ->
+                listOf(step) +
+                    (step.additionalAbilities.values + step.additionalAbilityLists.values.flatten()).flatMap(::steps)
+            }.toList()
+
+    /** A payer the board cannot name is taken for another player: it is most often the target of the seat's own spell. */
+    private fun asksSeatToPay(step: SpellAbility): Boolean = unlessCost(step) != null && seatPlayer in unlessPayers(step)
+
+    /** Who may pay [step]'s unless cost; empty when a rebuilt board does not know who the ability means. */
+    private fun unlessPayers(step: SpellAbility): FCollection<Player> =
+        runCatching { AbilityUtils.getDefinedPlayers(step.hostCard, step.getParamOrDefault("UnlessPayer", "TargetedController"), step) }
+            .getOrNull()
+            ?.let { FCollection<Player>(it) }
+            ?: FCollection()
 
     /**
      * An optional action an automated answer declines: a combat damage question without a prompt whose source
@@ -669,7 +752,8 @@ class ForgeAiPolicy(
         if (req.numericInputType == NumericInputType.ChooseAnyAmount) return null
         // A consult against a hydrated game hosts no cast, so the card's own ability stands in for it.
         val card = cardForInstance(req.sourceId) ?: return null
-        val ability = (card.castSA ?: castableXAbility(card))?.takeIf(::paysX) ?: return null
+        // A permanent keeps the spell it was cast with, but asks for the X of an ability.
+        val ability = card.castSA?.takeIf { !card.isInPlay && paysX(it) } ?: xAbility(card) ?: return null
 
         val min = req.minValue.coerceAtLeast(0)
         return askAi("chooseNumericInput") { choosePayableX(ability, seatPlayer, aiController, min, req.maxValue) }
@@ -679,12 +763,12 @@ class ForgeAiPolicy(
         ability.payCosts?.hasXInAnyCostPart() == true && ability.getSVar("X") == "Count\$xPaid"
 
     /**
-     * [card]'s castable ability with a chosen X in its cost, preferably one for the zone the card is
-     * in: a graveyard cast pays the flashback cost, not the printed one.
+     * [card]'s spell or activated ability with a chosen X in its cost, preferably one for the zone the card
+     * is in: a graveyard cast pays the flashback cost, not the printed one.
      */
-    private fun castableXAbility(card: Card): SpellAbility? {
+    private fun xAbility(card: Card): SpellAbility? {
         val payingX =
-            getAllCastableAbilities(card, seatPlayer, checkTiming = false)
+            (getAllCastableAbilities(card, seatPlayer, checkTiming = false) + card.spellAbilities.filter { it.isActivatedAbility })
                 .filter(::paysX)
                 .onEach { it.activatingPlayer = seatPlayer }
         return payingX.firstOrNull { it.restrictions?.checkZoneRestrictions(card, it) == true } ?: payingX.firstOrNull()
@@ -1359,7 +1443,7 @@ class ForgeAiPolicy(
         if (!isSingleChooseXCto(options)) return null
         val option = options.single()
         val card = cardForInstance(option.affectedId) ?: return null
-        val sa = castableXAbility(card) ?: return null
+        val sa = xAbility(card) ?: return null
         val req = option.numericInputReq
         val min = req.minValue.coerceAtLeast(0)
         val max = ComputerUtilCost.setMaxXValue(sa, seatPlayer, false).coerceAtMost(req.maxValue)
@@ -1518,6 +1602,17 @@ class ForgeAiPolicy(
 
     companion object {
         private val log = LoggerFactory.getLogger(ForgeAiPolicy::class.java)
+
+        /** How Forge marks a step it asks the player about before doing it. */
+        private val OPTIONAL_STEP_PARAMS =
+            listOf(
+                "Optional",
+                "OptionalDecider",
+                "OptionalForEach",
+                "RevealOptional",
+                "RepeatOptional",
+                "MayShuffle",
+            )
     }
 }
 

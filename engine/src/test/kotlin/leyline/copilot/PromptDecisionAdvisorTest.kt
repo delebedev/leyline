@@ -34,7 +34,6 @@ import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
 import wotc.mtgo.gre.external.messaging.Messages.ModalOption
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
-import wotc.mtgo.gre.external.messaging.Messages.OptionalActionMessage
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
@@ -84,19 +83,6 @@ class PromptDecisionAdvisorTest :
                 failed.reason shouldBe PromptUnavailableReason.ConsultFailed
                 failed.forgeAiAttempted shouldBe false
             }
-        }
-
-        test("an optional request defaults to yes") {
-            val prompt =
-                GREToClientMessage
-                    .newBuilder()
-                    .setType(GREMessageType.OptionalActionMessage_695e)
-                    .setOptionalActionMessage(OptionalActionMessage.newBuilder().setSourceId(100))
-                    .build()
-            PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))
-                .decide(prompt)
-                .shouldBeInstanceOf<PromptDecisionResult.Chosen>()
-                .decision shouldBe DefaultDecisions.optionalAction(accept = true)
         }
 
         test("an opening-hand actions request takes the default put, or passes when none is left") {

@@ -2475,10 +2475,14 @@ class MatchFlowHarness(
      * Respond to an OptionalActionMessage with Accept or Decline, or a pending optional mana payment
      * with pay or decline (see [respondToOptionalPayment]).
      * For tests that need explicit control over the optional decision.
+     * [holdNext] leaves an offer that follows at once pending too.
      */
-    fun respondToOptionalAction(accept: Boolean) {
+    fun respondToOptionalAction(
+        accept: Boolean,
+        holdNext: Boolean = false,
+    ) {
         if (hasOptionalPayment()) return respondToOptionalPayment(accept)
-        holdNextOptionalResponse = false
+        holdNextOptionalResponse = holdNext
         val msg = allMessages.lastOrNull { it.type == GREMessageType.OptionalActionMessage_695e }
         val greMsg =
             ClientToGREMessage

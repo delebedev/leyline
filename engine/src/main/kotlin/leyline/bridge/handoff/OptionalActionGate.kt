@@ -1,6 +1,7 @@
 package leyline.bridge.handoff
 
 import forge.game.card.Card
+import forge.game.player.PlayerController
 import leyline.bridge.types.ForgeCardId
 
 /**
@@ -24,6 +25,9 @@ interface OwnerContext {
     fun notifyStateChanged()
 }
 
+/** A yes/no question as Forge put it, ready to put to another controller of the same player. */
+typealias ForgeQuestion = (PlayerController) -> Boolean
+
 /**
  * Publishes coordinator-owned optional interaction values for the override
  * sites that share it (`confirmAction`, `confirmTrigger`,
@@ -39,6 +43,11 @@ class OptionalActionGate(
     /** False when the host has no prompt failsafe: the prompt then waits for the player. */
     private val promptDeadlines: Boolean,
 ) {
+    /** Forge's question behind the prompt that is open now; null when none is open or the site names none. */
+    @Volatile
+    var openQuestion: ForgeQuestion? = null
+        private set
+
     /**
      * Post a pending optional-action prompt, block the engine thread until the
      * client responds or the action timeout elapses, and return the accept/decline
@@ -53,6 +62,7 @@ class OptionalActionGate(
      * @param logContext human-readable tag for timeout log lines (e.g. the override name)
      * @param sourceAbilityForgeId the resolving stack ability that owns the optional effect,
      *   when the effect belongs to one
+     * @param question what Forge asked, for an automated answer
      * @param prompt the action's own question; null sends the request without a prompt
      */
     @Suppress("UnusedParameter")
@@ -66,23 +76,29 @@ class OptionalActionGate(
         freeCast: BlockingInteraction.FreeCast? = null,
         etbPayLifeReplacement: Boolean = false,
         sourceAbilityForgeId: Int? = null,
+        question: ForgeQuestion? = null,
     ): Boolean {
         if (hostCard == null) return true
-        return publish(
-            hostCard,
-            defaultOnTimeout,
-            BlockingInteraction.Optional(
-                sourceId = ForgeCardId(hostCard.id),
-                forceSnapshotBeforePrompt = forceSnapshotBeforePrompt,
-                customPromptId = prompt?.promptId,
-                promptNumber = prompt?.number,
-                promptCardId = prompt?.card?.let { ForgeCardId(it.id) },
-                commanderReturn = commanderReturn,
-                freeCast = freeCast,
-                etbPayLifeReplacement = etbPayLifeReplacement,
-                sourceAbilityForgeId = sourceAbilityForgeId,
-            ),
-        )
+        openQuestion = question
+        return try {
+            publish(
+                hostCard,
+                defaultOnTimeout,
+                BlockingInteraction.Optional(
+                    sourceId = ForgeCardId(hostCard.id),
+                    forceSnapshotBeforePrompt = forceSnapshotBeforePrompt,
+                    customPromptId = prompt?.promptId,
+                    promptNumber = prompt?.number,
+                    promptCardId = prompt?.card?.let { ForgeCardId(it.id) },
+                    commanderReturn = commanderReturn,
+                    freeCast = freeCast,
+                    etbPayLifeReplacement = etbPayLifeReplacement,
+                    sourceAbilityForgeId = sourceAbilityForgeId,
+                ),
+            )
+        } finally {
+            openQuestion = null
+        }
     }
 
     private fun publish(

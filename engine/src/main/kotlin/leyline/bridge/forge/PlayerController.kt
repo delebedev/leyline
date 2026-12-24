@@ -86,6 +86,7 @@ import leyline.bridge.handoff.CardNameInputGate
 import leyline.bridge.handoff.CastChoices
 import leyline.bridge.handoff.CommanderReturnPromptContext
 import leyline.bridge.handoff.CommanderZone
+import leyline.bridge.handoff.ForgeQuestion
 import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.ModalCastCancelledException
@@ -253,6 +254,9 @@ class PlayerController(
     /** Optional, numeric and damage prompts have a deadline only when the seat has a prompt failsafe. */
     private val promptDeadlines = bridge.timeoutMs != null
     private val optionalActionGate = OptionalActionGate(actionBridge, interactionRuntime, promptDeadlines)
+
+    /** What Forge asked behind the optional action this player is answering now. */
+    internal val openQuestion: ForgeQuestion? get() = optionalActionGate.openQuestion
     private val numericInputGate = NumericInputGate(actionBridge, interactionRuntime, promptDeadlines)
     private val cardNameInputGate = CardNameInputGate(interactionRuntime)
     private val spellExecutor = SpellExecutor(game, player, bridge)
@@ -704,6 +708,7 @@ class PlayerController(
                     defaultOnTimeout = plan.defaultOnTimeout,
                     logContext = plan.logContext,
                     prompt = plan.prompt,
+                    question = { it.confirmAction(sa, mode, message, options, cardToShow, params) },
                 )
             is ConfirmActionPlan.SearchZones ->
                 searchZoneRun.start(
@@ -761,7 +766,14 @@ class PlayerController(
             defaultOnTimeout = true,
             logContext = "confirmTrigger",
             prompt = prompt,
+            question = { it.confirmTrigger(copyToWeigh(wrapper)) },
         )
+    }
+
+    /** A copy to weigh: Forge's AI chooses targets while it decides, and the trigger keeps the player's own. */
+    private fun copyToWeigh(wrapper: WrappedAbility): WrappedAbility {
+        val effect = wrapper.wrappedAbility
+        return WrappedAbility(wrapper.trigger, effect.copy(effect.hostCard, effect.activatingPlayer, false, true), wrapper.decider)
     }
 
     /**
@@ -1006,6 +1018,7 @@ class PlayerController(
                 forceSnapshotBeforePrompt = true,
                 defaultOnTimeout = false,
                 logContext = "confirmReplacementEffect:EtbCopy",
+                question = { it.confirmReplacementEffect(replacementEffect, sa, affected, prompt) },
             )
         }
 
@@ -1015,6 +1028,7 @@ class PlayerController(
             defaultOnTimeout = false,
             logContext = "confirmReplacementEffect",
             prompt = OptionalActionPrompts.forReplacement(replacementEffect),
+            question = { it.confirmReplacementEffect(replacementEffect, sa, affected, prompt) },
         )
     }
 
