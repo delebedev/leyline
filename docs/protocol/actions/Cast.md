@@ -35,7 +35,9 @@ both colors, in the symbol's printed order, aggregated per symbol: `{3}{B/G}{B/G
 is `{Generic, 3}` then `{[Black, Green], 2}`. A Phyrexian symbol such as
 `{B/P}` (CR 107.4f) is a requirement carrying its color followed by
 `ManaColor_Phyrexian`: `{2}{B/P}` is `{Generic, 2}` then
-`{[Black, Phyrexian], 1}`. The same shape applies to an
+`{[Black, Phyrexian], 1}`. A hybrid Phyrexian symbol such as `{G/W/P}`
+carries both colors in printed order, then `ManaColor_Phyrexian`. The same
+shape applies to an
 `Activate` offer's `manaCost` and to an alternative-cost `Cast`, where each
 requirement also carries the `abilityGrpId` of the alternative cost.
 
@@ -140,8 +142,6 @@ in the state where the card moves to the stack.
 - Which spells list the generic requirement after the colored ones?
 - Do identical Phyrexian symbols share one requirement's `count`, as
   two-color hybrid symbols do?
-- How is a hybrid Phyrexian symbol such as `{G/W/P}` shown in `manaCost`, and
-  how does the player choose between its colors and life?
 - Does a `CastingTimeOptionsReq` `ManaType` row for a Phyrexian symbol list
   its `manaCost` colors in the same order as the offer, color then
   `Phyrexian`? The row currently puts `Phyrexian` first.

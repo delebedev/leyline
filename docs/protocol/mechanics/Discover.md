@@ -87,6 +87,16 @@ The other exiled cards go on the bottom of the library in a random order
    `ResolutionComplete` for the Discover ability. A triggered ability's
    `TriggeringObject` row is deleted in that GSM.
 
+## Declined lifecycle
+
+1. The client submits the offered `Pass`.
+2. One GSM moves the eligible card Exile to Hand with `category` `Put` and the
+   Discover ability as `affectorId`, under a new instance ID, with a
+   `RevealedCardCreated` row; then moves the other exiled cards Exile to
+   Library with `category` `Put`; then carries `ResolutionComplete` and
+   `AbilityInstanceDeleted` for the Discover ability. The decline has no
+   `UserActionTaken`.
+
 ## Sibling shapes
 
 [Cascade](Cascade.md) shares the reveal, the window and the free cast. It
@@ -134,8 +144,6 @@ the mechanic.
 
 ## Open points
 
-- What does the hand branch send: how is the card moved to the hand, and in
-  which GSM does `ResolutionComplete` follow?
 - Is the window sent when the discovered card cannot be cast, because the
   resulting spell's mana value is greater than N or it has no legal target,
   or does the card go to the hand without one?

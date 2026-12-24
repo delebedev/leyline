@@ -40,6 +40,7 @@ that flag described under [designations](../designations/README.md).
 | Dash | Not yet characterized | Alternative cost that gives haste and returns the permanent to its owner's hand at the next end step. |
 | [Decayed](Decayed.md) | Attack trigger, delayed cleanup, sacrifice | Attack trigger that sacrifices the creature at end of combat. |
 | Delve | Not yet characterized | Exiling graveyard cards to pay generic mana while casting a spell. |
+| [Delve](Delve.md) | Full mana request, graveyard card selection, exile, payment rows | Exiling graveyard cards to pay a spell's generic mana. |
 | [Discover](Discover.md) | Discover ability, cast-permission window, free cast, residue | Keyword action that exiles to a free cast or puts the card into the hand. |
 | [Disguise](Disguise.md) | Face-down cast, face-down state, turning face up | Face-down 2/2 ward cast for `{3}`, turned face up for its disguise cost. |
 | [Disturb](Disturb.md) | Graveyard cast, back face | Casting a double-faced card transformed from the graveyard. |

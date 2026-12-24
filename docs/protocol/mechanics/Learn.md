@@ -1,5 +1,5 @@
 ---
-summary: "Learn: discarding a card to draw, or putting a Lesson from outside the game into the hand; the SelectNReq prompts 147 and 148 over sideboard and hand cards and the Lesson branch's move and reveal."
+summary: "Learn: discarding a card to draw, or putting a Lesson from outside the game into the hand; the SelectNReq prompts 147, 148 and 149 over sideboard and hand cards, and the moves of both branches."
 entity: mechanic/Learn
 ---
 # Learn
@@ -21,7 +21,7 @@ your hand." (CR 701.48a).
 
 | Surface | Entity pages |
 |---|---|
-| Choice | [SelectNReq](../prompts/SelectNReq.md) prompts `147` and `148` |
+| Choice | [SelectNReq](../prompts/SelectNReq.md) prompts `147`, `148` and `149` |
 | Lesson branch | [ZoneTransfer](../annotations/ZoneTransfer.md) `Put`, `RevealedCardCreated`, `CardRevealed` |
 | Multistep bracket | `MultistepEffectStarted`, `MultistepEffectComplete` |
 
@@ -38,6 +38,7 @@ ability learns.
 |---:|---|
 | `147` | Sideboard Lessons and hand cards to discard |
 | `148` | Sideboard Lessons only |
+| `149` | Hand cards only, when the sideboard holds no Lesson |
 
 The branch is carried by the zone of the chosen instance.
 
@@ -53,6 +54,17 @@ The branch is carried by the zone of the chosen instance.
 5. `MultistepEffectComplete` closes with `SubCategory` `17`, and the ability
    is deleted in the same GSM.
 
+## Discard lifecycle
+
+1. The ability resolves and `MultistepEffectStarted` opens with `SubCategory`
+   `17`, as for a Lesson.
+2. The choice is answered with a hand card. One GSM moves it Hand to Graveyard
+   with `category` `Discard`, then a card Library to Hand with `category`
+   `Draw`, each under a new instance ID with the learning object as
+   `affectorId`.
+3. `MultistepEffectComplete` with `SubCategory` `17` follows, then the learning
+   object's `ResolutionComplete`.
+
 ## Sibling shapes
 
 A library search also moves a hidden card to the hand and may reveal it, but
@@ -62,8 +74,8 @@ hand cards.
 ## Contract
 
 - <a id="Learn.prompt"></a>**Learn.prompt.** The learn choice `MUST` be a
-  `SelectNReq` with prompt `147` when hand cards can be discarded, or `148`
-  when only Lessons are offered, with `allowCancel` `Continue`, `minSel` `1`
+  `SelectNReq` with prompt `147` when Lessons and hand cards are offered,
+  `148` when only Lessons are, or `149` when only hand cards are, with `allowCancel` `Continue`, `minSel` `1`
   and `maxSel` `1`.
 - <a id="Learn.lesson-transfer"></a>**Learn.lesson-transfer.** A chosen
   Lesson `MUST` move Sideboard to Hand with `category` `Put` and be revealed
@@ -71,6 +83,4 @@ hand cards.
 
 ## Open points
 
-- How is the discard branch published: the discard's category and the draw
-  that follows?
 - What does `CardRevealed` carry once the Lesson has left the hand?

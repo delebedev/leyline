@@ -264,7 +264,7 @@ Leyline cannot play at all is `absent`.
 | [Cycling](mechanics/Cycling.md) | `ActivatedActionEmitter`, `TransferCategoryResolver`, `ZoneMoveLedger` | `implemented` |
 | Dash | `CastRails`, `BoundCard` | `implemented` |
 | [Decayed](mechanics/Decayed.md) | `PersistentTemporaryFeedBuilder`, `ProjectionCardReferences`, `StateMapper` | `implemented` |
-| Delve | `CostPaymentCoordinator` | `implemented` |
+| [Delve](mechanics/Delve.md) | `CostPaymentCoordinator`, `OneShotPayCostsMaterializer` | `partial` |
 | [Discover](mechanics/Discover.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver`, `ZoneTransferDetector` | `partial` |
 | [Disguise](mechanics/Disguise.md) | `CastRails`, `ActionMapper.addSpecialTurnFaceUpActions`, `PersistentFeedBuilder` | `partial` |
 | [Disturb](mechanics/Disturb.md) | `CastRails`, `ActionMapper`, `ZoneMapper.addDisturbBackObject`, `GameEventCollector` | `partial` |
@@ -278,7 +278,7 @@ Leyline cannot play at all is `absent`.
 | [Escape](mechanics/Escape.md) | `CastRails`, `OneShotPayCostsMaterializer` | `partial` |
 | [Evoke](mechanics/Evoke.md) | `CastRails`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [Exploit](mechanics/Exploit.md) | `CardSelectWindowMaterializer`, `SelectNEnvelope` | `partial` |
-| [Extort](mechanics/Extort.md) | `OptionalActionGate` | `implemented` |
+| [Extort](mechanics/Extort.md) | `OptionalActionGate` | `partial` |
 | [Firebending](mechanics/Firebending.md) | `ManaSnapshotCapture`, `ManaDetailsContributor` | `implemented` |
 | [Flashback](mechanics/Flashback.md) | `CastRails`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | Flurry | `AbilityWordScanner`, `AbilityWordTriggerRecognizers` | `implemented` |
@@ -291,7 +291,7 @@ Leyline cannot play at all is `absent`.
 | Infusion | `AbilityWordScanner`, `AbilityWordTriggerRecognizers` | `implemented` |
 | [JobSelect](mechanics/JobSelect.md) | `AnnotationBuilder.attachmentCreated`, `MechanicAnnotations` | `implemented` |
 | [JumpStart](mechanics/JumpStart.md) | `CastRails`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
-| [Learn](mechanics/Learn.md) | `CardSelectWindowMaterializer` | `implemented` |
+| [Learn](mechanics/Learn.md) | `CardSelectWindowMaterializer` | `partial` |
 | [Madness](mechanics/Madness.md) | `CastRails`, `ReplacementWindowCapture`, `TransferCategoryResolver` | `partial` |
 | [ManifestDread](mechanics/ManifestDread.md) | `CardSelectWindowCapture`, `PersistentFeedBuilder`, `ActionMapper.addSpecialTurnFaceUpActions` | `partial` |
 | [MaxSpeed](mechanics/MaxSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `EffectTracker` | `implemented` |
@@ -742,16 +742,11 @@ grouped by family, then by entity.
     symbols, then generic, so `{3}{B/G}{B/G}` is `{[Black, Green], 2}` then
     `{Generic, 3}`.
   - Owner: `ActionManaCosts.forgeManaCostToRequirements`
-- **`compat`** — [Open points](actions/Cast.md#open-points), repeated and hybrid Phyrexian symbols
-  - Contract: how identical Phyrexian symbols and a hybrid Phyrexian symbol
-    such as `{G/W/P}` appear in `manaCost`, and how the player chooses how to
-    pay a hybrid Phyrexian symbol, is not yet known.
-  - Leyline: identical Phyrexian symbols share one requirement's `count`; a
-    hybrid Phyrexian symbol is a requirement carrying both colors in printed
-    order followed by `ManaColor_Phyrexian`. A hybrid Phyrexian symbol gets
-    no payment choice: automatic payment pays it with mana while the rest of
-    the cost stays payable with mana, and otherwise with 2 life.
-  - Owner: `ActionManaCosts.forgeManaCostToRequirements`, `CostPaymentCoordinator.applyManaToCost`
+- **`compat`** — [Open points](actions/Cast.md#open-points), repeated Phyrexian symbols
+  - Contract: how identical Phyrexian symbols appear in `manaCost` is not yet
+    known.
+  - Leyline: identical Phyrexian symbols share one requirement's `count`.
+  - Owner: `ActionManaCosts.forgeManaCostToRequirements`
 
 #### CastAdventure
 
@@ -1093,6 +1088,13 @@ that is not free. An unanswered request declines every optional cost.
     or without the weighted fields, and to accept them unchanged, so what
     `maxSel` means on a weighted request is unconfirmed either way.
   - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `MatchModalChoiceRuntime.admitLocked`, `ModalChoicePromptAdapter`, `ModeBudget`
+- **`diverges`** — [CastingTimeOptionsReq.mana-type-rows](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.mana-type-rows), hybrid Phyrexian symbols
+  - Contract: a hybrid Phyrexian symbol such as `{G/W/P}` gets a `ManaType`
+    row listing both colors, then `ManaColor_Phyrexian`.
+  - Leyline: sends no row for it. Automatic payment pays the symbol with mana
+    while the rest of the cost stays payable with mana, and otherwise with 2
+    life.
+  - Owner: `HybridManaChoices`, `CostPaymentCoordinator.applyManaToCost`
 - **`compat`** — [CastingTimeOptionsReq.resp-mana-types](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.resp-mana-types), an unpayable hybrid payment answer
   - Contract: the server must accept a hybrid payment answer with one entry
     per `ManaType` row, each naming one of that row's `manaColors`; what it
@@ -2321,8 +2323,23 @@ Accepted, not decisions Leyline makes for the player:
     without a casting-time-option annotation.
   - Owner: `AnnotationBuilder.castingTimeOption`
 
+#### Delve
+
+- **`diverges`** — [Payment lifecycle](mechanics/Delve.md#payment-lifecycle)
+  - Contract: the full mana cost is asked first; the card selection follows
+    for the generic mana still owed, with prompt `23`, `minSel` `1` and the
+    delve ability in `CardId`.
+  - Leyline: asks for the cards first, with prompt `5500`, no `minSel` and
+    the spell in `CardId`; choosing none is allowed and pays with mana alone.
+    The rest is then paid automatically.
+  - Owner: `CostPaymentCoordinator.chooseCardsToDelve`, `OneShotPayCostsMaterializer`
+
 #### Discover
 
+- **`diverges`** — [Declined lifecycle](mechanics/Discover.md#declined-lifecycle)
+  - Contract: a declined card moves Exile to Hand with `category` `Put`.
+  - Leyline: tags that transfer `Return`.
+  - Owner: `TransferCategoryResolver`
 - **`diverges`** — [Discover.cast-record-order](mechanics/Discover.md#Discover.cast-record-order)
   - Contract: the cast's `UserActionTaken` precedes the residue transfers and
     the ability's `ResolutionComplete`.
@@ -2475,6 +2492,21 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: names the jump-start ability in `alternativeGrpId` and writes
     `abilityGrpId` `0`.
   - Owner: `TransferAnnotations.castSpellEventAnnotations`
+
+- **`diverges`** — [Cast lifecycle](mechanics/JumpStart.md#cast-lifecycle), discard as a cost
+  - Contract: the discard is asked as an object-selection `PayCostsReq` with
+    prompt `1024`, `minSel` and `maxSel` `1` and `allowCancel` `Abort`.
+  - Leyline: asks every discard cost with a `SelectNReq`, outer prompt `1243`
+    and inner prompt `1024`, no `minSel` and no `allowCancel`; choosing no
+    card takes the cast back.
+  - Owner: `CardSelectWindowMaterializer`, `SelectNEnvelope.default`
+
+#### Learn
+
+- **`diverges`** — [Learn.prompt](mechanics/Learn.md#Learn.prompt), no Lesson in the sideboard
+  - Contract: a choice over hand cards alone uses prompt `149`.
+  - Leyline: uses `147`.
+  - Owner: `CardSelectWindowMaterializer`
 
 #### Madness
 
