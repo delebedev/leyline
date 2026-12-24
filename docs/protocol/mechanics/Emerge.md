@@ -1,15 +1,16 @@
 ---
-summary: "Emerge: an alternative cost that sacrifices a creature and reduces the cost by its mana value; the expected cast surfaces, none characterised yet."
+summary: "Emerge: an alternative cost that sacrifices a creature and reduces the cost by its mana value; the cast offer, its marker on the stack and the request that chooses the sacrifice."
 entity: mechanic/Emerge
 ---
 # Emerge
 
 Emerge is an alternative cost: the player casts the spell by paying the
 emerge cost and sacrificing a creature, and the cost is reduced by that
-creature's mana value. It is expected to use the alternative-cost
-[Cast](../actions/Cast.md) offer and the `CastThroughAbility` branch of
-[CastingTimeOption](../annotations/CastingTimeOption.md), with the sacrifice
-chosen as a cost. None of these surfaces is characterised for emerge yet.
+creature's mana value. It uses the alternative-cost [Cast](../actions/Cast.md)
+offer and the `CastThroughAbility` branch of
+[CastingTimeOption](../annotations/CastingTimeOption.md). The sacrifice is chosen
+through a `Selection` row of
+[CastingTimeOptionsReq](../prompts/CastingTimeOptionsReq.md).
 
 ## Rules grounding
 
@@ -55,10 +56,12 @@ cost.
   one creature to sacrifice.
 - <a id="Emerge.cast-marker"></a>**Emerge.cast-marker.** *(provisional)* The
   stack spell `MUST` carry a `CastingTimeOption` row of `type` `13` with the
-  emerge ability in `alternateCostGrpId`.
+  emerge ability in `alternateCostGrpId`. This is grounded for a cast from the
+  hand.
 - <a id="Emerge.sacrifice-choice"></a>**Emerge.sacrifice-choice.**
   *(provisional)* The permanent to sacrifice `MUST` be chosen through a
-  required `Selection` row of `CastingTimeOptionsReq` before mana is paid.
+  required `Selection` row of `CastingTimeOptionsReq` before mana is paid. This is grounded
+  for emerge with one creature to sacrifice.
 
 ## Open points
 

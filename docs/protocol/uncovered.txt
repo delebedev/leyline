@@ -52,8 +52,9 @@ CastOmen.permission-pair
 CastOmen.request-face
 CastRight.accepted
 CastRight.face-cost
+CastRight.half
 CastRight.parent-instance
-CastRight.source-rail
+CastRight.permission-pair
 CastingTimeOptionsReq.cost-type
 CastingTimeOptionsReq.mana-type-rows
 CastingTimeOptionsReq.optional-done

@@ -173,8 +173,8 @@ activation and the emblem's own abilities.
 | [ObjectIdChanged](annotations/ObjectIdChanged.md) | `AnnotationBuilder.objectIdChanged`, `ZoneTransferDetector`, `TransferAnnotations.annotationsForTransfer`, `AnnotationOrderEnforcer` | `partial` |
 | [ObjectsSelected](annotations/ObjectsSelected.md) | — | `absent` |
 | [PhaseOrStepModified](annotations/PhaseOrStepModified.md) | `AnnotationBuilder.phaseOrStepModified`, `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline`, `StateProjectionCompiler`, `BundleBuilder.buildPhaseTransitionDiff` | `implemented` |
-| [PhasedIn](annotations/PhasedIn.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline` | `implemented` |
-| [PhasedOut](annotations/PhasedOut.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection` | `implemented` |
+| [PhasedIn](annotations/PhasedIn.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline` | `partial` |
+| [PhasedOut](annotations/PhasedOut.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection` | `partial` |
 | [PlayerSubmittedTargets](annotations/PlayerSubmittedTargets.md) | `AnnotationBuilder.playerSubmittedTargets`, `StateProjectionCompiler` | `implemented` |
 | [PredictedDirectDamage](annotations/PredictedDirectDamage.md) | `AnnotationBuilder.predictedDirectDamage`, `PredictedDirectDamageContributor`, `PredictedDirectDamageKind`, `PredictedDamage` (marked ability and Forge's NumDmg amount, read with the stack) | `implemented` |
 | [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `PersistentFeedFactsCapture`, `ExilePlayPermissionProjection`, `QualificationKind`, `QualificationType` | `partial` |
@@ -274,7 +274,7 @@ Leyline cannot play at all is `absent`.
 | [Disguise](mechanics/Disguise.md) | `CastRails`, `ActionMapper.addSpecialTurnFaceUpActions`, `PersistentFeedBuilder` | `partial` |
 | [Disturb](mechanics/Disturb.md) | `CastRails`, `ActionMapper`, `ZoneMapper.addDisturbBackObject`, `GameEventCollector` | `partial` |
 | [Earthbend](mechanics/Earthbend.md) | `EarthbendEmitter`, `EarthbendTracker` | `implemented` |
-| [Emerge](mechanics/Emerge.md) | `CastRails`, `TargetingCoordinator.choosePermanentsToSacrifice` | `implemented` |
+| [Emerge](mechanics/Emerge.md) | `CastRails`, `TargetingCoordinator.choosePermanentsToSacrifice` | `partial` |
 | [EmpowerJace](mechanics/EmpowerJace.md) | `GameEventCollector`, `SnapshotCapture`, `StateMapper`, `ObjectMapper.buildFromSnapshot` | `partial` |
 | [Enchant](mechanics/Enchant.md) | `TargetingWindowMaterializer`, `AnnotationBuilder.attachment` | `implemented` |
 | [Endure](mechanics/Endure.md) | `ConfirmActionPlanner`, `OptionalActionGate` | `implemented` |
@@ -787,11 +787,11 @@ grouped by family, then by entity.
 
 #### CastRight
 
-- **`absent`** — [CastRight.source-rail](actions/CastRight.md#CastRight.source-rail),
+- **`absent`** — [CastRight.half](actions/CastRight.md#CastRight.half),
   [CastRight.accepted](actions/CastRight.md#CastRight.accepted)
-  - Contract: a split half is offered as `CastRight` with the half companion in
-    `sourceId` and the half's spell ability in `abilityGrpId`, and the accepted
-    action is recorded with `actionType` `11`.
+  - Contract: a split half is offered as `CastRight` or `CastLeft` with the
+    parent card's `grpId` and the half companion in `facetId`, and the accepted
+    action is recorded with `actionType` `11` or `10`.
   - Leyline: never emits `CastRight` or `CastLeft`. Both halves are offered as
     `Cast` carrying the face `grpId`, and the accepted rows use `actionType`
     `1`.
@@ -1979,6 +1979,11 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: writes `"nil"` for that key alone, so `CurrentRoom` can be
     `"nil"` while a dungeon is active.
   - Owner: `AnnotationBuilder.dungeonStatus`, `PersistentFeedBuilder`
+- **`compat`** — [Open points](annotations/DungeonStatus.md#open-points), a second dungeon and two players with dungeons
+  - Leyline: keeps completed dungeons in `AllDungeonsCompleted` beside the new
+    current values, lists a dungeon completed twice once, and publishes one
+    row per player that has dungeon state.
+  - Owner: `DungeonSnapshot`, `AnnotationBuilder.dungeonStatus`
 
 #### EnteredZoneThisTurn
 
@@ -2142,6 +2147,20 @@ Accepted, not decisions Leyline makes for the player:
 - **`absent`** — [PermanentRegenerated](annotations/PermanentRegenerated.md) and [RegeneratePending](annotations/RegeneratePending.md), the entities
   - Leyline: a regenerated permanent stays on the battlefield, tapped, but
     neither its shield nor the regeneration is announced.
+
+#### PhasedIn
+
+- **`compat`** — [Open points](annotations/PhasedIn.md#open-points), several permanents and a phase-in by a spell
+  - Leyline: publishes one row per returning permanent, none with an
+    `affectorId`, also when a spell or ability phases it in.
+  - Owner: `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`
+
+#### PhasedOut
+
+- **`compat`** — [Open points](annotations/PhasedOut.md#open-points), several permanents and a phase-out with no source
+  - Leyline: publishes one row per permanent. A permanent that phases out with
+    no resolving spell or ability gets a row with no `affectorId`.
+  - Owner: `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`
 
 #### Qualification
 
@@ -2410,6 +2429,14 @@ Accepted, not decisions Leyline makes for the player:
     the disturb ability.
   - Leyline: creates no row for a disturb cast.
   - Owner: `GameEventCollector`
+
+#### Emerge
+
+- **`diverges`** — [Emerge.sacrifice-choice](mechanics/Emerge.md#Emerge.sacrifice-choice) *(provisional statement)*
+  - Contract: the permanent to sacrifice is chosen through a required
+    `Selection` row of `CastingTimeOptionsReq` before mana is paid.
+  - Leyline: asks with a `PayCostsReq` sacrifice selection, prompt `1029`.
+  - Owner: `TargetingCoordinator.choosePermanentsToSacrifice`, `OneShotPayCostsMaterializer`
 
 #### EmpowerJace
 

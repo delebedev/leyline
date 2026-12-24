@@ -42,9 +42,10 @@ trigger, which has no use count.
 - <a id="BoonInfo.persistent"></a>**BoonInfo.persistent.** `BoonInfo` `MUST` be
   carried in `persistentAnnotations`, with the boon object as `affectorId` and
   as the only entry of `affectedIds`.
-- <a id="BoonInfo.counts-down"></a>**BoonInfo.counts-down.** The GSM that
+- <a id="BoonInfo.counts-down"></a>**BoonInfo.counts-down.** *(provisional)* The GSM that
   creates the boon's triggered ability `MUST` publish the row again under its
-  existing `id` with `UsesRemaining` reduced by one.
+  existing `id` with `UsesRemaining` reduced by one. This is grounded for a boon
+  with one use.
 
 ## Open points
 

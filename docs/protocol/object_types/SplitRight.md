@@ -61,7 +61,8 @@ one card rather than two named halves.
   `SplitRight` companion's `grpId` `MUST` be the right half and its `parentId`
   `MUST` name the whole-card `Card` in the same GSM.
 - <a id="SplitRight.pair-together"></a>**SplitRight.pair-together.** On the Stack, in a
-  Graveyard and in Exile, a split card's projection `MUST` carry both half
+  Graveyard, in Exile, and in a hand or library for a player who can see the
+  card, a split card's projection `MUST` carry both half
   companions in the same GSM, with the same `parentId`.
 - <a id="SplitRight.selected-face"></a>**SplitRight.selected-face.**
   *(provisional)* While the split card is on the Stack, the parent `Card` `MUST`
@@ -75,5 +76,4 @@ one card rather than two named halves.
 
 ## Open points
 
-- Does a split card in a hand or library carry the half pair?
 - Does an aftermath split card keep both halves after the first is cast?
