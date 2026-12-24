@@ -100,7 +100,15 @@ class SpectatorSession(
         if (gameOverSent) return
         deliverCommitted()
         sink.sendRaw(
-            HandshakeMessages.matchCompleted(matchId, outcome.winningTeam, playerId, outcome.result, outcome.reason, roomPlayers),
+            HandshakeMessages.matchCompleted(
+                matchId,
+                outcome.winningTeam,
+                playerId,
+                outcome.result,
+                outcome.reason,
+                roomPlayers,
+                eventId = "LocalPlay",
+            ),
         )
         gameOverSent = true
     }

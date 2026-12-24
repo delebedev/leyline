@@ -33,13 +33,13 @@ internal class MatchDeckResolver(
         randomDecks: Pair<DeckCards, DeckCards>?,
         runtimeMatchConfig: RuntimeMatchConfig?,
     ): DeckSource {
-        randomDecks?.first?.let {
-            log.info("Match Door: spectator seat 1 deck from random pair")
-            return DeckSource.Cards(it)
-        }
         runtimeMatchConfig?.seat1?.let {
             log.info("Match Door: seat 1 deck from runtime override")
             return it
+        }
+        randomDecks?.first?.let {
+            log.info("Match Door: spectator seat 1 deck from random pair")
+            return DeckSource.Cards(it)
         }
         val deckId = coordinator?.selectedDeckId
         if (deckId != null) {
@@ -74,13 +74,13 @@ internal class MatchDeckResolver(
         opponentDeckName: String?,
         seat1Deck: DeckSource,
     ): DeckSource {
-        randomDecks?.second?.let {
-            log.info("Match Door: spectator seat 2 deck from random pair")
-            return DeckSource.Cards(it)
-        }
         runtimeMatchConfig?.seat2?.let {
             log.info("Match Door: seat 2 deck from runtime override")
             return it
+        }
+        randomDecks?.second?.let {
+            log.info("Match Door: spectator seat 2 deck from random pair")
+            return DeckSource.Cards(it)
         }
         opponentDeckName?.takeIf { it.isNotBlank() }?.let { name ->
             val cards = coordinator?.resolveDeckCardsByName(name)
