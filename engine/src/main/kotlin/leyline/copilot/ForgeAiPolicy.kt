@@ -29,6 +29,7 @@ import forge.game.cost.CostSacrifice
 import forge.game.cost.CostTapType
 import forge.game.phase.PhaseType
 import forge.game.player.Player
+import forge.game.player.PlayerActionConfirmMode
 import forge.game.player.PlayerController.BinaryChoiceType
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.LandAbility
@@ -39,8 +40,10 @@ import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.util.collect.FCollection
 import leyline.bridge.coord.copyInSameGame
+import leyline.bridge.forge.PlayerController
 import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.getNonManaActivatedAbilities
+import leyline.bridge.handoff.ForgeQuestion
 import leyline.bridge.handoff.OneShotPayCostsWindowKind
 import leyline.bridge.handoff.PayCostsRouteKind
 import leyline.bridge.interaction.ForgeMessages
@@ -48,6 +51,7 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds
 import leyline.game.codes.CounterTypes
+import leyline.game.mapping.PromptIds
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
@@ -61,6 +65,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
+import wotc.mtgo.gre.external.messaging.Messages.OptionalActionMessage
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 import wotc.mtgo.gre.external.messaging.Messages.SelectTargetsReq
@@ -651,6 +656,66 @@ class ForgeAiPolicy(
             ?.let { runCatching { Cost(it, false) }.getOrNull() }
 
     /**
+     * Forge AI's yes or no to the question Forge asked behind an optional action. A rebuilt board is not being
+     * asked anything, so there the question is the one its ability can ask. Null when no question is found.
+     */
+    fun confirmOptionalAction(msg: GREToClientMessage): Boolean? {
+        if (!msg.hasOptionalActionMessage()) return null
+        val question =
+            if (SnapshotStackImport.isHydrated(game())) {
+                rebuiltQuestion(msg.optionalActionMessage)
+            } else {
+                (seatPlayer.controller as? PlayerController)?.openQuestion
+            }
+        return question?.let { askAi("confirmOptionalAction") { it(aiController) } }
+    }
+
+    /**
+     * What the stack ability named by [msg], else the spell, asks its player: whether to use an optional trigger
+     * or an optional step. Null when it can ask several things, or for a payment, which is another question.
+     */
+    private fun rebuiltQuestion(msg: OptionalActionMessage): ForgeQuestion? {
+        if (msg.prompt.promptId == PromptIds.COMMANDER_RETURN_TO_COMMAND) return null
+        val card = cardForInstance(msg.sourceId)
+        val onStack = stackAbilityFor(msg.sourceId) ?: game().stack.firstOrNull { it.spellAbility.hostCard == card }?.spellAbility
+        val roots =
+            onStack?.let(::listOf)
+                ?: card
+                    ?.spellAbilities
+                    .orEmpty()
+                    .filter { it.isSpell }
+                    .map { it.copy(card, seatPlayer, false, true) }
+        val steps = roots.flatMap(::steps)
+        if (steps.any(::asksSeatToPay)) return null
+        val trigger = (onStack as? WrappedAbility)?.takeIf { it.decider == seatPlayer && !it.isMandatory }
+        val questions =
+            buildList<ForgeQuestion> {
+                if (trigger != null) add { it.confirmTrigger(trigger) }
+                for (step in steps.filter { step -> OPTIONAL_STEP_PARAMS.any(step::hasParam) }) {
+                    // Forge names a mode only for a discard.
+                    val mode = PlayerActionConfirmMode.Random.takeIf { step.api == ApiType.Discard }
+                    add { it.confirmAction(step, mode, null, null) }
+                }
+            }
+        return questions.singleOrNull()
+    }
+
+    /** The steps of [root]'s chain, with those Forge keeps beside it, as a repeat does. */
+    private fun steps(root: SpellAbility): List<SpellAbility> =
+        generateSequence((root as? WrappedAbility)?.wrappedAbility ?: root) { it.subAbility }
+            .flatMap { step ->
+                listOf(step) +
+                    (step.additionalAbilities.values + step.additionalAbilityLists.values.flatten()).flatMap(::steps)
+            }.toList()
+
+    private fun asksSeatToPay(step: SpellAbility): Boolean =
+        unlessCost(step) != null &&
+            runCatching { AbilityUtils.getDefinedPlayers(step.hostCard, step.getParamOrDefault("UnlessPayer", "TargetedController"), step) }
+                .getOrNull()
+                .orEmpty()
+                .contains(seatPlayer)
+
+    /**
      * An optional action an automated answer declines: a combat damage question without a prompt whose source
      * may divide its damage as it chooses or assign it to a creature. Yes would put the damage somewhere other
      * than where Forge's AI or the ordinary division puts it.
@@ -669,7 +734,8 @@ class ForgeAiPolicy(
         if (req.numericInputType == NumericInputType.ChooseAnyAmount) return null
         // A consult against a hydrated game hosts no cast, so the card's own ability stands in for it.
         val card = cardForInstance(req.sourceId) ?: return null
-        val ability = (card.castSA ?: castableXAbility(card))?.takeIf(::paysX) ?: return null
+        // A permanent keeps the spell it was cast with, but asks for the X of an ability.
+        val ability = card.castSA?.takeIf { !card.isInPlay && paysX(it) } ?: xAbility(card) ?: return null
 
         val min = req.minValue.coerceAtLeast(0)
         return askAi("chooseNumericInput") { choosePayableX(ability, seatPlayer, aiController, min, req.maxValue) }
@@ -679,12 +745,12 @@ class ForgeAiPolicy(
         ability.payCosts?.hasXInAnyCostPart() == true && ability.getSVar("X") == "Count\$xPaid"
 
     /**
-     * [card]'s castable ability with a chosen X in its cost, preferably one for the zone the card is
-     * in: a graveyard cast pays the flashback cost, not the printed one.
+     * [card]'s spell or activated ability with a chosen X in its cost, preferably one for the zone the card
+     * is in: a graveyard cast pays the flashback cost, not the printed one.
      */
-    private fun castableXAbility(card: Card): SpellAbility? {
+    private fun xAbility(card: Card): SpellAbility? {
         val payingX =
-            getAllCastableAbilities(card, seatPlayer, checkTiming = false)
+            (getAllCastableAbilities(card, seatPlayer, checkTiming = false) + card.spellAbilities.filter { it.isActivatedAbility })
                 .filter(::paysX)
                 .onEach { it.activatingPlayer = seatPlayer }
         return payingX.firstOrNull { it.restrictions?.checkZoneRestrictions(card, it) == true } ?: payingX.firstOrNull()
@@ -1359,7 +1425,7 @@ class ForgeAiPolicy(
         if (!isSingleChooseXCto(options)) return null
         val option = options.single()
         val card = cardForInstance(option.affectedId) ?: return null
-        val sa = castableXAbility(card) ?: return null
+        val sa = xAbility(card) ?: return null
         val req = option.numericInputReq
         val min = req.minValue.coerceAtLeast(0)
         val max = ComputerUtilCost.setMaxXValue(sa, seatPlayer, false).coerceAtMost(req.maxValue)
@@ -1518,6 +1584,18 @@ class ForgeAiPolicy(
 
     companion object {
         private val log = LoggerFactory.getLogger(ForgeAiPolicy::class.java)
+
+        /** How Forge marks a step it asks the player about before doing it. */
+        private val OPTIONAL_STEP_PARAMS =
+            listOf(
+                "Optional",
+                "OptionalDecider",
+                "OptionalForEach",
+                "RevealOptional",
+                "RepeatOptional",
+                "RepeatOptionalForEachPlayer",
+                "MayShuffle",
+            )
     }
 }
 
