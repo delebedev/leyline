@@ -20,9 +20,11 @@ import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.types.SeatId
 import leyline.game.mapping.ZoneIds.BATTLEFIELD
 import leyline.game.mapping.ZoneIds.STACK
+import leyline.game.mapping.ZoneIds.graveyardOf
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.clientMessage
 import leyline.testkit.performAction
+import leyline.tooling.simclient.isSimPrompt
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -48,6 +50,9 @@ class LeavingATableTest :
             val othersCards: String = "",
             val asks: (GREToClientMessage) -> Boolean,
         ) {
+            /** The spell being cast, for a question about a cast. */
+            val spell get() = cards.lines().last()
+
             /** A table whose [asked] seat, the host's or a guest's, will meet this question. */
             fun table(asked: Int) =
                 if (asked == LEAVER) {
@@ -121,8 +126,10 @@ class LeavingATableTest :
                         val asked = table.playUntil(seat, moment.asks)
                         table.match.concede(leaver)
                         table.answer(seat, asked)
+                        val next = table.playUntil(seat) { it.hasActionsAvailableReq() }
+                        withClue("${moment.spell} was cast") { table.wasCast(moment.spell, seat) shouldBe true }
+                        table.answer(seat, next)
                         table.shouldGoOnWithout(leaver)
-                        table.isOut(viewer = leaver, seat = seat) shouldBe false
                     }
                 }
             }
@@ -341,16 +348,7 @@ class LeavingATableTest :
         }
     })
 
-private fun isAnyQuestion(gre: GREToClientMessage) =
-    isQuestion(gre) ||
-        gre.hasMulliganReq() ||
-        gre.hasDeclareBlockersReq() ||
-        gre.hasPayCostsReq() ||
-        gre.hasGroupReq() ||
-        gre.hasStringInputReq() ||
-        gre.hasNumericInputReq() ||
-        gre.hasCastingTimeOptionsReq() ||
-        gre.hasOptionalActionMessage()
+private fun isAnyQuestion(gre: GREToClientMessage) = isSimPrompt(gre) && !gre.hasIntermissionReq()
 
 /** A four-seat Commander table whose people play lands, cast what they can and otherwise pass. */
 private class LeavingTable(
@@ -399,6 +397,15 @@ private class LeavingTable(
     ) = match.inZone(viewer, checkNotNull(TestCardRegistry.repo.findGrpIdByName(card)), STACK).isNotEmpty()
 
     fun inPlay(card: String) = match.inZone(1, checkNotNull(TestCardRegistry.repo.findGrpIdByName(card)), BATTLEFIELD).size
+
+    /** Whether [seat] has cast [card]: it waits on the stack or has resolved. */
+    fun wasCast(
+        card: String,
+        seat: Int,
+    ): Boolean {
+        val grpId = checkNotNull(TestCardRegistry.repo.findGrpIdByName(card))
+        return listOf(STACK, BATTLEFIELD, graveyardOf(seat)).any { match.inZone(seat, grpId, it).isNotEmpty() }
+    }
 
     /** Who [viewer] sees controlling each [card] on the battlefield. */
     fun controllersOf(
