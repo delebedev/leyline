@@ -952,7 +952,7 @@ grouped by family, then by entity.
   starts automatically: `DieRollResultsResp` lists every seat, AI included, and
   `ChooseStartingPlayerReq` is omitted. A table of one person and several AI
   sends no die roll, because Forge draws its first player. Neither does a table
-  that only the AI plays.
+  of three or four that only the AI plays.
 - The zones, player rows and final result of a larger table are described under
   [Commander tables of three and four](#commander-tables-of-three-and-four).
 
