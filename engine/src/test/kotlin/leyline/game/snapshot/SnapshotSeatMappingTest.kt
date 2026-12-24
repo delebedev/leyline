@@ -18,7 +18,7 @@ class SnapshotSeatMappingTest :
         test("all-AI games preserve protocol seats in snapshots") {
             val bridge = GameBridge(cardRepository = TestCardRegistry.repo)
             useBridge(bridge)
-            val game = ForgeGames.createAiVsAiGame(Deck(), Deck())
+            val game = ForgeGames.createDeckGame(listOf(Deck(), Deck()), people = emptySet())
             bridge.wrapGame(game)
 
             val seat1 = game.players[0]

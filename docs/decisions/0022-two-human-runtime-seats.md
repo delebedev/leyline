@@ -22,10 +22,10 @@ One in-process runtime owns the game, every controller adapter, and one GRE
 connection per person. The host supplies a deck for every seat, names the seats
 that people play, and binds a byte stream to each of those. The remaining seats
 are Forge's AI. Every mix takes the same start path, and seat 1 is always a
-person. A duel has two seats; a Commander table has up to four. Connect and
-gameplay messages must match that binding. The host owns
-participant authentication and the association between a participant and a
-runtime seat.
+person unless the AI plays every seat and the host only watches. A duel has two
+seats; a Commander table has up to four. Connect and gameplay messages must
+match that binding. The host owns participant authentication and the association
+between a participant and a runtime seat.
 
 Each person's controller retains its own action and choice bridges, priority
 policy, session, and viewer cursor. They share one Forge rules loop, event

@@ -152,7 +152,7 @@ object ForgeGames {
                 registration.setPlayer(
                     when {
                         SeatId(index + 1) in people -> if (people.size == 1) humanLobbyPlayer() else humanLobbyPlayer("Player ${index + 1}")
-                        decks.size == 2 -> LobbyPlayerAi("AI", null)
+                        decks.size == 2 && people.isNotEmpty() -> LobbyPlayerAi("AI", null)
                         else -> LobbyPlayerAi("AI ${++aiCount}", null)
                     },
                 )
@@ -160,56 +160,6 @@ object ForgeGames {
         val game = Game(players, rules, Match(rules, players, "Forge Web"))
         game.players.forEach { (it.controller as? PlayerControllerHuman)?.gui = headlessGuiGame() }
         return game
-    }
-
-    /**
-     * Create a constructed game between two AI players (mirror mode).
-     * No human controller, no headless GUI — both seats get the engine's
-     * default [forge.ai.PlayerControllerAi].
-     */
-    fun createAiVsAiGame(
-        deck1: Deck,
-        deck2: Deck,
-    ): Game {
-        ForgeCatalog.initializeLocalization()
-
-        val players = mutableListOf<RegisteredPlayer>()
-        players.add(RegisteredPlayer(deck1).setPlayer(LobbyPlayerAi("AI 1", null)))
-        players.add(RegisteredPlayer(deck2).setPlayer(LobbyPlayerAi("AI 2", null)))
-
-        val rules = GameRules(GameType.Constructed)
-        val match = Match(rules, players, "Forge Web")
-        return Game(players, rules, match)
-    }
-
-    /**
-     * Create a commander-variant game between two AI players (mirror mode).
-     * Same as [createAiVsAiGame] but with Commander/Brawl/Oathbreaker rules.
-     */
-    fun createAiVsAiCommanderGame(
-        deck1: Deck,
-        deck2: Deck,
-        variant: String = "commander",
-    ): Game {
-        ForgeCatalog.initializeLocalization()
-
-        val gameType = resolveCommanderVariant(variant)
-        val isBrawl = gameType == GameType.Brawl
-        val players = mutableListOf<RegisteredPlayer>()
-        val p1 = RegisteredPlayer.forCommander(deck1).setPlayer(LobbyPlayerAi("AI 1", null))
-        val p2 = RegisteredPlayer.forCommander(deck2).setPlayer(LobbyPlayerAi("AI 2", null))
-        if (isBrawl) {
-            p1.startingLife = BRAWL_STARTING_LIFE
-            p2.startingLife = BRAWL_STARTING_LIFE
-        }
-        players.add(p1)
-        players.add(p2)
-
-        val rules = GameRules(gameType)
-        rules.addAppliedVariant(gameType)
-        if (gameType == GameType.Commander) rules.setFreeFirstMulligan(true)
-        val match = Match(rules, players, "Forge Web")
-        return Game(players, rules, match)
     }
 
     /**

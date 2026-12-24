@@ -11,12 +11,12 @@ class RuntimeGameVariantTest :
 
         test("spectator runtime format overrides an earlier selected event") {
             runtimeGameVariant(
-                RuntimeMatchConfig(matchId = "standard-spectator", spectatorMode = true),
+                RuntimeMatchConfig(matchId = "standard-spectator", people = emptySet()),
                 "Play_Brawl",
             ) shouldBe null
 
             runtimeGameVariant(
-                RuntimeMatchConfig(matchId = "brawl-spectator", gameVariant = "brawl", spectatorMode = true),
+                RuntimeMatchConfig(matchId = "brawl-spectator", gameVariant = "brawl", people = emptySet()),
                 "QuickDraft",
             ) shouldBe "brawl"
         }

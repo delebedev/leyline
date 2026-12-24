@@ -4,6 +4,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.delay
@@ -15,6 +16,7 @@ import leyline.config.PuzzleDefinition
 import leyline.config.RuntimeMatchConfig
 import leyline.copilot.CombatDamageAssignment
 import leyline.copilot.CombatDamageRecipient
+import leyline.domain.deck.DeckCards
 import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
 import leyline.game.InMemoryCardRepository
@@ -30,11 +32,14 @@ import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchDoorConnectRequest
 import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessage
 import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.MatchGameRoomInfo
+import wotc.mtgo.gre.external.messaging.Messages.MatchGameRoomStateType
 import wotc.mtgo.gre.external.messaging.Messages.MatchServiceToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.MulliganOption
 import wotc.mtgo.gre.external.messaging.Messages.MulliganResp
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 import wotc.mtgo.gre.external.messaging.Messages.PerformActionResp
+import wotc.mtgo.gre.external.messaging.Messages.PlayerStatus
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -103,13 +108,7 @@ class InProcessMatchRuntimeTest :
                     val visible = deal.gameObjectsList.filter { it.instanceId in handCards }
                     visible.map { it.instanceId }.toSet() shouldBe hands.getValue(1).objectInstanceIdsList.toSet()
                     visible.map { cards.findNameByGrpId(it.grpId) }.toSet() shouldBe setOf("Plains")
-                    commanders shouldBe
-                        mapOf(
-                            1 to "Isamaru, Hound of Konda",
-                            2 to "Talrand, Sky Summoner",
-                            3 to "Krenko, Mob Boss",
-                            4 to "Ghalta, Primal Hunger",
-                        )
+                    commanders shouldBe podCommanders.toMap()
                 }
                 handle.receive(concede(3))
                 handle.result.toCompletableFuture().isDone shouldBe false
@@ -482,7 +481,7 @@ class InProcessMatchRuntimeTest :
             val handle =
                 catalogRuntime().launch(
                     MatchRuntimeLaunch(
-                        RuntimeMatchConfig("spectator-start", seat1 = deck, seat2 = deck, seed = 42L, spectatorMode = true),
+                        RuntimeMatchConfig("spectator-start", seat1 = deck, seat2 = deck, seed = 42L, people = emptySet()),
                         frames::add,
                     ),
                 )
@@ -495,6 +494,63 @@ class InProcessMatchRuntimeTest :
             // values it draws) always comes before the shuffle and the deal.
             connectResp.deckMessage.deckCardsCount shouldBe 0
             handle.close()
+        }
+
+        test("a watched table plays the decks it was launched with, whatever AI deck the host has set") {
+            val config = watchedTable("watched-decks", 4)
+            val resolver = MatchDeckResolver(EngineSettings(aiDeck = "random"), SavedDecks, aiDeckNameOverride = { null })
+
+            resolver.resolve(config, spectating = true) shouldBe listOf(config.seat1, config.seat2) + config.additionalAiDecks
+        }
+
+        for (seats in 2..4) {
+            test("a Commander table of $seats that only the AI plays is watched to its end") {
+                val config = watchedTable("watched-$seats", seats)
+                val frames = CopyOnWriteArrayList<ByteArray>()
+                val handle = catalogRuntime().launch(MatchRuntimeLaunch(config, frames::add))
+                try {
+                    handle.receive(auth("watcher"))
+                    handle.receive(connect(config.matchId))
+                    eventually(60.seconds) { frames.roomSeats(MatchGameRoomStateType.MatchCompleted).size shouldBe seats }
+                    val messages = frames.greMessages()
+                    val states = messages.map { it.gameStateMessage }
+                    val cards = ForgeCardRepository.open()
+                    assertSoftly {
+                        messages.any { it.hasMulliganReq() || it.hasActionsAvailableReq() } shouldBe false
+                        states.flatMap { it.playersList }.map { it.systemSeatNumber }.toSet() shouldBe (1..seats).toSet()
+                        // Every seat takes turns, and its commander is face up for the viewer.
+                        states.map { it.turnInfo.activePlayer }.filter { it > 0 }.toSet() shouldBe (1..seats).toSet()
+                        states
+                            .flatMap { it.gameObjectsList }
+                            .filter { it.zoneId == ZoneIds.COMMAND }
+                            .associate { it.ownerSeatId to cards.findNameByGrpId(it.grpId) } shouldBe podCommanders.take(seats).toMap()
+                        frames.roomSeats(MatchGameRoomStateType.Playing) shouldBe (1..seats).toList()
+                        frames.roomSeats(MatchGameRoomStateType.MatchCompleted) shouldBe (1..seats).toList()
+                        val completed = frames.room(MatchGameRoomStateType.MatchCompleted)
+                        val winners =
+                            completed.finalMatchResult.resultListList
+                                .map { it.winningTeamId }
+                                .distinct()
+                        (winners.single() in 2..seats) shouldBe true
+                        if (seats > 2) {
+                            completed.gameRoomConfig.eventId shouldBe frames.room(MatchGameRoomStateType.Playing).gameRoomConfig.eventId
+                            // The viewer's own seat goes out first, and the others play on.
+                            val out =
+                                states.indexOfFirst { state ->
+                                    state.playersList.any { it.systemSeatNumber == 1 && it.status == PlayerStatus.Removed_a1c6 }
+                                }
+                            out shouldBeGreaterThan 0
+                            states.last { it.hasTurnInfo() }.turnInfo.turnNumber shouldBeGreaterThan
+                                states
+                                    .take(out + 1)
+                                    .last { it.hasTurnInfo() }
+                                    .turnInfo.turnNumber
+                        }
+                    }
+                } finally {
+                    handle.close()
+                }
+            }
         }
 
         test("reports engine failure and close is idempotent") {
@@ -536,16 +592,47 @@ private fun runtime() =
         java.io.File("data/puzzles"),
     )
 
+private val podCommanders =
+    listOf(
+        1 to "Isamaru, Hound of Konda",
+        2 to "Talrand, Sky Summoner",
+        3 to "Krenko, Mob Boss",
+        4 to "Ghalta, Primal Hunger",
+    )
+
 private fun commanderPod(matchId: String): RuntimeMatchConfig {
+    val lands = listOf("Plains", "Island", "Mountain", "Forest")
     val decks =
-        listOf(
-            "Isamaru, Hound of Konda" to "Plains",
-            "Talrand, Sky Summoner" to "Island",
-            "Krenko, Mob Boss" to "Mountain",
-            "Ghalta, Primal Hunger" to "Forest",
-        ).map { (commander, land) -> DeckSource.ForgeText("[Commander]\n1 $commander\n[Deck]\n99 $land") }
+        podCommanders.zip(lands).map { (commander, land) ->
+            DeckSource.ForgeText("[Commander]\n1 ${commander.second}\n[Deck]\n99 $land")
+        }
     return RuntimeMatchConfig(matchId, decks[0], decks[1], "commander", additionalAiDecks = decks.drop(2))
 }
+
+/** Offers a random deck to each seat. */
+private object SavedDecks : MatchCoordinator by MatchCoordinator.NOOP {
+    override fun resolveRandomDeckCardsPair() = DeckCards(emptyList(), emptyList()) to DeckCards(emptyList(), emptyList())
+}
+
+/** Seat 1 soon runs out of cards, and small attackers end the game: [commanderPod] would play for as long as its libraries last. */
+private fun watchedTable(
+    matchId: String,
+    seats: Int,
+): RuntimeMatchConfig {
+    val attackers = listOf("Suntail Hawk" to "Plains", "Flying Men" to "Island", "Raging Goblin" to "Mountain", "Scryb Sprites" to "Forest")
+    val decks =
+        podCommanders.zip(attackers).take(seats).map { (commander, deck) ->
+            val cards = if (commander.first == 1) "10 ${deck.second}" else "40 ${deck.second}\n59 ${deck.first}"
+            DeckSource.ForgeText("[Commander]\n1 ${commander.second}\n[Deck]\n$cards")
+        }
+    return RuntimeMatchConfig(matchId, decks[0], decks[1], "commander", additionalAiDecks = decks.drop(2), people = emptySet())
+}
+
+private fun List<ByteArray>.room(state: MatchGameRoomStateType): MatchGameRoomInfo =
+    map { MatchServiceToClientMessage.parseFrom(it).matchGameRoomStateChangedEvent.gameRoomInfo }.single { it.stateType == state }
+
+private fun List<ByteArray>.roomSeats(state: MatchGameRoomStateType): List<Int> =
+    room(state).gameRoomConfig.reservedPlayersList.map { it.systemSeatId }
 
 private fun catalogRuntime(presentation: CostChoicePresentation = CostChoicePresentation.Native) =
     InProcessMatchRuntime(

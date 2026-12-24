@@ -259,8 +259,8 @@ class InProcessMatchRuntime internal constructor(
         private fun needsCompanionSeat(matchId: String): Boolean {
             val config = runtimeMatchConfigs.get(matchId)
             val puzzle = !config?.puzzle.isNullOrBlank() || config?.puzzleDefinition != null
-            val spectating = config?.spectatorMode ?: engineSettings.spectatorMode
-            return !puzzle && !spectating && config?.additionalAiDecks.isNullOrEmpty()
+            val watched = config?.people?.isEmpty() ?: engineSettings.spectatorMode
+            return !puzzle && !watched
         }
 
         private fun removeConfig() {

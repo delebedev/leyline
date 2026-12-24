@@ -160,8 +160,7 @@ class MatchConnection(
             resolveSeatDecks = { deckResolver.resolve(resolveRuntimeMatchConfig(), isSpectatorMode()) },
             resolveGameVariant = ::resolveGameVariant,
             resolveSeed = { runtimeMatchSeed(resolveRuntimeMatchConfig(), engineSettings.seed) },
-            isSpectatorMode = ::isSpectatorMode,
-            resolvePeople = ::resolvePeople,
+            resolvePeople = { resolvePeople() },
             onLocalPlayerConnected = ::onLocalPlayerConnected,
         )
 
@@ -176,17 +175,13 @@ class MatchConnection(
 
     private fun resolveRuntimeMatchConfig(): RuntimeMatchConfig? = runtimeMatchConfigs?.get(matchId)
 
-    private fun resolvePeople(): Set<SeatId> =
-        resolveRuntimeMatchConfig()?.people.orEmpty().mapTo(mutableSetOf(), ::SeatId).ifEmpty {
-            setOf(SeatId(1))
-        }
+    /** Who plays: the launched match says, and [EngineSettings.spectatorMode] decides for a match without a launch. */
+    private fun resolvePeople(matchId: String = this.matchId): Set<SeatId> =
+        runtimeMatchConfigs?.get(matchId)?.people?.mapTo(mutableSetOf(), ::SeatId)
+            ?: if (engineSettings.spectatorMode) emptySet() else setOf(SeatId(1))
 
-    private fun isSpectatorMode(): Boolean = isSpectatorMode(matchId)
-
-    private fun isSpectatorMode(matchId: String): Boolean {
-        val config = runtimeMatchConfigs?.get(matchId)
-        return boundSeat == null && config?.additionalAiDecks.isNullOrEmpty() && (config?.spectatorMode ?: engineSettings.spectatorMode)
-    }
+    /** Nobody plays: this connection watches the AI, at a table of any size and in any format. */
+    private fun isSpectatorMode(matchId: String = this.matchId): Boolean = resolvePeople(matchId).isEmpty()
 
     fun opened() {
         log.info("Match connection opened")
@@ -236,7 +231,7 @@ class MatchConnection(
         val authReq = decode { AuthenticateRequest.parseFrom(msg.payload) } ?: return
         val hs = requireHandshaking()
         hs.clientId = authReq.clientId.ifEmpty { "leyline-player-${hs.seatId}" }
-        hs.isFamiliar = resolvePeople().size == 1 && hs.clientId.endsWith("_Familiar")
+        hs.isFamiliar = resolvePeople().size <= 1 && hs.clientId.endsWith("_Familiar")
         boundSeat?.let { hs.clientId = playerId(it) }
         val playerName = authReq.playerName.ifEmpty { "Player" }
         log.info("Match Door: auth familiar={}", isFamiliar)
@@ -372,6 +367,7 @@ class MatchConnection(
                     sink,
                     bridge,
                     playerId = clientId.removeSuffix("_Familiar"),
+                    roomPlayers = if (tableSize > 2) roomPlayers() else emptyList(),
                     peerSession = { registry.getPeer(matchId, sessionSeat) as? SpectatorSession },
                 )
             }.session as SpectatorSession
@@ -570,6 +566,8 @@ class MatchConnection(
         )
         s.deliverLifecycle(bridge)
         Tap.outboundTemplate("initial_bundle", matchId = matchId, seat = seatId)
+        // Nobody here answers a mulligan: the AI plays every seat and the pump delivers the game.
+        if (isSpectatorMode()) return
         if (bridge.sharedTable) {
             if (bridge.cutCoordinator.committedGameOverOutcome() != null ||
                 bridge
@@ -588,7 +586,7 @@ class MatchConnection(
                 if (engineSettings.skipMulligan) s.onMulliganKeep() else mulliganHandler.sendMulliganReq()
             }
             armRuntimeDeliveryObserver()
-        } else if (!isSpectatorMode()) {
+        } else {
             mulliganHandler.startFamiliarIfReady()
         }
     }
@@ -728,7 +726,7 @@ internal fun runtimeGameVariant(
     runtimeConfig: RuntimeMatchConfig?,
     selectedEventName: String?,
 ): String? {
-    if (runtimeConfig?.gameVariant != null || runtimeConfig?.spectatorMode == true) return runtimeConfig.gameVariant
+    if (runtimeConfig?.gameVariant != null || runtimeConfig?.people?.isEmpty() == true) return runtimeConfig.gameVariant
     return if (selectedEventName?.contains("Brawl", ignoreCase = true) == true) "brawl" else null
 }
 

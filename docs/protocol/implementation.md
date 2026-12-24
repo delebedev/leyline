@@ -951,7 +951,8 @@ grouped by family, then by entity.
   keep, redraw and London tuck as Forge requests it. The die-roll winner
   starts automatically: `DieRollResultsResp` lists every seat, AI included, and
   `ChooseStartingPlayerReq` is omitted. A table of one person and several AI
-  sends no die roll, because Forge draws its first player.
+  sends no die roll, because Forge draws its first player. Neither does a table
+  of three or four that only the AI plays.
 - The zones, player rows and final result of a larger table are described under
   [Commander tables of three and four](#commander-tables-of-three-and-four).
 
@@ -2844,7 +2845,7 @@ not against a protocol page.
 
 ### Commander tables of three and four
 
-A person occupies seat 1. Each other seat is a person or Forge's AI. The opening snapshot deals a hand to each seat, and each person answers their own mulligan request. With one person the first active player comes from Forge when play begins; with several it is the [die-roll winner](#embedded-games-between-people).
+A person occupies seat 1, unless [only the AI plays](#tables-that-only-the-ai-plays). Each other seat is a person or Forge's AI. The opening snapshot deals a hand to each seat, and each person answers their own mulligan request. With one person the first active player comes from Forge when play begins; with several it is the [die-roll winner](#embedded-games-between-people).
 
 | Seat | Revealed zone | Hand | Library | Graveyard | Sideboard |
 |---|---:|---:|---:|---:|---:|
@@ -2856,6 +2857,10 @@ A person occupies seat 1. Each other seat is a person or Forge's AI. The opening
 Command (26), stack (27), battlefield (28) and exile (29) are shared. Objects retain their own owner and controller. The player, its one-player team and its inactivity timer use the seat ID. An eliminated player's player and team rows become `Removed`; surviving seats retain their IDs. With three or four seats and several people, a person who concedes is eliminated like one who lost, and the others play on. An eliminated person keeps receiving the game. The session ends when the game has a winner, when its last person is out, or when any person concedes in a game of two seats or with only one person. Every person then receives the same `IntermissionReq.result`. When the last person goes out while two or more AI seats could play on, it is `WinLoss` with `winningTeamId = 0`, and `reason` `Concede` if that person conceded. A concession in a game of two seats names the opponent as the winner. A concession by the only person names the one surviving seat, or 0 when more than one survives.
 
 The defender on each attack is its chosen player or permanent. Blocker offers follow Forge's defending-player and per-creature restrictions. In an ordinary trample division the overflow slot names the defending player's seat. The as-though-unblocked choice can instead name the attacked permanent. See [DeclareBlockersReq](prompts/DeclareBlockersReq.md) and [AssignDamageReq](prompts/AssignDamageReq.md).
+
+#### Tables that only the AI plays
+
+With `RuntimeMatchConfig.people` empty, Forge's AI plays seat 1 too, and the one connection watches from it with that seat's private cards. The initial state comes before the deal. No mulligan, starting-player or action request is sent. The game goes on after seat 1 is eliminated and ends with Forge's own result.
 
 ### Forge-text choice labels
 
