@@ -14,12 +14,19 @@ internal val DamageRecipient.recipientId: Int?
             else -> null
         }
 
-/** Both declaration lists can contain the same offer. Keep the engine's complete recipient. */
-internal fun DeclareAttackersReq.offeredRecipients(attackerId: Int): List<DamageRecipient> =
-    (attackersList + qualifiedAttackersList)
-        .filter { it.attackerInstanceId == attackerId }
+/**
+ * Both declaration lists can contain the same offer. Keep the engine's complete recipient.
+ * The row of a creature that must attack offers only the recipients that meet its requirement,
+ * so its wider `qualifiedAttackers` row does not count.
+ */
+internal fun DeclareAttackersReq.offeredRecipients(attackerId: Int): List<DamageRecipient> {
+    val rows = attackersList.filter { it.attackerInstanceId == attackerId }
+    val required = rows.filter { it.mustAttack && it.legalDamageRecipientsCount > 0 }
+    return required
+        .ifEmpty { rows + qualifiedAttackersList.filter { it.attackerInstanceId == attackerId } }
         .flatMap { it.legalDamageRecipientsList }
         .distinct()
+}
 
 /**
  * One step of iterative combat declaration: compare the committed set the

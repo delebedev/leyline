@@ -12,6 +12,7 @@ import leyline.copilot.PromptDecisionResult
 import leyline.copilot.SimDecision
 import leyline.copilot.SuppliedDecision
 import leyline.testkit.SessionTest
+import leyline.testkit.playerDamageRecipient
 
 class CopilotAttackRecipientTest :
     SessionTest({
@@ -106,6 +107,27 @@ class CopilotAttackRecipientTest :
             val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ bridge }, SeatId(1)))
             val answer = advisor.decide(prompt) as PromptDecisionResult.Chosen
             answer.decision shouldBe SimDecision.DeclareAttackers(listOf(goblin), mapOf(goblin to walker))
+
+            // Forge AI's own target is not one that meets the requirement, so the offered one replaces it.
+            val request = prompt.declareAttackersReq
+            val mustAttackPlayer =
+                prompt
+                    .toBuilder()
+                    .setDeclareAttackersReq(
+                        request.toBuilder().clearAttackers().addAllAttackers(
+                            request.attackersList.map { row ->
+                                if (row.attackerInstanceId != goblin) return@map row
+                                row
+                                    .toBuilder()
+                                    .setMustAttack(true)
+                                    .clearLegalDamageRecipients()
+                                    .addLegalDamageRecipients(playerDamageRecipient(2))
+                                    .build()
+                            },
+                        ),
+                    ).build()
+            (advisor.decide(mustAttackPlayer) as PromptDecisionResult.Chosen).decision shouldBe
+                SimDecision.DeclareAttackers(listOf(goblin), mapOf(goblin to playerDamageRecipient(2)))
 
             val service = CopilotProposalService(bridge, SeatId(1))
             val attack = SuppliedDecision("attack", targets = listOf(goblin))

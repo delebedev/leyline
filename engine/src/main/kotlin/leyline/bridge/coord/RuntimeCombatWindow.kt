@@ -224,9 +224,10 @@ internal class RuntimeCombatWindow(
                     ?.map { it.blockerInstanceId }
                     .orEmpty()
                     .distinct()
+            // A creature that must attack someone offers fewer recipients than it may legally attack.
             val targetIds =
                 attackersReq
-                    ?.attackersList
+                    ?.let { it.attackersList + it.qualifiedAttackersList }
                     ?.flatMap { it.legalDamageRecipientsList }
                     ?.filter { it.type == DamageRecType.PlanesWalker }
                     ?.map { it.planeswalkerInstanceId }

@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
+import leyline.testkit.playerDamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.Attacker
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarning
 import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
@@ -131,6 +132,24 @@ class CombatDeclarationDiffTest :
                 .attackerStep(committed = setOf(510), desired = desired)
                 .shouldBeInstanceOf<SimDecision.DeclareAttackers>()
                 .attackerInstanceIds shouldBe listOf(511)
+        }
+
+        test("a creature that must attack is offered only the recipients that meet its requirement") {
+            fun row(
+                iid: Int,
+                vararg seats: Int,
+            ) = attacker(iid, committed = false).toBuilder().addAllLegalDamageRecipients(seats.map(::playerDamageRecipient))
+            val req =
+                DeclareAttackersReq
+                    .newBuilder()
+                    .addAttackers(row(510, 3).setMustAttack(true))
+                    .addAttackers(row(511, 2, 3))
+                    .addQualifiedAttackers(row(510, 2, 3))
+                    .addQualifiedAttackers(row(511, 2, 3))
+                    .build()
+
+            req.offeredRecipients(510) shouldBe listOf(playerDamageRecipient(3))
+            req.offeredRecipients(511) shouldBe listOf(playerDamageRecipient(2), playerDamageRecipient(3))
         }
 
         test("attacker plan keeps a committed creature that must attack") {

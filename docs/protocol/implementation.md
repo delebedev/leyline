@@ -1153,10 +1153,26 @@ that is not free. An unanswered request declines every optional cost.
 - **`diverges`** — [DeclareAttackersReq.must-attack-rows](prompts/DeclareAttackersReq.md#DeclareAttackersReq.must-attack-rows)
   - Contract: before any declaration, `attackers` holds only the creatures
     that must attack, each with `mustAttack`, and `AttackWarnings` names them.
-  - Leyline: lists every creature that can attack, never sets `mustAttack`
-    or `AttackWarnings`, and reports the requirement through
-    `hasRequirements` and `canSubmitAttackers`.
-  - Owner: `RequestBuilder.buildDeclareAttackersReq`
+  - Leyline: lists every creature that can attack from the start, with
+    `mustAttack` on the required ones. While `canSubmitAttackers` is false,
+    `AttackWarnings` names the required creatures whose requirement the
+    current declaration does not meet. A creature is required when every best
+    legal attack meets its requirement, so one that could attack only by
+    paying a cost, or that another could replace under an attacker maximum,
+    is neither marked nor named. A creature that must attack because a
+    selected creature attacks (Viashino Bey) is marked, and named, from that
+    selection until it attacks too, unless an attacker maximum could be filled
+    without it. Marks can therefore change between echoes.
+  - Owner: `RequestBuilder.buildDeclareAttackersReq`, `AttackRequirements`
+- **`compat`** — [Open points](prompts/DeclareAttackersReq.md#open-points), a requirement about whom to attack
+  - Contract: unknown how a request says that a creature must attack one
+    player (encore) or a player other than one (goad).
+  - Leyline: the `attackers` row of a creature that must attack offers only
+    the recipients that meet its requirement; its `qualifiedAttackers` row
+    keeps every legal one. `selectedDamageRecipient` may name a recipient
+    outside the offer, and the creature then has an entry in `AttackWarnings`
+    while the declaration cannot be submitted.
+  - Owner: `RequestBuilder.buildDeclareAttackersReq`, `AttackRequirements`
 
 - **`diverges`** — [DeclareAttackersReq.must-attack-submit](prompts/DeclareAttackersReq.md#DeclareAttackersReq.must-attack-submit)
   - Contract: a submit that leaves out a creature that must attack is refused

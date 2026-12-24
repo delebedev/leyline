@@ -11,10 +11,9 @@ import leyline.bridge.types.SeatId
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
+import leyline.testkit.playerDamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.AttackState
 import wotc.mtgo.gre.external.messaging.Messages.BlockState
-import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
-import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 
 private const val INVASION_PLANS_BOARD = """
 ActivePlayer=Human
@@ -49,13 +48,6 @@ private fun MatchFlowHarness.battlefieldIid(
             .cards
             .single { it.name == name },
     )
-
-private fun playerRecipient(seat: Int): DamageRecipient =
-    DamageRecipient
-        .newBuilder()
-        .setType(DamageRecType.Player_a0e5)
-        .setPlayerSystemSeatId(seat)
-        .build()
 
 /**
  * A player who declares another player's combatants (Invasion Plans,
@@ -158,9 +150,9 @@ class DelegatedCombatDeclarationTest :
             request.attackersList.map { it.attackerInstanceId }.distinct() shouldContainExactly listOf(courser)
             request.attackersList
                 .single()
-                .legalDamageRecipientsList shouldContainExactly listOf(playerRecipient(HUMAN_SEAT))
+                .legalDamageRecipientsList shouldContainExactly listOf(playerDamageRecipient(HUMAN_SEAT))
 
-            toggleAttackers(listOf(bears), damageRecipients = mapOf(bears to playerRecipient(OPPONENT_SEAT)))
+            toggleAttackers(listOf(bears), damageRecipients = mapOf(bears to playerDamageRecipient(OPPONENT_SEAT)))
             allMessages
                 .last { it.hasDeclareAttackersReq() }
                 .declareAttackersReq.attackersList
@@ -168,7 +160,7 @@ class DelegatedCombatDeclarationTest :
                 .shouldBeTrue()
 
             val provisionalAttack =
-                toggleAttackers(listOf(courser), damageRecipients = mapOf(courser to playerRecipient(HUMAN_SEAT)))
+                toggleAttackers(listOf(courser), damageRecipients = mapOf(courser to playerDamageRecipient(HUMAN_SEAT)))
                     .filter { it.hasGameStateMessage() }
                     .flatMap { it.gameStateMessage.gameObjectsList }
                     .single { it.instanceId == courser }
