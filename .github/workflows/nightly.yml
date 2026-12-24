@@ -44,10 +44,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
 
       - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
+        uses: ./.github/actions/setup-java
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
