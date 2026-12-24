@@ -6,8 +6,10 @@ import leyline.bridge.types.SeatId
 import leyline.copilot.CopilotProposalService
 import leyline.copilot.PromptDecisionResult
 import leyline.copilot.PromptDecisionSource
+import leyline.copilot.PromptUnavailableReason
 import leyline.copilot.SimDecision
 import leyline.copilot.SnapshotDecisionConsult
+import leyline.game.state.GameBridge
 import leyline.tooling.headless.MatchFlowHarness
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -22,7 +24,8 @@ import java.util.Random
  * Forge AI decides partly at random, so two answers that differ prove nothing.
  * Each side is then asked [ASKS] times: a difference is repeatable only when no
  * answer occurs on both sides. Every repeatable one is kept as a
- * [SnapshotDifference]; the rest count as noise.
+ * [SnapshotDifference]; the rest count as noise. Both sides' nth ask draws from
+ * the same seeded random stream, so a rerun finds the same differences.
  *
  * It never submits, builds the snapshot without frame events, and leaves the
  * game's random stream where it was, so a run plays the same game whatever the
@@ -40,8 +43,10 @@ import java.util.Random
 internal class SnapshotShadowProbe(
     private val harness: MatchFlowHarness,
     private val seat: Int = 1,
-    private val snapshotSource: SnapshotProposalSource = SnapshotProposalSource(harness, seat),
-    private val consult: (GREToClientMessage) -> SnapshotDecisionConsult = snapshotSource::decide,
+    snapshotSource: SnapshotProposalSource = SnapshotProposalSource(harness, seat),
+    /** Owned by the caller, who reads it even when the game throws or runs out of time. */
+    private val differences: MutableList<SnapshotDifference> = mutableListOf(),
+    private val consult: (GREToClientMessage, onBoard: (GameBridge) -> Unit) -> SnapshotDecisionConsult = snapshotSource::decide,
 ) {
     private val log = LoggerFactory.getLogger(SnapshotShadowProbe::class.java)
     private val liveService by lazy { CopilotProposalService(harness.bridge, SeatId(seat)) }
@@ -58,7 +63,6 @@ internal class SnapshotShadowProbe(
     )
 
     private val byPrompt = linkedMapOf<String, Bucket>()
-    private val differences = mutableListOf<SnapshotDifference>()
     private val fidelityGrades = linkedMapOf<String, Int>()
     private val importFindings = linkedMapOf<String, Int>()
     private val decisionSources = linkedMapOf<String, Int>()
@@ -83,27 +87,36 @@ internal class SnapshotShadowProbe(
         val fingerprint = (prompt.msgId.toLong() shl 32) or (prompt.gameStateId.toLong() and 0xffffffffL)
         if (!seen.add(fingerprint)) return
         val gameStream = MyRandom.getRandom()
-        MyRandom.setRandom(Random(fingerprint))
         try {
-            compare(prompt)
+            compare(prompt, fingerprint)
         } finally {
             MyRandom.setRandom(gameStream)
         }
     }
 
-    private fun compare(prompt: GREToClientMessage) {
+    private fun compare(
+        prompt: GREToClientMessage,
+        fingerprint: Long,
+    ) {
         val key = prompt.type.name
         val b = byPrompt.getOrPut(key) { Bucket() }
         b.probed++
 
+        fun seed(ask: Int) = MyRandom.setRandom(Random(31 * fingerprint + ask))
+
+        fun askLive(ask: Int): PromptDecisionResult {
+            seed(ask)
+            return liveService.decide(prompt)
+        }
+
         val live =
-            runCatching { liveService.decide(prompt) }.getOrElse {
+            runCatching { askLive(0) }.getOrElse {
                 b.error++
                 log.debug("shadow live propose failed {}: {}", key, it.message)
                 return
             }
         val snapshot =
-            runCatching { consult(prompt) }.getOrElse {
+            runCatching { consult(prompt) { seed(0) } }.getOrElse {
                 b.error++
                 unavailableReasons.merge("ConsultFailed", 1, Int::plus)
                 log.debug("shadow snapshot consult failed {}: {}", key, it.message)
@@ -111,23 +124,32 @@ internal class SnapshotShadowProbe(
             }
         recordTelemetry(snapshot)
 
-        val liveDecision = live.decision()
-        val snapshotDecision = snapshot.result.decision()
+        val liveDecision = live.answer().decision
+        val snapshotDecision = snapshot.result.answer().decision
         if (liveDecision == snapshotDecision) {
             if (liveDecision == null) b.bothUnavailable++ else b.match++
             return
         }
-        val liveAnswers = answers(liveDecision) { liveService.decide(prompt) }
-        val snapshotAnswers = answers(snapshotDecision) { consult(prompt).result }
+        var rebuiltFacts: Map<String, Set<String>>? = null
+        val liveAnswers = answers(live, ::askLive)
+        val snapshotAnswers =
+            answers(snapshot.result) { ask ->
+                consult(prompt) { rebuilt ->
+                    rebuiltFacts = runCatching { boardFacts(rebuilt) }.getOrNull()
+                    seed(ask)
+                }.result
+            }
         when {
-            liveAnswers.any { it in snapshotAnswers } -> {
+            liveAnswers.any { !it.failed && it in snapshotAnswers } -> {
                 b.noise++
                 return
             }
             snapshotDecision == null -> b.uncovered++
             else -> b.mismatch++
         }
-        val board = runCatching { snapshotSource.boardDifferences() }.getOrElse { mapOf("board not compared" to listOf("${it.message}")) }
+        val board =
+            runCatching { boardDifferences(boardFacts(harness.bridge), checkNotNull(rebuiltFacts)) }
+                .getOrElse { mapOf("board not compared" to emptyList()) }
         val difference =
             SnapshotDifference(
                 prompt = key,
@@ -142,12 +164,23 @@ internal class SnapshotShadowProbe(
         log.warn("SNAPSHOT-SHADOW difference {}", difference)
     }
 
-    private fun PromptDecisionResult.decision(): SimDecision? = (this as? PromptDecisionResult.Chosen)?.decision
+    /** One answer to a prompt: a [decision], none, or [failed] when the side could not be asked at all. */
+    private data class Answer(
+        val decision: SimDecision?,
+        val failed: Boolean = false,
+    )
+
+    private fun PromptDecisionResult.answer(): Answer =
+        when (this) {
+            is PromptDecisionResult.Chosen -> Answer(decision.withoutIdOrder())
+            is PromptDecisionResult.Unavailable -> Answer(null, failed = reason == PromptUnavailableReason.ConsultFailed)
+        }
 
     private fun answers(
-        first: SimDecision?,
-        ask: () -> PromptDecisionResult,
-    ): Set<SimDecision?> = setOf(first) + List(ASKS - 1) { runCatching { ask().decision() }.getOrNull() }
+        first: PromptDecisionResult,
+        ask: (Int) -> PromptDecisionResult,
+    ): Set<Answer> =
+        setOf(first.answer()) + (1 until ASKS).map { n -> runCatching { ask(n).answer() }.getOrElse { Answer(null, failed = true) } }
 
     /** How the snapshot came to its answer, when that already tells it apart from the live one. */
     private fun answeredHow(
@@ -163,12 +196,12 @@ internal class SnapshotShadowProbe(
         }
 
     /** The decision's digest, with card names beside the instance ids it holds. */
-    private fun describe(decision: SimDecision?): String =
-        decision?.auditDigest()?.replace(Regex("\\b\\d+\\b")) { id ->
+    private fun describe(answer: Answer): String =
+        answer.decision?.auditDigest()?.replace(Regex("\\b\\d+\\b")) { id ->
             val card = id.value.toIntOrNull()?.let(harness.accumulator.objects::get)
             val name = card?.let { harness.bridge.cardRepository.findNameByGrpId(it.grpId) }
             if (name == null) id.value else "${id.value}($name)"
-        } ?: "none"
+        } ?: if (answer.failed) "failed" else "none"
 
     private fun recordTelemetry(snapshot: SnapshotDecisionConsult) {
         fidelityGrades.merge(snapshot.fidelity.grade, 1, Int::plus)
@@ -208,6 +241,22 @@ internal class SnapshotShadowProbe(
         private const val ASKS = 4
     }
 }
+
+/** The decision with its ids sorted wherever their order carries no meaning: the two boards list the same cards differently. */
+private fun SimDecision.withoutIdOrder(): SimDecision =
+    when (this) {
+        is SimDecision.DeclareAttackers -> copy(attackerInstanceIds = attackerInstanceIds.sorted())
+        is SimDecision.SelectTargets -> copy(targetGroups = targetGroups.mapValues { it.value.sorted() })
+        is SimDecision.UnselectTargets -> copy(targetGroups = targetGroups.mapValues { it.value.sorted() })
+        is SimDecision.SelectN -> copy(selectedInstanceIds = selectedInstanceIds.sorted())
+        is SimDecision.Search -> copy(itemsFound = itemsFound.sorted())
+        is SimDecision.GroupedSearch -> copy(itemsFound = itemsFound.sorted())
+        is SimDecision.GroupedSearchAcrossGroups -> copy(rows = rows.map { it.copy(itemsFound = it.itemsFound.sorted()) })
+        is SimDecision.EffectCost -> copy(selectedInstanceIds = selectedInstanceIds.sorted())
+        is SimDecision.SelectCounters -> copy(selections = selections.sortedWith(compareBy({ it.instanceId }, { it.counterType })))
+        is SimDecision.ModalChoice -> copy(selectedGrpIds = selectedGrpIds.sorted())
+        else -> this
+    }
 
 /** A prompt the rebuilt board answers differently from the live game however often both are asked, with what the two boards disagree about. */
 @Serializable

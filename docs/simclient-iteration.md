@@ -247,8 +247,8 @@ every repeatable difference. The run summary groups those by prompt type and
 cause: how the snapshot answered and which parts of the rebuilt board differ from
 the live one. It compares decisions, not their encoding or delivery.
 
-A listed board part is a lead, not proof: hidden cards differ by design, and
-several parts can differ at once. "same board" means the comparison saw nothing.
+A listed board part is a lead, not proof: several parts can differ at once.
+Hands and libraries are not compared, so "same board" does not rule them out.
 
 Simclient writes per-game artifacts under `engine/build/simclient/`:
 

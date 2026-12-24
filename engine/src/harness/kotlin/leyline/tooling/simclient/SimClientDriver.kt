@@ -46,11 +46,21 @@ class SimClientDriver(
      * the driver counts this game itself.
      */
     private val aiTimeouts: AiTimeoutCounter? = null,
+    /** Collects the snapshot-shadow differences; owned by the caller for the same reason. */
+    snapshotDifferences: MutableList<SnapshotDifference> = mutableListOf(),
     /** Result reader of a Commander table, available once connected; null for a two-player game. */
     private val table: () -> TableRecorder? = { null },
 ) {
     private val logger = LoggerFactory.getLogger(SimClientDriver::class.java)
-    private val snapshotProbe: SnapshotShadowProbe? = if (snapshotShadow) SnapshotShadowProbe(harness) else null
+    private val snapshotProbe: SnapshotShadowProbe? =
+        if (snapshotShadow) {
+            SnapshotShadowProbe(
+                harness,
+                differences = snapshotDifferences,
+            )
+        } else {
+            null
+        }
     private val snapshotDriver: SnapshotPromptDriver? = if (snapshotConsult) SnapshotPromptDriver(harness) else null
 
     /** Snapshot-shadow fidelity buckets per prompt family; null unless [snapshotShadow] is on. */

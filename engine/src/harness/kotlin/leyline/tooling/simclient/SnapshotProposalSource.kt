@@ -3,10 +3,10 @@ package leyline.tooling.simclient
 import leyline.bridge.types.SeatId
 import leyline.copilot.SnapshotConsult
 import leyline.copilot.SnapshotDecisionConsult
-import leyline.copilot.SnapshotHydration
 import leyline.game.event.FrameEventLog
 import leyline.game.projectSnapshotForTest
 import leyline.game.snapshot.GsmSnapshot
+import leyline.game.state.GameBridge
 import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -24,28 +24,19 @@ internal class SnapshotProposalSource(
     private val harness: MatchFlowHarness,
     private val seat: Int = 1,
 ) {
-    fun decide(prompt: GREToClientMessage): SnapshotDecisionConsult {
-        val gsm = currentGsm()
-        return SnapshotConsult.decide(gsm, prompt, seat, harness.bridge.cardRepository, deckCards = deckCards())
-    }
-
-    /** What the live game and one rebuilt from its state disagree about, by [boardFacts] part. */
-    fun boardDifferences(): Map<String, List<String>> {
-        val rebuilt =
-            SnapshotHydration.hydrateWithReport(currentGsm(), seat, harness.bridge.cardRepository, deckCards = deckCards()).bridge
-        try {
-            val live = boardFacts(harness.bridge)
-            val snapshot = boardFacts(rebuilt)
-            return (live.keys + snapshot.keys)
-                .associateWith { part ->
-                    val ours = live[part].orEmpty()
-                    val theirs = snapshot[part].orEmpty()
-                    (ours - theirs).map { "-$it" } + (theirs - ours).map { "+$it" }
-                }.filterValues { it.isNotEmpty() }
-        } finally {
-            rebuilt.teardownResources()
-        }
-    }
+    /** [onBoard] sees the rebuilt game as it stands when Forge AI is about to be asked. */
+    fun decide(
+        prompt: GREToClientMessage,
+        onBoard: (GameBridge) -> Unit = {},
+    ): SnapshotDecisionConsult =
+        SnapshotConsult.decide(
+            currentGsm(),
+            prompt,
+            seat,
+            harness.bridge.cardRepository,
+            deckCards = deckCards(),
+            onBoard = onBoard,
+        )
 
     /** The seat's registered main deck, one grpId per copy, so the consult rebuilds its library. */
     private fun deckCards(): List<Int>? {

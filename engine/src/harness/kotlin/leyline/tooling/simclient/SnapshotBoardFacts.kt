@@ -33,6 +33,8 @@ internal fun boardFacts(bridge: GameBridge): Map<String, Set<String>> {
                 if (zone != ZoneType.Battlefield) continue
                 note("types", "${label(card)}: ${card.type}")
                 note("counters", "${label(card)}: ${card.counters}")
+                note("damage", "${label(card)}: ${card.damage}")
+                card.entityAttachedTo?.let { note("attachments", "${label(card)} on ${(it as? Card)?.let(::label) ?: it.name}") }
                 note("tapped or sick", "${label(card)}: ${card.isTapped} ${card.isSick}")
                 if (card.isCreature) note("power and toughness", "${label(card)}: ${card.netPower}/${card.netToughness}")
                 note(
@@ -48,10 +50,25 @@ internal fun boardFacts(bridge: GameBridge): Map<String, Set<String>> {
     }
     note(
         "combat",
+        // Forge opens an empty combat where a rebuilt game may have none; neither has an attacker.
         game.combat
             ?.let { c ->
                 c.attackers.map { a -> "${label(a)} blocked by ${c.getBlockers(a).orEmpty().map(::label)}" }
-            }.toString(),
+            }.orEmpty()
+            .toString(),
     )
     return facts
 }
+
+/** Per part of the board in name order, the entries only one side has: `-` [live] only, `+` [rebuilt] only. */
+internal fun boardDifferences(
+    live: Map<String, Set<String>>,
+    rebuilt: Map<String, Set<String>>,
+): Map<String, List<String>> =
+    (live.keys + rebuilt.keys)
+        .sorted()
+        .associateWith { part ->
+            val ours = live[part].orEmpty()
+            val theirs = rebuilt[part].orEmpty()
+            (ours - theirs).map { "-$it" } + (theirs - ours).map { "+$it" }
+        }.filterValues { it.isNotEmpty() }

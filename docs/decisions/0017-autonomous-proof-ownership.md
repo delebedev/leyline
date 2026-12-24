@@ -45,8 +45,13 @@ decisions do not pass through it.
 
 The strategy is Forge AI's alone. Copilot rebuilds the board and translates the
 answer; it does not improve on it, because a second strategy would hide faults in
-the rebuilt board and drift from Forge. The main-phase safeguard is the one
-accepted exception.
+the rebuilt board and drift from Forge. The rule binds new code. Three choices
+of our own predate it. The main-phase safeguard is accepted. The other two are
+fallbacks for when Forge AI leaves a required answer open, and are debt: filling
+missing required targets with the opponent's first
+(`ForgeAiPolicy.selectTargetPlan`) and naming the seat's most common colour
+(`prominentOwnColors`). The starting player and a distribution are plain legal
+defaults, not strategy.
 
 `SimDecisionEncoder` is the one encoding of a `SimDecision` as native responses.
 Simclient and Copilot both send its messages, so a simclient game tests the
