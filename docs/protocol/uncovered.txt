@@ -59,6 +59,7 @@ CastingTimeOptionsReq.cost-type
 CastingTimeOptionsReq.mana-type-rows
 CastingTimeOptionsReq.optional-done
 CastingTimeOptionsReq.prompt
+CastingTimeOptionsReq.repeated-cost
 CastingTimeOptionsReq.resp-cost-ctoid
 CastingTimeOptionsReq.resp-done
 CastingTimeOptionsReq.resp-mana-types

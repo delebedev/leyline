@@ -1082,7 +1082,7 @@ that is not free. An unanswered request declines every optional cost.
   - Leyline: sends every optional cost other than kicker as
     `AdditionalCost`, including bargain, casualty, offspring and conspire.
   - Owner: `DeferredCastCostPlanMaterializer`
-- **`diverges`** — [Families](prompts/CastingTimeOptionsReq.md#families), a repeated cost
+- **`diverges`** — [CastingTimeOptionsReq.repeated-cost](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.repeated-cost) *(provisional statement)*
   - Contract: replicate is offered while casting, as a `Replicate` row with a
     number and a `Done` row.
   - Leyline: asks for the number with a separate

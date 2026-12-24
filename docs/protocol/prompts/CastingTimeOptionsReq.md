@@ -112,7 +112,11 @@ abandon the cast or activation, or `UndoReq`.
 - <a id="CastingTimeOptionsReq.cost-type"></a>**CastingTimeOptionsReq.cost-type.**
   An optional cost row `MUST` use the type of its mechanic: `Kicker` for
   kicker, `Bargain` for bargain, `Casualty` for casualty, and
-  `AdditionalCost` for other optional additional costs.
+  `AdditionalCost` for other optional additional costs that are paid at most
+  once.
+- <a id="CastingTimeOptionsReq.repeated-cost"></a>**CastingTimeOptionsReq.repeated-cost.** *(provisional: replicate)*
+  An optional additional cost that can be paid any number of times `MUST` be
+  one `Replicate` row whose `numericInputReq` asks for that number.
 - <a id="CastingTimeOptionsReq.modal-single"></a>**CastingTimeOptionsReq.modal-single.**
   A mode choice `MUST` be a request with exactly one row, of type `Modal`,
   with `isRequired=true` and one `modalOptions` entry per mode that can be
