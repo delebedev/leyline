@@ -192,14 +192,10 @@ internal class ManaSourcePaymentWindowCapture(
         val offered = manaPayment?.let { (_, player) -> manaAbilities(player, paymentSourceIds + listOfNotNull(source)) }.orEmpty()
         val plan =
             manaPayment?.takeIf { !cost.isNoCost }?.let { (ability, player) -> autoTapSolution(ability, player, costBeforePool) }
-        // A waterbend request shows neither floating mana nor a solution, but Done still pays the rest with both.
         val waterbend =
             payingAbility
                 ?.takeIf { kind == ManaSourcePaymentKind.Waterbend && !cost.isNoCost }
                 ?.let { ability -> payer?.let { ability to it } }
-        val poolPaysRest = waterbend?.let { (ability, player) -> wireCost(afterFloatingMana(cost, ability, player)).isEmpty() } == true
-        val donePlan = plan ?: waterbend?.let { (ability, player) -> autoTapSolution(ability, player, cost) }
-        // Forge plans with chosen cards still untapped; a plan that taps one does not survive Done.
         val identities =
             owner.bridge
                 .projectionStateSnapshot()
@@ -227,11 +223,25 @@ internal class ManaSourcePaymentWindowCapture(
                 autoTapSolution = plan,
                 manaPaysRest =
                     displayedCost.isEmpty() ||
-                        poolPaysRest ||
-                        donePlan?.autoTapActionsList?.none { it.instanceId in selectedInstanceIds } == true,
+                        waterbend?.let { (ability, player) -> manaPaysWaterbend(cost, ability, player, selectedInstanceIds) }
+                            ?: plan.tapsNone(selectedInstanceIds),
             )
         return Built(value, offered)
     }
+
+    /** A waterbend request shows neither floating mana nor a solution, but Done still pays the rest with both. */
+    private fun manaPaysWaterbend(
+        cost: ManaCost,
+        ability: SpellAbility,
+        payer: Player,
+        selectedInstanceIds: Set<Int>,
+    ): Boolean =
+        wireCost(afterFloatingMana(cost, ability, payer)).isEmpty() ||
+            autoTapSolution(ability, payer, cost).tapsNone(selectedInstanceIds)
+
+    /** Forge plans with chosen cards still untapped; a plan that taps one does not survive Done. */
+    private fun AutoTapSolution?.tapsNone(selectedInstanceIds: Set<Int>): Boolean =
+        this?.autoTapActionsList?.none { it.instanceId in selectedInstanceIds } == true
 
     /** What is left of [cost] after the floating mana Forge would spend on it. */
     private fun afterFloatingMana(
