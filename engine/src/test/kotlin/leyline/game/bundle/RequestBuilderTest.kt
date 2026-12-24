@@ -173,6 +173,32 @@ class RequestBuilderTest :
             }
         }
 
+        test("a creature that blocks each combat is named when its only attacker takes one blocker") {
+            val board = attack(listOf("Ironhoof Ox"), listOf("Razorgrass Screen", "Grizzly Bears"))
+            val none = board.ask()
+            assertSoftly {
+                board.required(none) shouldBe setOf("Razorgrass Screen")
+                board.warned(none) shouldBe setOf("Razorgrass Screen" to BlockWarningType.MustBlock)
+                board.warned(board.ask("Razorgrass Screen" to "Ironhoof Ox")) shouldBe emptySet()
+                board.warned(board.ask("Grizzly Bears" to "Ironhoof Ox")) shouldBe emptySet()
+            }
+        }
+
+        test("a creature told to block an attacker with menace is asked for it while another can join") {
+            val board = attack(listOf("Boggart Brute", "Craw Wurm"), listOf("Grizzly Bears", "Savannah Lions"))
+            board.card("Grizzly Bears").addMustBlockCard(1L, board.card("Boggart Brute"))
+            val none = board.ask()
+            val joined = board.ask("Savannah Lions" to "Boggart Brute")
+            val both = board.ask("Grizzly Bears" to "Boggart Brute", "Savannah Lions" to "Boggart Brute")
+            assertSoftly {
+                listOf(none, joined, both).forEach { board.required(it) shouldBe setOf("Grizzly Bears") }
+                val asked = "Boggart Brute" to BlockWarningType.MustBeBlocked
+                board.warned(none) shouldBe setOf(asked)
+                board.warned(joined) shouldBe setOf(asked, "Boggart Brute" to BlockWarningType.InsufficientBlockers)
+                board.warned(both) shouldBe emptySet()
+            }
+        }
+
         test("a creature that cannot block the lured attacker is not required, and no requirement leaves no mark") {
             val lured =
                 attack(listOf("Air Elemental", "Craw Wurm"), listOf("Grizzly Bears")) {
