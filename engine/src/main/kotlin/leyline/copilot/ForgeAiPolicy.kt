@@ -1211,12 +1211,12 @@ class ForgeAiPolicy(
         for ((mode, ability) in modes.withIndex()) {
             val steps = targetingSteps(ability).size
             // Modes keep their printed order. Unless one can be chosen twice, the steps before this
-            // one number at most those of the modes printed before it.
+            // one number at most those of the modes printed before it that could be chosen.
             val first = if (root.hasParam("CanRepeatModes")) 0 else (index - stepsBefore).coerceAtLeast(0)
             for (step in first..minOf(index, steps - 1)) {
                 modeTargetingStep(card, root, mode, step)?.takeIf { candidateIds(it) == offered }?.let { return it }
             }
-            stepsBefore += steps
+            if (couldBeChosen(root, ability)) stepsBefore += steps
         }
         return null
     }
@@ -1240,6 +1240,19 @@ class ForgeAiPolicy(
             if (askAi("chooseTargetsFor") { aiController.chooseTargetsFor(earlier) } != true) return null
         }
         return asked
+    }
+
+    /**
+     * Forge does not offer a mode that needs a target and has none. The rebuilt board cannot tell that
+     * for a target on the stack, nor for one that may depend on X.
+     */
+    private fun couldBeChosen(
+        root: SpellAbility,
+        mode: SpellAbility,
+    ): Boolean {
+        if (!mode.usesTargeting() || paysX(root) || ZoneType.Stack in mode.targetRestrictions.zone) return true
+        mode.activatingPlayer = seatPlayer
+        return mode.minTargets == 0 || mode.targetRestrictions.hasCandidates(mode)
     }
 
     private fun targetingSteps(mode: SpellAbility?): List<SpellAbility> =

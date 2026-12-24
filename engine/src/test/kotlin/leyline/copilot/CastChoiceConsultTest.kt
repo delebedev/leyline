@@ -5,6 +5,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.TestCardRegistry
 import leyline.tooling.simclient.SnapshotProposalSource
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 
@@ -23,7 +24,7 @@ class CastChoiceConsultTest :
             humanhand=$hand
             humanlibrary=${List(40) { "Island" }.joinToString(";")}
             aibattlefield=Hill Giant
-            ailibrary=Mountain;Mountain;Mountain
+            ailibrary=${List(40) { "Mountain" }.joinToString(";")}
             """.trimIndent()
 
         fun lands(count: Int) = List(count) { "Mountain" }.joinToString(";")
@@ -119,9 +120,10 @@ class CastChoiceConsultTest :
                 }
                 val prompt = allMessages.last { it.hasSelectTargetsReq() }
                 val expected = mapOf("$group" to listOf(target()))
+                val deck = List(40) { TestCardRegistry.repo.findGrpIdByName("Island")!! }
                 assertSoftly {
                     consult("live", prompt).targetGroups shouldBe expected
-                    consult("snapshot", prompt).targetGroups shouldBe expected
+                    consult("snapshot", prompt, deck).targetGroups shouldBe expected
                 }
             }
         }
@@ -170,6 +172,15 @@ class CastChoiceConsultTest :
             battlefield = "Forest;Island;Grizzly Bears",
             opponent = "Hill Giant",
         ) { ai.battlefield.iid("Hill Giant") }
+
+        modeTarget(
+            "Ashling's Command damages the opponent's creatures when its first mode is not offered",
+            card = "Ashling's Command",
+            modes = listOf(0, 1),
+            group = 2,
+            battlefield = "Island;Island;Island;Mountain;Mountain;Grizzly Bears",
+            opponent = "Hill Giant",
+        ) { 2 }
 
         session("a mode the prompt does not identify still gets a legal target", puzzle = twoPlayerModes, fullControl = true) {
             nextNumericInput(2)
