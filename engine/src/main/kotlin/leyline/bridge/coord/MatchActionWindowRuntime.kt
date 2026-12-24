@@ -150,7 +150,7 @@ internal class MatchActionWindowRuntime(
     ): Boolean =
         synchronized(owner.feedLock) {
             pending.future.completeExceptionally(cause).also { claimed ->
-                if (claimed) actionWindows.remove(pending.actionId)?.selections?.clear()
+                if (claimed) close(pending.actionId)
             }
         }
 

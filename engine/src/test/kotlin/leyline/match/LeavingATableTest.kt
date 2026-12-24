@@ -20,9 +20,11 @@ import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.types.SeatId
 import leyline.game.mapping.ZoneIds.BATTLEFIELD
 import leyline.game.mapping.ZoneIds.STACK
+import leyline.game.mapping.ZoneIds.graveyardOf
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.clientMessage
 import leyline.testkit.performAction
+import leyline.tooling.simclient.isSimPrompt
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -45,31 +47,89 @@ class LeavingATableTest :
             val name: String,
             val cards: String = "",
             val land: String = "Mountain",
-            val hostCards: String = "",
-            val hostLand: String = "Forest",
-            val leaves: LeavingTable.(GREToClientMessage) -> Boolean,
-        )
+            val othersCards: String = "",
+            val asks: (GREToClientMessage) -> Boolean,
+        ) {
+            /** The spell being cast, for a question about a cast. */
+            val spell get() = cards.lines().last()
 
-        listOf(
-            Moment("keeping their opening hand") { it.hasMulliganReq() },
-            Moment("holding priority on their own turn") { it.hasActionsAvailableReq() && activePlayer() == LEAVER },
-            Moment("choosing targets", "Lightning Bolt") { it.hasSelectTargetsReq() },
-            Moment("paying a cost", "Walking Corpse\nVillage Rites", "Swamp") { it.hasPayCostsReq() },
-            Moment("declaring an attack a creature must join", "Valley Dasher") { it.hasDeclareAttackersReq() },
-            Moment("declaring blocks", "Goblin Piker", hostCards = "Grizzly Bears") { it.hasDeclareBlockersReq() },
-            Moment("choosing cards while their spell resolves", "Opt", "Island") { it.hasGroupReq() },
-            Moment("naming a card", "Pithing Needle") { it.hasStringInputReq() },
-            Moment("answering yes or no", land = "Blood Crypt") { it.hasOptionalActionMessage() },
-        ).forEach { moment ->
-            test("the others play on when a player leaves while ${moment.name}") {
-                LeavingTable(moment.land, moment.cards, moment.hostLand, moment.hostCards).use { table ->
-                    val asked = table.playUntil(LEAVER) { moment.leaves(table, it) }
-                    table.match.concede(LEAVER)
-                    table.shouldGoOnWithout(LEAVER)
-                    withClue("the leaver is asked nothing more, but keeps receiving the game") {
-                        val since = table.match.greHistory(LEAVER).filter { it.msgId > asked.msgId }
-                        since.filter(::isAnyQuestion).map { it.type }.shouldBeEmpty()
-                        since.maxOf { it.gameStateMessage.turnInfo.turnNumber } shouldBe table.match.turn()
+            /** A table whose [asked] seat, the host's or a guest's, will meet this question. */
+            fun table(asked: Int) =
+                if (asked == LEAVER) {
+                    LeavingTable(land, cards, hostCards = othersCards)
+                } else {
+                    LeavingTable("Forest", othersCards, land, cards)
+                }
+        }
+
+        fun castingOption(kind: (CastingTimeOptionReq) -> Boolean): (GREToClientMessage) -> Boolean =
+            { gre -> gre.castingTimeOptionsReq.castingTimeOptionReqList.any(kind) }
+
+        // The first three stay open over the priority window the cast was chosen in; the engine asks the others itself.
+        val castChoices =
+            listOf(
+                Moment(
+                    "choosing whether to kick",
+                    "Goblin Bushwhacker",
+                    asks = castingOption { it.castingTimeOptionType == CastingTimeOptionType.Kicker },
+                ),
+                Moment("choosing how to pay a mana symbol", "Gut Shot", asks = castingOption { it.hasSelectManaTypeReq() }),
+                Moment(
+                    "choosing an additional cost",
+                    "Souls of the Lost",
+                    "Swamp",
+                    asks = castingOption { it.castingTimeOptionType == CastingTimeOptionType.ChooseOrCost },
+                ),
+                Moment("choosing a mode", "Goblin Piker\nAbrade", asks = castingOption { it.hasModalReq() }),
+                Moment("choosing X", "Blaze") { it.hasNumericInputReq() },
+                Moment("choosing targets", "Lightning Bolt") { it.hasSelectTargetsReq() },
+                Moment("paying a cost", "Walking Corpse\nVillage Rites", "Swamp") { it.hasPayCostsReq() },
+            )
+
+        val otherQuestions =
+            listOf(
+                Moment("keeping their opening hand") { it.hasMulliganReq() },
+                Moment("holding priority on their own turn") { gre ->
+                    gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Play_add3 }
+                },
+                Moment("declaring an attack a creature must join", "Valley Dasher") { it.hasDeclareAttackersReq() },
+                Moment("declaring blocks", "Goblin Piker", othersCards = "Grizzly Bears") { it.hasDeclareBlockersReq() },
+                Moment("choosing cards while their spell resolves", "Opt", "Island") { it.hasGroupReq() },
+                Moment("naming a card", "Pithing Needle") { it.hasStringInputReq() },
+                Moment("answering yes or no", land = "Blood Crypt") { it.hasOptionalActionMessage() },
+            )
+
+        for (seat in listOf(1, LEAVER)) {
+            val person = if (seat == 1) "the host" else "a guest"
+            for (moment in castChoices + otherQuestions) {
+                test("the others play on when $person leaves while ${moment.name}") {
+                    moment.table(seat).use { table ->
+                        val asked = table.playUntil(seat, moment.asks)
+                        table.match.concede(seat)
+                        table.shouldGoOnWithout(seat)
+                        withClue("the leaver is asked nothing more, but keeps receiving the game") {
+                            val since = table.match.greHistory(seat).filter { it.msgId > asked.msgId }
+                            since.filter(::isAnyQuestion).map { it.type }.shouldBeEmpty()
+                            since.maxOf { it.gameStateMessage.turnInfo.turnNumber } shouldBe table.match.turn()
+                        }
+                    }
+                }
+            }
+        }
+
+        for (seat in listOf(1, LEAVER)) {
+            val (person, other) = if (seat == 1) "the host" to "a guest" else "a guest" to "the host"
+            for (moment in castChoices) {
+                test("$person ${moment.name} finishes the cast after $other left") {
+                    moment.table(seat).use { table ->
+                        val leaver = LEAVER + 1 - seat
+                        val asked = table.playUntil(seat, moment.asks)
+                        table.match.concede(leaver)
+                        table.answer(seat, asked)
+                        val next = table.playUntil(seat) { it.hasActionsAvailableReq() }
+                        withClue("${moment.spell} was cast") { table.wasCast(moment.spell, seat) shouldBe true }
+                        table.answer(seat, next)
+                        table.shouldGoOnWithout(leaver)
                     }
                 }
             }
@@ -288,15 +348,7 @@ class LeavingATableTest :
         }
     })
 
-private fun isAnyQuestion(gre: GREToClientMessage) =
-    isQuestion(gre) ||
-        gre.hasMulliganReq() ||
-        gre.hasDeclareBlockersReq() ||
-        gre.hasPayCostsReq() ||
-        gre.hasGroupReq() ||
-        gre.hasStringInputReq() ||
-        gre.hasCastingTimeOptionsReq() ||
-        gre.hasOptionalActionMessage()
+private fun isAnyQuestion(gre: GREToClientMessage) = isSimPrompt(gre) && !gre.hasIntermissionReq()
 
 /** A four-seat Commander table whose people play lands, cast what they can and otherwise pass. */
 private class LeavingTable(
@@ -345,6 +397,15 @@ private class LeavingTable(
     ) = match.inZone(viewer, checkNotNull(TestCardRegistry.repo.findGrpIdByName(card)), STACK).isNotEmpty()
 
     fun inPlay(card: String) = match.inZone(1, checkNotNull(TestCardRegistry.repo.findGrpIdByName(card)), BATTLEFIELD).size
+
+    /** Whether [seat] has cast [card]: it waits on the stack or has resolved. */
+    fun wasCast(
+        card: String,
+        seat: Int,
+    ): Boolean {
+        val grpId = checkNotNull(TestCardRegistry.repo.findGrpIdByName(card))
+        return listOf(STACK, BATTLEFIELD, graveyardOf(seat)).any { match.inZone(seat, grpId, it).isNotEmpty() }
+    }
 
     /** Who [viewer] sees controlling each [card] on the battlefield. */
     fun controllersOf(
