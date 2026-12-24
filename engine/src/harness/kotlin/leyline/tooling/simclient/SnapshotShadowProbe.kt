@@ -36,9 +36,9 @@ import java.util.Random
  *   - match        — desired decisions are equal
  *   - noise        — they differ, but an answer occurs on both sides
  *   - mismatch     — repeatable, and the snapshot chose
- *   - uncovered    — repeatable, and the snapshot did not choose
- *   - bothUnavailable — neither side produced a desired decision
- *   - error        — state rebuild or consult threw
+ *   - uncovered    — repeatable, and the snapshot did not choose or could not be asked
+ *   - bothUnavailable — both sides were asked and neither chose
+ *   - error        — state rebuild or consult threw, or neither side could be asked
  */
 internal class SnapshotShadowProbe(
     private val harness: MatchFlowHarness,
@@ -124,10 +124,13 @@ internal class SnapshotShadowProbe(
             }
         recordTelemetry(snapshot)
 
-        val liveDecision = live.answer().decision
-        val snapshotDecision = snapshot.result.answer().decision
-        if (liveDecision == snapshotDecision) {
-            if (liveDecision == null) b.bothUnavailable++ else b.match++
+        val snapshotAnswer = snapshot.result.answer()
+        if (live.answer() == snapshotAnswer) {
+            when {
+                snapshotAnswer.failed -> b.error++
+                snapshotAnswer.decision == null -> b.bothUnavailable++
+                else -> b.match++
+            }
             return
         }
         var rebuiltFacts: Map<String, Set<String>>? = null
@@ -144,7 +147,7 @@ internal class SnapshotShadowProbe(
                 b.noise++
                 return
             }
-            snapshotDecision == null -> b.uncovered++
+            snapshotAnswer.decision == null -> b.uncovered++
             else -> b.mismatch++
         }
         val board =

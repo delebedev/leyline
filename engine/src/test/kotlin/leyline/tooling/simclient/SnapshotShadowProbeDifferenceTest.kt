@@ -12,6 +12,8 @@ import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeSameInstanceAs
+import leyline.bridge.types.SeatId
+import leyline.copilot.CopilotProposalService
 import leyline.copilot.PromptDecisionResult
 import leyline.copilot.PromptDecisionSource
 import leyline.copilot.PromptUnavailableReason
@@ -118,6 +120,33 @@ class SnapshotShadowProbeDifferenceTest :
             assertSoftly {
                 difference.cause shouldBe "no answer (ConsultFailed)"
                 difference.snapshot shouldContainExactly listOf("failed")
+            }
+        }
+
+        session(
+            "a board that cannot be rebuilt is a difference even when the live game declines too",
+            puzzle = playableLand.replace("humanhand=Forest", "humanhand=Forest;Grizzly Bears"),
+        ) {
+            playLand()
+            val source = SnapshotProposalSource(this)
+            val prompt = priorityPrompt()
+            val live = CopilotProposalService(bridge, SeatId(1)).decide(prompt)
+            (live as PromptDecisionResult.Unavailable).reason shouldBe PromptUnavailableReason.NoForgeChoice
+            val probe =
+                SnapshotShadowProbe(this, consult = { asked, onBoard ->
+                    source.decide(asked, onBoard).copy(
+                        result = PromptDecisionResult.Unavailable(PromptUnavailableReason.ConsultFailed, "test"),
+                    )
+                })
+
+            probe.observe(prompt)
+
+            val difference = probe.differences().single()
+            assertSoftly {
+                difference.live shouldContainExactly listOf("none")
+                difference.snapshot shouldContainExactly listOf("failed")
+                probe.bucket().bothUnavailable shouldBe 0
+                probe.bucket().uncovered shouldBe 1
             }
         }
 
