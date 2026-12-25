@@ -945,14 +945,14 @@ class PlayerController(
         return !effect.payCosts.costMana.mana.isZero || AbilityUtils.calculateAmount(effect.hostCard, x, effect) > 0
     }
 
-    /** The stack ID of the resolving trigger [sa] when its own cost is mana alone and its player may decline it. */
-    private fun optionalManaCostTrigger(sa: SpellAbility): Int? {
+    /** The resolving trigger of [sa] when its own cost is mana alone and its player may decline it. */
+    private fun optionalManaCostTrigger(sa: SpellAbility): WrappedAbility? {
         val cost = sa.payCosts?.takeUnless { it.isMandatory } ?: return null
         val mana = cost.costParts.singleOrNull() as? CostPartMana ?: return null
         // Forge calls {X} zero.
         val free = mana.mana.isZero && mana.amountOfX == 0
         if (!sa.isTrigger || free || !game.stack.isResolving) return null
-        return currentStackAbilityId(sa)
+        return (game.stack.firstOrNull()?.spellAbility as? WrappedAbility)?.takeIf { it.wrappedAbility === sa.rootAbility }
     }
 
     /**
@@ -1759,7 +1759,13 @@ class PlayerController(
         effect: Boolean,
     ): Boolean {
         val trigger = AutomaticPayer.ownCostPayment(ability)?.let { optionalManaCostTrigger(ability) }
-        if (trigger != null && !costPaymentCoordinator.requestOwnManaCost(toPay, ability, trigger)) return false
+        if (trigger != null) {
+            val pays =
+                optionalActionGate.asking({ it.confirmTrigger(copyToWeigh(trigger)) }) {
+                    costPaymentCoordinator.requestOwnManaCost(toPay, ability, trigger.id)
+                }
+            if (!pays) return false
+        }
         return costPaymentCoordinator.applyManaToCost(toPay, ability, matrix, effect)
     }
 

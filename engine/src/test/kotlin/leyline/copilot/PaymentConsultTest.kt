@@ -13,13 +13,9 @@ import io.kotest.matchers.shouldNotBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
-import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
-import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
-import wotc.mtgo.gre.external.messaging.Messages.ManaColor
-import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType as ProtoZoneType
 
 /** What the copilot pays with, or declines to pay, live and on a rebuilt board: Forge AI's answer, or a marked default. */
@@ -139,26 +135,26 @@ class PaymentConsultTest :
             }
         }
 
-        for (own in listOf(
-            TriggerCost("pays for its own trigger", "Forest;Forest", 1, "pass"),
-            TriggerCost("declines its own trigger's cost it cannot pay", "Forest", 1, "cancel"),
-            TriggerCost("pays for its own trigger with floating mana", "Ornithopter", 0, "pass", floating = "G G"),
-        )) {
-            session(
-                "A rebuilt board ${own.label}",
-                forgeCatalog = true,
-                puzzle = board("Leaf-Crowned Visionary;${own.battlefield}", "Llanowar Elves", floating = own.floating),
-            ) {
-                holdNextOptionalAction()
-                castSpellByName("Llanowar Elves").shouldBeTrue()
-                passUntil(maxPasses = 5) { allMessages.any { it.hasOptionalActionMessage() } }
-                val request = GREToClientMessage.newBuilder().setType(GREMessageType.PayCostsReq_695e).setAllowCancel(AllowCancel.Continue)
-                val mana = ManaRequirement.newBuilder().addColor(ManaColor.Green_afc9).setCount(1)
-                repeat(own.missing) { request.payCostsReqBuilder.addManaCost(mana) }
-                val proposal = consult("snapshot", asArena(request.build()))
-                assertSoftly(proposal) {
-                    intent shouldBe own.answer
-                    reason.shouldBeNull()
+        for (source in listOf("live", "snapshot")) {
+            for (own in listOf(
+                TriggerCost("pays for its own trigger", "Forest;Forest", "auto_tap"),
+                TriggerCost("declines its own trigger's cost it cannot pay", "Forest", "cancel"),
+                TriggerCost("pays for its own trigger with floating mana", "Ornithopter", "pass", floating = "G G"),
+            )) {
+                session(
+                    "The $source consult ${own.label}",
+                    forgeCatalog = true,
+                    puzzle = board("Leaf-Crowned Visionary;${own.battlefield}", "Llanowar Elves", floating = own.floating),
+                ) {
+                    holdNextOptionalAction()
+                    castSpellByName("Llanowar Elves").shouldBeTrue()
+                    passUntil(maxPasses = 5) { hasOptionalPayment() }.shouldBeTrue()
+                    val proposal = consult(source, lastPayment())
+                    if (source == "snapshot") consult(source, asArena(lastPayment())).intent shouldBe proposal.intent
+                    assertSoftly(proposal) {
+                        intent shouldBe own.answer
+                        reason.shouldBeNull()
+                    }
                 }
             }
         }
@@ -557,7 +553,6 @@ private data class WardTax(
 private data class TriggerCost(
     val label: String,
     val battlefield: String,
-    val missing: Int,
     val answer: String,
     val floating: String = "",
 )
