@@ -17,8 +17,8 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneType
  * Rebuild the current game from its projected state and consult that isolated copy.
  *
  * A triggered or activated ability choosing its targets is on the client's stack but not yet
- * on Forge's, so a fresh projection omits it. The client's stack abilities are overlaid so the
- * consulted state matches what the seat sees when the prompt arrives.
+ * on Forge's, so a fresh projection omits it or has it in the Pending zone. The client's stack
+ * abilities are overlaid so the consulted state matches what the seat sees when the prompt arrives.
  */
 internal class SnapshotProposalSource(
     private val harness: MatchFlowHarness,
@@ -108,21 +108,31 @@ internal class SnapshotProposalSource(
                 .firstOrNull { it.type == ZoneType.Stack } ?: return gsm
         val stackIndex = gsm.zonesList.indexOfFirst { it.type == ZoneType.Stack }
         if (stackIndex < 0) return gsm
-        val projectedIds = gsm.gameObjectsList.mapTo(mutableSetOf()) { it.instanceId }
+        val projectedStack = gsm.getZones(stackIndex)
         val missing =
             clientStack.objectInstanceIdsList
                 .mapNotNull { harness.accumulator.objects[it] }
-                .filter { it.type == GameObjectType.Ability && it.instanceId !in projectedIds }
+                .filter { it.type == GameObjectType.Ability && it.instanceId !in projectedStack.objectInstanceIdsList }
         if (missing.isEmpty()) return gsm
-        val projectedStack = gsm.getZones(stackIndex)
         val missingIds = missing.mapTo(mutableSetOf()) { it.instanceId }
         val stackIds =
             clientStack.objectInstanceIdsList.filter { it in missingIds || it in projectedStack.objectInstanceIdsList } +
                 projectedStack.objectInstanceIdsList.filter { it !in clientStack.objectInstanceIdsList }
+        val zones =
+            gsm.zonesList.mapIndexed { index, zone ->
+                val ids = if (index == stackIndex) stackIds else zone.objectInstanceIdsList.filter { it !in missingIds }
+                zone
+                    .toBuilder()
+                    .clearObjectInstanceIds()
+                    .addAllObjectInstanceIds(ids)
+                    .build()
+            }
         return gsm
             .toBuilder()
-            .addAllGameObjects(missing)
-            .setZones(stackIndex, projectedStack.toBuilder().clearObjectInstanceIds().addAllObjectInstanceIds(stackIds))
+            .clearGameObjects()
+            .addAllGameObjects(gsm.gameObjectsList.filter { it.instanceId !in missingIds } + missing)
+            .clearZones()
+            .addAllZones(zones)
             .build()
     }
 }

@@ -57,9 +57,11 @@ nonbasic land.
   do so, as it does in its own games. A live consult reads the real ones. In a
   board rebuilt from a snapshot, only the consulting seat's library is known, and
   only when `deckCards` is supplied. Every other library is filler, also where
-  the snapshot shows a card in it. Filler is taken out for this question, so
-  those libraries look empty to Forge AI. A real Mountain in a library is taken
-  out with it.
+  the snapshot shows a card in it. In the opponent's hand, cards the snapshot
+  shows are kept and hidden ones are filler. Filler is taken out for this
+  question, so those libraries look empty to Forge AI, and it sees only the shown
+  cards of that hand. A real Mountain in a library or in that hand is taken out
+  with it.
 - When Forge AI has no name the effect accepts, the first accepted name from a
   short fixed list is used, and `reason` starts with `unconsidered:`.
 - When what the effect accepts cannot be read, a fixed name is offered unchecked on

@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import leyline.game.data.CardRepository
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.CardType
@@ -365,6 +366,63 @@ class SnapshotLibraryTest :
             SnapshotLibrary
                 .project(boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30), 0, deck, TestCardRegistry.repo)
                 .features shouldBe null
+        }
+
+        for (known in listOf(true, false)) {
+            test(
+                "a shown card of the opponent's hand that Forge " +
+                    if (known) "knows is kept among filler" else "does not know is filler and reported",
+            ) {
+                val names =
+                    object : CardRepository by TestCardRegistry.repo {
+                        override fun findNameByGrpId(grpId: Int): String? =
+                            if (grpId == shock && !known) "A Card Without Rules" else TestCardRegistry.repo.findNameByGrpId(grpId)
+                    }
+                val shown =
+                    GameObjectInfo
+                        .newBuilder()
+                        .setInstanceId(302)
+                        .setGrpId(shock)
+                        .setType(GameObjectType.Card)
+                        .setZoneId(35)
+                        .setOwnerSeatId(2)
+                        .setControllerSeatId(2)
+                        .addCardTypes(CardType.Instant)
+                val hand =
+                    ZoneInfo
+                        .newBuilder()
+                        .setZoneId(35)
+                        .setType(ZoneType.Hand)
+                        .setOwnerSeatId(2)
+                        .addAllObjectInstanceIds(listOf(301, 302, 303))
+                val board = boardWithSeenCards(ourLibrarySize = 6, opponentLibrarySize = 30)
+                val hydrated =
+                    SnapshotHydration.hydrateWithReport(
+                        board
+                            .toBuilder()
+                            .addZones(hand)
+                            .addGameObjects(shown)
+                            .build(),
+                        1,
+                        names,
+                    )
+                try {
+                    val game = hydrated.bridge.getGame().shouldNotBeNull()
+                    val filler = SnapshotLibrary.FILLER_CARD
+                    assertSoftly {
+                        game.players[1]
+                            .getZone(ForgeZoneType.Hand)
+                            .cards
+                            .map { it.name } shouldBe listOf(filler, if (known) "Shock" else filler, filler)
+                        hydrated.fidelity.features.single { it.feature == "opponent_hand" }.let {
+                            it.status shouldBe "unknown"
+                            it.count shouldBe if (known) 2 else 3
+                        }
+                    }
+                } finally {
+                    hydrated.bridge.teardownResources()
+                }
+            }
         }
 
         test("the same game state shuffles the library the same way") {

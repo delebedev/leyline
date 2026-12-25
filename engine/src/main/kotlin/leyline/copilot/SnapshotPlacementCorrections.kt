@@ -3,9 +3,11 @@ package leyline.copilot
 import forge.game.card.Card
 import forge.game.player.Player
 import forge.game.player.PlayerView
+import forge.game.zone.ZoneType
 import leyline.bridge.types.SeatId
 import leyline.game.state.GameBridge
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType as WireZoneType
 
 /**
  * Undo what Forge's puzzle placement does to a snapshot board beyond placing it: placement runs
@@ -36,6 +38,35 @@ internal object SnapshotPlacementCorrections {
             if (player.life == info.lifeTotal) continue
             PLAYER_LIFE.setInt(player, info.lifeTotal)
             PLAYER_VIEW_UPDATE_LIFE.invoke(player.view, player)
+        }
+    }
+
+    /**
+     * Hands are placed before the battlefield, so a permanent placed later can take a card from one as it
+     * enters: Mox Diamond discards a land. Put each card of the snapshot's hands back where it was. Filler for a
+     * shown card has no source id, so it is known by its name in the graveyard.
+     */
+    fun restoreHands(
+        gsm: GameStateMessage,
+        cardsBySourceId: Map<Int, Card>,
+        bridge: GameBridge,
+    ) {
+        val game = bridge.getGame() ?: return
+        for (zone in gsm.zonesList.filter { it.type == WireZoneType.Hand }) {
+            val hand = bridge.getPlayer(SeatId(zone.ownerSeatId))?.getZone(ZoneType.Hand) ?: continue
+            for (card in zone.objectInstanceIdsList.mapNotNull { cardsBySourceId[it] }.filter { it !in hand.cards }) {
+                // A zone change leaves a copy of the card with the same id in the new zone.
+                game.cardsInGame.firstOrNull { it.id == card.id }?.let { it.zone.remove(it) }
+                hand.add(card)
+            }
+            val bound = cardsBySourceId.values.mapTo(mutableSetOf()) { it.id }
+
+            fun unboundFiller(cards: Iterable<Card>) = cards.filter { it.name == SnapshotLibrary.FILLER_CARD && it.id !in bound }
+            val missing = zone.objectInstanceIdsList.count { it !in cardsBySourceId } - unboundFiller(hand.cards).size
+            for (card in unboundFiller(hand.player.getZone(ZoneType.Graveyard).cards).take(missing.coerceAtLeast(0))) {
+                card.zone.remove(card)
+                hand.add(card)
+            }
         }
     }
 

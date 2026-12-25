@@ -869,7 +869,7 @@ class ForgeAiPolicy(
      * last-resort name weighs nothing.
      */
     internal fun chooseCardName(ask: CardNameAsk): String? =
-        askAi("chooseCardName") { withoutLibraryFiller { ask.askForgeAi(aiController) } }
+        askAi("chooseCardName") { withoutFiller { ask.askForgeAi(aiController) } }
             ?.takeUnless(::isLastResort)
             ?.let(ask::accepted)
 
@@ -877,17 +877,19 @@ class ForgeAiPolicy(
     private fun isLastResort(name: String): Boolean = name == FORGE_LAST_RESORT_NAME && game().cardsInGame.none { it.name == name }
 
     /**
-     * Runs [ask] with the filler card out of a hydrated game's libraries, so Forge AI cannot take a
-     * placeholder for a card the player has. A real copy there cannot be told from filler and goes too.
+     * Runs [ask] with the filler card out of a hydrated game's libraries and the other players' hands, so
+     * Forge AI cannot take a placeholder for a card the player has. A real copy there cannot be told from
+     * filler and goes too.
      */
-    private fun <T> withoutLibraryFiller(ask: () -> T): T {
+    private fun <T> withoutFiller(ask: () -> T): T {
         if (!SnapshotStackImport.isHydrated(game())) return ask()
-        val libraries = game().players.map { it.getZone(ZoneType.Library) }.associateWith { it.cards.toList() }
-        libraries.forEach { (zone, cards) -> zone.setCards(cards.filter { it.name != SnapshotLibrary.FILLER_CARD }) }
+        val zones = game().players.map { it.getZone(ZoneType.Library) } + (game().players - seatPlayer).map { it.getZone(ZoneType.Hand) }
+        val contents = zones.associateWith { it.cards.toList() }
+        contents.forEach { (zone, cards) -> zone.setCards(cards.filter { it.name != SnapshotLibrary.FILLER_CARD }) }
         return try {
             ask()
         } finally {
-            libraries.forEach { (zone, cards) -> zone.setCards(cards) }
+            contents.forEach { (zone, cards) -> zone.setCards(cards) }
         }
     }
 
@@ -1173,7 +1175,10 @@ class ForgeAiPolicy(
                     val chosenTargets =
                         try {
                             sa.targets.clear()
-                            val chose = askAi("chooseTargetsFor") { aiController.chooseTargetsFor(sa) } ?: false
+                            val chose =
+                                SnapshotStackImport.offStack(game(), sourceId) {
+                                    askAi("chooseTargetsFor") { aiController.chooseTargetsFor(sa) }
+                                } ?: false
                             if (chose) sa.targets.toList() else null
                         } finally {
                             sa.targets.clear()
@@ -1545,6 +1550,7 @@ class ForgeAiPolicy(
         when (target) {
             is Card -> instanceIdForCard(target)
             is Player -> bridge.seatOf(target)?.value
+            is SpellAbility -> target.takeIf { it.isSpell }?.hostCard?.let(::instanceIdForCard)
             else -> null
         }
 
