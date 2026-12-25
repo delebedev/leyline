@@ -195,6 +195,7 @@ class ExilePlayConsultTest :
 
             assertSoftly {
                 names(creature) shouldBe setOf("Murderous Rider")
+                names(adventure) shouldBe setOf("Swift End")
                 names(creature, adventure) shouldBe setOf("Murderous Rider", "Swift End")
             }
         }

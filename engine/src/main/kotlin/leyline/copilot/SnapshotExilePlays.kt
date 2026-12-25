@@ -98,9 +98,10 @@ internal object SnapshotExilePlays {
         val face =
             when (offer.actionType) {
                 in LAND_PLAYS -> ""
-                ActionType.CastAdventure -> "+nonLand"
+                ActionType.CastAdventure -> "+nonLand+Adventure"
+                ActionType.CastOmen -> "+nonLand+Omen"
                 // On an adventure, only the creature may be cast.
-                else -> "+nonLand+nonAdventure"
+                else -> "+nonLand+nonAdventure+nonOmen"
             }
         val effect = Card(game.nextCardId(), game)
         effect.name = "Play from exile"
