@@ -12,6 +12,7 @@ import forge.card.mana.ManaCost
 import forge.game.Game
 import forge.game.GameActionUtil
 import forge.game.GameObject
+import forge.game.ability.AbilityKey
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.ability.effects.CharmEffect
@@ -1139,27 +1140,64 @@ class ForgeAiPolicy(
             val question = (seatPlayer.controller as? PlayerController)?.openQuestion ?: return null
             return askAi("paysOptionalCost") { question(aiController) }
         }
-        val step = rebuiltUnlessStep(msg) ?: return null
-        val cost = Cost(requestedMana(msg) ?: return null, false)
-        val payers = unlessPayers(step).takeIf { seatPlayer in it } ?: FCollection(seatPlayer)
-        return askAi("paysOptionalCost") { aiPaysUnlessCost(seatPlayer, step, cost, false, payers) }
+        val entry = askingEntry(msg) ?: return null
+        val step = steps(entry).singleOrNull { unlessCost(it)?.hasManaCost() == true }
+        if (step != null) return paysUnlessCost(step, msg)
+        // A trigger's own cost is part of using it, and Forge AI weighs both, floating mana included.
+        val trigger = (entry as? WrappedAbility)?.takeIf { it.asksForMana() } ?: return null
+        return askAi("paysOptionalCost") { aiController.confirmTrigger(trigger) }
     }
 
-    /** The one step on the stack, of the card the payment names, that asks for mana. Null when it lacks what it counters. */
-    private fun rebuiltUnlessStep(msg: GREToClientMessage): SpellAbility? {
-        val source = manaPaymentSource(msg) ?: return null
-        val top = game().stack.firstOrNull { it.spellAbility.hostCard == source }?.spellAbility ?: return null
-        return steps(top)
-            .singleOrNull { step -> unlessCost(step)?.hasManaCost() == true }
-            ?.takeUnless { it.api == ApiType.Counter && it.usesTargeting() && !targetsStack(it) }
+    private fun paysUnlessCost(
+        step: SpellAbility,
+        msg: GREToClientMessage,
+    ): Boolean? {
+        if (step.api == ApiType.Counter && step.usesTargeting() && !targetsStack(step)) return null
+        val payers = unlessPayers(step).takeIf { seatPlayer in it } ?: FCollection(seatPlayer)
+        if (msg.payCostsReq.manaCostCount == 0) {
+            // Floating mana covers it all, so only the wish to pay is left to ask.
+            val whole = unlessCost(step) ?: return null
+            return askAi("paysOptionalCost") {
+                SpellApiToAi.Converter.get(step).willPayUnlessCost(seatPlayer, step, whole, false, payers)
+            }
+        }
+        val cost = Cost(requestedMana(msg) ?: return null, false)
+        return askAi("paysOptionalCost") { withoutFloatingMana { aiPaysUnlessCost(seatPlayer, step, cost, false, payers) } }
     }
+
+    /** Asks [question] with the seat's floating mana set aside: a request names only the mana still missing after it. */
+    private fun <T> withoutFloatingMana(question: () -> T): T {
+        val pool = seatPlayer.manaPool
+        val floating = pool.toList()
+        floating.forEach(pool::removeManaNoEvent)
+        return try {
+            question()
+        } finally {
+            floating.forEach(pool::addManaNoEvent)
+        }
+    }
+
+    /**
+     * The stack entry that asks for mana. A request names it, or the entry the mana saves: from ward, which that
+     * entry set off (protocol: Ward.tax-object), or from a counterspell. A request that floating mana covers names
+     * nothing, and the top of the stack asks.
+     */
+    private fun askingEntry(msg: GREToClientMessage): SpellAbility? {
+        val entries = game().stack.map { it.spellAbility }
+        val requirement = msg.payCostsReq.manaCostList.firstOrNull() ?: return entries.firstOrNull()
+        val named = stackAbilityFor(requirement.objectId) ?: return null
+        return entries.firstOrNull { entry -> entry.getTriggeringObject(AbilityKey.SourceSA) === named || counters(entry, named) } ?: named
+    }
+
+    private fun WrappedAbility.asksForMana(): Boolean =
+        decider == seatPlayer && !isMandatory && wrappedAbility.payCosts?.hasManaCost() == true
+
+    private fun counters(
+        entry: SpellAbility,
+        named: SpellAbility,
+    ): Boolean = steps(entry).any { it.api == ApiType.Counter && it.usesTargeting() && named in it.targets }
 
     private fun targetsStack(step: SpellAbility): Boolean = step.targets.any { it is SpellAbility }
-
-    private fun manaPaymentSource(msg: GREToClientMessage): Card? =
-        msg.payCostsReq.manaCostList
-            .firstOrNull()
-            ?.let { cardForInstance(it.objectId) }
 
     /** The mana [msg] still asks for; null when it holds a requirement Forge has no symbol for. */
     private fun requestedMana(msg: GREToClientMessage): ManaCost? {
