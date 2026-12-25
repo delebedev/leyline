@@ -2,6 +2,7 @@ package leyline.game.mapping
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import leyline.game.state.MonarchDesignationKind
 import leyline.testkit.BoardTest
@@ -29,6 +30,25 @@ class MonarchProjectionTest :
                 second.annotationsList
                     .single { AnnotationType.GainDesignation in it.typeList }
                     .affectedIdsList shouldBe listOf(2)
+            }
+        }
+
+        test("an eliminated player is not the monarch while Forge still names them") {
+            val board = startWithBoard { _, _, _ -> }
+            board.snapshotDiff { board.game.action.becomeMonarch(board.ai, null) }
+
+            // What Forge leaves when the monarch loses and the next player can't become the monarch.
+            val gone =
+                board.snapshotDiff {
+                    board.ai.concede()
+                    board.ai.removeMonarchEffect()
+                }
+
+            assertSoftly {
+                board.ai.isMonarch shouldBe true
+                gone.persistentAnnotationsList.filter(MonarchDesignationKind::matches).shouldBeEmpty()
+                gone.gameObjectsList.filter { it.type == GameObjectType.Emblem }.shouldBeEmpty()
+                gone.diffDeletedPersistentAnnotationIdsList shouldHaveSize 1
             }
         }
     })

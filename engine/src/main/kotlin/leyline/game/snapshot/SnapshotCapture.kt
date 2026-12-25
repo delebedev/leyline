@@ -67,7 +67,8 @@ object SnapshotCapture {
                     ringBearer = player.ringBearer?.takeIf { it.isInPlay && it.controller == player }?.let { ForgeCardId(it.id) },
                     dungeon = DungeonSnapshot.capture(player, bridge),
                     designations = SeatDesignationRules.designationsOf(player),
-                    isMonarch = player.isMonarch,
+                    // Forge still names an eliminated monarch when the next player can't become the monarch.
+                    isMonarch = player.isMonarch && !player.hasLost(),
                     manaPool = ManaSnapshotCapture.capturePool(player, bridge),
                     controllingSeat = player.controllingPlayer?.takeIf { player.isControlled }?.let(bridge::seatOf),
                     companion =

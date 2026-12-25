@@ -15,11 +15,10 @@ import org.slf4j.LoggerFactory
  * One chain, four cases — handled exhaustively here so callers don't reimplement
  * the branches:
  *
- * 1. Named emblems resolve to the universal identity 2. Other [GamePieceType.EFFECT]
- *    engine-bookkeeping surrogates (Puzzle Goal, Monarch,
- *    The Ring, Radiation, City's Blessing, DetachedCardEffect, keywordEffect) have
- *    no client-DB row. Return 0; the projection layer drops them via
- *    `(gamePieceType==EFFECT && grpId==0)`.
+ * 1. Emblems, The Ring and The Monarch included, resolve to the universal emblem identity.
+ *    Other [GamePieceType.EFFECT] engine-bookkeeping surrogates (Puzzle Goal, Radiation,
+ *    City's Blessing, DetachedCardEffect, keywordEffect) have no client-DB row. Return 0;
+ *    the projection layer drops them via `(gamePieceType==EFFECT && grpId==0)`.
  * 2. Token piece-typed cards (`isToken==true`):
  *    - A token that has become a copy of another card (`isCloned`) resolves by the
  *      copied name, unregistered.
