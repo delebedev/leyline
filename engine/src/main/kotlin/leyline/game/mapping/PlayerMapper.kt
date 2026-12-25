@@ -3,6 +3,7 @@ package leyline.game.mapping
 import forge.game.phase.PhaseType
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.SeatSnapshot
+import leyline.game.timer.SeatClock
 import wotc.mtgo.gre.external.messaging.Messages.*
 
 /**
@@ -65,18 +66,16 @@ object PlayerMapper {
             .setStatus(if (seat.eliminated) TeamStatus.Removed_a458 else TeamStatus.InGame_a458)
             .build()
 
-    /** One inactivity timer per seat. */
+    /** One inactivity timer per seat, which nothing moves. */
     fun buildTimers(seats: List<Int>): List<TimerInfo> =
-        seats.map { seat ->
-            TimerInfo
-                .newBuilder()
-                .setTimerId(seat)
-                .setType(TimerType.Inactivity_a5e2)
-                .setDurationSec(1020)
-                .setRunning(seat == 2)
-                .setBehavior(TimerBehavior.Timeout_a3cd)
-                .setWarningThresholdSec(990)
-                .build()
+        seats.flatMap { seat ->
+            SeatClock.inactivityOnly(seat).timers.map {
+                it
+                    .info(0)
+                    .toBuilder()
+                    .setRunning(seat == 2)
+                    .build()
+            }
         }
 
     fun mapPhase(phase: PhaseType?): Phase =

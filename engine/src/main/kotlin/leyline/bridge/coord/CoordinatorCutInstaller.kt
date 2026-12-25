@@ -83,7 +83,10 @@ internal data class CommittedOutputBatch(
     val batchIndex: Int,
     val messages: List<GREToClientMessage>,
     val viewerIndex: Int = 0,
-    /** The timers at this moment. Null without clocks. */
+    /**
+     * The timers when this was committed. Null without clocks, and for initial output sent again, whose
+     * timers [MatchCutCoordinator.drain] reads at delivery.
+     */
     val clocks: ClockReading? = null,
 )
 

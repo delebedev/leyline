@@ -24,6 +24,7 @@ import leyline.game.state.GameBridge
 import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionViewer
 import leyline.game.state.ProjectionViewerRole
+import leyline.game.timer.SeatClock
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
@@ -62,7 +63,13 @@ internal class MatchCutCoordinator(
     )
 
     internal val feedLock = Any()
-    private val acceptedActions = ConcurrentHashMap<SeatId, ClientToGREMessage>()
+
+    private data class AcceptedAction(
+        val response: ClientToGREMessage,
+        val clock: SeatClock?,
+    )
+
+    private val acceptedActions = ConcurrentHashMap<SeatId, AcceptedAction>()
     internal val deliverySignal = MatchDeliverySignal()
     private val feeds = mutableMapOf<SeatId, ViewerFeed>()
     private val viewers = linkedMapOf<SeatId, ProjectionViewer>()
@@ -203,7 +210,7 @@ internal class MatchCutCoordinator(
         seatId: SeatId,
         response: ClientToGREMessage,
     ) {
-        acceptedActions[seatId] = response
+        acceptedActions[seatId] = AcceptedAction(response, clocks.answeredClock(seatId))
     }
 
     /**
@@ -213,8 +220,11 @@ internal class MatchCutCoordinator(
      * player needs this to see why nothing happened.
      */
     fun publishUnpayableCost(seatId: SeatId) {
-        val response = acceptedActions.remove(seatId) ?: return
-        publishIllegalRequest(seatId, response, FailureReason.UnpayableCost)
+        val accepted = acceptedActions.remove(seatId) ?: return
+        synchronized(feedLock) {
+            publishIllegalRequest(seatId, accepted.response, FailureReason.UnpayableCost)
+            accepted.clock?.let { clocks.undone(seatId, it) }
+        }
     }
 
     fun updateDeclaration(

@@ -29,8 +29,15 @@ internal class MatchClocks(
     private var clocks = emptyMap<SeatId, SeatClock>()
     private val asked = mutableSetOf<SeatId>()
 
-    /** The clocks of a seat whose answer is being handled, to go back to if that answer settles nothing. */
-    private val beforeAnswer = mutableMapOf<SeatId, SeatClock>()
+    /** What to go back to if the answer being handled settles nothing. */
+    private data class BeforeAnswer(
+        /** Stopped at the moment the answer arrived. */
+        val clock: SeatClock,
+        /** The mulligan question answered, because Forge can ask the next one while this answer is handled. */
+        val mulliganPrompt: Int?,
+    )
+
+    private val beforeAnswer = mutableMapOf<SeatId, BeforeAnswer>()
 
     val enabled: Boolean
         get() = owner.bridge.engineSettings.timer != MatchTimers.Off
@@ -62,7 +69,7 @@ internal class MatchClocks(
         synchronized(owner.feedLock) {
             if (ready() && seatId in asked) {
                 val clock = clocks.getValue(seatId)
-                beforeAnswer[seatId] = clock
+                beforeAnswer[seatId] = BeforeAnswer(clock.withdrawn(now()), openMulliganPrompt(seatId))
                 settled(seatId, clock.answered())
             }
         }
@@ -75,10 +82,25 @@ internal class MatchClocks(
         }
     }
 
-    /** The answer being handled was refused. Sending the same request again does not give new time. */
+    /** The answer being handled was refused. Asking again, now or in a moment, does not give new time. */
     fun refused(seatId: SeatId) {
         check(Thread.holdsLock(owner.feedLock)) { "Clock change requires coordinator feed ownership" }
+        val before = beforeAnswer[seatId] ?: return
         goOnIfStillAsked(seatId)
+        if (seatId !in asked) update(seatId) { before.clock }
+    }
+
+    /** The clock of the request that the answer being handled belongs to, for [undone]. */
+    fun answeredClock(seatId: SeatId): SeatClock? = synchronized(owner.feedLock) { beforeAnswer[seatId]?.clock }
+
+    /** An answer that was accepted could not be carried out, so its request comes back with the time it had used. */
+    fun undone(
+        seatId: SeatId,
+        clock: SeatClock,
+    ) {
+        synchronized(owner.feedLock) {
+            if (seatId !in asked) update(seatId) { clock }
+        }
     }
 
     /** The open request to [seatId] is gone without an answer. */
@@ -104,8 +126,8 @@ internal class MatchClocks(
 
     private fun goOnIfStillAsked(seatId: SeatId) {
         val before = beforeAnswer.remove(seatId) ?: return
-        if (!isAsked(seatId)) return
-        update(seatId) { before }
+        if (!isAsked(seatId, before.mulliganPrompt)) return
+        update(seatId) { before.clock }
         requested(seatId)
     }
 
@@ -139,20 +161,32 @@ internal class MatchClocks(
         return clocks.isNotEmpty()
     }
 
-    private fun isAsked(seatId: SeatId): Boolean =
+    private fun isAsked(
+        seatId: SeatId,
+        mulliganPrompt: Int?,
+    ): Boolean =
         owner.gameOver.committed() == null &&
+            !owner.bridge.departure(seatId).left &&
             (
                 owner.actions.reconnectHorizon(seatId) != null ||
-                    owner.promptRuntimes(seatId).reconnectHorizonLocked(seatId) != null ||
-                    owner.deferredCast.reconnectHorizonLocked(seatId) != null ||
-                    owner.bridge.mulliganBridge(seatId).awaitsAnswer()
+                    owner.lifecycle.pendingPrompt(seatId) != null ||
+                    (mulliganPrompt != null && mulliganPrompt == openMulliganPrompt(seatId))
             )
 
-    /** The server chooses the starting player itself, so that request waits for nobody. */
+    private fun openMulliganPrompt(seatId: SeatId) = owner.bridge.mulliganBridge(seatId).unansweredPrompt()
+
+    /**
+     * The server chooses the starting player itself, so that request waits for nobody. A `PromptReq` only
+     * tells something, such as the result of a coin flip.
+     */
     private fun List<GREToClientMessage>.asks(seatId: SeatId) =
         any {
             it.type in PROMPT_GRE_TYPES &&
-                it.type != GREMessageType.ChooseStartingPlayerReq_695e &&
+                it.type !in ASKS_NOTHING &&
                 seatId.value in it.systemSeatIdsList
         }
+
+    private companion object {
+        val ASKS_NOTHING = setOf(GREMessageType.ChooseStartingPlayerReq_695e, GREMessageType.PromptReq)
+    }
 }
