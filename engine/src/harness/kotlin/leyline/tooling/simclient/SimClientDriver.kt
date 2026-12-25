@@ -344,13 +344,20 @@ class SimClientDriver(
      * Ends the game's log collection.
      */
     internal fun addRecordedState(stats: GameStats): GameStats {
-        val stall = readRecorded { stalledPrompt?.let { SimStallPrompt(it, stalledFingerprint) } ?: promptLedger.stallPrompt() }
+        val stall =
+            readRecorded {
+                stalledPrompt?.let { SimStallPrompt(it, stalledFingerprint) }
+                    ?: promptLedger.stallPrompt(answered = harness.messagesBeforeLatestAnswer)
+            }
+        val logs = tap.stopAndDrain()
         return stats.copy(
             iterations = iterations,
             stalledPrompt = stall?.prompt,
             stalledFingerprint = stall?.fingerprint,
             promptProgressSamples = promptProgress.snapshot(),
-            warnsByLogger = tap.stopAndDrain().warnsByLogger,
+            warnsByLogger = logs.warnsByLogger,
+            errorsByType = mergeCounts(stats.errorsByType, logs.errorsByType),
+            logErrorSamples = logs.errorSamples,
             decisionOutcomes = readRecorded { attemptLedger.stats().outcomes }.orEmpty(),
         )
     }

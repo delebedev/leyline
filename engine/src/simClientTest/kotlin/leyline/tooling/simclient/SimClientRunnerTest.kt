@@ -142,6 +142,7 @@ class SimClientRunnerTest :
                         gameLogOverride = { log ->
                             StoppingLog(log, bundles = 10) {
                                 LoggerFactory.getLogger("test.midgame").warn("stopping")
+                                LoggerFactory.getLogger("test.midgame").error("crashed", ArithmeticException("midway"))
                                 if (reason == "exception") error("log failure midway")
                                 CountDownLatch(1).await()
                             }
@@ -150,6 +151,7 @@ class SimClientRunnerTest :
 
                 val stats = result.rows.single().stats
                 val json = Json.parseToJsonElement(outDir.resolve("forest-only-s42.stats.json").readText()).jsonObject
+                val endedBy = if (reason == "exception") "java.lang.IllegalStateException" else "java.util.concurrent.TimeoutException"
                 withClue(reason) {
                     assertSoftly {
                         stats.completionReason shouldBe reason
@@ -159,6 +161,8 @@ class SimClientRunnerTest :
                         stats.stalledFingerprint.orEmpty() shouldContain "Pass"
                         stats.promptProgressSamples.shouldNotBeEmpty()
                         stats.warnsByLogger["test.midgame"] shouldBe 1
+                        stats.errorsByType shouldBe mapOf(endedBy to 1, "java.lang.ArithmeticException" to 1)
+                        stats.logErrorSamples.single() shouldContain "ArithmeticException: midway"
                         stats.decisionOutcomes.getOrDefault("progress", 0) shouldBeGreaterThan 0
                         json.getValue("iterations").jsonPrimitive.content shouldBe stats.iterations.toString()
                         json.getValue("promptProgressSamples").jsonArray shouldHaveSize stats.promptProgressSamples.size
