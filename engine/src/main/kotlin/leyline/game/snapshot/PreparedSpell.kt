@@ -28,8 +28,8 @@ import leyline.game.data.CardRepository
  *    shape diverges from the Forge piece-type classification.
  *
  * This module concentrates the "Forge says X, protocol means Y" reasoning into
- * one place. Consumers ([SnapshotCapture], [GrpIdResolver]) each call one
- * function instead of repeating the state-name guards inline.
+ * one place. Consumers (`SnapshotCapture`, `GrpIdResolver`,
+ * `GameEventCollector`) each call one function instead of repeating the state-name guards inline.
  *
  * ## Generalization
  *
@@ -90,8 +90,7 @@ object PreparedSpell {
             .getOriginalState(CardStateName.Original)
             ?.name
             ?.let(cards::findGrpIdByName)
-            ?.let(cards::findLinkedFaces)
-            ?.singleOrNull { cards.findNameByGrpId(it) == card.name }
+            ?.let { cards.findLinkedFaceByName(it, card.name) }
             ?: cards.findGrpIdByName(card.name)
             ?: cards.findGrpIdByNameAnyFace(card.name)
     }

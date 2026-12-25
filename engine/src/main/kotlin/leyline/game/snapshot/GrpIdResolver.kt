@@ -217,8 +217,7 @@ object GrpIdResolver {
             val parentName = card.getOriginalState(forge.card.CardStateName.Original)?.name
             val parentGrpId = parentName?.let(cards::findGrpIdByName)
             parentGrpId
-                ?.let(cards::findLinkedFaces)
-                ?.singleOrNull { cards.findNameByGrpId(it) == card.name }
+                ?.let { cards.findLinkedFaceByName(it, card.name) }
                 ?.let { return it }
         }
 

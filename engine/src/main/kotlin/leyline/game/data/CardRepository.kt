@@ -99,6 +99,12 @@ interface CardRepository {
     /** Linked face grpIds for multi-face cards and derived forms. */
     fun findLinkedFaces(grpId: Int): List<Int> = findByGrpId(grpId)?.linkedFaceGrpIds ?: emptyList()
 
+    /** The one face linked to [parentGrpId] that is named [faceName], or null. */
+    fun findLinkedFaceByName(
+        parentGrpId: Int,
+        faceName: String,
+    ): Int? = findLinkedFaces(parentGrpId).singleOrNull { findNameByGrpId(it) == faceName }
+
     /**
      * Look up one ability's GRE metadata.
      *
