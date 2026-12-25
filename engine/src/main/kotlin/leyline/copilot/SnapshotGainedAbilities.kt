@@ -8,8 +8,10 @@ import forge.game.card.CounterEnumType
 import forge.game.keyword.Keyword
 import forge.game.spellability.SpellAbility
 import leyline.game.codes.DetailKeys
+import leyline.game.data.CardData
 import leyline.game.data.EvergreenKeywords
 import leyline.game.mapping.ZoneMapper
+import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -100,7 +102,7 @@ internal object SnapshotGainedAbilities {
     ): List<Int> {
         val activated = activatedAbilities(card, effect)
         if (effect.hasParam("Triggers") || effect.hasParam("staticAbilities")) return listOfNotNull(onlyGrant(bridge, card))
-        return activated.mapNotNull { bridge.resolveAbilityIdentity(card, it)?.abilityGrpId }
+        return activated.mapNotNull { abilityGrpId(bridge, it) }
     }
 
     /** The catalog id of the trigger or static ability a Saga gives itself, known where the catalog lists no other grant. */
@@ -108,8 +110,7 @@ internal object SnapshotGainedAbilities {
         bridge: GameBridge,
         card: Card,
     ): Int? =
-        bridge.cardRepository
-            .findByGrpId(bridge.resolveGrpId(card))
+        cardData(bridge, card)
             ?.hiddenAbilityIds
             ?.singleOrNull()
             ?.first
@@ -128,7 +129,7 @@ internal object SnapshotGainedAbilities {
         bridge: GameBridge,
         card: Card,
         chapter: Int,
-    ): Int? = bridge.cardRepository.findByGrpId(bridge.resolveGrpId(card))?.let { ZoneMapper.chapterGrpIdFromCardData(it, chapter) }
+    ): Int? = cardData(bridge, card)?.let { ZoneMapper.chapterGrpIdFromCardData(it, chapter) }
 
     /** The instance and ability ids of the abilities the state says a permanent has gained. */
     private fun namedAbilities(gsm: GameStateMessage): Set<Pair<Int, Int>> =
@@ -165,7 +166,8 @@ internal object SnapshotGainedAbilities {
             namedAbilities(gsm).filter { (id, abilityId) ->
                 cards[id]?.isInPlay == true && EvergreenKeywords.fromAbilityId(abilityId) == null
             }
-        val lost = if (gained.isEmpty()) emptySet() else gained - rebuiltGrants(bridge, cards)
+        val rebuilt = gained.map { it.first }.distinct().associateWith { rebuiltGrants(bridge, cards.getValue(it)) }
+        val lost = gained.filterNot { (id, abilityId) -> abilityId in rebuilt.getValue(id) }
         val uncertain = lost.mapTo(sortedSetOf()) { it.first } + uncertainSagas
         return SnapshotFidelityFeature(
             "gained_abilities",
@@ -179,28 +181,31 @@ internal object SnapshotGainedAbilities {
         )
     }
 
-    /** The instance and ability ids of the grants this board has now. */
+    /** The catalog ids of the abilities and keywords [card] has gained on this board, from the cards that grant them. */
     private fun rebuiltGrants(
-        bridge: GameBridge,
-        cards: Map<Int, Card>,
-    ): Set<Pair<Int, Int>> {
-        val facts = bridge.materializeEffectProjectionFacts()
-        val abilities = facts.grantedAbilityEntries.map { it.forgeCardId to it.abilityGrpId }
-        val keywords = facts.keywordEntries.mapNotNull { entry -> entry.abilityGrpId?.let { entry.forgeCardId to it } }
-        val derived = (abilities + keywords).map { (card, abilityId) -> bridge.getOrAllocInstanceId(card).value to abilityId }
-        // The facts leave out what no static ability grants.
-        val resolved = cards.flatMap { (id, card) -> addedAbilities(bridge, card).map { id to it } }
-        return (derived + resolved).toSet()
-    }
-
-    private fun addedAbilities(
         bridge: GameBridge,
         card: Card,
     ): List<Int> {
         val added = card.changedCardTraits.values().filterIsInstance<CardTraitChanges>()
-        val activated = added.flatMap { it.getAbilities() }.mapNotNull { bridge.resolveAbilityIdentity(card, it)?.abilityGrpId }
+        val activated = added.flatMap { it.getAbilities() }.mapNotNull { abilityGrpId(bridge, it) }
+        val keywords =
+            card.changedCardKeywords
+                .values()
+                .flatMap { it.keywords }
+                .mapNotNull { bridge.grantedKeywordAbilityGrpId(it, bridge::cardGrpId) }
         val gaveItselfAnother =
             added.any { it.getTriggers().isNotEmpty() || it.getStaticAbilities().isNotEmpty() } && selfChangingChapters(card).isNotEmpty()
-        return if (gaveItselfAnother) activated + listOfNotNull(onlyGrant(bridge, card)) else activated
+        return activated + keywords + if (gaveItselfAnother) listOfNotNull(onlyGrant(bridge, card)) else emptyList()
     }
+
+    /** Uses the read-only card lookup: rebuilt tokens and face-down cards often have no catalog card. */
+    private fun abilityGrpId(
+        bridge: GameBridge,
+        ability: SpellAbility,
+    ): Int? = AbilityRegistry.resolveSpellAbility(ability, { cardData(bridge, it) }, bridge::abilityRegistryFor)?.abilityGrpId
+
+    private fun cardData(
+        bridge: GameBridge,
+        card: Card,
+    ): CardData? = bridge.cardGrpId(card)?.let(bridge.cardRepository::findByGrpId)
 }

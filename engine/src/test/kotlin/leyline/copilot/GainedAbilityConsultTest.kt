@@ -6,6 +6,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
+import leyline.DevCheck
 import leyline.bridge.types.EffectId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
@@ -18,6 +19,8 @@ import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 
 /** Abilities Urza's Saga gives itself are there on a rebuilt board, as they are in the running game. */
@@ -268,5 +271,47 @@ class GainedAbilityConsultTest :
 
             lost(tapForElf) shouldBe emptyList()
             lost(tapForElf, 999_999) shouldBe listOf(goblin)
+        }
+
+        val shapes =
+            listOf<Pair<String, GameObjectInfo.Builder.() -> Unit>>(
+                "token copy" to { setType(GameObjectType.Token).setIsCopy(true) },
+                "face-down card" to { setIsFacedown(true) },
+            )
+        for ((shape, change) in shapes) {
+            session(
+                "Reading gained abilities looks up no catalog card for a rebuilt $shape",
+                puzzle =
+                    board("Mountain", "Raging Goblin|Id:9;Presence of Gond|AttachedTo:9;Hill Giant|Id:5;Presence of Gond|AttachedTo:5"),
+                forgeCatalog = true,
+            ) {
+                val goblin = human.battlefield.iid("Raging Goblin")
+                val giant = human.battlefield.iid("Hill Giant")
+                val tapForElf =
+                    bridge
+                        .materializeGrantedAbilityEntries()
+                        .map { it.abilityGrpId }
+                        .distinct()
+                        .single()
+
+                /** The reported permanents when the giant is that; a lookup that finds nothing throws. */
+                fun read(vararg named: Int): List<Int> {
+                    val gsm = state().toBuilder()
+                    gsm.gameObjectsBuilderList.single { it.instanceId == giant }.change()
+                    named.forEach { gsm.addAllPersistentAnnotations(gained(it, tapForElf)) }
+                    val (strict, strictPass) = DevCheck.strict to DevCheck.strictPass
+                    DevCheck.init(strict = true, strictPass = strictPass)
+                    return try {
+                        rebuilt(gsm.build(), read = ::reported)
+                    } finally {
+                        DevCheck.init(strict = strict, strictPass = strictPass)
+                    }
+                }
+
+                assertSoftly {
+                    read(goblin) shouldBe emptyList()
+                    read(goblin, giant) shouldBe emptyList()
+                }
+            }
         }
     })
