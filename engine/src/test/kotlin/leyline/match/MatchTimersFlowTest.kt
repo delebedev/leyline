@@ -230,7 +230,7 @@ class MatchTimersFlowTest :
                 val (leaver, _) = match.awaitGre { it.hasActionsAvailableReq() }
                 val coordinator = match.bridge.cutCoordinator
                 time.addAndGet(5_000)
-                synchronized(coordinator.feedLock) {
+                match.whileNothingIsCommitted(leaver) {
                     match.concede(leaver)
                     val timers = coordinator.clocks.reading()!!.timers
                     timers.filter { it.runningSinceMs != null }.map { it.id } shouldBe listOf(3)
@@ -549,10 +549,9 @@ class MatchTimersFlowTest :
                 time.addAndGet(2_000)
                 match.bridge.cutCoordinator.clocks
                     .checkDeadline()
-                for (viewer in 1..2) {
-                    val (_, message) = match.awaitGre(viewer) { it.hasTimerStateMessage() }
-                    message.timerStateMessage.seatId shouldBe asked
-                }
+                val told = List(2) { match.awaitGre { it.hasTimerStateMessage() } }
+                told.map { (viewer, _) -> viewer }.toSet() shouldBe setOf(1, 2)
+                told.map { (_, message) -> message.timerStateMessage.seatId }.toSet() shouldBe setOf(asked)
             }
         }
 
