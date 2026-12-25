@@ -452,9 +452,9 @@ grouped by family, then by entity.
   - Leyline: `engine.timer` is `off` by default. The timers of both seats are
     then fixed rows, always marked running for seat 2, and nothing runs out.
   - Owner: `PlayerMapper.buildTimers`, `MatchClocks`
-- **`diverges`** — [Timers.seat-runs](stream/timers.md#Timers.seat-runs), with `engine.timer = "inactivity"`
-  - Contract: only a seat with an open request has a running clock, and
-    `Inactivity` runs while a seat chooses the starting player.
+- **`diverges`** — [Timers.open-request](stream/timers.md#Timers.open-request), with `engine.timer = "inactivity"`
+  - Contract: only a seat with an open request has a running clock, also
+    while it chooses the starting player.
   - Leyline: a computer seat gets no requests, so its timer runs while no
     person is asked. `ChooseStartingPlayerReq` starts no clock, because the
     server chooses the starting player itself.

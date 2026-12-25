@@ -90,19 +90,6 @@ internal class MatchClocks(
         if (seatId !in asked) update(seatId) { before.clock }
     }
 
-    /** The clock of the request that the answer being handled belongs to, for [undone]. */
-    fun answeredClock(seatId: SeatId): SeatClock? = synchronized(owner.feedLock) { beforeAnswer[seatId]?.clock }
-
-    /** An answer that was accepted could not be carried out, so its request comes back with the time it had used. */
-    fun undone(
-        seatId: SeatId,
-        clock: SeatClock,
-    ) {
-        synchronized(owner.feedLock) {
-            if (seatId !in asked) update(seatId) { clock }
-        }
-    }
-
     /** The open request to [seatId] is gone without an answer. */
     fun withdrawn(seatId: SeatId) {
         synchronized(owner.feedLock) {

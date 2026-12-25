@@ -24,7 +24,6 @@ import leyline.game.state.GameBridge
 import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionViewer
 import leyline.game.state.ProjectionViewerRole
-import leyline.game.timer.SeatClock
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
@@ -64,12 +63,7 @@ internal class MatchCutCoordinator(
 
     internal val feedLock = Any()
 
-    private data class AcceptedAction(
-        val response: ClientToGREMessage,
-        val clock: SeatClock?,
-    )
-
-    private val acceptedActions = ConcurrentHashMap<SeatId, AcceptedAction>()
+    private val acceptedActions = ConcurrentHashMap<SeatId, ClientToGREMessage>()
     internal val deliverySignal = MatchDeliverySignal()
     private val feeds = mutableMapOf<SeatId, ViewerFeed>()
     private val viewers = linkedMapOf<SeatId, ProjectionViewer>()
@@ -163,10 +157,20 @@ internal class MatchCutCoordinator(
         invalid: ClientToGREMessage,
         reason: FailureReason,
     ) {
+        synchronized(feedLock) {
+            clocks.refused(seatId)
+            commitIllegalRequest(seatId, invalid, reason)
+        }
+    }
+
+    private fun commitIllegalRequest(
+        seatId: SeatId,
+        invalid: ClientToGREMessage,
+        reason: FailureReason,
+    ) {
         registerViewer(seatId)
         synchronized(feedLock) {
             ensureOpen()
-            clocks.refused(seatId)
             val prior = bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
             val message =
@@ -210,21 +214,19 @@ internal class MatchCutCoordinator(
         seatId: SeatId,
         response: ClientToGREMessage,
     ) {
-        acceptedActions[seatId] = AcceptedAction(response, clocks.answeredClock(seatId))
+        acceptedActions[seatId] = response
     }
 
     /**
      * Tell [seatId] that the priority action it chose was rolled back because its
      * mana cost could not be paid, echoing the `PerformActionResp` that chose it.
-     * The engine republishes the same action window after this message, so the
-     * player needs this to see why nothing happened.
+     * The engine offers priority again after this message, so the player needs
+     * this to see why nothing happened. The answers themselves were accepted, so
+     * the clock starts again.
      */
     fun publishUnpayableCost(seatId: SeatId) {
-        val accepted = acceptedActions.remove(seatId) ?: return
-        synchronized(feedLock) {
-            publishIllegalRequest(seatId, accepted.response, FailureReason.UnpayableCost)
-            accepted.clock?.let { clocks.undone(seatId, it) }
-        }
+        val response = acceptedActions.remove(seatId) ?: return
+        commitIllegalRequest(seatId, response, FailureReason.UnpayableCost)
     }
 
     fun updateDeclaration(

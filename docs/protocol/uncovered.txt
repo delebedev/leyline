@@ -493,7 +493,6 @@ TemporaryPermanent.reissue-deletes-old
 Timers.delay-expiry
 Timers.delay-first
 Timers.forced-answer
-Timers.inactivity-reset
 Timers.loss-reason
 Timers.pip-turn-end
 Timers.server-behaviors

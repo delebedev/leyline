@@ -218,6 +218,9 @@ elapsed times and counts, and the open request again.
 
 - <a id="Timers.seat-runs"></a>**Timers.seat-runs.** A timer ID `MUST` appear
   in the `timerIds` of at most one seat.
+- <a id="Timers.open-request"></a>**Timers.open-request.** A seat's clock `MUST`
+  run only while that seat has an open request. That includes the choice of the
+  starting player.
 - <a id="Timers.state-message-seat"></a>**Timers.state-message-seat.** Every
   timer in a `TimerStateMessage` `MUST` be listed in the `timerIds` of the
   seat named by its `seatId`.

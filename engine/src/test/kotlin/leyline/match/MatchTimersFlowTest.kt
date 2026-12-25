@@ -59,6 +59,7 @@ class MatchTimersFlowTest :
                             timers.keys shouldBe setOf(1, 2)
                             timers.values.map { Triple(it.type, it.durationSec, it.behavior) }.toSet() shouldBe
                                 setOf(Triple(TimerType.Inactivity_a5e2, 1020, TimerBehavior.Timeout_a3cd))
+                            // protocol: Timers.open-request
                             timers.values.filter { it.running }.map { it.timerId } shouldBe listOf(seat)
                             timers.values.map { it.elapsedMs }.toSet() shouldBe setOf(0)
                         }
@@ -134,7 +135,7 @@ class MatchTimersFlowTest :
             }
         }
 
-        test("a cost that cannot be paid gives no new time, asked again or taken back") {
+        test("a refused cost gives no new time, and an accepted one does even when the payment then fails") {
             match(MatchTimers.Inactivity, deck = "60 Gut Shot").use { match ->
                 val time = match.stopTime()
                 match.keepAll()
@@ -162,9 +163,12 @@ class MatchTimersFlowTest :
                 time.addAndGet(20_000)
                 match.reply(seat, targets, selectTargetsResp(listOf(3 - seat)))
                 val (_, chosen) = match.awaitGre(seat) { it.hasSelectTargetsReq() }
+                time.addAndGet(3_000)
                 match.reply(seat, chosen, submitTargetsReq())
                 val (_, priorityAgain) = match.awaitGre(seat) { it.hasActionsAvailableReq() }
-                match.running(seat, priorityAgain) shouldBe listOf(seat to 5_000)
+                match.greHistory(seat).count { it.type == GREMessageType.IllegalRequest } shouldBe 2
+                // protocol: Timers.inactivity-reset
+                match.running(seat, priorityAgain) shouldBe listOf(seat to 0)
             }
         }
 
