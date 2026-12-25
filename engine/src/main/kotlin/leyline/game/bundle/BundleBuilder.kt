@@ -2648,50 +2648,6 @@ class BundleBuilder(
     }
 
     /**
-     * Timer start: sends [TimerStateMessage] (GRE type 56) with Decision timer running.
-     * Sent on priority grant — the client shows a rope countdown.
-     */
-    fun timerStart(
-        counter: LogicalSequencePlanner,
-        durationSec: Int = 30,
-    ): BundleResult = buildTimerBundle(counter, running = true, durationSec = durationSec)
-
-    /**
-     * Timer stop: sends [TimerStateMessage] with running=false.
-     * Sent when client responds to an action (pass/cast/play).
-     */
-    fun timerStop(
-        counter: LogicalSequencePlanner,
-        durationSec: Int = 30,
-    ): BundleResult = buildTimerBundle(counter, running = false, durationSec = durationSec)
-
-    private fun buildTimerBundle(
-        counter: LogicalSequencePlanner,
-        running: Boolean,
-        durationSec: Int,
-    ): BundleResult {
-        val timer =
-            TimerStateMessage
-                .newBuilder()
-                .setSeatId(seatId)
-                .addTimers(
-                    TimerInfo
-                        .newBuilder()
-                        .setTimerId(1)
-                        .setType(TimerType.Decision)
-                        .setDurationSec(durationSec)
-                        .setElapsedSec(0)
-                        .setRunning(running)
-                        .setBehavior(TimerBehavior.Timeout_a3cd),
-                ).build()
-        val msg =
-            makeGRE(GREMessageType.TimerStateMessage_695e, counter.currentGsId(), counter.nextMsgId()) {
-                it.timerStateMessage = timer
-            }
-        return BundleResult(listOf(msg))
-    }
-
-    /**
      * Builds the empty diff echo used after content GSMs prepared by
      * [compilePlaybackCut], [optionalInteractionBundle], [prepareSearchWindow],
      * and [preparePhaseTransitionDiff]. Other prompt materializers return their

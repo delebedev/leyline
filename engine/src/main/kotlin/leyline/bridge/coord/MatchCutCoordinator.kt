@@ -53,6 +53,7 @@ internal class MatchCutCoordinator(
         val builder: BundleBuilder,
         val queue: ArrayDeque<CommittedOutputBatch> = ArrayDeque(),
         val stateChain: RecipientStateChain = RecipientStateChain(),
+        val timers: RecipientTimers = RecipientTimers(),
         var requestedCut: PlaybackCutRequest? = null,
         var pendingCut: PendingCut? = null,
         var beforeBatchEnqueue: ((Int, List<GREToClientMessage>) -> Unit)? = null,
@@ -65,6 +66,7 @@ internal class MatchCutCoordinator(
     internal val deliverySignal = MatchDeliverySignal()
     private val feeds = mutableMapOf<SeatId, ViewerFeed>()
     private val viewers = linkedMapOf<SeatId, ProjectionViewer>()
+    internal val clocks = MatchClocks(this)
     internal val cutInstaller = CoordinatorCutInstaller(this)
     internal val syncOnly = MatchSyncOnlyRuntime(this)
     internal val gameOver = MatchGameOverRuntime(this)
@@ -157,6 +159,7 @@ internal class MatchCutCoordinator(
         registerViewer(seatId)
         synchronized(feedLock) {
             ensureOpen()
+            clocks.refused(seatId)
             val prior = bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
             val message =
@@ -406,6 +409,7 @@ internal class MatchCutCoordinator(
             check(feeds.isEmpty()) { "Cannot reset coordinator with registered viewers" }
             terminal.reset()
             gameOver.reset()
+            clocks.reset()
             actions.reset()
             deferredCast.discard()
             allPromptRuntimes().forEach { it.reset() }
@@ -562,7 +566,10 @@ internal class MatchCutCoordinator(
                             break
                         }
                     }
-                    add(feed.stateChain.link(queue.removeFirstOrNull()?.messages ?: break))
+                    queue.removeFirst()
+                    val linked = feed.stateChain.link(batch.messages)
+                    val reading = batch.clocks ?: clocks.reading()
+                    add(if (reading == null) linked else feed.timers.stamp(linked, reading))
                 }
             }
         }

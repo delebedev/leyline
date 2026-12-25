@@ -435,6 +435,16 @@ class MatchConnection(
             return
         }
 
+        val bridge = (session as? MatchSession)?.gameBridge
+        if (bridge != null && greMsg.type !in NEVER_ANSWERS) {
+            bridge.cutCoordinator.clocks.answering(SeatId(seatId)) { dispatchCurrentGREMessage(greMsg) }
+        } else {
+            dispatchCurrentGREMessage(greMsg)
+        }
+    }
+
+    @Suppress("ElseCaseInsteadOfExhaustiveWhen")
+    private fun dispatchCurrentGREMessage(greMsg: ClientToGREMessage) {
         if (greMsg.type != ClientMessageType.ConnectReq_097b) {
             val admission = (session as? MatchSession)?.admitSettled(greMsg)
             if (admission != null && admission != SettledPromptAdmission.NotOwned) return

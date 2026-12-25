@@ -174,6 +174,7 @@ internal class MatchGameOverRuntime(
                     nextState = terminal.transition.nextState.copy(revision = initialProjection.revision + 1),
                     acknowledgements = pending?.transition?.acknowledgements ?: terminal.transition.acknowledgements,
                 )
+            owner.clocks.finish()
             owner.cutInstaller.install(
                 cut =
                     PreparedCut.prepareForViewers(

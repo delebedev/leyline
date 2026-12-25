@@ -49,7 +49,7 @@ Rows are grouped by family and sorted by entity name.
 | [IdentityAndZones](model/identity-and-zones.md) | `ZoneIds`, `ZoneMapper`, `StateZoneProjection`, `ZoneHandoffProjection`, `StateMapper`, `StateProjectionCompiler` | `partial` |
 | [Messages](stream/messages.md) | `InvariantChecker`, `RecipientStateChain`, `BundleBuilder`, `GsmBuilder`, `StateMapper`, `LifecycleMessageMaterializer`, `MatchLifecycleRuntime`, `SettledPromptOwner`, `MatchConnection` | `partial` |
 | [Priority](stream/priority.md) | `PriorityPolicyRuntime`, `PriorityLoopCoordinator`, `MatchCutCoordinator`, `MatchActionWindowRuntime` | `partial` |
-| [Timers](stream/timers.md) | `PlayerMapper.buildTimers`, `BundleBuilder.timerStart`, `BundleBuilder.timerStop` | `partial` |
+| [Timers](stream/timers.md) | `SeatClock`, `MatchClocks`, `RecipientTimers`, `PlayerMapper.buildTimers` | `partial` |
 
 ### Objects
 
@@ -447,30 +447,23 @@ grouped by family, then by entity.
 
 #### Timers
 
-- **`diverges`** — [Timers.state-message-seat](stream/timers.md#Timers.state-message-seat)
-  - Contract: every timer in a `TimerStateMessage` is one of the named seat's
-    `timerIds`.
-  - Leyline: the priority timer message always uses timer ID `1`. Seat 2's
-    `timerIds` is `[2]`, so the message names seat 1's timer.
-  - Owner: `BundleBuilder.timerStart`, `BundleBuilder.timerStop`
-- **`diverges`** — [Timers.set-inactivity-only](stream/timers.md#Timers.set-inactivity-only), extra timer type
-  - Contract: a bot match or direct challenge has one `Inactivity` timer per
-    seat and no other timer.
-  - Leyline: with `engine.timer` on, also sends a `Decision` timer of 30
-    seconds with behavior `Timeout`. The `Inactivity` timer in GSMs is always
-    marked running for seat 2 and never advances or runs out.
-  - Owner: `BundleBuilder.timerStart`, `PlayerMapper.buildTimers`
+- **`diverges`** — [Timers.set-inactivity-only](stream/timers.md#Timers.set-inactivity-only), clocks off
+  - Contract: the seat that is asked has the running timer.
+  - Leyline: `engine.timer` is `off` by default. The timers of both seats are
+    then fixed rows, always marked running for seat 2, and nothing runs out.
+    With `inactivity` they run as the contract says.
+  - Owner: `PlayerMapper.buildTimers`, `MatchClocks`
 - **`absent`** — [Timers.set-turn-clock](stream/timers.md#Timers.set-turn-clock) and everything that depends on turn clocks
   - Contract: turn-clock formats run delay and turn clocks, add time, save and
     spend timeouts, and carry the policy values.
   - Leyline: has no turn clocks, never sends `TimeoutMessage` and sets none of
     `maxTimeoutCount`, `maxPipCount` or `timeoutDurationSec`.
-  - Owner: `PlayerMapper.buildTimers`
-- **`absent`** — [Timers.loss-reason](stream/timers.md#Timers.loss-reason) and [Timers.inactivity-reset](stream/timers.md#Timers.inactivity-reset)
+  - Owner: `SeatClock`, `MatchClocks`
+- **`absent`** — [Timers.loss-reason](stream/timers.md#Timers.loss-reason)
   - Contract: a silent seat loses with reason `Timeout`.
-  - Leyline: no timer ends a game. A configured prompt or priority timeout
-    applies a default answer without telling the client.
-  - Owner: `PlayerMapper.buildTimers`, `SettledPromptOwner`
+  - Leyline: no timer ends a game. With clocks off, a configured prompt or
+    priority timeout applies a default answer without telling the client.
+  - Owner: `MatchClocks`
 
 ### Object exceptions
 

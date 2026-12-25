@@ -496,9 +496,7 @@ Timers.forced-answer
 Timers.inactivity-reset
 Timers.loss-reason
 Timers.pip-turn-end
-Timers.seat-runs
 Timers.server-behaviors
-Timers.set-inactivity-only
 Timers.set-turn-clock
 Timers.state-message-seat
 Timers.timeout-spend

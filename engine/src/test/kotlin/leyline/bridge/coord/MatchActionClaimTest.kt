@@ -8,7 +8,6 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import leyline.bridge.types.SeatId
-import leyline.config.EngineSettings
 import leyline.game.PlaybackTerminalFailure
 import leyline.game.awaitFreshPending
 import leyline.game.bundle.CastingTimeOptionsBuilder
@@ -52,7 +51,7 @@ class MatchActionClaimTest :
         }
 
         test("deferred claim blocks engine progress and FloatMana resolves the pass offer") {
-            val board = startPuzzleAtMain1(puzzle, EngineSettings(timer = true))
+            val board = startPuzzleAtMain1(puzzle)
             val pending = checkNotNull(board.bridge.actionBridge(SeatId(1)).getPending())
             board.bridge.cutCoordinator.drain(SeatId(1))
             val floatMana = Action.newBuilder().setActionType(ActionType.FloatMana).build()
@@ -66,12 +65,6 @@ class MatchActionClaimTest :
             assertSoftly {
                 board.bridge.actionBridge(SeatId(1)).getPending() shouldBe null
                 board.game.phaseHandler.phase shouldBe phase
-                board.bridge.cutCoordinator
-                    .drain(SeatId(1))
-                    .flatten()
-                    .filter { it.hasTimerStateMessage() }
-                    .flatMap { it.timerStateMessage.timersList }
-                    .count { !it.running } shouldBe 1
             }
             board.bridge.cutCoordinator.reopenActionClaim(claim.actionClaim) shouldBe true
             val reopened =
@@ -80,10 +73,6 @@ class MatchActionClaimTest :
                     .getPending()
                     .shouldNotBeNull()
             reopened.actionId shouldBe pending.actionId
-            board.bridge.cutCoordinator
-                .drain(SeatId(1))
-                .flatten()
-                .count { it.hasTimerStateMessage() } shouldBe 0
             val retry =
                 board.bridge.cutCoordinator
                     .claimPriorityResponse(pending.actionId, checkNotNull(reopened.promptGameStateId), floatMana, defer = false)

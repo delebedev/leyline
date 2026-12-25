@@ -43,8 +43,8 @@ data class EngineSettings(
     /** Skip the mulligan phase — auto-keep the opening hand. */
     @SerialName("skip_mulligan")
     val skipMulligan: Boolean = false,
-    /** Send the decision timer (rope) on priority grant. */
-    val timer: Boolean = false,
+    /** Clocks that limit a player's thinking time. When they are on, [bridgeTimeoutMs] and [promptFailsafeMs] do not apply. */
+    val timer: MatchTimers = MatchTimers.Off,
     /** AI opponent deck name (looked up in player.db). "random" picks a random deck. Null = mirror match. */
     @SerialName("ai_deck")
     val aiDeck: String? = null,

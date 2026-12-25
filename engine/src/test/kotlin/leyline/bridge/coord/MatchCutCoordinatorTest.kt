@@ -24,7 +24,6 @@ import leyline.bridge.handoff.SynchronizationPresentation
 import leyline.bridge.handoff.disambiguateActionCatalog
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
-import leyline.config.EngineSettings
 import leyline.game.GamePlayback
 import leyline.game.PlaybackCutReason
 import leyline.game.PlaybackCutRequest
@@ -87,7 +86,7 @@ class MatchCutCoordinatorTest :
         }
 
         test("runtime token resolves one live action and closes the old window") {
-            val board = startPuzzleAtMain1(puzzle, EngineSettings(timer = true))
+            val board = startPuzzleAtMain1(puzzle)
             val pending = checkNotNull(board.bridge.actionBridge(SeatId(1)).getPending())
             val messages =
                 board.bridge.cutCoordinator
@@ -105,14 +104,6 @@ class MatchCutCoordinatorTest :
                     .claimPriorityResponse(pending.actionId, promptGsId, pass, defer = false)
                     .shouldNotBeNull()
             board.bridge.actionBridge(SeatId(1)).getPending() shouldBe null
-            val timerStops =
-                board.bridge.cutCoordinator
-                    .drain(SeatId(1))
-                    .flatten()
-                    .filter { it.hasTimerStateMessage() }
-                    .flatMap { it.timerStateMessage.timersList }
-                    .count { !it.running }
-            timerStops shouldBe 1
             board.bridge.cutCoordinator.completeActionClaim(claim.actionClaim) shouldBe true
             val next = awaitFreshPending(board.bridge, pending.actionId, timeoutMs = 3_000)
 
