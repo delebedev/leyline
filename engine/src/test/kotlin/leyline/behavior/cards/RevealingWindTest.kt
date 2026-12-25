@@ -10,12 +10,12 @@ import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 
 /**
- * Revealing Wind offers its caster any number of the face-down attackers and blockers, once,
- * and then finishes resolving.
+ * Revealing Wind offers its caster the face-down attackers and blockers one at a time, each at most
+ * once, and finishes resolving when they choose none or have looked at them all.
  */
 class RevealingWindTest :
     SessionTest({
-        for (picked in listOf(0, 2)) {
+        for (picked in listOf(0, 1, 2)) {
             session(
                 "Revealing Wind finishes after $picked face-down attackers are chosen",
                 fullControl = true,
@@ -41,19 +41,25 @@ class RevealingWindTest :
                 advanceToCombat()
                 declareAttackers(attackers)
                 castSpellByName("Revealing Wind") shouldBe true
-                passUntil(maxPasses = 3) { allMessages.any { it.hasSelectNReq() } } shouldBe true
+                val looked = mutableListOf<Int>()
+                val questions = (picked + 1).coerceAtMost(attackers.size)
+                repeat(questions) { round ->
+                    passUntil(maxPasses = 3) { allMessages.count { it.hasSelectNReq() } > round } shouldBe true
 
-                val request = allMessages.last { it.hasSelectNReq() }.selectNReq
-                assertSoftly {
-                    request.minSel shouldBe 0
-                    request.maxSel shouldBe 2
-                    request.idsList shouldContainExactlyInAnyOrder attackers
+                    val request = allMessages.last { it.hasSelectNReq() }.selectNReq
+                    assertSoftly {
+                        request.minSel shouldBe 0
+                        request.maxSel shouldBe 1
+                        request.idsList shouldContainExactlyInAnyOrder attackers - looked.toSet()
+                    }
+                    val choice = if (round < picked) request.idsList.take(1) else emptyList()
+                    looked += choice
+                    respondToSelectN(choice)
                 }
-                respondToSelectN(request.idsList.take(picked))
                 passUntil(maxPasses = 3) { game().stack.isEmpty } shouldBe true
 
                 assertSoftly {
-                    allMessages.count { it.hasSelectNReq() } shouldBe 1
+                    allMessages.count { it.hasSelectNReq() } shouldBe questions
                     "Revealing Wind" should beInGraveyardOf(human)
                 }
             }

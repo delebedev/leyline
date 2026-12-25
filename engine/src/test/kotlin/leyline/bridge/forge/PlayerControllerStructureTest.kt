@@ -138,12 +138,13 @@ class PlayerControllerStructureTest :
         // "Accepted" bullet in docs/protocol/implementation.md, or not a decision at all.
         val inheritedDecisions =
             mapOf(
+                "chooseAbilityToModifyWith(List, String)" to "prompt: ClientGuiGame.oneOrNone",
                 "chooseCardName(SpellAbility, List, String)" to "prompt: ClientGuiGame.one of the card faces",
                 "chooseCardToKeepStickers(CardCollectionView)" to "prompt: chooseSingleEntityForEffect",
                 "chooseCardsForSplice(SpellAbility, List)" to "prompt: ClientGuiGame.many",
                 "chooseContraptionsToCrank(List)" to "prompt: ClientGuiGame.many",
                 "chooseCounterType(List, SpellAbility, String, Map)" to "prompt: ClientGuiGame.one",
-                "chooseDiceToReroll(List)" to "prompt: ClientGuiGame.many",
+                "chooseDiceToReroll(List, int, int)" to "prompt: ClientGuiGame.many",
                 "chooseFlipResult(SpellAbility, Player, boolean)" to "prompt: ClientGuiGame.one",
                 "chooseKeywordForPump(List, SpellAbility, String, Card)" to "prompt: ClientGuiGame.one",
                 "choosePDRollToIgnore(List)" to "prompt: ClientGuiGame.one",
