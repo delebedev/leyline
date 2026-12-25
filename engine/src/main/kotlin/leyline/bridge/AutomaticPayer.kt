@@ -66,12 +66,22 @@ internal object AutomaticPayer {
         payment: () -> T,
     ): T {
         if (player.controller is PlayerControllerAi) return payment()
+        return keepingConversions(player) {
+            matrix?.let(player.manaPool::applyCardMatrix)
+            layered(player, player, PlayerControllerAi(player.game, player, player.originalLobbyPlayer), payment)
+        }
+    }
+
+    /** Runs [block], which may change the mana conversions of [player]'s pool, and puts back those from before. */
+    fun <T> keepingConversions(
+        player: Player,
+        block: () -> T,
+    ): T {
         val pool = player.manaPool
         val conversion = ManaConversionMatrix().apply { restoreColorReplacements() }
         conversion.applyCardMatrix(pool)
-        matrix?.let(pool::applyCardMatrix)
         return try {
-            layered(player, player, PlayerControllerAi(player.game, player, player.originalLobbyPlayer), payment)
+            block()
         } finally {
             pool.restoreColorReplacements()
             pool.applyCardMatrix(conversion)
