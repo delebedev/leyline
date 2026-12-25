@@ -10,8 +10,8 @@ import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
+import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
-import leyline.testkit.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
@@ -42,11 +42,11 @@ class GainedAbilityConsultTest :
         val manaAbility = "{T}: Add {C}."
         val constructAbility = "{2}, {T}: Create a 0/0 colorless Construct"
 
-        fun <T> rebuilt(
+        fun <T> MatchFlowHarness.rebuilt(
             gsm: GameStateMessage,
             read: (HydratedSnapshot) -> T,
         ): T {
-            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, TestCardRegistry.repo)
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, bridge.cardRepository)
             return try {
                 read(hydrated)
             } finally {
