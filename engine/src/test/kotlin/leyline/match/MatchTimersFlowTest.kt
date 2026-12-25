@@ -10,6 +10,7 @@ import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.coord.ClockReading
 import leyline.bridge.types.SeatId
 import leyline.config.MatchTimers
 import leyline.game.mapping.PromptIds
@@ -24,6 +25,7 @@ import leyline.testkit.submitTargetsReq
 import leyline.tooling.headless.manaTypeResp
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 class MatchTimersFlowTest :
     FunSpec({
@@ -39,6 +41,16 @@ class MatchTimersFlowTest :
             people: Set<Int> = setOf(1, 2),
             deck: String = "24 Mountain\n18 Raging Goblin\n18 Shock",
         ) = HumanMatchFixture(deck, deck, people = people, timer = timer)
+
+        /** Two people and a computer. */
+        fun threeSeats() =
+            HumanMatchFixture(
+                "1 Ghalta, Primal Hunger\n99 Forest",
+                "1 Etali, Primal Storm\n99 Mountain",
+                variant = "commander",
+                moreDecks = listOf("1 Isamaru, Hound of Konda\n99 Plains"),
+                timer = MatchTimers.Inactivity,
+            )
 
         /** The running timers [seat] knows when it receives [prompt], with the time they show. */
         fun HumanMatchFixture.running(
@@ -210,24 +222,17 @@ class MatchTimersFlowTest :
         }
 
         test("the clock of a player who left stays stopped while Forge closes their request") {
-            HumanMatchFixture(
-                "1 Ghalta, Primal Hunger\n99 Forest",
-                "1 Etali, Primal Storm\n99 Mountain",
-                variant = "commander",
-                moreDecks = listOf("1 Isamaru, Hound of Konda\n99 Plains"),
-                timer = MatchTimers.Inactivity,
-            ).use { match ->
-                match.stopTime()
+            threeSeats().use { match ->
+                val time = match.stopTime()
                 match.keepAll()
                 val (leaver, _) = match.awaitGre { it.hasActionsAvailableReq() }
                 val coordinator = match.bridge.cutCoordinator
+                time.addAndGet(5_000)
                 synchronized(coordinator.feedLock) {
                     match.concede(leaver)
-                    coordinator.clocks
-                        .reading()!!
-                        .timers
-                        .filter { it.runningSinceMs != null }
-                        .map { it.id } shouldBe listOf(3)
+                    val timers = coordinator.clocks.reading()!!.timers
+                    timers.filter { it.runningSinceMs != null }.map { it.id } shouldBe listOf(3)
+                    timers.single { it.id == leaver }.usedMs shouldBe 5_000
                 }
                 val (stays, prompt) = match.awaitGre { it.hasActionsAvailableReq() }
                 stays shouldBe 3 - leaver
@@ -241,6 +246,119 @@ class MatchTimersFlowTest :
                     withClue(timer) {
                         (match.bridge.promptBridge(SeatId(1)).timeoutMs != null) shouldBe limited
                     }
+                }
+            }
+        }
+
+        for (loser in 1..2) {
+            test("seat $loser loses on time, once, when its clock runs out") {
+                match(MatchTimers.Inactivity).use { match ->
+                    val time = match.stopTime()
+                    val clocks = match.bridge.cutCoordinator.clocks
+                    match.keepAll()
+                    val (_, prompt) =
+                        match.playUntil(play = { _, _ -> null }) { seat, prompt ->
+                            seat == loser &&
+                                prompt.hasActionsAvailableReq()
+                        }
+                    time.addAndGet(1_019_999)
+                    clocks.checkDeadline()
+                    match.bridge.cutCoordinator.committedGameOverOutcome() shouldBe null
+                    time.addAndGet(1)
+                    clocks.checkDeadline()
+                    match.reply(loser, prompt, performAction { actionType = ActionType.Pass })
+                    match.concede(loser)
+                    match.awaitAllCompleted(expectedWinner = 3 - loser)
+                    assertSoftly {
+                        for (seat in 1..2) {
+                            // protocol: Timers.loss-reason
+                            match.results(seat).map { it.reason } shouldBe listOf(ResultReason.Timeout_ae0a)
+                            match
+                                .greHistory(seat)
+                                .single { it.hasIntermissionReq() }
+                                .intermissionReq.result.reason shouldBe ResultReason.Timeout_ae0a
+                            val end = match.greHistory(seat).first { it.gameStateMessage.gameInfo.stage == GameStage.GameOver }
+                            end.gameStateMessage.timersList.map { Triple(it.timerId, it.elapsedSec, it.running) } shouldBe
+                                listOf(Triple(loser, 1020, false))
+                            end.gameStateMessage.annotationsList
+                                .flatMap { it.typeList }
+                                .shouldBeEmpty()
+                        }
+                    }
+                }
+            }
+        }
+
+        test("a concession leaves the clock running in the first final state and the second one stops it") {
+            match(MatchTimers.Inactivity).use { match ->
+                val time = match.stopTime()
+                match.keepAll()
+                val (seat, _) = match.awaitGre { it.hasActionsAvailableReq() }
+                time.addAndGet(5_000)
+                match.concede(seat)
+                match.awaitAllCompleted(expectedWinner = 3 - seat)
+                for (viewer in 1..2) {
+                    match
+                        .greHistory(viewer)
+                        .filter { it.gameStateMessage.gameInfo.stage == GameStage.GameOver }
+                        .map { end -> end.gameStateMessage.timersList.map { Triple(it.timerId, it.elapsedSec, it.running) } }
+                        .take(2) shouldBe listOf(listOf(Triple(seat, 5, true)), listOf(Triple(seat, 5, false)))
+                }
+            }
+        }
+
+        test("with more than two players only the one whose clock runs out is out") {
+            threeSeats().use { match ->
+                val time = match.stopTime()
+                val coordinator = match.bridge.cutCoordinator
+                match.keepAll()
+                val (late, _) = match.awaitGre { it.hasActionsAvailableReq() }
+                time.addAndGet(1_020_000)
+                coordinator.clocks.checkDeadline()
+                val (stays, prompt) = match.awaitGre { it.hasActionsAvailableReq() }
+                assertSoftly {
+                    stays shouldBe 3 - late
+                    match.running(stays, prompt) shouldBe listOf(stays to 0)
+                    checkNotNull(match.bridge.getPlayer(SeatId(late))).hasLost() shouldBe true
+                    coordinator.committedGameOverOutcome() shouldBe null
+                }
+            }
+        }
+
+        test("the clock runs out by itself") {
+            match(MatchTimers.Inactivity).use { match ->
+                match.keepAll()
+                val (seat, prompt) = match.awaitGre { it.hasActionsAvailableReq() }
+                val clocks = match.bridge.cutCoordinator.clocks
+                clocks.now = { System.nanoTime() / 1_000_000 + 1_019_800 }
+                val stale = prompt.toBuilder().setMsgId(prompt.msgId - 1).build()
+                match.reply(seat, stale, performAction { actionType = ActionType.Pass })
+                match.awaitAllCompleted(expectedWinner = 3 - seat)
+                match.results(seat).map { it.reason } shouldBe listOf(ResultReason.Timeout_ae0a)
+            }
+        }
+
+        test("neither an answer in time nor a slow computer loses, however long the game then takes") {
+            match(MatchTimers.Inactivity, people = setOf(1)).use { match ->
+                val time = match.stopTime()
+                val coordinator = match.bridge.cutCoordinator
+                match.keepAll()
+                val (_, prompt) = match.awaitGre(1) { it.hasActionsAvailableReq() }
+                time.addAndGet(1_019_999)
+                val delayed = AtomicReference<ClockReading>()
+                coordinator.beforePublicationLock = {
+                    if (delayed.get() == null) {
+                        time.addAndGet(2_000_000)
+                        coordinator.clocks.checkDeadline()
+                        delayed.set(coordinator.clocks.reading())
+                    }
+                }
+                match.reply(1, prompt, performAction { actionType = ActionType.Pass })
+                match.awaitGre(1) { it.hasActionsAvailableReq() }
+                assertSoftly {
+                    delayed.get().timers.associate { it.id to it.elapsedMs(delayed.get().atMs) } shouldBe mapOf(1 to 0L, 2 to 1_020_000L)
+                    coordinator.committedGameOverOutcome() shouldBe null
+                    match.results(1).shouldBeEmpty()
                 }
             }
         }

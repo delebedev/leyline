@@ -446,7 +446,7 @@ class MatchSession(
                 gameBridge.leaveTable(seatId)
                 return
             }
-            if (gameBridge.sharedTable) gameBridge.stopForConcession()
+            if (gameBridge.sharedTable) gameBridge.stopAfterForfeit()
             gameBridge.cutCoordinator.publishConcession(seatId)
             sendGameOver()
         }

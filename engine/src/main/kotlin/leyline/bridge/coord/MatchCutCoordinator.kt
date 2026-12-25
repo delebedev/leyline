@@ -158,7 +158,7 @@ internal class MatchCutCoordinator(
         reason: FailureReason,
     ) {
         synchronized(feedLock) {
-            clocks.refused(seatId)
+            clocks.notAnswered(seatId)
             commitIllegalRequest(seatId, invalid, reason)
         }
     }
@@ -410,7 +410,10 @@ internal class MatchCutCoordinator(
 
     /** Terminalize every owned waiter and reject later cuts/interactions. */
     fun shutdown(cause: Throwable = CancellationException("Match projection coordinator shut down")) {
-        synchronized(feedLock) { terminal.current() ?: terminal.terminate(cause) }
+        synchronized(feedLock) {
+            terminal.current() ?: terminal.terminate(cause)
+            clocks.stop()
+        }
         synchronized(feedLock) { feeds.values.forEach { it.requestedCut = null } }
         deliverySignal.signal()
         bridge.prioritySignal.signal()

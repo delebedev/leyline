@@ -208,7 +208,13 @@ A seat loses on time when:
 
 The result has reason `Timeout` for the game and the match. It uses the
 ordinary end of game: the final state, the match result state and
-`IntermissionReq`. All clocks and counts return to their start values.
+`IntermissionReq`. A loss on time has no `LossOfGame` annotation.
+
+After a loss on time or a game decided by the rules, the first final state
+shows every clock stopped. After a concession an `Inactivity` that was running
+still runs in the first final state, and the second one stops it. Turn clocks
+return to their start values. A stopped `Inactivity` keeps its elapsed time,
+which is its full duration after a loss on time in the inactivity-only set.
 
 A disconnected seat is treated like a silent one. Its clocks run and the
 server answers for it. On return it receives a `Full` state with the current

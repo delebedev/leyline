@@ -155,7 +155,8 @@ class GameBridge(
 
     fun releaseHumanStartup() = playersReady.countDown()
 
-    internal fun stopForConcession() = loopController?.shutdown()
+    /** A player forfeited; Forge plays no further. */
+    internal fun stopAfterForfeit() = loopController?.shutdown()
 
     private val departures = ConcurrentHashMap<SeatId, SeatDeparture>()
 
@@ -167,7 +168,7 @@ class GameBridge(
      */
     internal fun leaveTable(seatId: SeatId) {
         departure(seatId).leave()
-        cutCoordinator.clocks.withdrawn(seatId)
+        cutCoordinator.clocks.left(seatId)
         (people - seatId).forEach { actionBridge(it).recheckPriority() }
     }
 

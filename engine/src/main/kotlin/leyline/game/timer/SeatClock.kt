@@ -17,6 +17,9 @@ data class SeatTimer(
 ) {
     fun elapsedMs(nowMs: Long): Long = (usedMs + (runningSinceMs?.let { nowMs - it } ?: 0)).coerceIn(0, durationSec * 1000L)
 
+    /** When it runs out if nothing stops it. */
+    fun endsAtMs(): Long? = runningSinceMs?.let { it + durationSec * 1000L - usedMs }
+
     fun start(nowMs: Long): SeatTimer = if (runningSinceMs == null) copy(runningSinceMs = nowMs) else this
 
     fun stop(nowMs: Long): SeatTimer = copy(usedMs = elapsedMs(nowMs), runningSinceMs = null)
@@ -54,6 +57,9 @@ data class SeatClock(
 
     /** The request is gone and the player did not answer it. */
     fun withdrawn(nowMs: Long): SeatClock = each { it.stop(nowMs) }
+
+    /** The moment the seat loses if its request stays open. */
+    fun losesAtMs(): Long? = timers.mapNotNull { it.endsAtMs() }.minOrNull()
 
     private fun each(change: (SeatTimer) -> SeatTimer) = copy(timers = timers.map(change))
 
