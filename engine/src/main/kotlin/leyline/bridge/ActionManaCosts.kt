@@ -3,6 +3,7 @@ package leyline.bridge
 import forge.ai.ComputerUtilMana
 import forge.ai.ManaPaymentPlanning
 import forge.card.mana.ManaCost
+import forge.game.CastLookahead
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
@@ -183,13 +184,16 @@ internal object ActionManaCosts {
         }
 
         // Stack-only keyword grants must exist before projecting their cost and affordability.
-        val preview = CardCopyService.getLKICopy(sa.getAlternateHost(host) ?: host)
+        val alternateHost = sa.getAlternateHost(host)
+        val preview = CardCopyService.getLKICopy(alternateHost ?: host)
         val previewAbility = sa.copy(preview, true)
         previewAbility.setActivatingPlayer(player)
         preview.setLastKnownZone(game.stackZone)
         preview.setCastFrom(castFrom)
         preview.setCastSA(previewAbility)
-        preview.clearStaticChangedCardKeywords(false)
+        val lostKeywords = preview.clearStaticChangedCardKeywords(false)
+        // Two full static checks per card are slow. A copy that only gains ripple, cascade or the like needs neither.
+        if (alternateHost == null && !lostKeywords && !CastLookahead.canStaticsChangeHowToCast(game)) return probe(previewAbility)
         game.tracker.freeze()
         try {
             game.action.checkStaticAbilities(false, mutableSetOf(preview), CardCollection(preview))

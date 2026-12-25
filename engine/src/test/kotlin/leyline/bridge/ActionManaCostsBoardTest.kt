@@ -49,6 +49,25 @@ class ActionManaCostsBoardTest :
             }
         }
 
+        // Bestow makes the card an Aura, which only a copy of it in that form shows to Transcendent Envoy.
+        for (grant in listOf("Thrumming Stone", "Maelstrom Nexus")) {
+            test("bestow keeps its Aura cost reduction while $grant grants a keyword to spells") {
+                val board =
+                    startWithBoard { _, player, _ ->
+                        addCard("Hopeful Eidolon", player, ZoneType.Hand)
+                        addCard("Transcendent Envoy", player, ZoneType.Battlefield)
+                        addCard(grant, player, ZoneType.Battlefield)
+                        repeat(3) { addCard("Plains", player, ZoneType.Battlefield) }
+                    }
+                val eidolon = board.human.hand.card("Hopeful Eidolon")
+                val bestow = eidolon.getAllPossibleAbilities(board.human, false).first { it.isBestow }
+                assertSoftly {
+                    ActionManaCosts.canPayManaCost(bestow, board.human) shouldBe true
+                    ActionManaCosts.canPayManaCost(eidolon.firstSpellAbility, board.human) shouldBe true
+                }
+            }
+        }
+
         test("mixed Phyrexian colors can spend life on the color without a source") {
             val board =
                 startWithBoard { _, player, _ ->
