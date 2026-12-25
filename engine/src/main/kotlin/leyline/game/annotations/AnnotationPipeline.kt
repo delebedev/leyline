@@ -472,7 +472,7 @@ object AnnotationPipeline {
                     unclaimedDamageBySeat.merge(event.targetSeatId.value, event.amount, Int::plus)
                 is GameEvent.CardPhased -> {
                     if (!event.phasedOut) return@forEachIndexed
-                    val affector = phasingAffectorId(ctx, event)
+                    val affector = resolvingAffector(ctx, event.affectorAbilityForgeId, event.affectorSpellCardId)
                     addPayload(
                         affector,
                         AnnotationBuilder.phasedPermanent(
@@ -483,14 +483,14 @@ object AnnotationPipeline {
                     )
                 }
                 is GameEvent.CoinFlipped -> {
-                    val affector = randomResultAffector(ctx, event.abilityForgeId, event.sourceCardId)
+                    val affector = resolvingAffector(ctx, event.abilityForgeId, event.sourceCardId)
                     addPayload(
                         affector,
                         AnnotationBuilder.coinFlip(InstanceId(affector), event.flipperSeatId, event.result),
                     )
                 }
                 is GameEvent.DieRolled -> {
-                    val affector = randomResultAffector(ctx, event.abilityForgeId, event.sourceCardId)
+                    val affector = resolvingAffector(ctx, event.abilityForgeId, event.sourceCardId)
                     addPayload(affector, AnnotationBuilder.dieRoll(InstanceId(affector).takeIf { affector != 0 }, event))
                 }
                 is GameEvent.LifeChanged -> {
@@ -547,8 +547,8 @@ object AnnotationPipeline {
         return damageResiduals
     }
 
-    /** Who rolled a die or flipped a coin: the ability, else the card, by its stack id while it is a spell. */
-    private fun randomResultAffector(
+    /** What phased a card, rolled or flipped: the ability, else the card, by its stack id if it left the stack in this frame. */
+    private fun resolvingAffector(
         ctx: AnnotationContext,
         abilityForgeId: Int,
         sourceCardId: ForgeCardId?,
@@ -561,19 +561,6 @@ object AnnotationPipeline {
             ?.origId
             ?: ctx.frameIds.cardIid(card).value
     }
-
-    private fun phasingAffectorId(
-        ctx: AnnotationContext,
-        event: GameEvent.CardPhased,
-    ): Int =
-        event.affectorAbilityForgeId.takeIf { it != 0 }?.let { ctx.frameIds.triggerStackAbilityIid(it).value }
-            ?: event.affectorSpellCardId?.let { sourceId ->
-                ctx.transferResult
-                    ?.transfers
-                    ?.firstOrNull {
-                        it.category == TransferCategory.Resolve && it.forgeCardId == sourceId
-                    }?.origId
-            } ?: 0
 
     private fun etbLifePaymentReplacement(ctx: AnnotationContext): Pair<AnnotationInfo, AppliedTransfer>? {
         val transfer = ctx.transferResult?.transfers?.singleOrNull { it.category == TransferCategory.PlayLand } ?: return null

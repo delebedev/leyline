@@ -1974,6 +1974,10 @@ Accepted, not decisions Leyline makes for the player:
     none. Whether the ignored coin should get one is unconfirmed (see
     [Open points](annotations/CoinFlip.md#open-points)).
   - Owner: `GameEventCollector`
+- **`compat`** — [Fields](annotations/CoinFlip.md#fields), a coin flipped by a spell
+  - Leyline: `affectorId` is the resolving spell, and the row sits inside that
+    spell's resolution.
+  - Owner: `GameEventCollector`, `AnnotationPipeline`
 
 #### CopiedObject
 

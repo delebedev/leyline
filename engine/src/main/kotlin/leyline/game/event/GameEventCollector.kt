@@ -1124,9 +1124,16 @@ class GameEventCollector(
         return ZoneMovePublicFace(GrpId(grpId), owner, controller)
     }
 
+    private fun resolvingAbility() =
+        bridge
+            .getGame()
+            ?.stack
+            ?.takeIf { it.isResolving }
+            ?.peek()
+            ?.spellAbility
+
     override fun visit(ev: GameEventCardPhased) {
-        val stack = bridge.getGame()?.stack
-        val cause = stack?.takeIf { ev.phaseState() && it.isResolving }?.peek()?.spellAbility
+        val cause = resolvingAbility().takeIf { ev.phaseState() }
         frame.add(
             GameEvent.CardPhased(
                 ForgeCardId(ev.card().id),
@@ -1436,14 +1443,7 @@ class GameEventCollector(
         val roller = bridge.seatOf(ev.roller()) ?: return
         val source = ev.sa()?.hostCard
         // A mana ability used to pay during a resolution rolls on its own account.
-        val cause =
-            bridge
-                .getGame()
-                ?.stack
-                ?.takeIf { it.isResolving }
-                ?.peek()
-                ?.spellAbility
-                ?.takeIf { source == null || it.hostCard?.id == source.id }
+        val cause = resolvingAbility()?.takeIf { source == null || it.hostCard?.id == source.id }
         frame.add(
             GameEvent.DieRolled(
                 rollerSeatId = roller,
