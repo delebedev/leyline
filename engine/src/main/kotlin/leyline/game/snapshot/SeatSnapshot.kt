@@ -29,6 +29,7 @@ data class SeatSnapshot(
     val dungeon: DungeonSnapshot? = null,
     /** Lasting designations the player holds (city's blessing, enduring story). */
     val designations: Set<SeatDesignation> = emptySet(),
+    val isMonarch: Boolean = false,
     val manaPool: List<ManaPoolEntry> = emptyList(),
     val companion: CompanionSnapshot? = null,
     /** Seat making this player's decisions under a player-control effect (CR 723); null while self-controlled. */

@@ -185,6 +185,32 @@ internal object DefaultDecisions {
         return SimDecision.EffectCost(ids)
     }
 
+    /**
+     * The first offered cards that pay an effect cost; null when they are too few. Where cards count by weight or by
+     * power, they are taken until they reach the total.
+     */
+    fun firstEffectCost(msg: GREToClientMessage): SimDecision.EffectCost? {
+        if (!msg.payCostsReq.hasEffectCostReq()) return null
+        val selection = msg.payCostsReq.effectCostReq.costSelection
+        val ids = selection.idsList
+        val weighted = selection.weightsCount == ids.size
+        // Only a total-power cost has no upper bound; its minimum counts power, not cards.
+        val totalPower = weighted && selection.maxSel == Int.MAX_VALUE
+        val total = if (totalPower) selection.minSel else selection.minWeight
+        if (!weighted || total <= 0) {
+            return ids
+                .distinct()
+                .take(selection.minSel)
+                .takeIf { selection.minSel > 0 && it.size == selection.minSel }
+                ?.let(SimDecision::EffectCost)
+        }
+        var reached = 0
+        val count = selection.weightsList.indexOfFirst { weight -> (reached + weight).also { reached = it } >= total } + 1
+        val least = if (totalPower) count else maxOf(count, selection.minSel)
+        val most = selection.maxSel.takeIf { it > 0 } ?: selection.minSel
+        return ids.take(least).takeIf { count > 0 && it.size <= most }?.let(SimDecision::EffectCost)
+    }
+
     /** Gather the exact amount a counter cost asks for, from its sources in order; null when they hold too few. */
     fun gatherCounters(msg: GREToClientMessage): SimDecision.GatherCounters? {
         if (!msg.payCostsReq.effectCostReq.hasGatherReq()) return null

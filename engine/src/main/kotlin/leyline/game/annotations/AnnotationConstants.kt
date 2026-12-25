@@ -19,6 +19,9 @@ object AnnotationConstants {
     const val DESIGNATION_TYPE_RING_BEARER = 14
     const val DESIGNATION_TYPE_COMMANDER: Int = 1
 
+    /** `DesignationType` enum value for the monarch. */
+    const val DESIGNATION_TYPE_MONARCH: Int = 2
+
     const val DESIGNATION_TYPE_CITYS_BLESSING: Int = 6
 
     /** `DesignationType` enum value for a player's enduring story (Storied). */

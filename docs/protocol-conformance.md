@@ -36,6 +36,7 @@ Current contracts cover:
 | `mechanics-protocol/loyalty-oath-before-second-use` | Applying Oath earlier allows the count to rise to two on the same planeswalker and return to one after the next activation. |
 | `mechanics-protocol/llanowar-elves-mana` | Creature-source binding, activation and tap order, payment detail types, source and spell-consumer identity, accepted cast, exact payment and retirement counts. |
 | `mechanics-protocol/investigate-novice-inspector` | Trigger-source row introduction and retirement, token parent and source identity, resolution framing. |
+| `mechanics-protocol/same-name-tokens-wurmcoil-engine` | Two tokens that share a name and a parent carry different definitions. |
 | `mechanics-protocol/boast-usher-of-the-fallen` | Activation identity, exhaustion keys and remaining uses, token parent and source identity, resolution and ability retirement. |
 | `modal-warmup/shock-land-temple-garden` | Optional prompt source and incoming identity, life payment, land-entry identity and replacement-row retirement. |
 | `modal-warmup/pay-three-life-land-shatterskull` | A land entry that costs 3 life asks for 3 life, and the payment names the same replacement identity. |
@@ -77,6 +78,7 @@ Current contracts cover:
 | `mechanics-protocol/ward-tax` | Ward trigger identity, source-row lifetime, and no premature ability retirement. |
 | `storied/no-story-control` | Balin, Loremaster's discard then draw: every `Discard` transfer precedes the first `Draw` transfer in the same message. |
 | `mechanics-warmup/shuffle-self-and-redraw` | Gandalf, Wandering Wizard's shuffle then draw: the `Put` into the library, the `Shuffle` that retires its ID, and the draws, in that order inside one resolution. |
+| `monarch/monarch-changes-hands` | The monarch's gain inside the resolution, one persistent row and one emblem that keep their identities as the title moves to the opponent and back, the end-step draw and combat damage triggers parented to the emblem, and no loss row. |
 | `phasing/kaito-cycle` | The announcement of a turn names the seat whose turn starts and comes after a beginning-phase row and before the untap step; natural phase-in follows the untap row and precedes the untaps and upkeep. |
 
 Scenario YAML owns gameplay intent. Contract YAML owns protocol expectations;
@@ -181,7 +183,7 @@ are separate lists even though both use the persistent lane. A later frame may
 continue in the same message without reusing an already selected wire entry.
 Multiple types on one annotation share that entry’s position.
 An event matches `type`, optional `lane` and `op`, exact detail `keys`, typed
-`fields`, positive `present` selectors, `equals` references to earlier events, and
+`fields`, positive `present` selectors, `equals` and `differs` references to earlier events, and
 `contains` references whose value must appear in the selected list. `sameRow` relates persistent
 row introduction and deletion. Field selectors support protobuf `raw` fields,
 normalized `details`, `detailTypes`, identities, array indices, and `length`.

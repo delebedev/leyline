@@ -81,6 +81,9 @@ interface CardRepository {
     /** Exact token-script lookup for repositories whose token identities are definition-backed. */
     fun findTokenGrpIdByScript(script: String): Int? = null
 
+    /** The token script a token identity was defined by, or null for a card or a repository without scripts. */
+    fun findTokenScript(grpId: Int): String? = null
+
     fun findGrpIdByNameAndSet(
         name: String,
         setCode: String,

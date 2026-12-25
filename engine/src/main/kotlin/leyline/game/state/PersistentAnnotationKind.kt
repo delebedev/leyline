@@ -484,6 +484,21 @@ data object SeatDesignationKind : PersistentAnnotationKind {
     override fun identityKey(ann: AnnotationInfo): Any = listOf(ann.affectorId, designationTypeOf(ann))
 }
 
+/** The monarch: one row for the game, which names the new player when the title moves. */
+data object MonarchDesignationKind : PersistentAnnotationKind {
+    override val name = "MonarchDesignation"
+    override val pruneStale = true
+    override val collisionStrategy = CollisionStrategy.REPLACE_IF_CHANGED
+
+    override fun matches(ann: AnnotationInfo): Boolean =
+        AnnotationType.Designation in ann.typeList &&
+            designationTypeOf(ann) == AnnotationConstants.DESIGNATION_TYPE_MONARCH
+
+    override fun identityKey(ann: AnnotationInfo): Any = AnnotationConstants.DESIGNATION_TYPE_MONARCH
+
+    override fun preserveIdOnChange(ann: AnnotationInfo): Boolean = true
+}
+
 /** Persistent player-owned speed state. */
 data object PlayerSpeedDesignationKind : PersistentAnnotationKind {
     override val name = "PlayerSpeedDesignation"
@@ -922,6 +937,7 @@ object PersistentAnnotationKinds {
             ManaCreatureDesignationKind,
             PlayerSpeedDesignationKind,
             SeatDesignationKind,
+            MonarchDesignationKind,
             DayNightDesignationKind,
             FaceDownForetellKind,
             ForetellSuppressedKind,

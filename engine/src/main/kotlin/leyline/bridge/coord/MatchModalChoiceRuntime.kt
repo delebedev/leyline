@@ -13,12 +13,9 @@ import leyline.bridge.handoff.PublishedModalChoiceInteraction
 import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
-import leyline.game.bundle.LogicalSequencePlanner
-import leyline.game.bundle.ModalChoiceWindowMaterializer
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
-import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import java.util.concurrent.CompletableFuture
 
 /** Exact Forge-handle modal lifecycle beneath [MatchCutCoordinator]. */
@@ -233,30 +230,6 @@ internal class MatchModalChoiceRuntime(
         CleanupReceipt(pending.published.sourceInstanceId, pending.cut)
             .takeIf { (pending.value.triggered || pending.value.activationModeChoice) && chosenOptionIndices.isEmpty() }
 
-    private fun queueCleanupLocked(receipt: CleanupReceipt) {
-        val feed = owner.feed(runtimeSeat)
-        val prior = owner.bridge.projectionStateSnapshot()
-        val planner = LogicalSequencePlanner(prior.sequence)
-        // The stack this seat holds now, which may have gained objects since the mode request.
-        val stack =
-            prior.viewerCursors[runtimeSeat]
-                ?.fullState
-                ?.zonesList
-                ?.firstOrNull { it.type == ZoneType.Stack }
-                ?.objectInstanceIdsList
-                .orEmpty()
-        val cleanup =
-            ModalChoiceWindowMaterializer(
-                runtimeSeat.value,
-            ).retireUnchosen(planner, receipt.sourceInstanceId, stack)
-        try {
-            owner.cutInstaller.install(
-                feed,
-                PreparedCut.prepare(prior, planner, listOf(cleanup), projection = null, closesPlaybackFrame = false),
-                onFailure = { ex -> owner.failPrompt(ex, pending = receipt.cut) },
-            )
-        } catch (ex: Exception) {
-            owner.failPrompt(ex, pending = receipt.cut)
-        }
-    }
+    private fun queueCleanupLocked(receipt: CleanupReceipt) =
+        owner.retireStagedAbilityLocked(runtimeSeat, receipt.sourceInstanceId, receipt.cut)
 }

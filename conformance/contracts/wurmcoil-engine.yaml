@@ -1,0 +1,28 @@
+# protocol: Token.created, Token.definition-identity
+name: Wurmcoil Engine leaves two tokens of one name
+scenario: {suite: mechanics-protocol, id: same-name-tokens-wurmcoil-engine}
+frames:
+  - id: resolution
+    events:
+      - id: first
+        type: Token
+        lane: object
+        op: create
+        fields: {raw.zoneId: 28, raw.visibility: Public}
+      - id: second
+        type: Token
+        lane: object
+        op: create
+        fields: {raw.zoneId: 28, raw.visibility: Public}
+        equals: {raw.parentId: first.raw.parentId}
+        differs: {raw.grpId: first.raw.grpId}
+      - id: first-created
+        type: TokenCreated
+        lane: transient
+        fields: {affectedIds.length: 1}
+        equals: {"affectedIds[0]": first.affectorId}
+      - id: second-created
+        type: TokenCreated
+        lane: transient
+        fields: {affectedIds.length: 1}
+        equals: {"affectedIds[0]": second.affectorId}

@@ -30,6 +30,7 @@ import leyline.game.data.SpellFaceRows
 import leyline.game.data.resolutionGrantedAbilityVariables
 import leyline.game.data.soleSpellEffectRow
 import leyline.game.data.spellEffectRows
+import leyline.game.snapshot.EmblemSnapshot
 
 /**
  * Maps stable Forge definition IDs (SpellAbility, Trigger, StaticAbility) to client
@@ -456,10 +457,8 @@ class AbilityRegistry private constructor(
             // A trigger no layout claimed takes no activated row: it is left unmapped rather than shown as that ability.
             val triggerFallbackGrpId = fallbackGrpId.takeIf { cardData.abilityCategories.firstOrNull() != ACTIVATED_CATEGORY }
             mapUnclaimedIntrinsics(card, fallbackGrpId, triggerFallbackGrpId, staticMap, triggerMap)
-            if (RingCatalog.isRing(card)) {
-                for (trigger in card.triggers) {
-                    RingCatalog.triggerGrpId(trigger)?.let { triggerMap[trigger.definitionId] = it }
-                }
+            for (trigger in card.triggers.orEmpty()) {
+                EmblemSnapshot.rulesEmblemTriggerGrpId(card, trigger)?.let { triggerMap[trigger.definitionId] = it }
             }
             saMap.putAll(grantedKeywordIds)
 
@@ -872,6 +871,8 @@ class AbilityRegistry private constructor(
  * The identity a copied card's catalog gives [definition] when the copy's own catalog has no row for it: a copy that
  * keeps its own name, as Irma, Part-Time Mutant does, takes the copied card's abilities with their definitions but
  * not its catalog. Walks the chain of copied cards, latest copy effect first, and names the registry that answered.
+ * A registry is built from a live card, so this asks the copied card as it is now and finds nothing once that card has
+ * become a copy of something else. Modes don't have that limit: `ModalChoiceWindowCapture` asks the copied face.
  */
 private fun copiedCardRow(
     miss: AbilityLookup.Missing,

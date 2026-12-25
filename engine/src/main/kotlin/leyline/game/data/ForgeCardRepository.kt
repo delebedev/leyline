@@ -31,7 +31,7 @@ class ForgeCardRepository private constructor(
     flavorNames: Map<String, List<FlavorName>>,
     private val forgeAbilityTexts: Map<String, String>,
 ) : CardRepository {
-    private val rows = InMemoryCardRepository().also(RingCatalog::register)
+    private val rows = InMemoryCardRepository().also(RingCatalog::register).also(MonarchCatalog::register)
     private val loading = mutableSetOf<String>()
 
     /** Rows whose effect makes a choice the permanent remembers: ChooseType or ChooseColor. */
@@ -39,6 +39,7 @@ class ForgeCardRepository private constructor(
         java.util.concurrent.ConcurrentHashMap
             .newKeySet()
     private val tokens = mutableMapOf<String, MutableSet<Int>>()
+    private val tokenScripts = mutableMapOf<Int, String>()
     private val primaryIds = cardIndexByName.values.map { CARD_BASE + it }.toSet()
     private val primaryNameById = cardIndexByName.entries.associate { (name, index) -> CARD_BASE + index to name }
     private val primaryNamesByLookup = cardIndexByName.keys.groupBy(::lookupKey)
@@ -669,6 +670,7 @@ class ForgeCardRepository private constructor(
                         0,
                         "${rules.name}:token:$index:$script",
                     )
+                    tokenScripts[tokenId] = script
                     val tokenName = token.mainPart.name
                     tokens.getOrPut(tokenName) { mutableSetOf() }.add(tokenId)
                     tokens.getOrPut(tokenName.removeSuffix(" Token")) { mutableSetOf() }.add(tokenId)
@@ -996,11 +998,15 @@ class ForgeCardRepository private constructor(
         val token = StaticData.instance().allTokens.getTokenRules(script) ?: return null
         registerFace(token.mainPart, id, emptyList(), 0, "token-script:$script")
         claim(id, "token-script:$script")
+        tokenScripts[id] = script
         val name = token.mainPart.name
         tokens.getOrPut(name) { mutableSetOf() }.add(id)
         tokens.getOrPut(name.removeSuffix(" Token")) { mutableSetOf() }.add(id)
         return id
     }
+
+    @Synchronized
+    override fun findTokenScript(grpId: Int): String? = tokenScripts[grpId]
 
     override fun findAllGrpIds(): List<Int> = primaryIds.toList()
 

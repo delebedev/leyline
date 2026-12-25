@@ -48,6 +48,17 @@ class ForgeCardRepositoryTest :
             row.text shouldStartWith "If CARDNAME is in your opening hand and you're not the starting player"
         }
 
+        test("a token identity names the script that defines it, and a card names none") {
+            val repo = ForgeCardRepository.open()
+            val cadet = requireNotNull(repo.findTokenGrpIdByScript("cadet"))
+            val maker = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName("Germinate Recruits"))))
+            assertSoftly {
+                repo.findTokenScript(cadet) shouldBe "cadet"
+                maker.tokenGrpIds.values.map(repo::findTokenScript) shouldBe listOf("cadet")
+                repo.findTokenScript(maker.grpId) shouldBe null
+            }
+        }
+
         test("every catalog name other than a face name resolves back to its card for deck entry") {
             // A face name may also be another card's own name; that card keeps it.
             val repo = ForgeCardRepository.open()

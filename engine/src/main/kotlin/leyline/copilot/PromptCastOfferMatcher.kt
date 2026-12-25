@@ -134,7 +134,7 @@ internal fun choosePromptCastOffer(
     return null
 }
 
-private fun List<ManaRequirement>.manaSignature(): List<String> =
+internal fun List<ManaRequirement>.manaSignature(): List<String> =
     map { requirement ->
         "${requirement.colorList.map { it.number }.sorted().joinToString(",")}:${requirement.count}"
     }.sorted()

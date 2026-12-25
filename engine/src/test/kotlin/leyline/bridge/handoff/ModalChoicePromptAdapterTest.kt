@@ -14,6 +14,7 @@ import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.NonInteractiveScope
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.types.AskingAbility
 
 class ModalChoicePromptAdapterTest :
     FunSpec({
@@ -121,6 +122,8 @@ class ModalChoicePromptAdapterTest :
                         waits += timeoutMs
                         return answer(request)
                     }
+
+                    override fun retireUnchosen(trigger: AskingAbility.BeingPutOnStack) = error("no trigger is being placed")
                 }
             },
         )

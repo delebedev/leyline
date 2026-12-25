@@ -100,7 +100,7 @@ activation and the emblem's own abilities.
 | [AnimatedLand](designations/AnimatedLand.md) | `EarthbendEmitter`, `AnnotationBuilder.manaCreatureDesignation` | `partial` |
 | [DayNight](designations/DayNight.md) | `DayNightDesignationKind`, `AnnotationBuilder.dayNightDesignation`, `AnnotationBuilder.gainDesignationOnGame`, `AnnotationBuilder.loseDesignationOnGame` | `partial` |
 | [Intensity](designations/Intensity.md) | — | `absent` |
-| [Monarch](designations/Monarch.md) | — | `absent` |
+| [Monarch](designations/Monarch.md) | `EmblemSnapshot`, `MonarchCatalog`, `PersistentFeedBuilder`, `MonarchDesignationKind`, `AnnotationBuilder.gainDesignation` | `implemented` |
 | [PlayerSpeed](designations/PlayerSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `PlayerSpeedDesignationKind`, `StateMapper`, `PlayerSpeedTrigger`, `SnapshotCapture` | `implemented` |
 | [Plotted](designations/Plotted.md) | `CardStateDesignations`, `AnnotationBuilder.plottedDesignation`, `PlottedDesignationKind` | `partial` |
 | [Prepared](designations/Prepared.md) | `CardStateDesignations`, `AnnotationBuilder.preparedDesignation`, `PreparedDesignationKind`, `PersistentFeedBuilder` | `implemented` |
@@ -515,11 +515,13 @@ grouped by family, then by entity.
   - Contract: the `AbilityInstanceCreated` row naming an `Ability` object
     is in the GSM where the object first appears.
   - Leyline: a modal triggered ability that is not ordered with other
-    triggers first appears in the GSM of its mode request without the row;
-    the row comes in the GSM after the mode is chosen. One the player orders
-    is announced with its row in Pending, before its mode request, and gets
-    no second row.
-  - Owner: `ModalChoiceWindowMaterializer`
+    triggers first appears in the GSM of its mode request, a modal
+    `CastingTimeOptionsReq` or a label `SelectNReq`, without the row; the row
+    comes in the GSM after the mode is chosen. If no mode is chosen, the
+    object is deleted and the row never comes. One the player orders is
+    announced with its row in Pending, before its mode request, and gets no
+    second row.
+  - Owner: `StagedTriggers`
 
 #### DisturbBack
 
@@ -922,13 +924,6 @@ grouped by family, then by entity.
     so the player cannot see a card's current value. Forge applies the value
     correctly (#1732).
   - Owner: `CardStateDesignations`
-
-#### Monarch
-
-- **`absent`** — [Monarch](designations/Monarch.md), the entity
-  - Leyline: publishes neither the designation rows nor the emblem, so nothing
-    shows who the monarch is. Forge runs both abilities.
-  - Owner: `GrpIdResolver`, `SeatDesignation`
 
 #### Plotted
 
@@ -1534,12 +1529,16 @@ that is not free. An unanswered request declines every optional cost.
     client answered no plan whose offered ids repeated and whose step named
     an id no option carried; which of the two it refuses alone is untested.
     `PerformAutoTapActionsResp` ends the payment and Forge pays the rest, as
-    after `Pass`. When a convoke, improvise or waterbend request has no
-    solution, the copilot answers `Pass` when Forge can pay the rest with
-    mana, without a {T} ability of the cards already chosen; otherwise it
-    cancels. It declines an optional payment without a solution.
+    after `Pass`. When a convoke or improvise request has no solution, the
+    copilot answers `Pass` when Forge can pay the rest with mana, without a
+    {T} ability of the cards already chosen. Otherwise it answers with the
+    offered `Make_Payment` of a permanent Forge's AI taps, one request at a
+    time, and cancels when Forge finds no way to pay. A waterbend request
+    that mana cannot finish is cancelled.
+    For an optional payment it passes on whether Forge's AI pays, and declines,
+    marked as a default, when Forge's AI gives no answer.
     Waterbend requests carry no solution.
-  - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`
+  - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`, `ForgeAiPolicy`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence
   - Contract: a total-weight cost carries the threshold in `minSel`, sets
     `maxSel` to `2147483647`, and leaves `minWeight` at the signed 32-bit
@@ -1859,11 +1858,13 @@ Accepted, not decisions Leyline makes for the player:
   - Contract: `AbilityInstanceCreated` appears in the GSM that puts the
     ability on the stack.
   - Leyline: a modal triggered ability that is not ordered with other
-    triggers is put on the stack by the GSM before its mode request without
-    the row; the row comes in the GSM after the mode is chosen. One the
-    player orders is announced with its row in Pending, before its mode
-    request, and gets no second row.
-  - Owner: `ModalChoiceWindowMaterializer`
+    triggers is put on the stack by the GSM before its mode request, a modal
+    `CastingTimeOptionsReq` or a label `SelectNReq`, without the row; the row
+    comes in the GSM after the mode is chosen. If no mode is chosen, the
+    ability is deleted and the row never comes. One the player orders is
+    announced with its row in Pending, before its mode request, and gets no
+    second row.
+  - Owner: `StagedTriggers`
 
 #### AbilityWordActive
 
@@ -2959,6 +2960,22 @@ option or a finite list of numbers, is sent as a `SelectNReq` with
 one `NonLocalizedString` parameter named `Choice` per option, aligned with
 `ids`. The response selects the option by its index.
 
+For a mode choice, a choice between an effect's named options, a dungeon or
+room, and a card from outside the game, `sourceId` names what asks, as Forge's stack has it at that
+moment:
+
+- an activated or triggered ability on the stack, by its own instance;
+- a trigger being put on the stack, which chooses its modes before Forge's
+  stack lists it: the trigger is shown on top of the stack with the request,
+  as for a modal request, and keeps that instance until it resolves. If no
+  mode is chosen it is deleted;
+- otherwise the card: a spell, an ability not yet activated, or a static or
+  replacement effect.
+
+Color, type, number, pile, bid, parity and search-zone choices, two-way choices
+such as tap or untap, and confirmations with Forge's own labels name the card,
+also when an ability on the stack asks.
+
 A Forge mode choice whose options the client card data does not list as modes
 of the choosing ability uses the same request, labelled by each option's Forge
 description, instead of a modal `CastingTimeOptionsReq`. Client modes count
@@ -2977,7 +2994,7 @@ face the sacrifice or the discard, then asks for that payment. In this form:
 - `ForgeAiPolicy` gets no Forge mode context for the choice, so automated play
   answers it like any other label choice.
 
-- Owner: `StaticChoiceWindowMaterializer.buildRequest`, `StaticChoiceWindowCapture`, `MatchStaticChoiceInteractionRuntime`, `ModalChoicePromptAdapter`
+- Owner: `AskingAbility`, `StagedTriggers`, `StaticChoiceWindowMaterializer.buildRequest`, `StaticChoiceWindowCapture`, `MatchStaticChoiceInteractionRuntime`, `ModalChoicePromptAdapter`
 
 ### Controlled player
 

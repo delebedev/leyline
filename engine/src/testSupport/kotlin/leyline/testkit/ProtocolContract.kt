@@ -182,6 +182,7 @@ class ProtocolContract private constructor(
                                     "fields",
                                     "present",
                                     "equals",
+                                    "differs",
                                     "contains",
                                     "sameRow",
                                     "where",
@@ -196,7 +197,7 @@ class ProtocolContract private constructor(
                     val count = raw.map()
                     count.keysOnly("match", "exactly")
                     val pattern = count["match"].map()
-                    pattern.keysOnly("type", "lane", "op", "keys", "fields", "present", "equals", "contains", "sameRow")
+                    pattern.keysOnly("type", "lane", "op", "keys", "fields", "present", "equals", "differs", "contains", "sameRow")
                     validatePattern(pattern, ids)
                     require(count["exactly"] is Int && (count["exactly"] as Int) >= 0) { "invalid exact count" }
                     count
@@ -246,11 +247,17 @@ private fun matches(
         pattern["equals"]?.map().orEmpty().all { (selector, reference) ->
             referenced(reference as String, bound)?.let { select(event.values, selector) == it } == true
         }
+    val different =
+        pattern["differs"]?.map().orEmpty().all { (selector, reference) ->
+            val value = select(event.values, selector)
+            val other = referenced(reference as String, bound)
+            value != null && other != null && value != other
+        }
     val contained =
         pattern["contains"]?.map().orEmpty().all { (selector, reference) ->
             referenced(reference as String, bound)?.let { (select(event.values, selector) as? List<*>)?.contains(it) } == true
         }
-    return equal && contained
+    return equal && different && contained
 }
 
 private fun referenced(
@@ -356,7 +363,8 @@ private fun validatePattern(
             "invalid expected value for $selector"
         }
     }
-    for ((selector, reference) in pattern["equals"]?.map().orEmpty() + pattern["contains"]?.map().orEmpty()) {
+    val references = listOf("equals", "differs", "contains").flatMap { pattern[it]?.map().orEmpty().toList() }
+    for ((selector, reference) in references) {
         validateSelector(selector)
         require(reference is String && '.' in reference && reference.substringBefore('.') in ids) { "unknown event reference $reference" }
         validateSelector(reference.substringAfter('.'))
@@ -428,7 +436,7 @@ private fun validateWindows(
                 require(window["exactly"] is Int && (window["exactly"] as Int) >= 0) { "invalid window count" }
             }
             val pattern = (window["absent"] ?: window["count"] ?: window["exists"]).map()
-            pattern.keysOnly("type", "lane", "op", "keys", "fields", "present", "equals", "contains", "sameRow")
+            pattern.keysOnly("type", "lane", "op", "keys", "fields", "present", "equals", "differs", "contains", "sameRow")
             validatePattern(pattern, ids.toSet())
         }
         val start = window.string(if (window["holds"] != null) "holds" else "after")

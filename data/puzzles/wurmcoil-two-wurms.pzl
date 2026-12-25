@@ -1,0 +1,18 @@
+[metadata]
+Name:Two Wurms of One Name
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Cast Murder on your Wurmcoil Engine. It leaves two Phyrexian Wurm tokens: one has deathtouch, the other lifelink.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+removesummoningsickness=true
+
+humanhand=Murder
+humanbattlefield=Wurmcoil Engine;Swamp;Swamp;Swamp
+humanlibrary=Swamp;Swamp;Swamp
+ailibrary=Swamp;Swamp;Swamp

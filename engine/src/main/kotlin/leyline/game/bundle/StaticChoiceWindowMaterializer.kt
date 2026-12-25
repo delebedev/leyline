@@ -2,11 +2,13 @@ package leyline.game.bundle
 
 import leyline.bridge.handoff.StaticChoiceKind
 import leyline.bridge.handoff.StaticChoiceWindowValue
+import leyline.bridge.types.AskingAbility
 import leyline.bridge.types.StackAbilityKey
 import leyline.config.CostChoicePresentation
 import leyline.game.mapping.PromptIds
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.IdType
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
@@ -35,6 +37,7 @@ internal class StaticChoiceWindowMaterializer {
             context.gameState
                 .toBuilder()
                 .setPendingMessageCount(1)
+                .also { stageAskingTrigger(it, window, context) }
                 .build()
         val messages =
             listOf(
@@ -150,15 +153,8 @@ internal class StaticChoiceWindowMaterializer {
                     }
                 },
             ).apply {
-                window.sourceForgeCardId?.let { sourceId = context.requiredInstanceId(it, "StaticChoice source") }
+                sourceInstanceId(window, context)?.let { sourceId = it }
                 window.staticList?.takeUnless { byLabel }?.let { staticList = it }
-                if (window.sourceForgeAbilityId != 0) {
-                    sourceId =
-                        context.requiredInstanceId(
-                            StackAbilityKey.FromAbility(window.sourceForgeAbilityId),
-                            "StaticChoice source ability",
-                        )
-                }
                 if (listType == SelectionListType.Dynamic) {
                     idType =
                         when (window.kind.takeUnless { byLabel }) {
@@ -180,6 +176,34 @@ internal class StaticChoiceWindowMaterializer {
                     addAllIds(window.options.mapNotNull { it.protocolValue })
                 }
             }.build()
+    }
+
+    /** The object that asks: an ability by its stack instance, otherwise the card. */
+    private fun sourceInstanceId(
+        window: StaticChoiceWindowValue,
+        context: SettledPromptMaterializationContext,
+    ): Int? =
+        when (val asking = window.askingAbility) {
+            is AskingAbility.OnStack -> context.requiredInstanceId(asking.key, "StaticChoice source ability")
+            is AskingAbility.BeingPutOnStack -> context.requiredInstanceId(asking.key, "StaticChoice source ability")
+            AskingAbility.NoAbility -> window.sourceForgeCardId?.let { context.requiredInstanceId(it, "StaticChoice source") }
+        }
+
+    /** A trigger that asks while it is being put on the stack is shown there, as for its mode request. */
+    private fun stageAskingTrigger(
+        builder: GameStateMessage.Builder,
+        window: StaticChoiceWindowValue,
+        context: SettledPromptMaterializationContext,
+    ) {
+        val trigger = window.askingAbility as? AskingAbility.BeingPutOnStack ?: return
+        StagedTriggers.stage(
+            builder,
+            context,
+            instanceId = context.requiredInstanceId(trigger.key, "StaticChoice source ability"),
+            sourceCardInstanceId = context.requiredInstanceId(checkNotNull(window.sourceForgeCardId), "StaticChoice source"),
+            abilityGrpId = trigger.abilityGrpId,
+            sourceCardGrpId = trigger.sourceCardGrpId,
+        )
     }
 
     private fun outerPromptId(kind: StaticChoiceKind): Int =

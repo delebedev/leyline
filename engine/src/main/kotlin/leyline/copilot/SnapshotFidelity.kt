@@ -1,6 +1,7 @@
 package leyline.copilot
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 
@@ -14,11 +15,13 @@ data class SnapshotFidelityReport(
     val features: List<SnapshotFidelityFeature>,
     val delivery: String = "valid",
     val unavailableReasons: List<String> = emptyList(),
+    /** Cards whose offered play from exile the rebuilt board allows, at the offered cost. */
+    @Transient val restoredPlayIds: Set<Int> = emptySet(),
 ) {
     fun forPrompt(prompt: GREToClientMessage?): SnapshotFidelityReport {
         val scopedFeatures =
             features.filterNot { it.feature == "offered_action_state" } +
-                listOfNotNull(prompt?.missingOfferedActionState())
+                listOfNotNull(prompt?.missingOfferedActionState(restoredPlayIds))
         val family = prompt?.type?.name.orEmpty()
         val strategic = family.isStrategicPrompt()
         val relevantIds = prompt?.referencedInstanceIds().orEmpty()
@@ -74,7 +77,7 @@ private fun SnapshotFidelityFeature.isUnsafeForPrompt(
     }
 }
 
-private fun GREToClientMessage.missingOfferedActionState(): SnapshotFidelityFeature? {
+private fun GREToClientMessage.missingOfferedActionState(restoredPlayIds: Set<Int>): SnapshotFidelityFeature? {
     if (!hasActionsAvailableReq()) return null
     val sourceIds =
         actionsAvailableReq.actionsList
@@ -83,7 +86,7 @@ private fun GREToClientMessage.missingOfferedActionState(): SnapshotFidelityFeat
                     action.grpId == 0 &&
                     (action.abilityGrpId > 0 || action.alternativeGrpId > 0)
             }.map { it.instanceId }
-            .filter { it > 0 }
+            .filter { it > 0 && it !in restoredPlayIds }
             .distinct()
     return sourceIds.takeIf { it.isNotEmpty() }?.let {
         SnapshotFidelityFeature(

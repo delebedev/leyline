@@ -101,6 +101,19 @@ class OptionalActionGate(
         }
     }
 
+    /** Runs [ask], a prompt another owner publishes, with [question] open for an automated answer. */
+    fun <T> asking(
+        question: ForgeQuestion,
+        ask: () -> T,
+    ): T {
+        openQuestion = question
+        return try {
+            ask()
+        } finally {
+            openQuestion = null
+        }
+    }
+
     private fun publish(
         hostCard: Card,
         defaultOnTimeout: Boolean,
