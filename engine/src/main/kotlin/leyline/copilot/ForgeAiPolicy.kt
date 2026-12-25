@@ -1270,25 +1270,31 @@ class ForgeAiPolicy(
         val spell = spellPaidWithPermanents(msg, offers) ?: return null
         val improvise =
             offers.firstOrNull()?.let { it.abilityGrpId == KeywordAbilityIds.IMPROVISE } ?: spell.hostCard.hasKeyword(Keyword.IMPROVISE)
-        val payment = PermanentPayment(spell, improvise, committedPermanents(msg, spell, cost, improvise))
         val offered = offers.mapNotNull { offer -> cardForInstance(offer.instanceId)?.let { it to offer } }.toMap()
         return withoutFloatingMana {
-            val chosen = payment.choose(cost, offered.keys)
-            when {
-                chosen == null -> null
-                // A live payment has already said that mana alone does not pay the rest; a rebuilt one says nothing.
-                chosen.isEmpty() ->
-                    SimDecision.PassPriority.takeIf { SnapshotStackImport.isHydrated(game()) && payment.manaPays(cost, emptySet()) }
-                else ->
-                    offered
-                        .filterKeys { it in chosen }
-                        .mapNotNull { (card, offer) -> symbolPaid(offer, card, cost)?.let { Triple(card, offer, it) } }
-                        // The request gives each permanent one symbol, which may not be the one Forge AI has it pay.
-                        .sortedByDescending { (card, _, symbol) -> chosen[card] == symbol }
-                        .firstOrNull { (card, _, symbol) -> payment.completes(cost, card, symbol, offered.keys) }
-                        ?.let { (_, offer, _) -> SimDecision.PerformAction(offer) }
+            committedPermanents(msg, spell, cost, improvise).firstNotNullOfOrNull { committed ->
+                nextPermanent(PermanentPayment(spell, improvise, committed), cost, offered)
             }
         }
+    }
+
+    private fun nextPermanent(
+        payment: PermanentPayment,
+        cost: ManaCost,
+        offered: Map<Card, Action>,
+    ): SimDecision? {
+        val chosen = payment.choose(cost, offered.keys) ?: return null
+        // A live payment has already said that mana alone does not pay the rest; a rebuilt one says nothing.
+        if (chosen.isEmpty()) {
+            return SimDecision.PassPriority.takeIf { SnapshotStackImport.isHydrated(game()) && payment.manaPays(cost, emptySet()) }
+        }
+        return offered
+            .filterKeys { it in chosen }
+            .mapNotNull { (card, offer) -> symbolPaid(offer, card, cost)?.let { Triple(card, offer, it) } }
+            // The request gives each permanent one symbol, which may not be the one Forge AI has it pay.
+            .sortedByDescending { (card, _, symbol) -> chosen[card] == symbol }
+            .firstOrNull { (card, _, symbol) -> payment.completes(cost, card, symbol, offered.keys) }
+            ?.let { (_, offer, _) -> SimDecision.PerformAction(offer) }
     }
 
     /** Forge's answers about paying for [spell] with permanents, of which the [committed] ones are already used. */
@@ -1343,19 +1349,20 @@ class ForgeAiPolicy(
 
     /**
      * The permanents already used for this payment, untapped until it is done. A rebuilt board only knows which are
-     * not offered: of those that could have paid a symbol of [spell]'s whole cost, or of the remaining [cost], as many
-     * count as used as symbols are paid, those that make no mana first.
+     * not offered. First all of those count as used that could have paid a symbol of [spell]'s whole cost, or of the
+     * remaining [cost]; for when Forge then finds no way to pay, only as many as symbols are paid, those that make no
+     * mana first.
      */
     private fun committedPermanents(
         msg: GREToClientMessage,
         spell: SpellAbility,
         cost: ManaCost,
         improvise: Boolean,
-    ): Set<Card> {
+    ): List<Set<Card>> {
         val battlefield = seatPlayer.getCardsIn(ZoneType.Battlefield)
         if (!SnapshotStackImport.isHydrated(game())) {
             val selected = promptRuntimes.manaSourcePayments.chosenPermanents()
-            return battlefield.filterTo(mutableSetOf()) { it.id in selected }
+            return listOf(battlefield.filterTo(mutableSetOf()) { it.id in selected })
         }
         val offered =
             msg.payCostsReq.paymentActions.actionsList
@@ -1374,7 +1381,7 @@ class ForgeAiPolicy(
             }
         // How much an X adds to the whole cost is not known.
         val paid = if (whole.countX() > 0) couldHavePaid.size else (whole.cmc - cost.cmc).coerceAtLeast(0)
-        return couldHavePaid.sortedBy { it.manaAbilities.size }.take(paid).toSet()
+        return listOf(couldHavePaid.toSet(), couldHavePaid.sortedBy { it.manaAbilities.size }.take(paid).toSet()).distinct()
     }
 
     /** The spell being cast: the open payment's, or on a rebuilt board the one of the named card. */
