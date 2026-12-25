@@ -4,6 +4,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeIn
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -217,6 +218,23 @@ class PaymentConsultTest :
             }
 
             session(
+                "The $source consult pays a cumulative upkeep once for each age counter",
+                forgeCatalog = true,
+                puzzle = board("Phyrexian Soulgorger|Counters:AGE=1;Ornithopter;Ornithopter;Serra Angel", phase = "Upkeep"),
+                fullControl = true,
+            ) {
+                passUntil(maxPasses = 60) { allMessages.any { it.hasPayCostsReq() && it.payCostsReq.hasEffectCostReq() } }.shouldBeTrue()
+                val prompt = lastPayment()
+                val proposal = consult(source, prompt)
+                assertSoftly {
+                    prompt.payCostsReq.effectCostReq.costSelection.minSel shouldBe 2
+                    proposal.intent shouldBe "pay_cost"
+                    proposal.targets.size shouldBe 2
+                    proposal.reason.shouldBeNull()
+                }
+            }
+
+            session(
                 "The $source consult declines an unless cost Forge AI would not pay",
                 forgeCatalog = true,
                 puzzle = board("Forest;Forest;Forest;Forest;Forest", "Argothian Wurm"),
@@ -258,7 +276,7 @@ class PaymentConsultTest :
             session(
                 "The $source consult does not pay another card's trigger for an activated ability",
                 forgeCatalog = true,
-                puzzle = board("Gut, True Soul Zealot;Viscera Seer;Serra Angel;Ornithopter"),
+                puzzle = board("Gut, True Soul Zealot;Viscera Seer;Serra Angel;T:c_a_treasure_sac"),
                 fullControl = true,
             ) {
                 advanceToCombat()
@@ -266,8 +284,14 @@ class PaymentConsultTest :
                 passUntil(maxPasses = 3) { game().stack.firstOrNull()?.isTrigger == true }.shouldBeTrue()
                 activateAbility("Viscera Seer").shouldBeTrue()
                 val prompt = lastPayment()
-                prompt.payCostsReq.effectCostReq.costSelection.idsCount shouldBe 4
-                consult(source, prompt).reason.shouldBeNull()
+                val treasure = human.battlefield.iid("Treasure Token")
+                val chosen = consult(source, prompt)
+                assertSoftly {
+                    // Gut's cost would take the Treasure, which Viscera Seer's does not offer.
+                    prompt.payCostsReq.effectCostReq.costSelection.idsList shouldNotContain treasure
+                    chosen.targets.single().instanceId shouldBe human.battlefield.iid("Viscera Seer")
+                    chosen.reason.shouldBeNull()
+                }
             }
 
             session(

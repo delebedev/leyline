@@ -126,11 +126,12 @@ class DefaultDecisionsTest :
             fun picks(
                 minSel: Int,
                 minWeight: Int,
+                maxSel: Int = 3,
             ): List<Int>? {
                 val prompt = GREToClientMessage.newBuilder().setType(GREMessageType.PayCostsReq_695e)
                 prompt.payCostsReqBuilder.effectCostReqBuilder.costSelectionBuilder
                     .setMinSel(minSel)
-                    .setMaxSel(3)
+                    .setMaxSel(maxSel)
                     .setMinWeight(minWeight)
                     .addAllIds(listOf(7, 8, 9))
                     .addAllWeights(listOf(1, 3, 2))
@@ -140,6 +141,9 @@ class DefaultDecisionsTest :
                 picks(minSel = 2, minWeight = Int.MIN_VALUE) shouldBe listOf(7, 8)
                 picks(minSel = 0, minWeight = 4) shouldBe listOf(7, 8)
                 picks(minSel = 0, minWeight = 7) shouldBe null
+                // Total power 5: the minimum counts power, not cards.
+                picks(minSel = 5, minWeight = Int.MIN_VALUE, maxSel = Int.MAX_VALUE) shouldBe listOf(7, 8, 9)
+                picks(minSel = 1, minWeight = Int.MIN_VALUE, maxSel = Int.MAX_VALUE) shouldBe listOf(7)
             }
         }
 

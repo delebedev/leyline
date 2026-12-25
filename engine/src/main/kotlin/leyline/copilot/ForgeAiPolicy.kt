@@ -19,6 +19,7 @@ import forge.game.ability.effects.CharmEffect
 import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.card.CardLists
+import forge.game.card.CounterEnumType
 import forge.game.combat.Combat
 import forge.game.cost.Cost
 import forge.game.cost.CostDiscard
@@ -179,10 +180,17 @@ private fun steps(root: SpellAbility): List<SpellAbility> =
                 (step.additionalAbilities.values + step.additionalAbilityLists.values.flatten()).flatMap(::steps)
         }.toList()
 
-private fun unlessCost(step: SpellAbility): Cost? =
-    listOf("UnlessCost", "Echo", "CumulativeUpkeep")
-        .firstNotNullOfOrNull(step::getParam)
-        ?.let { runCatching { Cost(it, false) }.getOrNull() }
+/**
+ * What Forge asks a player to pay while [step] resolves: an "unless" cost, or an echo or upkeep cost, which
+ * Forge keeps on the sacrifice. It may name a value Forge resolves before parsing, which is not a cost here.
+ */
+private fun unlessCost(step: SpellAbility): Cost? {
+    val text = listOf("UnlessCost", "Echo", "CumulativeUpkeep").firstNotNullOfOrNull(step::getParam) ?: return null
+    val cost = runCatching { Cost(text, false) }.getOrNull() ?: return null
+    if (!step.hasParam("CumulativeUpkeep")) return cost
+    // Asked once for each age counter, as Forge's SacrificeEffect builds it.
+    return Cost(ManaCost.ZERO, false).apply { mergeTo(cost, step.hostCard.getCounters(CounterEnumType.AGE), step) }
+}
 
 private fun costPartType(kind: PayCostsRouteKind): Class<out CostPart>? =
     when (kind) {
@@ -688,11 +696,6 @@ class ForgeAiPolicy(
             SpellApiToAi.Converter.get(step).willPayUnlessCost(seatPlayer, step, ask.cost, false, payers)
         }
     }
-
-    /**
-     * What Forge asks a player to pay while [step] resolves: an "unless" cost, or an echo or upkeep cost, which
-     * Forge keeps on the sacrifice. It may name a value Forge resolves before parsing, which is not a cost here.
-     */
 
     /**
      * Forge AI's yes or no to the question Forge asked behind an optional action. A rebuilt board is not being
