@@ -1868,11 +1868,12 @@ class ForgeAiPolicy(
         // The fixed slot is shared, so nested consults only add/remove at depth 0.
         var result: T? = null
         var threw: Throwable? = null
-        if (askAiDepth == 0) seatPlayer.addController(Long.MAX_VALUE, seatPlayer, aiController, false)
+        // Forge applies mana conversions to a payment only while no player is named as controlling the payer.
+        if (askAiDepth == 0) seatPlayer.addController(Long.MAX_VALUE, null, aiController, false)
         asked = true
         askAiDepth += 1
         try {
-            result = block()
+            result = leyline.bridge.AutomaticPayer.keepingConversions(seatPlayer, block)
         } catch (t: Throwable) {
             threw = t
         } finally {

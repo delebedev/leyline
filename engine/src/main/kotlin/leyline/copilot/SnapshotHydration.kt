@@ -49,6 +49,7 @@ import forge.game.card.CounterType as ForgeCounterType
  *   of either seat, the opponent's spells, and at a priority prompt the consult
  *   seat's own, as Forge stack entries ([SnapshotStackImport]); at any other prompt
  *   the seat's own spells ride the hand line so target consults can rebuild their ability
+ * - the offered plays of exiled cards, from the prompt ([SnapshotExilePlays])
  * - the opponent's hand: as many cards as it holds, filler except for those
  *   the snapshot shows
  * - not yet carried: triggering objects of stack abilities, except what a
@@ -82,7 +83,10 @@ object SnapshotHydration {
         engineSettings: EngineSettings = EngineSettings(),
     ): GameBridge = hydrateWithReport(gsm, consultSeat, cardRepository, engineSettings).bridge
 
-    /** The [prompt] to be answered decides where the consult seat's own spells go, see [SnapshotStackImport.spells]. */
+    /**
+     * The [prompt] to be answered decides where the consult seat's own spells go, see [SnapshotStackImport.spells],
+     * and which exiled cards may be played, see [SnapshotExilePlays]. Without it no exiled card gets that permission.
+     */
     fun hydrateWithReport(
         gsm: GameStateMessage,
         consultSeat: Int,
@@ -177,6 +181,9 @@ object SnapshotHydration {
             reconcilePowerAndToughness(gsm, puzzle)
             projection.heldDamageById = restoreMarkedDamage(gsm, puzzle)
             projection.stackImport = SnapshotStackImport.import(gsm, bridge, idToCardOf(puzzle), projection.spellIds)
+            bridge.getPlayer(SeatId(consultSeat))?.let {
+                projection.exilePlays = SnapshotExilePlays.restore(it, idToCardOf(puzzle), prompt)
+            }
         } finally {
             game.triggerHandler.setSuppressAllTriggers(false)
         }
@@ -651,6 +658,7 @@ object SnapshotHydration {
                 verifiedFeature("attachments", projection.allAttachmentTargetsByIid.size, attachmentMismatchIds),
                 verifiedFeature("characteristics", idToCard.size, characteristicMismatchIds),
                 unnamedExileFeature(gsm, projection.projectedIds),
+                SnapshotExilePlays.fidelity(projection.exilePlays),
                 projection.commanders.fidelity(projection.projectedIds, idToCard),
                 SnapshotFidelityFeature(
                     "unresolved_cards",
@@ -693,7 +701,11 @@ object SnapshotHydration {
                     projection.hiddenHandCount.takeIf { it > 0 }?.let { "filler cards for the hidden cards in the opponent's hand" },
                 ),
             )
-        return SnapshotFidelityReport(grade = "ungraded", features = features)
+        return SnapshotFidelityReport(
+            grade = "ungraded",
+            features = features,
+            restoredPlayIds = projection.exilePlays.restoredIds,
+        )
     }
 
     private data class SnapshotProjection(
@@ -709,6 +721,7 @@ object SnapshotHydration {
         val stackAbilityIds: Set<Int>,
         val hiddenHandCount: Int,
         var stackImport: SnapshotStackImport.Result = SnapshotStackImport.Result(),
+        var exilePlays: SnapshotExilePlays.Result = SnapshotExilePlays.Result(),
         var clearedNamedCardIds: List<Int> = emptyList(),
         var heldDamageById: Map<Int, Int> = emptyMap(),
         val combat: Boolean,
