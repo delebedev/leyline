@@ -192,9 +192,12 @@ class ExilePlayConsultTest :
                 rebuilt(withoutPayment) { player, report -> casts(player).size to lost(report) } shouldBe (1 to emptyList())
                 proposed(withoutPayment) shouldBe null
             }
-            // The same offer once two red mana are floating, which needs no solution.
+            // With two red mana floating, the same offer may be one that they pay for: not proposed, but reported.
             repeat(2) { human.manaPool.addMana(Mana(MagicColor.RED, human.getZone(ZoneType.Battlefield).cards.first(), null, human)) }
-            proposed(withoutPayment) shouldBe bears
+            assertSoftly {
+                proposed(withoutPayment) shouldBe null
+                rebuilt(withoutPayment) { player, report -> casts(player).size to lost(report) } shouldBe (1 to listOf(bears))
+            }
         }
 
         session(

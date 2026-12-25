@@ -59,8 +59,9 @@ internal object SnapshotExilePlays {
 
     /**
      * Tries the card's own cost, then no cost, then another cost in its place, until [card] is played as [offer] says.
-     * An offer with an auto-tap solution, or no dearer than the floating mana, can be paid for, so where this board
-     * cannot, the permission lets any mana pay. The other offers are casts that the player cannot pay for now.
+     * An offer with an auto-tap solution can be paid for, so where this board cannot, the permission lets any mana pay.
+     * The other offers are casts that the player cannot pay for now, or that floating mana pays for. Where enough mana
+     * floats but does not pay on this board, the offer does not say which of the two it is.
      */
     private fun grant(
         player: Player,
@@ -72,10 +73,10 @@ internal object SnapshotExilePlays {
             return if (card.mayPlay(player).isEmpty()) Grant.None else Grant.AsOffered
         }
 
-        // Floating mana pays without a solution.
-        val payable = offer.hasAutoTapSolution() || offer.manaCostList.sumOf { it.count } <= player.manaPool.totalMana()
+        val solved = offer.hasAutoTapSolution()
+        val mayBePayable = solved || offer.manaCostList.sumOf { it.count } <= player.manaPool.totalMana()
 
-        fun asOffered(casts: List<SpellAbility>) = casts.any { !payable || isPayable(it) }
+        fun asOffered(casts: List<SpellAbility>) = casts.any { !mayBePayable || isPayable(it) }
         val present = offeredCasts(offer, card, player)
         if (asOffered(present)) return Grant.AsOffered
         val costs = listOfNotNull("", " | MayPlayWithoutManaCost$ True", alternativeCost(offer)?.let { " | MayPlayAltManaCost$ $it" })
@@ -83,6 +84,7 @@ internal object SnapshotExilePlays {
             val plain = permission(player, card, offer, cost)
             val casts = offeredCasts(offer, card, player).filter { it.mayPlay.hostCard == plain }
             if (asOffered(casts)) return Grant.AsOffered
+            if (casts.isNotEmpty() && !solved) return Grant.Unpayable
             remove(plain)
             if (casts.isEmpty()) continue
             val anyMana = permission(player, card, offer, "$cost | MayPlayIgnoreType$ True")
