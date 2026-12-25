@@ -2,9 +2,12 @@ package leyline.tooling.simclient
 
 import forge.util.AITimeoutTracker
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -15,8 +18,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import leyline.SimClientTag
 import leyline.bridge.OfferDiffBucket
 import leyline.bridge.OfferDiffDiagnostics
+import leyline.tooling.artifact.SyntheticArtifactSink
 import leyline.tooling.headless.TestCardRegistry
+import org.slf4j.LoggerFactory
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeoutException
 
@@ -113,6 +120,54 @@ class SimClientRunnerTest :
                 stats.completionReason shouldBe "exception"
                 stats.aiTimeoutsByDecision shouldBe mapOf("block" to 1)
                 stats.snapshotDifferences shouldBe listOf(snapshotDifference("types"))
+            }
+        }
+
+        test("a row that ends midway by an exception or a wall timeout keeps what its driver recorded") {
+            registerRunnerCards()
+            // The exception row goes first: it carries the cold start, so the short timeout falls midway in the next game.
+            listOf("exception" to 120L, "wall-timeout" to 10L).forEach { (reason, timeoutSeconds) ->
+                val outDir = Files.createTempDirectory("simclient-runner-driver-state").toFile()
+                val result =
+                    SimClientRunner(
+                        SimClientConfig(
+                            deckSpec = "forest-only",
+                            seedSpec = "42",
+                            outDir = outDir,
+                            excludeCardsFile = null,
+                            gameTimeoutSeconds = timeoutSeconds,
+                            continueOnException = true,
+                        ),
+                        TestCardRegistry.repo,
+                        gameLogOverride = { log ->
+                            StoppingLog(log, bundles = 10) {
+                                LoggerFactory.getLogger("test.midgame").warn("stopping")
+                                LoggerFactory.getLogger("test.midgame").error("crashed", ArithmeticException("midway"))
+                                if (reason == "exception") error("log failure midway")
+                                CountDownLatch(1).await()
+                            }
+                        },
+                    ).run()
+
+                val stats = result.rows.single().stats
+                val json = Json.parseToJsonElement(outDir.resolve("forest-only-s42.stats.json").readText()).jsonObject
+                val endedBy = if (reason == "exception") "java.lang.IllegalStateException" else "java.util.concurrent.TimeoutException"
+                withClue(reason) {
+                    assertSoftly {
+                        stats.completionReason shouldBe reason
+                        stats.gameOver shouldBe false
+                        stats.iterations shouldBeGreaterThan 0
+                        stats.stalledPrompt shouldBe "ActionsAvailableReq_695e"
+                        stats.stalledFingerprint.orEmpty() shouldContain "Pass"
+                        stats.promptProgressSamples.shouldNotBeEmpty()
+                        stats.warnsByLogger["test.midgame"] shouldBe 1
+                        stats.errorsByType shouldBe mapOf(endedBy to 1, "java.lang.ArithmeticException" to 1)
+                        stats.logErrorSamples.single() shouldContain "ArithmeticException: midway"
+                        stats.decisionOutcomes.getOrDefault("progress", 0) shouldBeGreaterThan 0
+                        json.getValue("iterations").jsonPrimitive.content shouldBe stats.iterations.toString()
+                        json.getValue("promptProgressSamples").jsonArray shouldHaveSize stats.promptProgressSamples.size
+                    }
+                }
             }
         }
 
@@ -457,6 +512,21 @@ class SimClientRunnerTest :
                 )
         }
     })
+
+/** Runs [stop] in place of the [bundles]th write, on the thread that plays the game. */
+private class StoppingLog(
+    private val log: SyntheticArtifactSink,
+    private val bundles: Int,
+    private val stop: () -> Unit,
+) : SyntheticArtifactSink by log {
+    private var written = 0
+
+    override fun writeBundle(messages: List<GREToClientMessage>) {
+        written++
+        if (written == bundles) stop()
+        log.writeBundle(messages)
+    }
+}
 
 private fun snapshotDifference(cause: String) =
     SnapshotDifference(

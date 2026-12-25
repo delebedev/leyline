@@ -49,14 +49,15 @@ internal class SimPromptLedger(
     private val retiredPromptMsgIds = mutableMapOf<Int, String>()
     private val retiredByReason = mutableMapOf<String, Int>()
 
-    fun activePrompt(): ActivePrompt? {
+    fun activePrompt(): ActivePrompt? = latestUnhandledPrompt()?.also { retireSupersededActionBridgePrompts(it) }
+
+    private fun latestUnhandledPrompt(from: Int = 0): ActivePrompt? {
         for (i in harness.allMessages.indices.reversed()) {
+            if (i < from) return null
             val msg = harness.allMessages[i]
             if (!isSimPrompt(msg)) continue
             if (msg.msgId in handledPromptMsgIds || msg.msgId in retiredPromptMsgIds) continue
-            val active = msg.toActivePrompt()
-            retireSupersededActionBridgePrompts(active)
-            return active
+            return msg.toActivePrompt()
         }
         return null
     }
@@ -123,9 +124,15 @@ internal class SimPromptLedger(
      * it hands back here is live. A stall with nothing live to answer is the
      * engine having gone quiet; `retiredByReason["stale"]` says whether prompts
      * were stepped over on the way there.
+     *
+     * The driver marks a prompt handled only once the engine has moved on. A caller that reads
+     * during that wait passes as [answered] how many messages came before the latest answer:
+     * no prompt among them is live.
+     *
+     * Changes nothing in the ledger, so a caller may read it while the game thread still plays.
      */
-    fun stallPrompt(): SimStallPrompt {
-        val unhandled = activePrompt()
+    fun stallPrompt(answered: Int = 0): SimStallPrompt {
+        val unhandled = latestUnhandledPrompt(from = answered)
         if (unhandled != null) return SimStallPrompt(unhandled.type.name, unhandled.fingerprint)
         return SimStallPrompt(
             prompt = "IdleNoUnhandledPrompt",

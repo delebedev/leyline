@@ -3,6 +3,7 @@ package leyline.tooling.simclient
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
 import leyline.testkit.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -81,6 +82,30 @@ class SimPromptLedgerTest :
             harness.allMessages += aar(msgId = 1, instanceId = 100)
 
             SimPromptLedger(harness).stallPrompt().prompt shouldBe GREMessageType.ActionsAvailableReq_695e.name
+        }
+
+        test("reading the stall prompt retires nothing") {
+            val harness = MatchFlowHarness()
+            harness.allMessages += aar(msgId = 1, instanceId = 100)
+            harness.allMessages += aar(msgId = 2, instanceId = 200)
+            val ledger = SimPromptLedger(harness)
+
+            ledger.stallPrompt().fingerprint.orEmpty() shouldContain "200"
+
+            ledger.stats().retiredByReason shouldBe emptyMap()
+        }
+
+        test("a stall read after an answer reports only a prompt that came later") {
+            val harness = MatchFlowHarness()
+            harness.allMessages += aar(msgId = 1, instanceId = 100)
+            val ledger = SimPromptLedger(harness)
+
+            val waiting = ledger.stallPrompt(answered = 1)
+            waiting.prompt shouldBe "IdleNoUnhandledPrompt"
+            waiting.fingerprint.orEmpty() shouldContain "last=ActionsAvailableReq_695e"
+
+            harness.allMessages += declareAttackers(msgId = 2)
+            ledger.stallPrompt(answered = 1).prompt shouldBe GREMessageType.DeclareAttackersReq_695e.name
         }
 
         test("retired prompt is skipped and counted by reason") {

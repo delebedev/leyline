@@ -1,9 +1,12 @@
 package leyline.tooling.simclient
 
+import com.google.common.eventbus.Subscribe
+import forge.game.event.GameEvent
 import forge.util.AITimeoutTracker
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
@@ -24,6 +27,7 @@ import leyline.testkit.settingsMessage
 import leyline.testkit.stop
 import leyline.tooling.artifact.SyntheticArtifactWriter
 import leyline.tooling.headless.HeadlessResponseMode
+import leyline.tooling.headless.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -32,6 +36,7 @@ import wotc.mtgo.gre.external.messaging.Messages.SettingStatus
 import wotc.mtgo.gre.external.messaging.Messages.Step
 import wotc.mtgo.gre.external.messaging.Messages.StopType
 import java.nio.file.Files
+import java.util.Collections
 
 /**
  * Verifies simclient response routing and ordering through the shared runtime.
@@ -89,6 +94,65 @@ class SimClientE2ETest :
                     writer.close()
                     runCatching { harness.shutdown() }
                 }
+            }
+        }
+
+        test("a stopped row names a prompt until it is answered, not while the engine works on the answer") {
+            val deck = "24 Forest\n36 Grizzly Bears\n"
+            TestCardRegistry.ensureDeckRegistered(deck)
+            val harness = MatchFlowHarness(seed = 42L, deckList = deck, responseMode = HeadlessResponseMode.PolicyVisible)
+            val tempLog = Files.createTempFile("simclient-answered-", ".log").toFile()
+            val writer = tempLog.bufferedWriter()
+            val deciding = mutableListOf<String?>()
+            val working = Collections.synchronizedList(mutableListOf<GameStats>())
+            lateinit var driver: SimClientDriver
+
+            fun stoppedNow() =
+                driver.addRecordedState(
+                    GameStats(
+                        turn = 0,
+                        gameOver = false,
+                        iterations = 0,
+                        totalMessages = 0,
+                        promptHistogram = emptyMap(),
+                        hitIterCap = false,
+                    ),
+                )
+            try {
+                driver =
+                    SimClientDriver(
+                        harness = harness,
+                        log = SyntheticArtifactWriter(out = writer, matchId = "simclient-answered"),
+                        maxTurns = 8,
+                        connect = {
+                            harness.connectAndKeep()
+                            harness.game().subscribeToEvents(
+                                object {
+                                    @Subscribe
+                                    fun on(
+                                        @Suppress("UNUSED_PARAMETER") event: GameEvent,
+                                    ) {
+                                        working += stoppedNow()
+                                    }
+                                },
+                            )
+                        },
+                        // Asked for once the answer is chosen, before it is sent.
+                        table = {
+                            if (deciding.isEmpty()) deciding += stoppedNow().stalledPrompt
+                            null
+                        },
+                    )
+                driver.runOneGame()
+
+                assertSoftly {
+                    deciding shouldBe listOf("ActionsAvailableReq_695e")
+                    working.mapNotNull { it.stalledPrompt }.toSet() shouldBe setOf("IdleNoUnhandledPrompt")
+                    working.mapNotNull { it.stalledFingerprint?.substringBefore(':') } shouldContain "last=DeclareAttackersReq_695e"
+                }
+            } finally {
+                writer.close()
+                runCatching { harness.shutdown() }
             }
         }
 

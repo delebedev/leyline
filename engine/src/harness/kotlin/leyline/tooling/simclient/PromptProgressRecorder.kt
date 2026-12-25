@@ -76,11 +76,14 @@ internal class PromptProgressRecorder(
                 sourceBefore = sourceBefore,
                 sourceAfter = objectSnapshot(sourceInstanceId),
             )
-        samples += sample
-        while (samples.size > maxSamples) samples.removeFirst()
+        synchronized(samples) {
+            samples += sample
+            while (samples.size > maxSamples) samples.removeFirst()
+        }
     }
 
-    fun snapshot(): List<PromptProgressSample> = samples.toList()
+    /** Safe while the game thread still adds samples. */
+    fun snapshot(): List<PromptProgressSample> = synchronized(samples) { samples.toList() }
 
     fun sourceSnapshot(prompt: ActivePrompt): String = objectSnapshot(prompt.sourceFields().first)
 

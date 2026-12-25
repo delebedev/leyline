@@ -142,6 +142,11 @@ class MatchFlowHarness(
 
     val accumulator = ClientAccumulator()
     val allMessages = mutableListOf<GREToClientMessage>()
+
+    /** How many of [allMessages] had arrived when the latest answer was sent; every prompt among them is behind the game. */
+    @Volatile
+    internal var messagesBeforeLatestAnswer = 0
+        private set
     private val messageLog = MatchFlowMessageLog(allMessages)
 
     private val combatDriver =
@@ -244,7 +249,7 @@ class MatchFlowHarness(
 
         val mulliganPrompt = allMessages.last { it.type == GREMessageType.MulliganReq_aa0d }
         val outputStart = messageSnapshot()
-        localConnection.submitGREMessage(
+        sendAnswer(
             ClientToGREMessage
                 .newBuilder()
                 .setSystemSeatId(seatId.value)
@@ -612,6 +617,11 @@ class MatchFlowHarness(
         localConnection.submitGREMessage(message)
     }
 
+    private fun sendAnswer(message: ClientToGREMessage) {
+        messagesBeforeLatestAnswer = allMessages.size
+        send(message)
+    }
+
     /** Apply client settings through SetSettingsReq. */
     fun updateSettings(settings: SettingsMessage) {
         send(
@@ -952,7 +962,7 @@ class MatchFlowHarness(
                 epoch = localOutput.snapshot()
                 messageStart = messageSnapshot()
                 response()?.let {
-                    localConnection.submitGREMessage(it)
+                    sendAnswer(it)
                     submitted = true
                 }
             }
@@ -2240,7 +2250,7 @@ class MatchFlowHarness(
 
     /** Answers the open payment with the encoded [message]; the payment may continue without a new request. */
     internal fun submitPaymentResponse(message: ClientToGREMessage) {
-        send(submitWithGsId(message.toBuilder().setGameStateId(latestPromptGsId()).build()))
+        sendAnswer(submitWithGsId(message.toBuilder().setGameStateId(latestPromptGsId()).build()))
         drainSink()
     }
 
