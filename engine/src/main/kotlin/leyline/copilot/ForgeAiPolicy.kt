@@ -1550,6 +1550,7 @@ class ForgeAiPolicy(
         when (target) {
             is Card -> instanceIdForCard(target)
             is Player -> bridge.seatOf(target)?.value
+            is SpellAbility -> target.takeIf { it.isSpell }?.hostCard?.let(::instanceIdForCard)
             else -> null
         }
 

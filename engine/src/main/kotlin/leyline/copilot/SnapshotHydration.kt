@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AttackState
 import wotc.mtgo.gre.external.messaging.Messages.CounterType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
@@ -45,13 +46,13 @@ import forge.game.card.CounterType as ForgeCounterType
  *   summoning sickness, counters, marked damage (lethal damage is approximated:
  *   held one below toughness until state-based actions run), attachments, life totals,
  *   combat assignments, turn number, active player, and phase; stack abilities
- *   of either seat as Forge stack entries ([SnapshotStackImport]); the consult
- *   seat's own in-flight stack cards ride the hand line so target consults can
- *   rebuild their ability
+ *   of either seat, the opponent's spells, and at a priority prompt the consult
+ *   seat's own, as Forge stack entries ([SnapshotStackImport]); at any other prompt
+ *   the seat's own spells ride the hand line so target consults can rebuild their ability
  * - the opponent's hand: as many cards as it holds, filler except for those
  *   the snapshot shows
- * - not yet carried: opponent stack cards, triggering objects of stack
- *   abilities, delayed triggers, commander damage, and the commander
+ * - not yet carried: triggering objects of stack abilities, the X, kicker and
+ *   modes of a spell, delayed triggers, commander damage, and the commander
  *   status of a card that is face down or under another player's control
  * - recomputed where possible: dynamic abilities from Forge card scripts;
  *   observable current power/toughness is then reconciled, while effect
@@ -80,14 +81,16 @@ object SnapshotHydration {
         engineSettings: EngineSettings = EngineSettings(),
     ): GameBridge = hydrateWithReport(gsm, consultSeat, cardRepository, engineSettings).bridge
 
+    /** The [prompt] to be answered decides where the consult seat's own spells go, see [SnapshotStackImport.spells]. */
     fun hydrateWithReport(
         gsm: GameStateMessage,
         consultSeat: Int,
         cardRepository: CardRepository,
         engineSettings: EngineSettings = EngineSettings(),
         deckCards: List<Int>? = null,
+        prompt: GREToClientMessage? = null,
     ): HydratedSnapshot {
-        val projection = project(gsm, consultSeat, cardRepository)
+        val projection = project(gsm, consultSeat, cardRepository, prompt)
         val library = SnapshotLibrary.project(gsm, consultSeat, deckCards, cardRepository)
         val lines = projection.lines + puzzleLibraryLines(library)
         log.info("Hydrating snapshot from {} state lines", lines.size)
@@ -125,7 +128,7 @@ object SnapshotHydration {
 
                     override fun beforeStateEffects(game: Game) {
                         placedReplacements?.release()?.let { throw it }
-                        importCurrentState(gsm, this, bridge, consultSeat, projection)
+                        importCurrentState(gsm, this, bridge, consultSeat, projection, prompt)
                     }
                 }
             bridge.startStaticPuzzle(
@@ -150,11 +153,13 @@ object SnapshotHydration {
         bridge: GameBridge,
         consultSeat: Int,
         projection: SnapshotProjection,
+        prompt: GREToClientMessage?,
     ) {
         val game = checkNotNull(bridge.getGame())
         game.triggerHandler.setSuppressAllTriggers(true)
         try {
             rebindInstanceIds(puzzle, bridge)
+            SnapshotStackImport.placeSpells(bridge, idToCardOf(puzzle), SnapshotStackImport.spells(gsm, consultSeat, prompt))
             SnapshotPlacementCorrections.restoreLifeTotals(gsm, bridge)
             SnapshotPlacementCorrections.restoreHands(gsm, idToCardOf(puzzle), bridge)
             projection.clearedNamedCardIds = SnapshotPlacementCorrections.clearSetupNamedCards(idToCardOf(puzzle))
@@ -170,7 +175,7 @@ object SnapshotHydration {
             game.action.checkStaticAbilities(false)
             reconcilePowerAndToughness(gsm, puzzle)
             projection.heldDamageById = restoreMarkedDamage(gsm, puzzle)
-            projection.stackImport = SnapshotStackImport.import(gsm, bridge, idToCardOf(puzzle))
+            projection.stackImport = SnapshotStackImport.import(gsm, bridge, idToCardOf(puzzle), projection.spellIds)
         } finally {
             game.triggerHandler.setSuppressAllTriggers(false)
         }
@@ -341,6 +346,7 @@ object SnapshotHydration {
         gsm: GameStateMessage,
         consultSeat: Int,
         cardRepository: CardRepository,
+        prompt: GREToClientMessage? = null,
     ): SnapshotProjection {
         // Forge's phase enum reads localized names when it loads.
         ForgeCatalog.initializeLocalization()
@@ -503,11 +509,11 @@ object SnapshotHydration {
         }
 
         // Hand: only the consulting seat's hand is visible information; the
-        // opponent's is filler up to its size. The consulting
-        // seat's own in-flight stack cards ride along in the hand line — a
-        // spell awaiting targets is still mid-cast from hand in Forge terms,
-        // and carrying it lets target consults rebuild its ability instead of
-        // degrading to the required-target fallback.
+        // opponent's is filler up to its size. The consulting seat's own spells
+        // on the stack are placed in the hand line too. At a priority prompt
+        // SnapshotStackImport.placeSpells moves them to the stack. Otherwise they
+        // stay, because a spell awaiting targets is still mid-cast from hand in
+        // Forge terms, and target consults rebuild its ability from there.
         val hand =
             objects
                 .filter {
@@ -517,18 +523,23 @@ object SnapshotHydration {
         zoneLine("${prefix(consultSeat)}hand", hand)?.let { lines += it }
 
         // The number of cards in the opponent's hand is public. Those the snapshot shows are placed as they are.
+        // Spells are placed there too, as above, until SnapshotStackImport.placeSpells moves them to the stack.
+        val stackSpells = SnapshotStackImport.spells(gsm, consultSeat, prompt)
         var hiddenHandCount = 0
-        for (zone in gsm.zonesList.filter { it.type == ZoneType.Hand && it.ownerSeatId in 1..2 && it.ownerSeatId != consultSeat }) {
-            val shown = objects.filter { it.zoneId == zone.zoneId && !it.isFacedown }.associateBy { it.instanceId }
+        for (seat in listOf(1, 2) - consultSeat) {
             val cards =
-                zone.objectInstanceIdsList.map { id ->
-                    shown[id]?.takeIf { SnapshotLibrary.isKnown(it.grpId, cardRepository) }?.let(::cardEntry) ?: run {
-                        hiddenHandCount++
-                        // Filler for a hidden card takes its id; a shown card's traits do not belong on filler.
-                        optionSafeName(SnapshotLibrary.FILLER_CARD) + if (id in shown) "" else "|Id:$id"
+                gsm.zonesList.filter { it.type == ZoneType.Hand && it.ownerSeatId == seat }.flatMap { zone ->
+                    val shown = objects.filter { it.zoneId == zone.zoneId && !it.isFacedown }.associateBy { it.instanceId }
+                    zone.objectInstanceIdsList.map { id ->
+                        shown[id]?.takeIf { SnapshotLibrary.isKnown(it.grpId, cardRepository) }?.let(::cardEntry) ?: run {
+                            hiddenHandCount++
+                            // Filler for a hidden card takes its id; a shown card's traits do not belong on filler.
+                            optionSafeName(SnapshotLibrary.FILLER_CARD) + if (id in shown) "" else "|Id:$id"
+                        }
                     }
                 }
-            zoneLine("${prefix(zone.ownerSeatId)}hand", cards)?.let { lines += it }
+            val spells = stackSpells.filter { it.controllerSeatId == seat && !it.isFacedown }.mapNotNull(::cardEntry)
+            zoneLine("${prefix(seat)}hand", cards + spells)?.let { lines += it }
         }
 
         for (seat in listOf(1, 2)) {
@@ -562,7 +573,9 @@ object SnapshotHydration {
                         it == AnnotationType.LayeredEffect
                 }
             }
-        val stackCount = objects.count { zoneTypeOf(it) == ZoneType.Stack }
+        val spellIds = stackSpells.mapTo(mutableSetOf()) { it.instanceId }
+        val ownStackCardCount =
+            objects.count { zoneTypeOf(it) == ZoneType.Stack && it.controllerSeatId == consultSeat && it.instanceId !in spellIds }
         val combat =
             gsm.turnInfo.phase.name
                 .contains("Combat", ignoreCase = true)
@@ -574,7 +587,8 @@ object SnapshotHydration {
             unresolvedIds = unresolvedIds,
             commanders = commanders,
             dynamicEffectCount = dynamicEffectCount,
-            stackCount = stackCount,
+            ownStackCardCount = ownStackCardCount,
+            spellIds = spellIds,
             stackAbilityIds = SnapshotStackImport.stackAbilities(gsm).mapTo(mutableSetOf()) { it.instanceId },
             hiddenHandCount = hiddenHandCount,
             combat = combat,
@@ -652,7 +666,11 @@ object SnapshotHydration {
                     },
                 ),
                 SnapshotManaPool.fidelity(gsm, bridge, idToCard),
-                SnapshotStackImport.fidelity(projection.stackCount, projection.stackAbilityIds, projection.stackImport),
+                SnapshotStackImport.fidelity(
+                    projection.ownStackCardCount,
+                    projection.stackAbilityIds + projection.spellIds,
+                    projection.stackImport,
+                ),
                 SnapshotPlacementCorrections.namedCardFidelity(projection.clearedNamedCardIds),
                 SnapshotFidelityFeature(
                     "combat_state",
@@ -685,7 +703,8 @@ object SnapshotHydration {
         val unresolvedIds: Set<Int>,
         val commanders: SnapshotCommanders,
         val dynamicEffectCount: Int,
-        val stackCount: Int,
+        val ownStackCardCount: Int,
+        val spellIds: Set<Int>,
         val stackAbilityIds: Set<Int>,
         val hiddenHandCount: Int,
         var stackImport: SnapshotStackImport.Result = SnapshotStackImport.Result(),

@@ -33,7 +33,7 @@ object SnapshotConsult {
     ): SnapshotDecisionConsult {
         val hydrated =
             try {
-                SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings, deckCards)
+                SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings, deckCards, prompt)
             } catch (
                 @Suppress("TooGenericExceptionCaught") thrown: Throwable,
             ) {
@@ -89,7 +89,7 @@ object SnapshotConsult {
     ): ConsultResponse {
         val hydrated =
             try {
-                SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings, deckCards)
+                SnapshotHydration.hydrateWithReport(gsm, seat, cardRepository, engineSettings, deckCards, prompt)
             } catch (
                 @Suppress("TooGenericExceptionCaught") thrown: Throwable,
             ) {
