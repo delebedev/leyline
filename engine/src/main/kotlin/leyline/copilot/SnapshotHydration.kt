@@ -166,6 +166,7 @@ object SnapshotHydration {
             SnapshotEnteredThisTurn.restore(gsm, idToCardOf(puzzle), game)
             // Drop grants that only held while every placed card counted as entered this turn.
             game.action.checkStaticAbilities(false)
+            SnapshotGainedAbilities.restoreChapters(gsm, bridge, idToCardOf(puzzle))
             reconcileVisibleTypes(gsm, puzzle)
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
@@ -665,6 +666,7 @@ object SnapshotHydration {
                         "recomputed from Forge card scripts where possible; characteristics are verified separately"
                     },
                 ),
+                SnapshotGainedAbilities.fidelity(gsm, bridge, idToCard),
                 SnapshotManaPool.fidelity(gsm, bridge, idToCard),
                 SnapshotStackImport.fidelity(
                     projection.ownStackCardCount,
