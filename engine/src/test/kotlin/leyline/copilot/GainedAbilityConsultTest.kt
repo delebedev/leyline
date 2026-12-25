@@ -176,6 +176,14 @@ class GainedAbilityConsultTest :
         }
 
         session(
+            "A rebuilt Urza's Saga keeps only its mana ability under Blood Sun",
+            puzzle = board("Raging Goblin", "Urza's Saga|Counters:LORE=2;Blood Sun;Mountain"),
+            forgeCatalog = true,
+        ) {
+            rebuilt(state(), ::activated) shouldBe listOf(manaAbility)
+        }
+
+        session(
             "A rebuilt Saga has what the later part of its chapter gave it",
             puzzle = board("Raging Goblin", "Victory of the Pyrohammer|Counters:LORE=1;Hill Giant"),
         ) {

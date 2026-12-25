@@ -22,10 +22,11 @@ internal object SnapshotGainedAbilities {
      * Applies again what the resolved chapters of each Saga gave to that Saga for good, and returns the Sagas for
      * which only the lore counters said which chapters those are.
      *
-     * An activated ability the state names on the Saga, or that is offered, proves its chapter resolved, and where
-     * the state names what one chapter gave, an unnamed chapter gave nothing. Otherwise the lore counters say which
-     * chapters have triggered, and the stack which of them are still to resolve. They say nothing about a Saga that
-     * has lost all abilities. With read ahead, they do not say which chapters were skipped, so nothing is applied.
+     * An activated ability the state names on the Saga, or that is offered, proves its chapter resolved, and where the
+     * state names what one chapter gave, an unnamed chapter gave nothing. Otherwise the lore counters say which
+     * chapters have triggered, and the stack which of them are still to resolve. An ability that another effect takes
+     * from the Saga is not given again. With read ahead, they do not say which chapters were skipped, so nothing is
+     * applied.
      */
     fun restoreChapters(
         gsm: GameStateMessage,
@@ -47,7 +48,7 @@ internal object SnapshotGainedAbilities {
                 val (number, effect) = chapter
                 val ids = given.getValue(chapter)
                 val proven = ids.any { it in named || it in offered }
-                val triggered = number <= card.getCounters(CounterEnumType.LORE) && !hasLostAllAbilities(card)
+                val triggered = number <= card.getCounters(CounterEnumType.LORE) && !isTaken(card, effect)
                 val refuted = stateNamesChapters && ids.isNotEmpty()
                 if (!proven && (!triggered || refuted || instanceId to chapterGrpId(bridge, card, number) in waiting)) continue
                 if (!proven) counted += instanceId
@@ -62,12 +63,22 @@ internal object SnapshotGainedAbilities {
     private fun hasReadAhead(card: Card): Boolean =
         card.hasKeyword(Keyword.READ_AHEAD) || card.currentState.hasIntrinsicKeyword(Keyword.READ_AHEAD)
 
-    /** Whether an effect took all abilities; one that only changes a land's type is kept elsewhere. */
-    private fun hasLostAllAbilities(card: Card): Boolean =
-        card.changedCardTraits
-            .values()
-            .filterIsInstance<CardTraitChanges>()
-            .any { it.remove != null }
+    /**
+     * Whether an effect that takes abilities, all of them or all but mana abilities, also takes what [effect] gives.
+     * One that changes a land's type is kept elsewhere, and leaves these.
+     */
+    private fun isTaken(
+        card: Card,
+        effect: SpellAbility,
+    ): Boolean {
+        val takes =
+            card.changedCardTraits
+                .values()
+                .filterIsInstance<CardTraitChanges>()
+                .mapNotNull { it.remove }
+        val given = activatedAbilities(card, effect)
+        return takes.isNotEmpty() && (given.isEmpty() || given.any { ability -> takes.any { it.test(ability) } })
+    }
 
     /** Each printed chapter with an effect that changes the Saga itself for good, also when another card took the chapters away. */
     private fun selfChangingChapters(card: Card): List<Pair<Int, SpellAbility>> =
@@ -84,12 +95,17 @@ internal object SnapshotGainedAbilities {
         bridge: GameBridge,
         card: Card,
         effect: SpellAbility,
-    ): List<Int> =
+    ): List<Int> = activatedAbilities(card, effect).mapNotNull { bridge.resolveAbilityIdentity(card, it)?.abilityGrpId }
+
+    private fun activatedAbilities(
+        card: Card,
+        effect: SpellAbility,
+    ): List<SpellAbility> =
         effect
             .getParam("Abilities")
             ?.split(",")
             .orEmpty()
-            .mapNotNull { name -> bridge.resolveAbilityIdentity(card, AbilityFactory.getAbility(card, name, effect))?.abilityGrpId }
+            .map { AbilityFactory.getAbility(card, it, effect) }
 
     private fun chapterGrpId(
         bridge: GameBridge,
