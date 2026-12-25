@@ -31,7 +31,7 @@ class ForgeCardRepository private constructor(
     flavorNames: Map<String, List<FlavorName>>,
     private val forgeAbilityTexts: Map<String, String>,
 ) : CardRepository {
-    private val rows = InMemoryCardRepository().also(RingCatalog::register)
+    private val rows = InMemoryCardRepository().also(RingCatalog::register).also(MonarchCatalog::register)
     private val loading = mutableSetOf<String>()
 
     /** Rows whose effect makes a choice the permanent remembers: ChooseType or ChooseColor. */

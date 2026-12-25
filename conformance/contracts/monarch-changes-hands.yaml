@@ -1,0 +1,120 @@
+# protocol: Monarch.gain, Monarch.persistent, Monarch.moves
+name: One monarch row and one emblem follow the title to the opponent and back
+scenario: {suite: monarch, id: monarch-changes-hands}
+frames:
+  - id: entered
+    events:
+      - id: trigger
+        type: Ability
+        lane: object
+        op: create
+  - id: gained
+    events:
+      - id: resolution
+        type: ResolutionStart
+        lane: transient
+        where: {equals: {affectorId: trigger.raw.instanceId}}
+      - id: gain
+        type: GainDesignation
+        lane: transient
+        keys: [DesignationType]
+        fields: {affectorId: 1, affectedIds.length: 1, "affectedIds[0]": 1, details.DesignationType: [2], detailTypes.DesignationType: Int32}
+      - id: trigger-done
+        type: ResolutionComplete
+        lane: transient
+        where: {equals: {affectorId: resolution.affectorId}}
+      - id: row
+        type: Designation
+        lane: persistent
+        op: create
+        keys: [DesignationType]
+        fields: {affectorId: 0, affectedIds.length: 1, "affectedIds[0]": 1, details.DesignationType: [2]}
+      - id: emblem
+        type: Emblem
+        lane: object
+        op: create
+        fields:
+          raw.grpId: 2
+          raw.zoneId: 26
+          raw.ownerSeatId: 1
+          raw.controllerSeatId: 1
+          raw.uniqueAbilities.length: 2
+          "raw.uniqueAbilities[0].grpId": 174540
+          "raw.uniqueAbilities[1].grpId": 174647
+        equals: {raw.parentId: resolution.affectorId}
+  - id: draws
+    events:
+      - id: draw
+        type: Ability
+        lane: object
+        op: create
+        where: {fields: {raw.grpId: 174540}}
+        fields: {raw.controllerSeatId: 1}
+        equals: {raw.parentId: emblem.raw.instanceId}
+  - id: hit
+    events:
+      - id: take
+        type: Ability
+        lane: object
+        op: create
+        where: {fields: {raw.grpId: 174647}}
+        fields: {raw.controllerSeatId: 1}
+        equals: {raw.parentId: emblem.raw.instanceId}
+  - id: moved
+    events:
+      - id: moved-gain
+        type: GainDesignation
+        lane: transient
+        fields: {affectorId: 2, affectedIds.length: 1, "affectedIds[0]": 2, details.DesignationType: [2]}
+      - id: moved-row
+        type: Designation
+        lane: persistent
+        op: update
+        sameRow: row
+        fields: {affectorId: 0, affectedIds.length: 1, "affectedIds[0]": 2, details.DesignationType: [2]}
+      - id: moved-emblem
+        type: Emblem
+        lane: object
+        op: update
+        fields: {raw.ownerSeatId: 2, raw.controllerSeatId: 2}
+        equals: {raw.instanceId: emblem.raw.instanceId, raw.parentId: emblem.raw.parentId}
+  - id: opponent-draws
+    events:
+      - id: opponent-draw
+        type: Ability
+        lane: object
+        op: create
+        where: {fields: {raw.grpId: 174540}}
+        fields: {raw.controllerSeatId: 2}
+        equals: {raw.parentId: emblem.raw.instanceId}
+  - id: returned
+    events:
+      - id: returned-gain
+        type: GainDesignation
+        lane: transient
+        fields: {affectorId: 1, affectedIds.length: 1, "affectedIds[0]": 1, details.DesignationType: [2]}
+      - id: returned-row
+        type: Designation
+        lane: persistent
+        op: update
+        sameRow: row
+        fields: {affectorId: 0, affectedIds.length: 1, "affectedIds[0]": 1, details.DesignationType: [2]}
+      - id: returned-emblem
+        type: Emblem
+        lane: object
+        op: update
+        fields: {raw.ownerSeatId: 1, raw.controllerSeatId: 1}
+        equals: {raw.instanceId: emblem.raw.instanceId, raw.parentId: emblem.raw.parentId}
+counts:
+  - {match: {type: GainDesignation, lane: transient, fields: {details.DesignationType: [2]}}, exactly: 3}
+  - {match: {type: LoseDesignation, lane: transient}, exactly: 0}
+  - {match: {type: Designation, lane: persistent, op: create, fields: {details.DesignationType: [2]}}, exactly: 1}
+  - {match: {type: Designation, lane: persistent, op: delete, sameRow: row}, exactly: 0}
+  - {match: {type: Emblem, lane: object, op: create}, exactly: 1}
+  - {match: {type: Ability, lane: object, op: create, fields: {raw.grpId: 174647}}, exactly: 3}
+  - {match: {type: Ability, lane: object, op: create, fields: {raw.grpId: 174540}}, exactly: 2}
+accepts:
+  - mutation: drop take
+    reason: The ability on the stack is published again in the next state.
+  - mutation: drop opponent-draw
+    reason: The ability on the stack is published again in the next state.

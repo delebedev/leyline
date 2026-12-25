@@ -298,9 +298,6 @@ ModifiedCost.self-envelope
 ModifiedType.effect-introduced
 ModifiedType.expiry-destroys
 ModifiedType.perpetual-affected
-Monarch.gain
-Monarch.moves
-Monarch.persistent
 Mutate.cast-marker
 Mutate.no-transfer
 Mutate.order-prompt

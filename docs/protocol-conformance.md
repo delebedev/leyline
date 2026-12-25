@@ -78,6 +78,7 @@ Current contracts cover:
 | `mechanics-protocol/ward-tax` | Ward trigger identity, source-row lifetime, and no premature ability retirement. |
 | `storied/no-story-control` | Balin, Loremaster's discard then draw: every `Discard` transfer precedes the first `Draw` transfer in the same message. |
 | `mechanics-warmup/shuffle-self-and-redraw` | Gandalf, Wandering Wizard's shuffle then draw: the `Put` into the library, the `Shuffle` that retires its ID, and the draws, in that order inside one resolution. |
+| `monarch/monarch-changes-hands` | The monarch's gain inside the resolution, one persistent row and one emblem that keep their identities as the title moves to the opponent and back, the end-step draw and combat damage triggers parented to the emblem, and no loss row. |
 | `phasing/kaito-cycle` | The announcement of a turn names the seat whose turn starts and comes after a beginning-phase row and before the untap step; natural phase-in follows the untap row and precedes the untaps and upkeep. |
 
 Scenario YAML owns gameplay intent. Contract YAML owns protocol expectations;

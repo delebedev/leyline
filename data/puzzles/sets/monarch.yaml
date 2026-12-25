@@ -1,0 +1,18 @@
+name: monarch
+description: The monarch's title, marker and emblem move between players with combat damage.
+scenarios:
+  - id: monarch-changes-hands
+    puzzle: monarch-changes-hands
+    run: cast Palace Sentinels, lose the title to Phantom Warrior, then attack with Phantom Warrior to take it back
+    expect: each monarch draws at their end step and the title moves to the opponent and back
+    steps:
+      - cast: Palace Sentinels
+      - resolve_stack: {}
+      - pass_until: { prompt: DeclareAttackersReq, max_passes: 40 }
+      - attack: { cards: [Phantom Warrior] }
+      - pass_until: { phase: Main2, max_passes: 12 }
+      - expect:
+          all:
+            - our_life: 16
+            - opponent_life: 18
+            - stack_empty: true

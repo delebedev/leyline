@@ -1,0 +1,23 @@
+# Design Narrative
+# Palace Sentinels makes the player the monarch, who draws at the end step.
+# The opponent's two Phantom Warriors can't be blocked, so both deal combat damage
+# and the first of the two triggers to resolve moves the title.
+# The player's own Phantom Warrior can take the title back on the next turn.
+[metadata]
+Name:The Monarch Changes Hands
+Goal:Survive
+Turns:4
+Difficulty:Easy
+Description:Cast Palace Sentinels, draw as the monarch, lose the title in combat, then attack to take it back.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Palace Sentinels
+humanbattlefield=Plains;Plains;Plains;Plains;Phantom Warrior|SummonSick
+humanlibrary=Plains;Plains;Plains;Plains;Plains
+aibattlefield=Island;Phantom Warrior;Phantom Warrior
+ailibrary=Island;Island;Island;Island

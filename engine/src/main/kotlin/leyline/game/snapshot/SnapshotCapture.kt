@@ -19,7 +19,6 @@ import leyline.game.annotations.SeatDesignationRules
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
-import leyline.game.data.RingCatalog
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ObjectMapper
 import leyline.game.mapping.ZoneIds
@@ -68,6 +67,8 @@ object SnapshotCapture {
                     ringBearer = player.ringBearer?.takeIf { it.isInPlay && it.controller == player }?.let { ForgeCardId(it.id) },
                     dungeon = DungeonSnapshot.capture(player, bridge),
                     designations = SeatDesignationRules.designationsOf(player),
+                    // Forge still names an eliminated monarch when the next player can't become the monarch.
+                    isMonarch = player.isMonarch && !player.hasLost(),
                     manaPool = ManaSnapshotCapture.capturePool(player, bridge),
                     controllingSeat = player.controllingPlayer?.takeIf { player.isControlled }?.let(bridge::seatOf),
                     companion =
@@ -358,13 +359,10 @@ object SnapshotCapture {
         sourceCard: Card,
         bridge: GameBridge,
     ): Int =
-        if (RingCatalog.isRing(sourceCard)) {
-            RingCatalog.SOURCE_GRP_ID
-        } else {
-            bridge.resolveGrpId(sourceCard).takeIf { it != 0 }
-                ?: sourceCard.effectSource?.let(bridge::resolveGrpId)?.takeIf { it != 0 }
-                ?: 0
-        }
+        EmblemSnapshot.rulesEmblemSourceGrpId(sourceCard)
+            ?: bridge.resolveGrpId(sourceCard).takeIf { it != 0 }
+            ?: sourceCard.effectSource?.let(bridge::resolveGrpId)?.takeIf { it != 0 }
+            ?: 0
 
     private fun captureZones(
         game: Game,
@@ -476,7 +474,7 @@ object SnapshotCapture {
 
     /** Forge effect helpers model delayed/resolution machinery, not client-visible cards. */
     internal fun isSnapshotVisibleCard(card: Card): Boolean =
-        card.isEmblem || RingCatalog.isRing(card) || !card.isImmutable() || card.getEffectSource() == null
+        card.isEmblem || EmblemSnapshot.isRulesEmblem(card) || !card.isImmutable() || card.getEffectSource() == null
 
     // --- Object Capture ---
 
@@ -655,6 +653,9 @@ object SnapshotCapture {
         val currentStateNameIsBackside =
             card.currentState?.stateName == forge.card.CardStateName.Backside
 
+        // Before the instance lookup below: a later monarch's card takes the instance of the emblem already shown.
+        val emblem = EmblemSnapshot.capture(card, bridge)
+
         // grpId — single resolution path. [GrpIdResolver] handles every case
         // (EFFECT → 0, tokens via registry/preparedCopy/copyPermanent/standard,
         // foretold via original-state name, regular via primary/any-face).
@@ -709,7 +710,6 @@ object SnapshotCapture {
                 sa.isActivatedAbility && !sa.isManaAbility()
             }
 
-        val emblem = EmblemSnapshot.capture(card, bridge)
         // A face-down permanent's removals hide its grants but are never resolved against
         // printed rows, which would name the hidden card's abilities.
         val abilityRemovals =
