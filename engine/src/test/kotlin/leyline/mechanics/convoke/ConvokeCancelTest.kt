@@ -13,9 +13,10 @@ import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 
-/** Cancel in a convoke, improvise or waterbend payment that mana could finish. */
+/** Taking back a convoke, improvise or waterbend payment, and finishing one with mana. */
 class ConvokeCancelTest :
     SessionTest({
         fun board(
@@ -220,6 +221,41 @@ class ConvokeCancelTest :
             assertSoftly {
                 tapped().shouldBeEmpty()
                 human.manaPool.totalMana() shouldBe 0
+            }
+        }
+
+        val revival = board("Spirit Water Revival", "${List(5) { "Island" }.joinToString(";")};Grizzly Bears")
+
+        listOf<Pair<String, MatchFlowHarness.() -> Unit>>(
+            "Done without enough" to { respondToPaymentDone() },
+            "Cancel" to { cancelAction() },
+        ).forEach { (answer, giveUp) ->
+            session("$answer untaps a creature already tapped to waterbend a spell", puzzle = revival) {
+                val offer = after { castSpellByName("Spirit Water Revival").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+                val waterbend =
+                    offer.castingTimeOptionReqList.single {
+                        it.castingTimeOptionType == CastingTimeOptionType.AdditionalCost
+                    }
+                after { respondToOptionalCost(waterbend.ctoId) }.expectOnePayCostsReq()
+                after { respondToMakePayment(human.battlefield.iid("Grizzly Bears")) }.expectOnePayCostsReq()
+                giveUp()
+                assertSoftly {
+                    human.getZone(ZoneType.Hand).cards.map { it.name } shouldContainExactly listOf("Spirit Water Revival")
+                    tapped().shouldBeEmpty()
+                }
+            }
+
+            session(
+                "$answer untaps an artifact already tapped to improvise",
+                puzzle = board("Kappa Cannoneer", "Ornithopter;Ornithopter;Ornithopter;Island;Island;Island"),
+            ) {
+                after { castSpellByName("Kappa Cannoneer").shouldBeTrue() }.expectOnePayCostsReq()
+                after { respondToMakePayment(human.battlefield.iid("Ornithopter")) }.expectOnePayCostsReq()
+                giveUp()
+                assertSoftly {
+                    human.getZone(ZoneType.Hand).cards.map { it.name } shouldContainExactly listOf("Kappa Cannoneer")
+                    tapped().shouldBeEmpty()
+                }
             }
         }
     })
