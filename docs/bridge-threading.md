@@ -161,11 +161,12 @@ other people's open priority windows close with a recheck. `concedeLeavers` then
 applies the concession on the engine thread between two actions, and Forge's next
 state-based check removes the player.
 
-With `engine.timer = "inactivity"` a clock that runs out is a third publication
+With `engine.timer` on, a clock that runs out is a third publication
 outside the engine thread. `MatchClocks` keeps one wake-up, for the earliest
 deadline, and it runs on a pool thread without `sessionLock`. It decides under
 `feedLock`, the lock an arriving answer takes in `MatchClocks.answering`, so
-exactly one of the two counts. Where the others play on, it only marks the
+exactly one of the two counts. With `turn_clocks` the same wake-up commits the
+`TimerStateMessage` that starts a turn clock when the delay ends. Where the others play on, it only marks the
 seat's `SeatDeparture`; otherwise it commits the terminal cut there. After it
 releases `feedLock` it finishes the departure (`leaveTable`) or stops the engine
 loop (`stopAfterForfeit`). A failure ends the match through the coordinator.

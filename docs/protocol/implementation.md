@@ -49,7 +49,7 @@ Rows are grouped by family and sorted by entity name.
 | [IdentityAndZones](model/identity-and-zones.md) | `ZoneIds`, `ZoneMapper`, `StateZoneProjection`, `ZoneHandoffProjection`, `StateMapper`, `StateProjectionCompiler` | `partial` |
 | [Messages](stream/messages.md) | `InvariantChecker`, `RecipientStateChain`, `BundleBuilder`, `GsmBuilder`, `PhaseSnapshot`, `StateMapper`, `LifecycleMessageMaterializer`, `MatchLifecycleRuntime`, `SettledPromptOwner`, `MatchConnection` | `partial` |
 | [Priority](stream/priority.md) | `PriorityPolicyRuntime`, `PriorityLoopCoordinator`, `MatchCutCoordinator`, `MatchActionWindowRuntime` | `partial` |
-| [Timers](stream/timers.md) | `SeatClock`, `MatchClocks`, `RecipientTimers`, `PlayerMapper.buildTimers` | `partial` |
+| [Timers](stream/timers.md) | `SeatClock`, `TurnTime`, `MatchClocks`, `RecipientTimers`, `PlayerMapper.buildTimers` | `partial` |
 
 ### Objects
 
@@ -467,12 +467,16 @@ grouped by family, then by entity.
     person is asked. `ChooseStartingPlayerReq` starts no clock, because the
     server chooses the starting player itself.
   - Owner: `MatchClocks`
-- **`absent`** — [Timers.set-turn-clock](stream/timers.md#Timers.set-turn-clock) and everything that depends on turn clocks
-  - Contract: turn-clock formats run delay and turn clocks, add time, save and
-    spend timeouts, and carry the policy values.
-  - Leyline: has no turn clocks, never sends `TimeoutMessage` and sets none of
-    `maxTimeoutCount`, `maxPipCount` or `timeoutDurationSec`.
+- **`absent`** — [Timers.pip-turn-end](stream/timers.md#Timers.pip-turn-end), [Timers.timeout-spend](stream/timers.md#Timers.timeout-spend), [Timers.used-up-immediate](stream/timers.md#Timers.used-up-immediate), [Timers.forced-answer](stream/timers.md#Timers.forced-answer), with `engine.timer = "turn_clocks"`
+  - Contract: a player saves timeouts, spends them when a turn clock runs out,
+    and is then answered for or loses.
+  - Leyline: the turn clocks run and are shown, but running out has no effect.
+    `pipCount` and `timeoutCount` stay zero and no `TimeoutMessage` is sent.
   - Owner: `SeatClock`, `MatchClocks`
+- **`diverges`** — [Timers.delay-first](stream/timers.md#Timers.delay-first), the computer, with `engine.timer = "turn_clocks"`
+  - Contract: every seat that has to decide uses its own turn clock.
+  - Leyline: a computer seat has the six timers, but none of them runs.
+  - Owner: `MatchClocks`
 - **`diverges`** — [Timers.set-inactivity-only](stream/timers.md#Timers.set-inactivity-only), the computer's clock
   - Contract: every seat's `Inactivity` has behavior `Timeout`.
   - Leyline: Forge's AI has a clock and shows it, but never loses on time. It
