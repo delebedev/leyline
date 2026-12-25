@@ -188,6 +188,20 @@ scenarios:
           all:
             - annotation_seen: CoinFlip
             - stack_empty: true
+  - id: die-roll-farideh-fireball
+    puzzle: farideh-fireball-die-roll
+    run: cast Farideh's Fireball at Hill Giant and resolve its d20 roll
+    expect: the opponent loses 2 life and the roll is published before its outcome
+    steps:
+      - cast: Farideh's Fireball
+      - targets:
+          - { side: opponent, zone: battlefield, card: Hill Giant }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - annotation_seen: DieRoll
+            - opponent_life: 18
+            - stack_empty: true
   - id: exhaust-jeong-jeong
     puzzle: exhaust-jeong-jeong
     run: activate Jeong Jeong's exhaust ability

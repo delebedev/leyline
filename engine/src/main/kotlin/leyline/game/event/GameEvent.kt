@@ -529,6 +529,21 @@ sealed interface GameEvent {
         }
     }
 
+    /** One die a player rolled, once its result is final. */
+    data class DieRolled(
+        val rollerSeatId: SeatId,
+        val faces: Int,
+        val naturalResult: Int,
+        val result: Int,
+        val ignored: Boolean,
+        /** The resolving ability, or 0. */
+        val abilityForgeId: Int = 0,
+        /** The card of the resolving spell. */
+        val spellCardId: ForgeCardId? = null,
+        /** The card whose cost asked for the roll, when nothing was resolving. */
+        val costCardId: ForgeCardId? = null,
+    ) : GameEvent
+
     /** A player scried (looked at top N, put some on top / some on bottom). */
     data class Scry(
         val seatId: SeatId,

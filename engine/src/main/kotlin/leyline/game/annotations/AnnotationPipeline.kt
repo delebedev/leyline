@@ -489,6 +489,10 @@ object AnnotationPipeline {
                         AnnotationBuilder.coinFlip(InstanceId(affector), event.flipperSeatId, event.result),
                     )
                 }
+                is GameEvent.DieRolled -> {
+                    val affector = dieAffector(ctx, event)
+                    addPayload(affector, AnnotationBuilder.dieRoll(InstanceId(affector).takeIf { affector != 0 }, event))
+                }
                 is GameEvent.LifeChanged -> {
                     val coverage = consumeDamageOwnedLifeDelta(event, unclaimedDamageBySeat)
                     val delta = coverage.uncoveredDelta
@@ -538,6 +542,21 @@ object AnnotationPipeline {
         annotations.addAll(ordered)
         return damageResiduals
     }
+
+    /** The resolving spell or ability, else the card whose cost asked for the roll, else nothing. */
+    private fun dieAffector(
+        ctx: AnnotationContext,
+        event: GameEvent.DieRolled,
+    ): Int =
+        event.abilityForgeId.takeIf { it != 0 }?.let { ctx.frameIds.triggerStackAbilityIid(it).value }
+            ?: event.spellCardId?.let { spell ->
+                ctx.transferResult
+                    ?.transfers
+                    ?.firstOrNull { it.srcZoneId == ZoneIds.STACK && it.forgeCardId == spell }
+                    ?.origId
+            }
+            ?: (event.spellCardId ?: event.costCardId)?.let { ctx.frameIds.cardIid(it).value }
+            ?: 0
 
     private fun phasingAffectorId(
         ctx: AnnotationContext,

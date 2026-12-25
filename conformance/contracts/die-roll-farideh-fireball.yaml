@@ -1,0 +1,31 @@
+# protocol: DieRoll.transient, DieRoll.values, DieRoll.within-resolution
+name: A d20 roll is one row inside the resolution, before its outcome
+scenario: {suite: mechanics-protocol, id: die-roll-farideh-fireball}
+frames:
+  - id: resolved
+    events:
+      - id: resolution
+        type: ResolutionStart
+        lane: transient
+      - id: roll
+        type: DieRoll
+        lane: transient
+        fields:
+          affectedIds.length: 1
+          "affectedIds[0]": 1
+          details.Faces: [20]
+          detailTypes.Faces: Int32
+          detailTypes.NaturalResult: Int32
+          detailTypes.Result: Int32
+          details.Ignored: ["FALSE"]
+        equals: {affectorId: resolution.affectorId}
+      - id: outcome
+        type: DamageDealt
+        lane: transient
+        where: {fields: {"affectedIds[0]": 2}}
+      - id: done
+        type: ResolutionComplete
+        lane: transient
+        where: {equals: {affectorId: resolution.affectorId}}
+counts:
+  - {match: {type: DieRoll, lane: transient}, exactly: 1}

@@ -156,7 +156,7 @@ activation and the emblem's own abilities.
 | [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector`. Each hit can name a battlefield identity that arrived earlier in the same frame. Damage to a planeswalker or battle has its row too, and the loyalty or defense counter removal it causes names the same source. | `implemented` |
 | [DamagedThisTurn](annotations/DamagedThisTurn.md) | `AnnotationBuilder.damagedThisTurn`, `CombatAnnotations`, `PersistentAnnotationStore` | `partial` |
 | [DelayedTriggerAffectees](annotations/DelayedTriggerAffectees.md) | `AnnotationBuilder.delayedTriggerAffectees`, `PersistentTemporaryFeedBuilder` | `partial` |
-| [DieRoll](annotations/DieRoll.md) | — | `absent` |
+| [DieRoll](annotations/DieRoll.md) | `AnnotationBuilder.dieRoll`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
 | [DisplayCardUnderCard](annotations/DisplayCardUnderCard.md) | `MechanicAnnotations`, `PersistentFeedFactsCapture`, `PersistentFeedBuilder`, `PersistentAnnotationStore`, `AnnotationBuilder.displayCardUnderCard` | `implemented` (temporary exile includes registered delayed battlefield returns with remembered cards even without a trigger holder) |
 | [DungeonStatus](annotations/DungeonStatus.md) | `AnnotationBuilder.dungeonStatus`, `PersistentFeedBuilder` | `partial` |
 | [DynamicAbility](annotations/DynamicAbility.md) | — | `absent` |
@@ -1820,8 +1820,8 @@ either: a coin flip carries its result on its own
 [CoinFlip](annotations/CoinFlip.md) annotation, tested for a flip made by
 an activated ability, by each player in turn, repeatedly until a loss, as a
 card enters and as a cumulative upkeep cost (Krark's Thumb: see
-[CoinFlip](#coinflip) below). Leyline drops the rest: dice (138) and votes (37) where no other annotation
-shows the result.
+[CoinFlip](#coinflip) below), and a die roll on [DieRoll](annotations/DieRoll.md). Leyline drops the rest:
+votes (37) where no other annotation shows the result.
 
 Accepted, not decisions Leyline makes for the player:
 
@@ -2022,9 +2022,14 @@ Accepted, not decisions Leyline makes for the player:
 
 #### DieRoll
 
-- **`absent`** — [DieRoll](annotations/DieRoll.md), the entity
-  - Leyline: publishes no `DieRoll` row. The outcome of the roll is applied,
-    but the number rolled is not shown.
+- **`compat`** — [Lifecycle](annotations/DieRoll.md#lifecycle), step 2
+  - Leyline: the rows come straight after `ResolutionStart`, before the rows
+    of anything the effect does ahead of the roll.
+- **`compat`** — [Open points](annotations/DieRoll.md#open-points), ignored and modified dice
+  - Leyline: an ignored die has its own row with `Ignored` `"TRUE"`, and a
+    modifier changes only `Result`. A rerolled die has one row, with its new
+    number.
+  - Owner: `GameEventCollector`, `AnnotationPipeline`
 
 #### DungeonStatus
 

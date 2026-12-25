@@ -126,9 +126,6 @@ DelayedTriggerAffectees.handoff
 DelayedTriggerAffectees.holder-affector
 DelayedTriggerAffectees.persistent
 DelayedTriggerAffectees.retired-on-resolution
-DieRoll.transient
-DieRoll.values
-DieRoll.within-resolution
 Discover.accepted
 Discover.cast-option
 Discover.cast-record-order

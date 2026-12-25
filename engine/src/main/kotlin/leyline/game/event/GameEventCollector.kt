@@ -9,6 +9,7 @@ import forge.game.card.Card
 import forge.game.card.CardView
 import forge.game.card.CounterEnumType
 import forge.game.event.*
+import forge.game.event.GameEventDieResult
 import forge.game.event.GameEventManaAbilityActivated
 import forge.game.keyword.Keyword
 import forge.game.mana.Mana
@@ -1428,6 +1429,34 @@ class GameEventCollector(
             flipper,
             abilityForgeId,
             event.result,
+        )
+    }
+
+    override fun visit(ev: GameEventDieResult) {
+        val roller = bridge.seatOf(ev.roller()) ?: return
+        val cause =
+            bridge
+                .getGame()
+                ?.stack
+                ?.takeIf { it.isResolving }
+                ?.peek()
+                ?.spellAbility
+        frame.add(
+            GameEvent.DieRolled(
+                rollerSeatId = roller,
+                faces = ev.sides(),
+                naturalResult = ev.naturalResult(),
+                result = ev.result(),
+                ignored = ev.ignored(),
+                abilityForgeId = cause?.takeUnless { it.isSpell }?.id ?: 0,
+                spellCardId = cause?.takeIf { it.isSpell }?.hostCard?.let { ForgeCardId(it.id) },
+                costCardId =
+                    ev
+                        .sa()
+                        ?.hostCard
+                        ?.takeIf { cause == null }
+                        ?.let { ForgeCardId(it.id) },
+            ),
         )
     }
 
