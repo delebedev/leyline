@@ -49,7 +49,7 @@ timer message delivered before it. A `UIMessage` can omit `msgId`.
 | `update` | Publication mode; see below. |
 | `pendingMessageCount` | Number of messages that follow this GSM in the same array, counting a `PromptReq` as well as decision messages. |
 | `players` | Per-seat state, including `pendingMessageType`, the response family the seat owes. |
-| `turnInfo` | Active player, priority player, decision player, phase and step. |
+| `turnInfo` | Active player, priority player, decision player, phase and step, and the phase and step that come next; see Turn information. |
 | `zones`, `gameObjects` | Zone and object state; see [identity and zones](../model/identity-and-zones.md). |
 | `diffDeletedInstanceIds` | Game objects removed from the running state. |
 | `annotations` | One-shot event rows. |
@@ -61,6 +61,31 @@ timer message delivered before it. A `UIMessage` can omit `msgId`.
 State IDs form one chain across regular and queued messages. The chain belongs
 to the recipient: a state sent only to somebody else takes an ID too, so IDs can
 skip, but `prevGameStateId` never names a state this recipient was not sent.
+
+## Turn information
+
+`nextPhase` and `nextStep` name where the turn goes when nobody acts. A client
+labels its main button from them, so they accompany every request made during
+the turn.
+
+| Now | Next |
+|---|---|
+| Upkeep | Draw; the precombat main phase when the first draw is skipped |
+| Precombat main | Beginning of combat |
+| Beginning of combat | Declare attackers |
+| Declare attackers, nobody attacking | End of combat |
+| Declare attackers, attackers declared | Declare blockers |
+| Declare blockers | First-strike damage if a creature in combat has first or double strike, otherwise combat damage |
+| First-strike damage | Combat damage |
+| Combat damage | End of combat |
+| End of combat | Postcombat main, or beginning of combat for an added combat |
+| Postcombat main | End |
+| End | Cleanup |
+| Cleanup | Neither field |
+
+They give the direction, not a promise: a step in which nobody has a decision
+passes silently, and an effect can still change the order. A main phase as the
+next phase carries no `nextStep`.
 
 ## Update and snapshot
 
@@ -195,6 +220,11 @@ seat's behalf, so the client can reconcile an action it did not submit.
 - <a id="Messages.queued-other-seat"></a>**Messages.queued-other-seat.**
   Actor-bearing annotations on a queued state `MUST` belong to the seat other
   than the recipient.
+
+- <a id="Messages.next-step"></a>**Messages.next-step.** Outside cleanup,
+  `turnInfo` that names a `phase` `MUST` name the `nextPhase`, and the
+  `nextStep` unless the next phase is a main phase, in the order of the table
+  under Turn information.
 
 ## Open points
 

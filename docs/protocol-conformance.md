@@ -90,6 +90,10 @@ The default emitted-stream validator rejects a message that repeats an earlier
 `msgId` on the validated seat's stream (`Messages.msgid-unique`). It does not
 require delivery order to follow `msgId`, and skips messages without one.
 
+It also rejects turn information that names a phase outside cleanup without
+saying what comes next (`Messages.next-step`); the order itself is checked by
+`NextPhaseAndStepTest`.
+
 The default emitted-stream validator also rejects duplicate persistent annotation IDs,
 duplicate persistent deletion IDs, and emission/deletion overlap within one GSM.
 It permits repeated IDs across messages, including mutable row updates and Full

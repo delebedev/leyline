@@ -261,6 +261,7 @@ object SnapshotCapture {
             priorityPlayer = handler.priorityPlayer?.let { bridge.seatOf(it) ?: SeatId(1) },
             phase = handler.phase,
             combatNumber = handler.numCombat,
+            next = handler.nextPhase(),
         )
     }
 
