@@ -39,8 +39,10 @@ window can be requested with an explicit stop or full control.
 
 At the player's own beginning of combat, spells alone do not pause: passing the
 main phase leads straight to attackers. An ability the player can activate, a
-spell that may be cast only in certain steps, a stack that emptied during the
-step, a one-time stop or full control does.
+card they can foretell or suspend, a spell that may be cast only in certain
+steps, a one-time stop or full control does. The rule covers the first priority
+of the step only: once anything has happened there, such as a trigger, an
+opponent's action or a cancelled cast, the player is asked as usual.
 
 Combat declarations, targets, modes, payment, ordering and other required
 choices keep their dedicated interaction owners. Priority automation never

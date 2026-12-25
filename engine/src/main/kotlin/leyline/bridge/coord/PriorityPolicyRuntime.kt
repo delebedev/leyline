@@ -237,8 +237,7 @@ class PriorityPolicyRuntime(
 
     internal fun classifyPriorityWindow(observation: PriorityWindowObservation): PriorityWindowDecision =
         synchronized(stateLock) {
-            val stackJustEmptied =
-                lastObservation?.let { !it.stackEmpty && it.turn == observation.turn && it.phase == observation.phase } == true
+            val stepJustBegan = lastObservation?.let { it.turn == observation.turn && it.phase == observation.phase } != true
             val forcedStop = advanceControls(observation)
             val held = holdNextPriority
             holdNextPriority = false
@@ -255,7 +254,7 @@ class PriorityPolicyRuntime(
                     !observation.stackEmpty &&
                         observation.stack.firstOrNull()?.controllerId == observation.playerId -> PriorityWindowReason.OWN_STACK
                     !observation.stackEmpty -> PriorityWindowReason.OPPONENT_STACK
-                    observation.onlySpells && !stackJustEmptied -> PriorityWindowReason.QUIET_COMBAT_BEGINNING
+                    observation.onlySpells && stepJustBegan -> PriorityWindowReason.QUIET_COMBAT_BEGINNING
                     observation.phase in turnPhaseStops(observation) -> PriorityWindowReason.ENABLED_PHASE
                     else -> PriorityWindowReason.PHASE_NOT_ENABLED
                 }

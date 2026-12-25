@@ -2,6 +2,7 @@ package leyline.bridge.coord
 
 import forge.game.phase.PhaseType
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -84,11 +85,16 @@ class PriorityPolicyRuntimeTest :
                 fullControl.submit(settingsMessage { autoPassOption = AutoPassOption.FullControl })
                 fullControl.visible(spells) shouldBe true
 
-                val afterTrigger = runtime()
-                afterTrigger.visible(
-                    observation(phase = PhaseType.COMBAT_BEGIN, meaningful = true, stack = listOf(PriorityStackObject(7, 1))),
-                ) shouldBe false
-                afterTrigger.visible(spells) shouldBe true
+                for ((controller, shown) in listOf(1 to false, 2 to true)) {
+                    val afterStack = runtime()
+                    val onStack = listOf(PriorityStackObject(7, controller))
+                    withClue("stack object of player $controller") {
+                        afterStack.visible(observation(phase = PhaseType.COMBAT_BEGIN, meaningful = true, stack = onStack)) shouldBe shown
+                        afterStack.visible(spells) shouldBe true
+                        afterStack.visible(spells) shouldBe true
+                        afterStack.visible(spells.copy(turn = spells.turn + 2)) shouldBe false
+                    }
+                }
             }
         }
 

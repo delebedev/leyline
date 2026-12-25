@@ -111,10 +111,9 @@ acts without using the stack; which condition triggers them is an open point.
 
 The seat's own beginning of combat is narrower. While that step's stop is Set
 and spells are the only thing the seat could play, a pass from the main phase
-leads straight to the attackers request. An ability the seat can activate can
-open the window; which abilities do is an open point. So is a spell that may be
-cast only during combat; Leyline opens the window for it, since the step is its
-one chance before attackers.
+leads straight to the attackers request, unless a spell or ability was on the
+stack during the step. An ability the seat can activate can open the window;
+which abilities do, and whether a spell limited to combat does, are open points.
 
 With the stack not empty, the top object's controller decides:
 
@@ -167,9 +166,10 @@ including the opponent's main phases and the seat's own stack objects.
   that step is Clear.
 - <a id="Priority.own-combat-spells-only"></a>**Priority.own-combat-spells-only.**
   *(provisional)* Grounded for the current option `Clear` with no transient
-  stop, hold or trigger: when casting spells without a timing restriction is the
-  only thing the seat could do besides pass and mana, the server `MUST NOT` send it an
-  `ActionsAvailableReq` with the stack empty at its own beginning of combat.
+  stop or hold, and no action by any player during the step: when casting spells
+  without a timing restriction is the only thing the seat could do besides pass
+  and mana, the server `MUST NOT` send it an `ActionsAvailableReq` at its own
+  beginning of combat.
 - <a id="Priority.action-hold"></a>**Priority.action-hold.** When a cast
   submitted in a `PerformActionResp` with `autoPassPriority=No` completes,
   after its targets and payment, the server `MUST` send the casting seat an
@@ -206,8 +206,9 @@ including the opponent's main phases and the seat's own stack objects.
 - Does a yield set on the seat's own turn after combat, or set on an
   opponent's turn, change which declarations the server requests? Is the
   blocker declaration requested under every opponent-turn yield?
-- Which activated abilities, and which spells limited to combat, open a window
-  at the seat's own beginning of combat?
+- Which activated abilities, special actions and spells limited to combat open a
+  window at the seat's own beginning of combat, and does one open after a spell
+  or ability that is not the seat's own trigger resolves there?
 - Which windows does `smartStopsSetting` add in the opponent's main phases and
   in cleared steps of the seat's own turn?
 - Under which conditions does the server send an `ActionsAvailableReq` that
