@@ -68,6 +68,7 @@ import leyline.bridge.ActionAvailability
 import leyline.bridge.AffordabilityDiagnostics
 import leyline.bridge.CompanionAction
 import leyline.bridge.NonInteractiveScope
+import leyline.bridge.aiPaysUnlessCost
 import leyline.bridge.bootstrap.designatedCompanion
 import leyline.bridge.coord.CostPaymentCoordinator
 import leyline.bridge.coord.LifeBidding
@@ -254,7 +255,7 @@ class PlayerController(
     private val promptDeadlines = bridge.timeoutMs != null
     private val optionalActionGate = OptionalActionGate(actionBridge, interactionRuntime, promptDeadlines)
 
-    /** What Forge asked behind the optional action this player is answering now. */
+    /** What Forge asked behind the optional action or optional mana payment this player is answering now. */
     internal val openQuestion: ForgeQuestion? get() = optionalActionGate.openQuestion
     private val numericInputGate = NumericInputGate(actionBridge, interactionRuntime, promptDeadlines)
     private val cardNameInputGate = CardNameInputGate(interactionRuntime)
@@ -1435,6 +1436,7 @@ class PlayerController(
         alreadyPaid: Boolean,
         allPayers: FCollectionView<Player>,
     ): Boolean {
+        val willPay: ForgeQuestion = { aiPaysUnlessCost(player, sa, cost, alreadyPaid, allPayers) }
         // Specialized costs retain their payment routes; ordinary mana costs
         // retain Forge calculation and payment after consent.
         cost.costParts.singleOrNull().let { single ->
@@ -1447,13 +1449,14 @@ class PlayerController(
                 return costPaymentCoordinator.payOptionalLife(single, sa, isEtbLandReplacement)
             }
             if (single is CostPartMana && sa.isKeyword(Keyword.WARD)) {
-                return costPaymentCoordinator.payOptionalManaCost(cost, sa, "ward")
+                return optionalActionGate.asking(willPay) { costPaymentCoordinator.payOptionalManaCost(cost, sa, "ward") }
             }
             if (single is CostPartMana && sa.isKeyword(Keyword.CUMULATIVE_UPKEEP)) {
-                return costPaymentCoordinator.payOptionalManaCost(cost, sa, "cumulative-upkeep")
+                return optionalActionGate.asking(willPay) { costPaymentCoordinator.payOptionalManaCost(cost, sa, "cumulative-upkeep") }
             }
             if (single is CostPartMana && !single.mana.isZero) {
-                if (!costPaymentCoordinator.requestOptionalManaPayment(single, sa)) return false
+                val accepted = optionalActionGate.asking(willPay) { costPaymentCoordinator.requestOptionalManaPayment(single, sa) }
+                if (!accepted) return false
             }
         }
         return super.payCostToPreventEffect(cost, sa, alreadyPaid, allPayers)

@@ -8,6 +8,7 @@ import forge.ai.SpellApiToAi
 import forge.ai.simulation.GameStateEvaluator
 import forge.card.ColorSet
 import forge.card.MagicColor
+import forge.card.mana.ManaCost
 import forge.game.Game
 import forge.game.GameActionUtil
 import forge.game.GameObject
@@ -39,6 +40,7 @@ import forge.game.spellability.TargetChoices
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.util.collect.FCollection
+import leyline.bridge.aiPaysUnlessCost
 import leyline.bridge.coord.copyInSameGame
 import leyline.bridge.forge.PlayerController
 import leyline.bridge.getAllCastableAbilities
@@ -48,6 +50,7 @@ import leyline.bridge.handoff.OneShotPayCostsWindowKind
 import leyline.bridge.handoff.PayCostsRouteKind
 import leyline.bridge.interaction.ForgeMessages
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds
 import leyline.game.codes.CounterTypes
@@ -1128,6 +1131,43 @@ class ForgeAiPolicy(
             msg.payCostsReq.effectCostReq.costSelection,
             totalPower = costPart is CostTapType && costPart.type.contains("+withTotalPowerGE"),
         )
+    }
+
+    /** Forge AI's yes or no to the optional payment [msg] asks for; null when no question is found. */
+    fun paysOptionalCost(msg: GREToClientMessage): Boolean? {
+        if (!SnapshotStackImport.isHydrated(game())) {
+            val question = (seatPlayer.controller as? PlayerController)?.openQuestion ?: return null
+            return askAi("paysOptionalCost") { question(aiController) }
+        }
+        val step = rebuiltUnlessStep(msg) ?: return null
+        val cost = Cost(requestedMana(msg) ?: return null, false)
+        val payers = unlessPayers(step).takeIf { seatPlayer in it } ?: FCollection(seatPlayer)
+        return askAi("paysOptionalCost") { aiPaysUnlessCost(seatPlayer, step, cost, false, payers) }
+    }
+
+    /** The one step on the stack, of the card the payment names, that asks for mana. Null when it lacks what it counters. */
+    private fun rebuiltUnlessStep(msg: GREToClientMessage): SpellAbility? {
+        val source = manaPaymentSource(msg) ?: return null
+        val top = game().stack.firstOrNull { it.spellAbility.hostCard == source }?.spellAbility ?: return null
+        return steps(top)
+            .singleOrNull { step -> unlessCost(step)?.hasManaCost() == true }
+            ?.takeUnless { it.api == ApiType.Counter && it.usesTargeting() && !targetsStack(it) }
+    }
+
+    private fun targetsStack(step: SpellAbility): Boolean = step.targets.any { it is SpellAbility }
+
+    private fun manaPaymentSource(msg: GREToClientMessage): Card? =
+        msg.payCostsReq.manaCostList
+            .firstOrNull()
+            ?.let { cardForInstance(it.objectId) }
+
+    /** The mana [msg] still asks for; null when it holds a requirement Forge has no symbol for. */
+    private fun requestedMana(msg: GREToClientMessage): ManaCost? {
+        val shards =
+            msg.payCostsReq.manaCostList.map { requirement ->
+                (ManaColorMapping.shardForRequirement(requirement.colorList) ?: return null) to requirement.count
+            }
+        return ManaColorMapping.manaCostOf(shards)
     }
 
     private fun effectCostContexts(msg: GREToClientMessage): List<Pair<SpellAbility, CostPart>> =
