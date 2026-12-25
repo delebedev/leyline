@@ -761,6 +761,7 @@ class PlayerController(
         if (wrapper.isMandatory) return true
         if (isParadigmDelayedTrigger(wrapper)) return true
         if (asksByItsOwnCost(wrapper.wrappedAbility)) return true
+        if (asksByItsOwnManaPayment(wrapper)) return true
         val prompt = OptionalActionPrompts.forTrigger(wrapper.wrappedAbility, player)
         return optionalActionGate.await(
             hostCard = wrapper.hostCard,
@@ -919,6 +920,36 @@ class PlayerController(
         if (!sa.hasParam("UnlessCost") || !sa.hasParam("UnlessSwitched")) return false
         val payers = AbilityUtils.getDefinedPlayers(sa.hostCard, sa.getParamOrDefault("UnlessPayer", "TargetedController"), sa)
         return payers.singleOrNull() == player
+    }
+
+    /**
+     * "You may pay {N}. If you do, Y" with the mana as the trigger's own cost: Forge pays it next, and
+     * [applyManaToCost] asks for that payment, so it is the one question. A cost whose amount the player
+     * announces ({X}, "up to three times") is agreed to first, as the amount is asked before the payment.
+     */
+    private fun asksByItsOwnManaPayment(wrapper: WrappedAbility): Boolean {
+        val effect = wrapper.wrappedAbility
+        return wrapper.decider == player &&
+            effect.activatingPlayer == player &&
+            !effect.hasParam("Announce") &&
+            !effect.payCosts.hasXInAnyCostPart() &&
+            optionalManaCostTrigger(effect) != null
+    }
+
+    /** The stack ID of the resolving trigger [sa] when its own cost is mana alone and its player may decline it. */
+    private fun optionalManaCostTrigger(sa: SpellAbility): Int? {
+        val cost = sa.payCosts?.takeUnless { it.isMandatory } ?: return null
+        val mana = cost.costParts.singleOrNull() as? CostPartMana ?: return null
+        // Forge calls {X} zero.
+        val free = mana.mana.isZero && mana.amountOfX == 0
+        if (!sa.isTrigger || free || !game.stack.isResolving) return null
+        return currentStackAbilityId(sa)
+    }
+
+    /** Whether Forge is paying [sa]'s own cost, rather than a cost its effect asks for. */
+    private fun isPayingOwnCost(sa: SpellAbility): Boolean {
+        val payment = game.costPaymentStack.peek()?.payment ?: return false
+        return payment.ability === sa && payment.cost === sa.payCosts
     }
 
     /**
@@ -1724,7 +1755,11 @@ class PlayerController(
         prompt: String?,
         matrix: ManaConversionMatrix?,
         effect: Boolean,
-    ): Boolean = costPaymentCoordinator.applyManaToCost(toPay, ability, matrix, effect)
+    ): Boolean {
+        val trigger = if (isPayingOwnCost(ability)) optionalManaCostTrigger(ability) else null
+        if (trigger != null && !costPaymentCoordinator.requestOwnManaCost(toPay, ability, trigger)) return false
+        return costPaymentCoordinator.applyManaToCost(toPay, ability, matrix, effect)
+    }
 
     override fun chooseCardsForCost(
         optionList: CardCollectionView,

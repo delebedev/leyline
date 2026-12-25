@@ -1,0 +1,27 @@
+# Design Narrative
+# Mechanic: a trigger whose own cost is an optional mana payment. Extort asks for {W/B} as it resolves.
+# Forcing: casting Raging Goblin is the only play; Syndic of Tithes triggers on it.
+# AI behavior: none; the opponent has no permanents.
+# Card roles:
+#   Syndic of Tithes - the extort trigger.
+#   Raging Goblin - the spell; only the Mountain can pay for it.
+#   Plains, Swamp - either can pay for extort.
+
+[metadata]
+Name:Extort Payment
+Goal:Demo
+Turns:1
+Difficulty:Easy
+Description:Cast Raging Goblin, then pay for Syndic of Tithes' extort trigger or decline.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+removesummoningsickness=true
+
+humanhand=Raging Goblin
+humanbattlefield=Syndic of Tithes;Mountain;Plains;Swamp
+humanlibrary=Island;Island;Island
+ailibrary=Island;Island;Island

@@ -288,7 +288,7 @@ Leyline cannot play at all is `absent`.
 | [Escape](mechanics/Escape.md) | `CastRails`, `OneShotPayCostsMaterializer` | `partial` |
 | [Evoke](mechanics/Evoke.md) | `CastRails`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [Exploit](mechanics/Exploit.md) | `CardSelectWindowMaterializer`, `SelectNEnvelope` | `partial` |
-| [Extort](mechanics/Extort.md) | `OptionalActionGate` | `partial` |
+| [Extort](mechanics/Extort.md) | `CostPaymentCoordinator.requestOwnManaCost` | `implemented` |
 | [Firebending](mechanics/Firebending.md) | `ManaSnapshotCapture`, `ManaDetailsContributor` | `implemented` |
 | [Flashback](mechanics/Flashback.md) | `CastRails`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | Flurry | `AbilityWordScanner`, `AbilityWordTriggerRecognizers` | `implemented` |
@@ -1488,8 +1488,8 @@ that is not free. An unanswered request declines every optional cost.
     waterbend, offering, emerge or assist; see
     [ADR 0007](../decisions/0007-displayed-cost-and-controller-contexts.md)).
     It sends the mana family only for convoke, improvise and waterbend, as
-    `Make_Payment` steps, and for an optional payment that prevents an
-    effect (see `PayCostsReq.resolving-optional` below), which offers the
+    `Make_Payment` steps, and for an optional payment while an ability
+    resolves (see `PayCostsReq.resolving-optional` below), which offers the
     payer's mana abilities as `Activate_Mana` steps with floating mana; convoke and improvise also offer the player's other
     untapped mana sources as `Activate_Mana` steps, only abilities whose cost
     is the source's own tap or mana. Forge activates the chosen ability with
@@ -1513,9 +1513,8 @@ that is not free. An unanswered request declines every optional cost.
   - Contract: a mana payment can propose `autoTapActionsReq` solutions that
     the client accepts with `PerformAutoTapActionsResp`.
   - Leyline: convoke and improvise requests carry one solution, Forge's
-    plan for the rest of the cost; an optional payment that prevents an
-    effect carries Forge's plan for the whole cost. Each step names an offered action, as
-    the client applies no plan with any other step. A step that taps a
+    plan for the rest of the cost; an optional payment carries Forge's plan
+    for the whole cost. Each step names an offered action, as the client applies no plan with any other step. A step that taps a
     candidate for one mana its payment pays names the candidate's
     `Make_Payment` ability and payment option, that option's mana without
     the `FromCreature` spec, the shape of a convoke step in Arena's own
@@ -1567,16 +1566,20 @@ that is not free. An unanswered request declines every optional cost.
     counters than it still owes.
   - Owner: `CostDecision`
 - **`partial`** — [PayCostsReq.resolving-optional](prompts/PayCostsReq.md#PayCostsReq.resolving-optional),
-  [PayCostsReq.resolving-no-yes-no](prompts/PayCostsReq.md#PayCostsReq.resolving-no-yes-no), "you may pay" triggers
+  [PayCostsReq.resolving-no-yes-no](prompts/PayCostsReq.md#PayCostsReq.resolving-no-yes-no), mixed and announced costs of "you may pay" triggers
   - Contract: an optional mana payment while an ability resolves ("unless
     pays", "you may pay", ward) is a mana-payment `PayCostsReq` with prompt
     `11` and `allowCancel=Continue`, with no yes-or-no question first.
   - Leyline: sends that request for a single mana cost an effect lets a
-    player pay to prevent it ("unless pays", ward, cumulative upkeep). A
-    triggered ability whose own cost is the optional payment ("you may pay
-    {2}. If you do, …") still asks whether to use the trigger with an
-    `OptionalActionMessage`, then pays by auto-tapping.
-  - Owner: `CostPaymentCoordinator.requestOptionalManaPayment`, `PlayerController.confirmTrigger`
+    player pay to prevent it ("unless pays", ward, cumulative upkeep), and
+    for a trigger whose own cost is mana alone ("you may pay {2}. If you
+    do, …", extort), whose `manaCost.objectId` is the trigger. A trigger
+    whose amount the player announces (`{X}`, "up to three times") first
+    asks whether to pay with an `OptionalActionMessage`, then the amount,
+    then sends the request. A trigger whose cost adds another part to the
+    mana ("pay {1} and sacrifice an artifact") still asks with an
+    `OptionalActionMessage` and pays the mana by auto-tapping.
+  - Owner: `CostPaymentCoordinator`, `PlayerController.applyManaToCost`, `PlayerController.confirmTrigger`
 
 #### SearchFromGroupsReq
 

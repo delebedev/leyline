@@ -83,6 +83,7 @@ internal class ManaSourcePaymentWindowCapture(
                 selected = emptyList(),
                 manaCost = request.waterbendManaCost.map { (shard, count) -> ManaColorMapping.requirementColors(shard) to count },
                 source = source,
+                stackAbility = request.manaPaymentStackAbilityId,
                 sourceGrpId = sourceGrpId,
                 sourceAbilityGrpId = sourceAbilityGrpId,
                 costString = request.waterbendCostString,
@@ -119,6 +120,7 @@ internal class ManaSourcePaymentWindowCapture(
             selected = nextSelections,
             manaCost = nextManaCost,
             source = prior.sourceForgeCardId,
+            stackAbility = prior.stackAbilityForgeId,
             sourceGrpId = prior.sourceGrpId,
             sourceAbilityGrpId = prior.sourceAbilityGrpId,
             costString = prior.costString,
@@ -136,6 +138,7 @@ internal class ManaSourcePaymentWindowCapture(
         selected: List<ManaSourcePaymentSelectionValue>,
         manaCost: List<Pair<List<ManaColor>, Int>>,
         source: ForgeCardId?,
+        stackAbility: Int?,
         sourceGrpId: Int,
         sourceAbilityGrpId: Int,
         costString: String?,
@@ -196,7 +199,9 @@ internal class ManaSourcePaymentWindowCapture(
             }
         val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
         val paymentSourceIds = handlesByOption.values.mapTo(selectedIds.toMutableSet()) { ForgeCardId(it.id) }
-        val offered = manaPayment?.let { (_, player) -> manaAbilities(player, paymentSourceIds + listOfNotNull(source)) }.orEmpty()
+        // A permanent can make mana for its own optional payment; a spell being cast cannot.
+        val spell = source.takeIf { kind != ManaSourcePaymentKind.OptionalPayment }
+        val offered = manaPayment?.let { (_, player) -> manaAbilities(player, paymentSourceIds + listOfNotNull(spell)) }.orEmpty()
         val plan =
             manaPayment?.takeIf { !cost.isNoCost }?.let { (ability, player) -> autoTapSolution(ability, player, costBeforePool) }
         val value =
@@ -206,6 +211,7 @@ internal class ManaSourcePaymentWindowCapture(
                 selections = selected,
                 manaCost = displayedCost,
                 sourceForgeCardId = source,
+                stackAbilityForgeId = stackAbility,
                 sourceGrpId = sourceGrpId,
                 sourceAbilityGrpId = sourceAbilityGrpId,
                 costString =
