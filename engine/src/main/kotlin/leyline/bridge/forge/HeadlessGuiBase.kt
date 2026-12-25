@@ -45,6 +45,8 @@ class HeadlessGuiBase(
 
     override fun getUserAgent(): String = "Forge/$currentVersion (headless)"
 
+    override fun getGuiName(): String = "Headless"
+
     override fun getAssetsDir(): String = ensureTrailingSlash(assetsDir)
 
     override fun getImageFetcher(): ImageFetcher = imageFetcher
