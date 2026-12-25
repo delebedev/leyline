@@ -180,6 +180,95 @@ class PaymentConsultTest :
                 intent shouldBe "auto_tap"
                 reason.shouldBeNull()
             }
+        }
+
+        for (source in listOf("live", "snapshot")) {
+            session(
+                "The $source consult picks among the cards a trigger may sacrifice",
+                forgeCatalog = true,
+                puzzle = board("Gut, True Soul Zealot;The Master, Multiplied;Serra Angel;Hill Giant;T:w_0_1_goat"),
+            ) {
+                advanceToCombat()
+                holdNextOptionalAction()
+                declareAttackers(listOf(human.battlefield.iid("Gut, True Soul Zealot")))
+                passUntil(maxPasses = 6) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+                respondToOptionalAction(accept = true)
+                val chosen = consult(source, lastPayment())
+                assertSoftly {
+                    chosen.targets.single().instanceId shouldBe human.battlefield.iid("Hill Giant")
+                    chosen.reason.shouldBeNull()
+                }
+            }
+
+            session(
+                "The $source consult sacrifices Forge AI's card to an unless cost",
+                forgeCatalog = true,
+                puzzle = board("Swamp;Swamp;Swamp;Swamp;Serra Angel;Hill Giant", "Demonlord of Ashmouth"),
+            ) {
+                castSpellByName("Demonlord of Ashmouth").shouldBeTrue()
+                passUntil(maxPasses = 5) { allMessages.any { it.hasPayCostsReq() && it.payCostsReq.hasEffectCostReq() } }.shouldBeTrue()
+                val prompt = lastPayment()
+                val proposal = consult(source, prompt)
+                assertSoftly(proposal) {
+                    intent shouldBe "pay_cost"
+                    targets.single().instanceId shouldBe human.battlefield.iid("Hill Giant")
+                    reason.shouldBeNull()
+                }
+            }
+
+            session(
+                "The $source consult declines an unless cost Forge AI would not pay",
+                forgeCatalog = true,
+                puzzle = board("Forest;Forest;Forest;Forest;Forest", "Argothian Wurm"),
+            ) {
+                castSpellByName("Argothian Wurm").shouldBeTrue()
+                passUntil(maxPasses = 5) { allMessages.any { it.hasPayCostsReq() && it.payCostsReq.hasEffectCostReq() } }.shouldBeTrue()
+                val proposal = consult(source, lastPayment())
+                assertSoftly(proposal) {
+                    intent shouldBe "cancel"
+                    reason.shouldBeNull()
+                }
+                deliver(proposal)
+                passUntilResolved()
+                human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .groupingBy { it.name }
+                    .eachCount() shouldBe
+                    mapOf("Forest" to 5, "Argothian Wurm" to 1)
+            }
+
+            session(
+                "The $source consult pays for an ability activated above a trigger of its own card",
+                forgeCatalog = true,
+                puzzle = board("Swamp;Swamp;Swamp;Ornithopter;Serra Angel", "Woe Strider"),
+                fullControl = true,
+            ) {
+                castSpellByName("Woe Strider").shouldBeTrue()
+                passUntil(maxPasses = 5) { game().stack.firstOrNull()?.isTrigger == true }
+                activateAbility("Woe Strider").shouldBeTrue()
+                val chosen = consult(source, lastPayment())
+                assertSoftly {
+                    chosen.intent shouldBe "pay_cost"
+                    chosen.targets.single().instanceId shouldBe human.battlefield.iid("Ornithopter")
+                    chosen.reason.shouldBeNull()
+                }
+            }
+
+            session(
+                "The $source consult does not pay another card's trigger for an activated ability",
+                forgeCatalog = true,
+                puzzle = board("Gut, True Soul Zealot;Viscera Seer;Serra Angel;Ornithopter"),
+                fullControl = true,
+            ) {
+                advanceToCombat()
+                declareAttackers(listOf(human.battlefield.iid("Gut, True Soul Zealot")))
+                passUntil(maxPasses = 3) { game().stack.firstOrNull()?.isTrigger == true }.shouldBeTrue()
+                activateAbility("Viscera Seer").shouldBeTrue()
+                val prompt = lastPayment()
+                prompt.payCostsReq.effectCostReq.costSelection.idsCount shouldBe 4
+                consult(source, prompt).reason.shouldBeNull()
+            }
 
             session(
                 "The $source consult names Forge AI's card for a resolving trigger's sacrifice",

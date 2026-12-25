@@ -246,6 +246,7 @@ internal class PromptDecisionAdvisor(
             return defaulted(SimDecision.PassPriority)
         }
         DefaultDecisions.gatherCounters(prompt)?.let { return defaulted(it) }
+        if (forgeAi.declinesUnlessCost(prompt)) return forgeChosen(SimDecision.CancelAction)
         return forgeAi.chooseEffectCostPayment(prompt)?.let { forgeChosen(SimDecision.EffectCost(it)) }
             ?: DefaultDecisions.forcedEffectCost(prompt)?.let { defaulted(it) }
             ?: DefaultDecisions
@@ -663,7 +664,7 @@ internal object PromptDecisionValidator {
             is SimDecision.PerformAction ->
                 prompt.hasActionsAvailableReq() &&
                     decision.action in prompt.actionsAvailableReq.actionsList
-            SimDecision.CancelAction -> prompt.isOptionalPayment()
+            SimDecision.CancelAction -> prompt.isOptionalPayment() || prompt.hasPayCostsReq() && prompt.payCostsReq.hasEffectCostReq()
             is SimDecision.SelectTargets ->
                 prompt.hasSelectTargetsReq() && TargetSelectionDiff.isValid(prompt.selectTargetsReq, decision.targetGroups)
             is SimDecision.CastingTimeX ->
