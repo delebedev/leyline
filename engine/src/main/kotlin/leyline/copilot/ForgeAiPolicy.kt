@@ -1175,7 +1175,10 @@ class ForgeAiPolicy(
                     val chosenTargets =
                         try {
                             sa.targets.clear()
-                            val chose = askAi("chooseTargetsFor") { aiController.chooseTargetsFor(sa) } ?: false
+                            val chose =
+                                SnapshotStackImport.offStack(game(), sourceId) {
+                                    askAi("chooseTargetsFor") { aiController.chooseTargetsFor(sa) }
+                                } ?: false
                             if (chose) sa.targets.toList() else null
                         } finally {
                             sa.targets.clear()

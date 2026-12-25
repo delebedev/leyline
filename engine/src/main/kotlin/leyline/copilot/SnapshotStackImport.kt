@@ -49,6 +49,7 @@ internal object SnapshotStackImport {
     private val importedByGame =
         Collections.synchronizedMap(WeakHashMap<Game, Map<Int, WeakReference<SpellAbilityStackInstance>>>())
 
+    // In the zone's order, top object first.
     private val stackIdsByGame = Collections.synchronizedMap(WeakHashMap<Game, Set<Int>>())
 
     /** Outcome of one import: the entries pushed, and those whose `TargetSpec` targets were only partly restored. */
@@ -73,6 +74,30 @@ internal object SnapshotStackImport {
     ): SpellAbility? {
         val entry = importedByGame[game]?.get(instanceId)?.get() ?: return null
         return entry.spellAbility.takeIf { game.stack.any { it === entry } }
+    }
+
+    /**
+     * Runs [ask] with the entry imported for [instanceId] off [game]'s stack, if it is choosing its first targets.
+     * A snapshot shows an ability on top of the Stack while it does, but Forge puts it there afterwards, and its
+     * AI reads whether the stack is empty. An ability whose targets are being changed stays on the stack: it lies
+     * below the spell or ability that changes them.
+     */
+    fun <T> offStack(
+        game: Game,
+        instanceId: Int,
+        ask: () -> T,
+    ): T {
+        val entry = importedByGame[game]?.get(instanceId)?.get()
+        if (entry == null || stackIdsByGame[game]?.firstOrNull() != instanceId) return ask()
+        val stack = stackDeque(game.stack)
+        val entries = stack.toList()
+        stack.removeIf { it === entry }
+        return try {
+            ask()
+        } finally {
+            stack.clear()
+            stack.addAll(entries)
+        }
     }
 
     /** Ability objects on the snapshot's Stack, bottom first. */
