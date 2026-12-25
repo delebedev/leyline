@@ -13,6 +13,8 @@ import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 
 /** Abilities Urza's Saga gives itself are there on a rebuilt board, as they are in the running game. */
@@ -136,6 +138,10 @@ class GainedAbilityConsultTest :
                 // The second chapter was countered.
                 read(board(2, mana)) shouldBe (listOf(manaAbility) to emptyList())
                 read(board(2)) shouldBe (listOf(manaAbility, constructAbility) to listOf(sagaId))
+                // Only an offer says that the second chapter has resolved.
+                val offer = Action.newBuilder().setInstanceId(sagaId).setAbilityGrpId(construct)
+                val offered = board(1).toBuilder().clearActions().addActions(ActionInfo.newBuilder().setSeatId(1).setAction(offer))
+                rebuilt(offered.build(), ::activated) shouldBe listOf(manaAbility, constructAbility)
             }
         }
 
@@ -151,6 +157,22 @@ class GainedAbilityConsultTest :
                     }
                 activated(hydrated) to saga.hasChapter()
             } shouldBe (listOf(manaAbility, constructAbility) to false)
+        }
+
+        for ((spoiler, saga) in listOf("Barbara Wright" to "Urza's Saga", "Dress Down" to "Summon: Primal Odin")) {
+            session(
+                "A rebuilt $saga is not given what $spoiler kept or took from it",
+                puzzle = board("Raging Goblin", "$saga|Counters:LORE=2;$spoiler;Mountain"),
+                forgeCatalog = true,
+            ) {
+                rebuilt(state()) { hydrated ->
+                    checkNotNull(hydrated.bridge.getPlayer(SeatId(1)))
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .single { it.name == saga }
+                        .let { card -> card.spellAbilities.count { it.isActivatedAbility } to card.triggers.count { !it.isChapter } }
+                } shouldBe (0 to 0)
+            }
         }
 
         session(

@@ -22,10 +22,10 @@ internal object SnapshotGainedAbilities {
      * Applies again what the resolved chapters of each Saga gave to that Saga for good, and returns the Sagas for
      * which only the lore counters said which chapters those are.
      *
-     * An ability the state names on the Saga, or that is offered, proves its chapter resolved, and where the state
-     * names what one chapter gave, an unnamed chapter gave nothing. Otherwise the lore counters say which chapters
-     * have triggered, and the stack which of them are still to resolve. With read ahead, the counters do not say
-     * which chapters were skipped, so nothing is applied.
+     * An activated ability the state names on the Saga, or that is offered, proves its chapter resolved, and where
+     * the state names what one chapter gave, an unnamed chapter gave nothing. Otherwise the lore counters say which
+     * chapters have triggered, and the stack which of them are still to resolve. They say nothing about a Saga that
+     * has lost all abilities. With read ahead, they do not say which chapters were skipped, so nothing is applied.
      */
     fun restoreChapters(
         gsm: GameStateMessage,
@@ -38,7 +38,7 @@ internal object SnapshotGainedAbilities {
         val waiting = SnapshotStackImport.stackAbilities(gsm).mapTo(mutableSetOf()) { it.parentId to it.grpId }
         val counted = mutableSetOf<Int>()
         for ((instanceId, card) in cards) {
-            if (!card.isInPlay || card.currentState.hasIntrinsicKeyword(Keyword.READ_AHEAD)) continue
+            if (!card.isInPlay || hasReadAhead(card)) continue
             val chapters = selfChangingChapters(card)
             if (chapters.isEmpty()) continue
             val given = chapters.associateWith { (_, effect) -> givenAbilities(bridge, card, effect).map { instanceId to it } }
@@ -47,7 +47,7 @@ internal object SnapshotGainedAbilities {
                 val (number, effect) = chapter
                 val ids = given.getValue(chapter)
                 val proven = ids.any { it in named || it in offered }
-                val triggered = number <= card.getCounters(CounterEnumType.LORE)
+                val triggered = number <= card.getCounters(CounterEnumType.LORE) && !hasLostAllAbilities(card)
                 val refuted = stateNamesChapters && ids.isNotEmpty()
                 if (!proven && (!triggered || refuted || instanceId to chapterGrpId(bridge, card, number) in waiting)) continue
                 if (!proven) counted += instanceId
@@ -57,6 +57,17 @@ internal object SnapshotGainedAbilities {
         }
         return counted
     }
+
+    /** Whether the Saga has read ahead from another card, or prints it, also when it has lost it since. */
+    private fun hasReadAhead(card: Card): Boolean =
+        card.hasKeyword(Keyword.READ_AHEAD) || card.currentState.hasIntrinsicKeyword(Keyword.READ_AHEAD)
+
+    /** Whether an effect took all abilities; one that only changes a land's type is kept elsewhere. */
+    private fun hasLostAllAbilities(card: Card): Boolean =
+        card.changedCardTraits
+            .values()
+            .filterIsInstance<CardTraitChanges>()
+            .any { it.remove != null }
 
     /** Each printed chapter with an effect that changes the Saga itself for good, also when another card took the chapters away. */
     private fun selfChangingChapters(card: Card): List<Pair<Int, SpellAbility>> =
