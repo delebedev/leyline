@@ -453,17 +453,24 @@ grouped by family, then by entity.
   - Leyline: the priority timer message always uses timer ID `1`. Seat 2's
     `timerIds` is `[2]`, so the message names seat 1's timer.
   - Owner: `BundleBuilder.timerStart`, `BundleBuilder.timerStop`
-- **`compat`** — [Open points](stream/timers.md#open-points), the `Decision` timer type
-  - Contract: the role of `TimerType` `Decision` is not yet known.
-  - Leyline: sends the priority timer as a `Decision` timer with behavior
-    `Timeout`, while GSMs list one `Inactivity` timer per seat.
+- **`diverges`** — [Timers.set-inactivity-only](stream/timers.md#Timers.set-inactivity-only), extra timer type
+  - Contract: a bot match or direct challenge has one `Inactivity` timer per
+    seat and no other timer.
+  - Leyline: with `engine.timer` on, also sends a `Decision` timer of 30
+    seconds with behavior `Timeout`. The `Inactivity` timer in GSMs is always
+    marked running for seat 2 and never advances or runs out.
   - Owner: `BundleBuilder.timerStart`, `PlayerMapper.buildTimers`
-- **`absent`** — [Timeout lifecycle](stream/timers.md#timeout-lifecycle)
-  - Contract: charged timeouts are reported by `TimeoutMessage`, and
-    `gameInfo` carries the match timeout policy.
-  - Leyline: never sends `TimeoutMessage` and sets none of `maxTimeoutCount`,
-    `maxPipCount` or `timeoutDurationSec`.
+- **`absent`** — [Timers.set-turn-clock](stream/timers.md#Timers.set-turn-clock) and everything that depends on turn clocks
+  - Contract: turn-clock formats run delay and turn clocks, add time, save and
+    spend timeouts, and carry the policy values.
+  - Leyline: has no turn clocks, never sends `TimeoutMessage` and sets none of
+    `maxTimeoutCount`, `maxPipCount` or `timeoutDurationSec`.
   - Owner: `PlayerMapper.buildTimers`
+- **`absent`** — [Timers.loss-reason](stream/timers.md#Timers.loss-reason) and [Timers.inactivity-reset](stream/timers.md#Timers.inactivity-reset)
+  - Contract: a silent seat loses with reason `Timeout`.
+  - Leyline: no timer ends a game. A configured prompt or priority timeout
+    applies a default answer without telling the client.
+  - Owner: `PlayerMapper.buildTimers`, `SettledPromptOwner`
 
 ### Object exceptions
 
