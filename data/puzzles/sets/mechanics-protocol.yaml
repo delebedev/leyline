@@ -1127,6 +1127,20 @@ scenarios:
             - zone_not_contains: { side: ours, zone: battlefield, card: Clue Token }
             - zone_count_at_least: { side: ours, zone: hand, count: 1 }
             - stack_empty: true
+  - id: same-name-tokens-wurmcoil-engine
+    puzzle: wurmcoil-two-wurms
+    run: cast Murder on Wurmcoil Engine and resolve its dies trigger
+    expect: two Phyrexian Wurm tokens enter, each with its own identity
+    steps:
+      - expect:
+          action: { type: cast, card: Murder }
+      - cast: Murder
+      - target: { side: ours, zone: battlefield, card: Wurmcoil Engine }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_count_at_least: { side: ours, zone: battlefield, count: 5 }
+            - stack_empty: true
   - id: saga-tribute-transform
     puzzle: saga-tribute-cast
     run: cast Tribute to Horobi and advance through the final chapter transform

@@ -27,8 +27,9 @@ import org.slf4j.LoggerFactory
  *    - Prepared-spell exile copy ([PreparedSpell.isCopy]) — TOKEN-piece-typed but
  *      represents a normal castable spell; resolve as its creature's spell face.
  *    - `card.copiedPermanent != null` — copy permanent uses source's grpId.
- *    - Source-linked token identity only when it names the live token; a granted
- *      ability can create a different token from its host's linked identity.
+ *    - Source-linked token identity with the live token's script, or with its name where
+ *      either side has no script; a granted ability can create a different token from its
+ *      host's linked identity.
  *    - Token-script or name fallback when the source mapping is absent or mismatched.
  * 3. Face-down alternate-state cards (Foretell / Disguise) — `card.name` is
  *    empty while face-down. Resolve via the Original state's name.
@@ -261,7 +262,14 @@ object GrpIdResolver {
         val sourceGrpId =
             resolveByCardName(sourceCard, cards)
                 ?: return null
-        return cards.tokenGrpIdForCard(sourceGrpId, card.name)
+        // One card can make several tokens of one name (Wurmcoil Engine), so the script decides before the name.
+        val script = tokenScript(card)
+        return cards
+            .findByGrpId(sourceGrpId)
+            ?.tokenGrpIds
+            ?.values
+            ?.firstOrNull { script != null && cards.findTokenScript(it) == script }
+            ?: cards.tokenGrpIdForCard(sourceGrpId, card.name)?.takeIf { script == null || cards.findTokenScript(it) == null }
     }
 
     private fun resolveByCardName(
@@ -329,10 +337,10 @@ object GrpIdResolver {
         card: Card,
         cards: CardRepository,
     ): Int? =
-        ImageKeys
-            .getTokenImageName(card.imageKey)
-            ?.substringBefore('|')
+        tokenScript(card)
             ?.let(cards::findTokenGrpIdByScript)
             ?: cards.findTokenGrpIdByName(card.name)
             ?: card.displayName.takeIf { it != card.name }?.let { cards.findTokenGrpIdByName(it) }
+
+    private fun tokenScript(card: Card): String? = ImageKeys.getTokenImageName(card.imageKey)?.substringBefore('|')
 }

@@ -48,6 +48,8 @@ class ForgeCatalogTestRepository : InMemoryCardRepository() {
     override fun findTokenGrpIdByScript(script: String): Int? =
         super.findTokenGrpIdByScript(script) ?: catalog.findTokenGrpIdByScript(script)
 
+    override fun findTokenScript(grpId: Int): String? = catalog.findTokenScript(grpId)
+
     override fun findAllGrpIds(): List<Int> = (super.findAllGrpIds() + catalog.findAllGrpIds()).distinct()
 
     override fun lookupModalOptions(cardGrpId: Int): ModalAbilityInfo? =
