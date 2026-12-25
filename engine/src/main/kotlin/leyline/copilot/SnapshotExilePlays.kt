@@ -26,7 +26,7 @@ internal object SnapshotExilePlays {
         val lostIds: Set<Int> = emptySet(),
     )
 
-    private enum class Grant { Payable, Unpayable, None }
+    private enum class Grant { AsOffered, Unpayable, None }
 
     fun restore(
         player: Player,
@@ -44,7 +44,7 @@ internal object SnapshotExilePlays {
         val grants = offers.mapValues { (id, plays) -> plays.map { grant(player, cards.getValue(id), it) } }
         return Result(
             restoredIds = grants.filterValues { Grant.None !in it }.keys,
-            lostIds = grants.filterValues { all -> all.any { it != Grant.Payable } }.keys,
+            lostIds = grants.filterValues { all -> all.any { it != Grant.AsOffered } }.keys,
         )
     }
 
@@ -59,7 +59,8 @@ internal object SnapshotExilePlays {
 
     /**
      * Tries the card's own cost, then no cost, then another cost in its place, until [card] is played as [offer] says.
-     * An offered play can be paid for, so where this board cannot pay, the permission lets any mana pay.
+     * An offer with an auto-tap solution can be paid for, so where this board cannot, the permission lets any mana pay.
+     * The other offers are casts that the player cannot pay for now.
      */
     private fun grant(
         player: Player,
@@ -68,19 +69,21 @@ internal object SnapshotExilePlays {
     ): Grant {
         if (offer.actionType in LAND_PLAYS) {
             if (card.mayPlay(player).isEmpty()) permission(player, card, offer, "")
-            return if (card.mayPlay(player).isEmpty()) Grant.None else Grant.Payable
+            return if (card.mayPlay(player).isEmpty()) Grant.None else Grant.AsOffered
         }
+
+        fun asOffered(casts: List<SpellAbility>) = casts.any { !offer.hasAutoTapSolution() || isPayable(it) }
         val present = offeredCasts(offer, card, player)
-        if (present.any(::isPayable)) return Grant.Payable
+        if (asOffered(present)) return Grant.AsOffered
         val costs = listOfNotNull("", " | MayPlayWithoutManaCost$ True", alternativeCost(offer)?.let { " | MayPlayAltManaCost$ $it" })
         for (cost in costs) {
             val plain = permission(player, card, offer, cost)
             val casts = offeredCasts(offer, card, player).filter { it.mayPlay.hostCard == plain }
-            if (casts.any(::isPayable)) return Grant.Payable
+            if (asOffered(casts)) return Grant.AsOffered
             remove(plain)
             if (casts.isEmpty()) continue
             val anyMana = permission(player, card, offer, "$cost | MayPlayIgnoreType$ True")
-            if (offeredCasts(offer, card, player).any(::isPayable)) return Grant.Payable
+            if (asOffered(offeredCasts(offer, card, player))) return Grant.AsOffered
             remove(anyMana)
             permission(player, card, offer, cost)
             return Grant.Unpayable

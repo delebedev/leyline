@@ -13,6 +13,7 @@ import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AutoTapSolution
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
@@ -82,12 +83,14 @@ class ExilePlayConsultTest :
             vararg cost: Pair<ManaColor, Int>,
             type: ActionType = ActionType.Cast,
             alternative: Int = 0,
+            payable: Boolean = true,
         ): Action =
             Action
                 .newBuilder()
                 .setActionType(type)
                 .setInstanceId(card)
                 .setAlternativeGrpId(alternative)
+                .apply { if (payable) autoTapSolution = AutoTapSolution.getDefaultInstance() }
                 .addAllManaCost(
                     cost.map { (color, count) ->
                         ManaRequirement
@@ -170,14 +173,22 @@ class ExilePlayConsultTest :
 
             val affordable = offer(bears, ManaColor.Generic to 1, ManaColor.Green_afc9 to 1)
             val tooExpensive = offer(wurm, ManaColor.Generic to 4, ManaColor.Green_afc9 to 2)
-            val prompt = lastOffers().toBuilder().apply { actionsAvailableReqBuilder.addActions(affordable) }.build()
+            val withoutPayment = offer(bears, ManaColor.Generic to 1, ManaColor.Green_afc9 to 1, payable = false)
+
+            fun proposed(offer: Action): Int? {
+                val prompt = lastOffers().toBuilder().apply { actionsAvailableReqBuilder.addActions(offer) }.build()
+                return SnapshotConsult
+                    .consult(state(), prompt, 1, bridge.cardRepository)
+                    .proposal.card
+                    ?.instanceId
+            }
 
             assertSoftly {
                 rebuilt(affordable, tooExpensive) { _, report -> lost(report) } shouldBe listOf(wurm)
-                SnapshotConsult
-                    .consult(state(), prompt, 1, bridge.cardRepository)
-                    .proposal.card
-                    ?.instanceId shouldBe bears
+                proposed(affordable) shouldBe bears
+                // The prompt also lists casts that the player cannot pay for; these have no auto-tap solution.
+                rebuilt(withoutPayment) { player, report -> casts(player).size to lost(report) } shouldBe (1 to emptyList())
+                proposed(withoutPayment) shouldBe null
             }
         }
 
