@@ -1,82 +1,169 @@
 package leyline.copilot
 
+import forge.game.ability.AbilityFactory
 import forge.game.ability.ApiType
 import forge.game.card.Card
+import forge.game.card.CardTraitChanges
 import forge.game.card.CounterEnumType
 import forge.game.keyword.Keyword
 import forge.game.spellability.SpellAbility
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.game.codes.DetailKeys
 import leyline.game.data.EvergreenKeywords
+import leyline.game.mapping.ZoneMapper
 import leyline.game.state.GameBridge
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 
 /** Abilities a permanent has gained. Forge derives those of static abilities again; a resolved effect has to be applied again. */
 internal object SnapshotGainedAbilities {
     /**
-     * Applies again what the resolved chapters of each Saga gave to that Saga for good. Its lore counters say which
-     * chapters have triggered, and the stack which of them are still to resolve. With read ahead, the counters do not
-     * say which chapters were skipped, so nothing is applied.
+     * Applies again what the resolved chapters of each Saga gave to that Saga for good, and returns the Sagas for
+     * which only the lore counters said which chapters those are.
+     *
+     * An ability the state names on the Saga, or that is offered, proves its chapter resolved, and where the state
+     * names what one chapter gave, an unnamed chapter gave nothing. Otherwise the lore counters say which chapters
+     * have triggered, and the stack which of them are still to resolve. With read ahead, the counters do not say
+     * which chapters were skipped, so nothing is applied.
      */
     fun restoreChapters(
         gsm: GameStateMessage,
+        prompt: GREToClientMessage?,
         bridge: GameBridge,
         cards: Map<Int, Card>,
-    ) {
+    ): Set<Int> {
+        val named = namedAbilities(gsm)
+        val offered = offeredAbilities(gsm, prompt)
         val waiting = SnapshotStackImport.stackAbilities(gsm).mapTo(mutableSetOf()) { it.parentId to it.grpId }
+        val counted = mutableSetOf<Int>()
         for ((instanceId, card) in cards) {
-            if (!card.isInPlay || !card.hasChapter() || card.hasKeyword(Keyword.READ_AHEAD)) continue
-            val lore = card.getCounters(CounterEnumType.LORE)
-            card.triggers
-                .filter { it.isChapter && it.chapter <= lore }
-                .filterNot { chapter ->
-                    val identity = bridge.resolveAbilityIdentity(card, AbilityDefinitionRef.Trigger(chapter.definitionId))
-                    instanceId to identity?.abilityGrpId in waiting
-                }.sortedBy { it.chapter }
-                .mapNotNull { it.ensureAbility() }
-                .filter(::changesItselfForGood)
-                .forEach { effect ->
-                    effect.copy(card, card.controller, false, true).resolve()
-                }
+            if (!card.isInPlay || card.currentState.hasIntrinsicKeyword(Keyword.READ_AHEAD)) continue
+            val chapters = selfChangingChapters(card)
+            if (chapters.isEmpty()) continue
+            val given = chapters.associateWith { (_, effect) -> givenAbilities(bridge, card, effect).map { instanceId to it } }
+            val stateNamesChapters = given.values.any { ids -> ids.any(named::contains) }
+            for (chapter in chapters) {
+                val (number, effect) = chapter
+                val ids = given.getValue(chapter)
+                val proven = ids.any { it in named || it in offered }
+                val triggered = number <= card.getCounters(CounterEnumType.LORE)
+                val refuted = stateNamesChapters && ids.isNotEmpty()
+                if (!proven && (!triggered || refuted || instanceId to chapterGrpId(bridge, card, number) in waiting)) continue
+                if (!proven) counted += instanceId
+                // Only this part of the chapter: what follows it is not applied again.
+                effect.copy(card, card.controller, false, true).resolve()
+            }
         }
+        return counted
+    }
+
+    /** Each printed chapter with an effect that changes the Saga itself for good, also when another card took the chapters away. */
+    private fun selfChangingChapters(card: Card): List<Pair<Int, SpellAbility>> =
+        card.currentState.intrinsicKeywords
+            .flatMap { it.triggers }
+            .filter { it.isChapter }
+            .sortedBy { it.chapter }
+            .flatMap { chapter ->
+                generateSequence(chapter.ensureAbility()) { it.subAbility }.filter(::changesItselfForGood).map { chapter.chapter to it }
+            }
+
+    /** The catalog ids of the activated abilities [effect] gives; a trigger or static ability it gives has none here. */
+    private fun givenAbilities(
+        bridge: GameBridge,
+        card: Card,
+        effect: SpellAbility,
+    ): List<Int> =
+        effect
+            .getParam("Abilities")
+            ?.split(",")
+            .orEmpty()
+            .mapNotNull { name -> bridge.resolveAbilityIdentity(card, AbilityFactory.getAbility(card, name, effect))?.abilityGrpId }
+
+    private fun chapterGrpId(
+        bridge: GameBridge,
+        card: Card,
+        chapter: Int,
+    ): Int? = bridge.cardRepository.findByGrpId(bridge.resolveGrpId(card))?.let { ZoneMapper.chapterGrpIdFromCardData(it, chapter) }
+
+    /** The instance and ability ids of the abilities the state says a permanent has gained. */
+    private fun namedAbilities(gsm: GameStateMessage): Set<Pair<Int, Int>> =
+        gsm.persistentAnnotationsList
+            .filter { AnnotationType.AddAbility_af5a in it.typeList }
+            .flatMap { annotation ->
+                val abilityIds = annotation.detailsList.filter { it.key == DetailKeys.GRPID }.flatMap { it.valueInt32List }
+                annotation.affectedIdsList.flatMap { id -> abilityIds.map { id to it } }
+            }.toSet()
+
+    private fun offeredAbilities(
+        gsm: GameStateMessage,
+        prompt: GREToClientMessage?,
+    ): Set<Pair<Int, Int>> {
+        val request = prompt?.actionsAvailableReq
+        val offers = gsm.actionsList.map { it.action } + request?.actionsList.orEmpty() + request?.inactiveActionsList.orEmpty()
+        return offers.mapTo(mutableSetOf()) { it.instanceId to it.abilityGrpId }
     }
 
     private fun changesItselfForGood(effect: SpellAbility): Boolean =
         effect.api == ApiType.Animate && effect.getParam("Defined") == "Self" && effect.getParam("Duration") == "Permanent"
 
-    /** Reports the cards whose gained abilities the rebuilt board does not have. */
+    /**
+     * Reports the cards whose gained abilities the rebuilt board does not have, and the Sagas in [countedSagas],
+     * whose resolved chapters were only counted.
+     */
     fun fidelity(
         gsm: GameStateMessage,
         bridge: GameBridge,
         cards: Map<Int, Card>,
+        countedSagas: Set<Int>,
     ): SnapshotFidelityFeature {
         val gained =
-            gsm.persistentAnnotationsList
-                .filter { AnnotationType.AddAbility_af5a in it.typeList }
-                .flatMap { annotation ->
-                    val abilityIds =
-                        annotation.detailsList
-                            .filter { it.key == DetailKeys.GRPID }
-                            .flatMap { it.valueInt32List }
-                            .filter { EvergreenKeywords.fromAbilityId(it) == null }
-                    annotation.affectedIdsList.filter { cards[it]?.isInPlay == true }.flatMap { id -> abilityIds.map { id to it } }
-                }.toSet()
-        val lost = if (gained.isEmpty()) emptySet() else gained - rebuiltGrants(bridge)
+            namedAbilities(gsm).filter { (id, abilityId) ->
+                cards[id]?.isInPlay == true && EvergreenKeywords.fromAbilityId(abilityId) == null
+            }
+        val lost = if (gained.isEmpty()) emptySet() else gained - rebuiltGrants(bridge, cards)
+        val uncertain = lost.mapTo(sortedSetOf()) { it.first } + countedSagas
         return SnapshotFidelityFeature(
             "gained_abilities",
-            if (lost.isEmpty()) "carried" else "approximated",
-            gained.size,
-            lost.takeIf { it.isNotEmpty() }?.let { "${it.size} abilities a permanent has gained could not be rebuilt" },
-            instanceIds = lost.map { it.first }.distinct().sorted(),
+            if (uncertain.isEmpty()) "carried" else "approximated",
+            gained.size + countedSagas.size,
+            uncertain.takeIf { it.isNotEmpty() }?.let {
+                "${lost.size} abilities a permanent has gained could not be rebuilt; " +
+                    "the resolved chapters of ${countedSagas.size} Sagas were read from their lore counters"
+            },
+            instanceIds = uncertain.sorted(),
         )
     }
 
     /** The instance and ability ids of the grants this board has now. */
-    private fun rebuiltGrants(bridge: GameBridge): Set<Pair<Int, Int>> {
+    private fun rebuiltGrants(
+        bridge: GameBridge,
+        cards: Map<Int, Card>,
+    ): Set<Pair<Int, Int>> {
         val facts = bridge.materializeEffectProjectionFacts()
         val abilities = facts.grantedAbilityEntries.map { it.forgeCardId to it.abilityGrpId }
         val keywords = facts.keywordEntries.mapNotNull { entry -> entry.abilityGrpId?.let { entry.forgeCardId to it } }
-        return (abilities + keywords).mapTo(mutableSetOf()) { (card, abilityId) -> bridge.getOrAllocInstanceId(card).value to abilityId }
+        val derived = (abilities + keywords).map { (card, abilityId) -> bridge.getOrAllocInstanceId(card).value to abilityId }
+        // The facts leave out what no static ability grants.
+        val resolved = cards.flatMap { (id, card) -> addedAbilities(bridge, card).map { id to it } }
+        return (derived + resolved).toSet()
     }
+
+    private fun addedAbilities(
+        bridge: GameBridge,
+        card: Card,
+    ): List<Int> =
+        card.changedCardTraits
+            .values()
+            .filterIsInstance<CardTraitChanges>()
+            .flatMap { added ->
+                added.getAbilities().map { bridge.resolveAbilityIdentity(card, it) } +
+                    added.getTriggers().map { bridge.resolveAbilityIdentity(card, AbilityDefinitionRef.Trigger(it.definitionId)) } +
+                    added.getStaticAbilities().map {
+                        bridge.resolveAbilityIdentity(
+                            card,
+                            AbilityDefinitionRef.StaticAbility(it.definitionId),
+                        )
+                    }
+            }.mapNotNull { it?.abilityGrpId }
 }

@@ -1,10 +1,11 @@
 package leyline.copilot
 
+import forge.game.card.CounterEnumType
+import forge.game.staticability.StaticAbilityMode
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
-import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.EffectId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
@@ -12,16 +13,15 @@ import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
-import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
-import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
-import wotc.mtgo.gre.external.messaging.Messages.ZoneType as ProtoZoneType
 
 /** Abilities Urza's Saga gives itself are there on a rebuilt board, as they are in the running game. */
 class GainedAbilityConsultTest :
     SessionTest({
-        val puzzle =
-            """
+        fun board(
+            hand: String,
+            battlefield: String,
+        ) = """
             [metadata]
             Name:Gained ability consult
             Goal:Survive
@@ -33,11 +33,14 @@ class GainedAbilityConsultTest :
             ActivePhase=Main1
             HumanLife=20
             AILife=20
-            humanhand=Urza's Saga;Raging Goblin
-            humanbattlefield=Expedition Map;Mountain;Raging Goblin|Id:9;Presence of Gond|AttachedTo:9
+            humanhand=$hand
+            humanbattlefield=$battlefield
             humanlibrary=Forest;Forest;Forest;Forest
             ailibrary=Forest;Forest;Forest
             """.trimIndent()
+
+        val goblins = "Expedition Map;Mountain;Raging Goblin|Id:9;Presence of Gond|AttachedTo:9"
+        val puzzle = board("Urza's Saga;Raging Goblin", goblins)
 
         val manaAbility = "{T}: Add {C}."
         val constructAbility = "{2}, {T}: Create a 0/0 colorless Construct"
@@ -63,31 +66,41 @@ class GainedAbilityConsultTest :
                 .filter { it.isActivatedAbility }
                 .map { it.toString().take(constructAbility.length) }
 
-        session("A rebuilt Urza's Saga has the abilities its chapters gave it", puzzle = puzzle) {
+        fun reported(hydrated: HydratedSnapshot): List<Int> =
+            hydrated.fidelity.features
+                .filter { it.feature == "gained_abilities" && it.status == "approximated" }
+                .flatMap { it.instanceIds }
+
+        fun gained(
+            permanent: Int,
+            vararg abilityIds: Int,
+        ) = abilityIds.mapIndexed { index, id ->
+            AnnotationBuilder.addAbilityLayered(
+                InstanceId(permanent),
+                GrpId(id),
+                EffectId(7001 + index),
+                60,
+                permanent,
+                InstanceId(permanent),
+            )
+        }
+
+        /** Plays the Saga and passes until its second chapter has resolved. */
+        fun MatchFlowHarness.resolveTwoChapters() {
+            playLand("Urza's Saga")
+            passUntil(maxPasses = 60) { game().phaseHandler.turn == 3 && !game().stack.isEmpty }.shouldBeTrue()
+            passUntil(maxPasses = 6) { game().stack.isEmpty }.shouldBeTrue()
+        }
+
+        session("A rebuilt Urza's Saga has the abilities its chapters gave it", puzzle = puzzle, fullControl = true) {
             playLand("Urza's Saga")
             passUntil(maxPasses = 6) { game().stack.isEmpty }.shouldBeTrue()
             val afterFirst = rebuilt(state(), ::activated)
-            passUntil(maxPasses = 40) { game().phaseHandler.turn == 3 && game().stack.isEmpty }.shouldBeTrue()
-            val afterSecond = rebuilt(state(), ::activated)
-
             // A chapter still on the stack has its lore counter, but has given nothing yet.
-            val saga = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Urza's Saga" }
-            val chapter = saga.triggers.single { it.isChapter && it.chapter == 2 }
-            val waiting = state().toBuilder()
-            waiting.addGameObjects(
-                GameObjectInfo
-                    .newBuilder()
-                    .setInstanceId(9001)
-                    .setType(GameObjectType.Ability)
-                    .setGrpId(
-                        checkNotNull(bridge.resolveAbilityIdentity(saga, AbilityDefinitionRef.Trigger(chapter.definitionId))).abilityGrpId,
-                    ).setParentId(bridge.instanceId(saga))
-                    .setZoneId(waiting.zonesList.single { it.type == ProtoZoneType.Stack }.zoneId)
-                    .setOwnerSeatId(1)
-                    .setControllerSeatId(1),
-            )
-            waiting.zonesBuilderList.single { it.type == ProtoZoneType.Stack }.addObjectInstanceIds(9001)
-            val beforeSecond = rebuilt(waiting.build(), ::activated)
+            passUntil(maxPasses = 60) { game().phaseHandler.turn == 3 && !game().stack.isEmpty }.shouldBeTrue()
+            val beforeSecond = rebuilt(state(), ::activated)
+            passUntil(maxPasses = 6) { game().stack.isEmpty }.shouldBeTrue()
+            val afterSecond = rebuilt(state(), ::activated)
 
             assertSoftly {
                 afterFirst shouldBe listOf(manaAbility)
@@ -96,24 +109,70 @@ class GainedAbilityConsultTest :
             }
         }
 
+        session("A state that names a Saga's gained abilities decides over its lore counters", puzzle = puzzle, fullControl = true) {
+            resolveTwoChapters()
+            val saga = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Urza's Saga" }
+            val sagaId = bridge.instanceId(saga)
+            val (mana, construct) =
+                saga.spellAbilities.filter { it.isActivatedAbility }.map {
+                    checkNotNull(
+                        bridge.resolveAbilityIdentity(saga, it),
+                    ).abilityGrpId
+                }
+
+            fun board(
+                lore: Int,
+                vararg abilityIds: Int,
+            ): GameStateMessage {
+                saga.setCounters(CounterEnumType.LORE, lore)
+                return state().toBuilder().addAllPersistentAnnotations(gained(sagaId, *abilityIds)).build()
+            }
+
+            fun read(gsm: GameStateMessage) = rebuilt(gsm) { activated(it) to reported(it) }
+
+            assertSoftly {
+                // One counter was removed after the second chapter resolved.
+                read(board(1, mana, construct)) shouldBe (listOf(manaAbility, constructAbility) to emptyList())
+                // The second chapter was countered.
+                read(board(2, mana)) shouldBe (listOf(manaAbility) to emptyList())
+                read(board(2)) shouldBe (listOf(manaAbility, constructAbility) to listOf(sagaId))
+            }
+        }
+
+        session(
+            "A rebuilt Urza's Saga keeps what its chapters gave it under Blood Moon",
+            puzzle = board("Raging Goblin", "Urza's Saga|Counters:LORE=2;Blood Moon;Mountain"),
+        ) {
+            rebuilt(state()) { hydrated ->
+                val saga =
+                    checkNotNull(hydrated.bridge.getPlayer(SeatId(1))).getZone(ZoneType.Battlefield).cards.single {
+                        it.name ==
+                            "Urza's Saga"
+                    }
+                activated(hydrated) to saga.hasChapter()
+            } shouldBe (listOf(manaAbility, constructAbility) to false)
+        }
+
+        session(
+            "A rebuilt Saga has what the later part of its chapter gave it",
+            puzzle = board("Raging Goblin", "Victory of the Pyrohammer|Counters:LORE=1;Hill Giant"),
+        ) {
+            rebuilt(state()) { hydrated ->
+                val cards = checkNotNull(hydrated.bridge.getPlayer(SeatId(1))).getZone(ZoneType.Battlefield).cards
+                val saga = cards.single { it.name == "Victory of the Pyrohammer" }
+                saga.staticAbilities.count { StaticAbilityMode.NoCleanupDamage in it.mode } to
+                    cards.filter { it.name == "Hill Giant" }.map { it.damage }
+            } shouldBe (1 to listOf(0))
+        }
+
         session("A gained ability that is not rebuilt is reported", puzzle = puzzle) {
             val goblin = human.battlefield.iid("Raging Goblin")
             val tapForElf = bridge.materializeGrantedAbilityEntries().single().abilityGrpId
-            val unknown = 999_999
 
-            fun lost(vararg abilityIds: Int): List<Int> {
-                val board = state().toBuilder()
-                for (id in abilityIds) {
-                    board.addPersistentAnnotations(AnnotationBuilder.addAbility(InstanceId(goblin), GrpId(id), EffectId(7001), 60, goblin))
-                }
-                return rebuilt(board.build()) { hydrated ->
-                    hydrated.fidelity.features
-                        .filter { it.feature == "gained_abilities" && it.status == "approximated" }
-                        .flatMap { it.instanceIds }
-                }
-            }
+            fun lost(vararg abilityIds: Int): List<Int> =
+                rebuilt(state().toBuilder().addAllPersistentAnnotations(gained(goblin, *abilityIds)).build(), ::reported)
 
             lost(tapForElf) shouldBe emptyList()
-            lost(tapForElf, unknown) shouldBe listOf(goblin)
+            lost(tapForElf, 999_999) shouldBe listOf(goblin)
         }
     })
