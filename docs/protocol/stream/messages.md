@@ -226,8 +226,10 @@ seat's behalf, so the client can reconcile an action it did not submit.
 - <a id="Messages.next-step"></a>**Messages.next-step.** Outside cleanup,
   `turnInfo` that names a `phase` `MUST` name the `nextPhase`, and the
   `nextStep` unless the next phase is a main phase. A phase or step an effect
-  added directly after the current one `MUST` come first; otherwise the order is
-  that of the table under Turn information.
+  added directly after the current one `MUST` come first, and the last step of
+  an added phase `MUST` lead to what would have followed the phase or step it
+  was added after. Otherwise the order is that of the table under Turn
+  information.
 
 ## Open points
 
