@@ -66,6 +66,7 @@ import forge.util.collect.FCollection
 import forge.util.collect.FCollectionView
 import leyline.bridge.ActionAvailability
 import leyline.bridge.AffordabilityDiagnostics
+import leyline.bridge.AutomaticPayer
 import leyline.bridge.CompanionAction
 import leyline.bridge.NonInteractiveScope
 import leyline.bridge.aiPaysUnlessCost
@@ -761,6 +762,7 @@ class PlayerController(
         if (wrapper.isMandatory) return true
         if (isParadigmDelayedTrigger(wrapper)) return true
         if (asksByItsOwnCost(wrapper.wrappedAbility)) return true
+        if (asksByItsOwnManaPayment(wrapper)) return true
         val prompt = OptionalActionPrompts.forTrigger(wrapper.wrappedAbility, player)
         return optionalActionGate.await(
             hostCard = wrapper.hostCard,
@@ -922,6 +924,38 @@ class PlayerController(
     }
 
     /**
+     * "You may pay {N}. If you do, Y" with the mana as the trigger's own cost: Forge pays it next, and
+     * [applyManaToCost] asks for that payment, so it is the one question. A cost whose amount the player
+     * announces ({X}, "up to three times") is agreed to first, as the amount is asked before the payment.
+     * An {X} the card computes is asked by the payment, unless it leaves nothing to pay.
+     */
+    private fun asksByItsOwnManaPayment(wrapper: WrappedAbility): Boolean {
+        val effect = wrapper.wrappedAbility
+        return wrapper.decider == player &&
+            effect.activatingPlayer == player &&
+            !effect.hasParam("Announce") &&
+            optionalManaCostTrigger(effect) != null &&
+            (!effect.payCosts.hasXInAnyCostPart() || asksForComputedX(effect))
+    }
+
+    /** Whether [effect]'s {X} is computed by its card, as Forge decides when it pays, and leaves mana to pay. */
+    private fun asksForComputedX(effect: SpellAbility): Boolean {
+        val x = effect.getParamOrDefault("XAlternative", effect.getSVar("X"))
+        if (x.isEmpty() || x == "Count\$xPaid") return false
+        return !effect.payCosts.costMana.mana.isZero || AbilityUtils.calculateAmount(effect.hostCard, x, effect) > 0
+    }
+
+    /** The resolving trigger of [sa] when its own cost is mana alone and its player may decline it. */
+    private fun optionalManaCostTrigger(sa: SpellAbility): WrappedAbility? {
+        val cost = sa.payCosts?.takeUnless { it.isMandatory } ?: return null
+        val mana = cost.costParts.singleOrNull() as? CostPartMana ?: return null
+        // Forge calls {X} zero.
+        val free = mana.mana.isZero && mana.amountOfX == 0
+        if (!sa.isTrigger || free || !game.stack.isResolving) return null
+        return (game.stack.firstOrNull()?.spellAbility as? WrappedAbility)?.takeIf { it.wrappedAbility === sa.rootAbility }
+    }
+
+    /**
      * Replaces PCHuman's desktop-only InputConfirm on the engine thread.
      * Costs of the cast or activation being paid are accepted under
      * [AutomaticAnswerRule.CommittedCastCost]. Every other payment asks through the
@@ -958,8 +992,7 @@ class PlayerController(
 
         // A part of the cast or activation's own cost was committed with that action. The
         // part may be an adjusted copy, so the payment of the ability's own cost also counts.
-        val ownPayment = activeCost?.payment?.ability === sa && activeCost.payment.cost === sa.payCosts
-        if (costPart != null && (ownPayment || sa.payCosts?.costParts?.any { it === costPart } == true)) {
+        if (costPart != null && (AutomaticPayer.ownCostPayment(sa) != null || sa.payCosts?.costParts?.any { it === costPart } == true)) {
             return acceptCommittedCost(question, sa)
         }
 
@@ -1724,7 +1757,17 @@ class PlayerController(
         prompt: String?,
         matrix: ManaConversionMatrix?,
         effect: Boolean,
-    ): Boolean = costPaymentCoordinator.applyManaToCost(toPay, ability, matrix, effect)
+    ): Boolean {
+        val trigger = AutomaticPayer.ownCostPayment(ability)?.let { optionalManaCostTrigger(ability) }
+        if (trigger != null) {
+            val pays =
+                optionalActionGate.asking({ it.confirmTrigger(copyToWeigh(trigger)) }) {
+                    costPaymentCoordinator.requestOwnManaCost(toPay, ability, trigger.id)
+                }
+            if (!pays) return false
+        }
+        return costPaymentCoordinator.applyManaToCost(toPay, ability, matrix, effect)
+    }
 
     override fun chooseCardsForCost(
         optionList: CardCollectionView,

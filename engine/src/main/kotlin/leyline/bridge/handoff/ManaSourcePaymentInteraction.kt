@@ -46,6 +46,8 @@ data class ManaSourcePaymentWindowValue(
      * Done completes the payment. It can hold with no [autoTapSolution], as for every waterbend payment.
      */
     val manaPaysRest: Boolean = false,
+    /** Forge ID of the stack ability the mana pays for; null when it is asked for the source card. */
+    val stackAbilityForgeId: Int? = null,
 )
 
 /** A mana ability the player can activate while a mana-source payment window is open. */

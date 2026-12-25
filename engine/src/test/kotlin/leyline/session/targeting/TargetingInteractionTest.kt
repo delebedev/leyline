@@ -514,8 +514,8 @@ class TargetingInteractionTest :
                 """.trimIndent(),
         ) {
             holdNextOptionalAction()
-            passUntil(maxPasses = 4) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
-            val promptMessages = after { respondToOptionalAction(accept = true) }.messages
+            passUntil(maxPasses = 4) { hasOptionalPayment() }.shouldBeTrue()
+            val promptMessages = after { respondToOptionalPayment(pay = true) }.messages
             val vendorIid = human.battlefield.iid("Spellbook Vendor")
             val selecting =
                 promptMessages

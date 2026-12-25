@@ -2437,16 +2437,23 @@ class GameBridge(
                     staticId = cell.columnKey,
                     keyword = keyword.title,
                     affectorForgeCardId = keywordAffectorByStaticId[cell.columnKey],
-                    abilityGrpId =
-                        KeywordGrpIds.forKeyword(keyword.title, keyword.keyword.toString())
-                            ?: keyword.static?.hostCard?.let { source ->
-                                cardRepository.findGrantedKeywordAbilityGrpId(resolveGrpId(source), keyword.original)
-                            },
+                    abilityGrpId = grantedKeywordAbilityGrpId(keyword, ::resolveGrpId),
                     counterType = if (cell.columnKey in counterStaticIds) CounterTypes.counterTypeId(keyword.title) else 0,
                 )
             }
         }
     }
+
+    /** The catalog id of a granted [keyword]: its own, or the one the card that grants it lists, found with [grpIdOf]. */
+    internal fun grantedKeywordAbilityGrpId(
+        keyword: KeywordInterface,
+        grpIdOf: (Card) -> Int?,
+    ): Int? =
+        KeywordGrpIds.forKeyword(keyword.title, keyword.keyword.toString())
+            ?: keyword.static
+                ?.hostCard
+                ?.let(grpIdOf)
+                ?.let { cardRepository.findGrantedKeywordAbilityGrpId(it, keyword.original) }
 
     /** First battlefield owner for each live static ability, in player/zone order. */
     private fun keywordAffectorByStaticId(cards: List<Card>): Map<Long, ForgeCardId> =

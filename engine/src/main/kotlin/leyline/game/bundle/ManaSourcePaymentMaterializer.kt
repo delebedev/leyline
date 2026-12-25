@@ -2,6 +2,8 @@ package leyline.game.bundle
 
 import leyline.bridge.handoff.ManaSourcePaymentKind
 import leyline.bridge.handoff.ManaSourcePaymentWindowValue
+import leyline.bridge.types.ProjectionKey
+import leyline.bridge.types.StackAbilityKey
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.PromptIds
 import leyline.game.state.ProjectionState
@@ -76,7 +78,10 @@ internal class ManaSourcePaymentMaterializer(
         window: ManaSourcePaymentWindowValue,
         projection: ProjectionState,
     ): PayCostsReq {
-        val sourceInstanceId = window.sourceForgeCardId?.let { projection.requireInstanceId(it) } ?: 0
+        val sourceInstanceId =
+            window.stackAbilityForgeId?.let { projection.requireInstanceId(StackAbilityKey.FromAbility(it)) }
+                ?: window.sourceForgeCardId?.let { projection.requireInstanceId(it) }
+                ?: 0
         val actions = paymentActions(window, projection)
         return PayCostsReq
             .newBuilder()
@@ -265,8 +270,8 @@ internal class ManaSourcePaymentMaterializer(
             ManaSourcePaymentKind.OptionalPayment -> 0
         }
 
-    private fun ProjectionState.requireInstanceId(cardId: leyline.bridge.types.ForgeCardId): Int =
-        identities.keyToInstanceId[cardId]?.value ?: error("Mana-source card ${cardId.value} has no projected instance id")
+    private fun ProjectionState.requireInstanceId(key: ProjectionKey): Int =
+        identities.keyToInstanceId[key]?.value ?: error("Mana payment object $key has no projected instance id")
 
     private fun makeGRE(
         type: GREMessageType,

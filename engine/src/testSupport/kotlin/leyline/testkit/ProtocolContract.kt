@@ -282,6 +282,7 @@ private val promptTypes =
         "OptionalActionMessage",
         "SelectNReq",
         "OrderReq",
+        "PayCostsReq",
         "ActionsAvailableReq",
         "IntermissionReq",
         "MulliganReq",

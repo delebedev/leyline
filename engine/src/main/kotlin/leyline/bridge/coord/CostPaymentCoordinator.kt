@@ -16,7 +16,6 @@ import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
-import forge.game.staticability.StaticAbilityManaConvert
 import leyline.bridge.AutomaticPayer
 import leyline.bridge.coord.HybridManaChoices.LifePayment
 import leyline.bridge.handoff.FinalManaSourcePaymentEntryValue
@@ -424,10 +423,7 @@ class CostPaymentCoordinator(
         }
         if (!requestOptionalManaPayment(manaPart, sa)) return false
         val toPay = ManaCostBeingPaid(manaPart.mana)
-        // Effect payments gather static conversions themselves, as PlaySpellAbility.payManaCost does.
-        val matrix = ManaConversionMatrix().apply { restoreColorReplacements() }
-        StaticAbilityManaConvert.manaConvert(matrix, player, hostCard, null)
-        val paid = applyManaToCost(toPay, sa, matrix, effect = true)
+        val paid = applyManaToCost(toPay, sa, AutomaticPayer.conversions(sa, player), effect = true)
         if (!paid) {
             log.warn("Optional mana cost: auto-tap could not pay {} for {}", cost, hostCard?.name)
         }
@@ -442,12 +438,32 @@ class CostPaymentCoordinator(
     fun requestOptionalManaPayment(
         part: CostPartMana,
         sa: SpellAbility,
+    ): Boolean = requestOptionalMana(amountToPay(part, sa), sa, stackAbilityId = null)
+
+    /**
+     * Asks [player] for the optional mana cost of the trigger [sa], which resolves as [stackAbilityId].
+     * [toPay] is the cost Forge is about to pay, with X and cost changes applied.
+     */
+    fun requestOwnManaCost(
+        toPay: ManaCostBeingPaid,
+        sa: SpellAbility,
+        stackAbilityId: Int,
+    ): Boolean =
+        requestOptionalMana(toPay.toManaCost(), sa, stackAbilityId).also { pays ->
+            // A declined payment is a choice, not a failed one.
+            if (!pays) cancelledManaPayment = true
+        }
+
+    private fun requestOptionalMana(
+        cost: ManaCost,
+        sa: SpellAbility,
+        stackAbilityId: Int?,
     ): Boolean {
-        val shards = ManaColorMapping.paymentShardCounts(amountToPay(part, sa))
+        val shards = ManaColorMapping.paymentShardCounts(cost)
         val request =
             PromptRequest(
                 promptType = "optional_mana_payment",
-                message = "Pay ${part.mana}",
+                message = "Pay $cost",
                 options = listOf("Pay", "Don't pay"),
                 min = 0,
                 max = 0,
@@ -457,6 +473,7 @@ class CostPaymentCoordinator(
                 sourceCardName = sa.hostCard?.name,
                 waterbendManaCost = shards,
                 waterbendCostString = ManaCostText.clientText(shards),
+                manaPaymentStackAbilityId = stackAbilityId,
             )
         return !bridge.requestManaSourcePayment(request, emptyList(), sa, player).declined
     }

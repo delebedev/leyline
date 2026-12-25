@@ -1,6 +1,7 @@
 package leyline.bridge.coord
 
 import forge.ai.ComputerUtilMana
+import forge.card.mana.ManaAtom
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
 import forge.game.card.Card
@@ -83,6 +84,7 @@ internal class ManaSourcePaymentWindowCapture(
                 selected = emptyList(),
                 manaCost = request.waterbendManaCost.map { (shard, count) -> ManaColorMapping.requirementColors(shard) to count },
                 source = source,
+                stackAbility = request.manaPaymentStackAbilityId,
                 sourceGrpId = sourceGrpId,
                 sourceAbilityGrpId = sourceAbilityGrpId,
                 costString = request.waterbendCostString,
@@ -119,6 +121,7 @@ internal class ManaSourcePaymentWindowCapture(
             selected = nextSelections,
             manaCost = nextManaCost,
             source = prior.sourceForgeCardId,
+            stackAbility = prior.stackAbilityForgeId,
             sourceGrpId = prior.sourceGrpId,
             sourceAbilityGrpId = prior.sourceAbilityGrpId,
             costString = prior.costString,
@@ -136,6 +139,7 @@ internal class ManaSourcePaymentWindowCapture(
         selected: List<ManaSourcePaymentSelectionValue>,
         manaCost: List<Pair<List<ManaColor>, Int>>,
         source: ForgeCardId?,
+        stackAbility: Int?,
         sourceGrpId: Int,
         sourceAbilityGrpId: Int,
         costString: String?,
@@ -196,9 +200,25 @@ internal class ManaSourcePaymentWindowCapture(
             }
         val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
         val paymentSourceIds = handlesByOption.values.mapTo(selectedIds.toMutableSet()) { ForgeCardId(it.id) }
-        val offered = manaPayment?.let { (_, player) -> manaAbilities(player, paymentSourceIds + listOfNotNull(source)) }.orEmpty()
+        // A permanent can make mana for its own optional payment; a spell being cast cannot.
+        val spell = source.takeIf { kind != ManaSourcePaymentKind.OptionalPayment }
         val plan =
             manaPayment?.takeIf { !cost.isNoCost }?.let { (ability, player) -> autoTapSolution(ability, player, costBeforePool) }
+        val planned =
+            plan
+                ?.autoTapActionsList
+                .orEmpty()
+                .map { it.instanceId to it.abilityGrpId }
+                .toSet()
+        val offered =
+            manaPayment
+                ?.let { (ability, player) ->
+                    val abilities = manaAbilities(player, paymentSourceIds + listOfNotNull(spell))
+                    if (kind != ManaSourcePaymentKind.OptionalPayment || cost.isNoCost) return@let abilities
+                    // Forge's plan can also tap a land to pay for another source's mana ability.
+                    val pays = canHelpPay(cost, ability, player)
+                    abilities.filter { (offer, mana) -> (offer.action.instanceId to offer.action.abilityGrpId) in planned || pays(mana) }
+                }.orEmpty()
         val value =
             ManaSourcePaymentWindowValue(
                 kind = kind,
@@ -206,6 +226,7 @@ internal class ManaSourcePaymentWindowCapture(
                 selections = selected,
                 manaCost = displayedCost,
                 sourceForgeCardId = source,
+                stackAbilityForgeId = stackAbility,
                 sourceGrpId = sourceGrpId,
                 sourceAbilityGrpId = sourceAbilityGrpId,
                 costString =
@@ -246,8 +267,27 @@ internal class ManaSourcePaymentWindowCapture(
         val toPay = ManaCostBeingPaid(cost)
         val spent = mutableListOf<Mana>()
         // Test payment: Forge refunds a full payment itself and leaves a partial one to the caller.
-        if (!pool.payManaCostFromPool(toPay, ability, true, spent)) pool.refundMana(spent)
+        AutomaticPayer.converting(payer, AutomaticPayer.conversions(ability, payer)) {
+            if (!pool.payManaCostFromPool(toPay, ability, true, spent)) pool.refundMana(spent)
+        }
         return toPay.toManaCost()
+    }
+
+    /** Forge's test, as its own payment prompt applies it, for a mana ability whose mana [ability]'s [cost] can use. */
+    private fun canHelpPay(
+        cost: ManaCost,
+        ability: SpellAbility,
+        payer: Player,
+    ): (SpellAbility) -> Boolean {
+        val toPay = ManaCostBeingPaid(cost)
+        val usable =
+            AutomaticPayer.converting(payer, AutomaticPayer.conversions(ability, payer)) {
+                (ManaAtom.MANATYPES.map { it.toInt() } + ManaAtom.GENERIC)
+                    .filter { toPay.isAnyPartPayableWith(it.toByte(), payer.manaPool) }
+                    .fold(0) { colors, color -> colors or color }
+                    .toByte()
+            }
+        return { mana -> mana.isManaAbilityFor(ability, usable) }
     }
 
     private fun wireCost(cost: ManaCost): List<Pair<List<ManaColor>, Int>> =

@@ -171,6 +171,7 @@ object SnapshotHydration {
             SnapshotEnteredThisTurn.restore(gsm, idToCardOf(puzzle), game)
             // Drop grants that only held while every placed card counted as entered this turn.
             game.action.checkStaticAbilities(false)
+            projection.uncertainSagas = SnapshotGainedAbilities.restoreChapters(gsm, prompt, bridge, idToCardOf(puzzle))
             reconcileVisibleTypes(gsm, puzzle)
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
@@ -674,6 +675,7 @@ object SnapshotHydration {
                         "recomputed from Forge card scripts where possible; characteristics are verified separately"
                     },
                 ),
+                SnapshotGainedAbilities.fidelity(gsm, bridge, idToCard, projection.uncertainSagas),
                 SnapshotManaPool.fidelity(gsm, bridge, idToCard),
                 SnapshotStackImport.fidelity(
                     projection.ownStackCardCount,
@@ -723,6 +725,7 @@ object SnapshotHydration {
         var stackImport: SnapshotStackImport.Result = SnapshotStackImport.Result(),
         var exilePlays: SnapshotExilePlays.Result = SnapshotExilePlays.Result(),
         var clearedNamedCardIds: List<Int> = emptyList(),
+        var uncertainSagas: Set<Int> = emptySet(),
         var heldDamageById: Map<Int, Int> = emptyMap(),
         val combat: Boolean,
         val exactPhase: Boolean,
