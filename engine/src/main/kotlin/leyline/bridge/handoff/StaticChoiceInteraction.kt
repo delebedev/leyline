@@ -1,5 +1,6 @@
 package leyline.bridge.handoff
 
+import leyline.bridge.types.AskingAbility
 import leyline.bridge.types.ForgeCardId
 import wotc.mtgo.gre.external.messaging.Messages.StaticList
 
@@ -14,7 +15,7 @@ data class StaticChoiceOptionValue(
 data class StaticChoiceWindowValue(
     val kind: StaticChoiceKind,
     val staticList: StaticList?,
-    val sourceForgeAbilityId: Int = 0,
+    val askingAbility: AskingAbility = AskingAbility.NoAbility,
     val options: List<StaticChoiceOptionValue>,
     val sourceForgeCardId: ForgeCardId?,
     val min: Int,

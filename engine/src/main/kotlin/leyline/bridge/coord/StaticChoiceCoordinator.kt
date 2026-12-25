@@ -16,6 +16,7 @@ import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.askingAbility
 import leyline.bridge.handoff.recordGapAnswer
 import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.interaction.ConfirmActionPlan
@@ -114,9 +115,6 @@ class StaticChoiceCoordinator(
         sa: SpellAbility,
         semantic: PromptSemantic,
     ): Int {
-        val stack =
-            sa.hostCard.game.stack
-                .firstOrNull()
         val unlabelled = ids.indices.filter { ids[it] == null }
         val request =
             PromptRequest(
@@ -125,8 +123,8 @@ class StaticChoiceCoordinator(
                 options = labels,
                 route = PromptRouteResolver.resolve(if (unlabelled.isEmpty()) semantic else PromptSemantic.NamedChoice),
                 staticOptionIds = if (unlabelled.isEmpty()) ids else ids.indices.map { it + 1 },
-                sourceEntityId = stack?.sourceCard?.id ?: sa.hostCard.id,
-                forgeAbilityId = stack?.takeUnless { it.isSpell }?.spellAbility?.id ?: 0,
+                sourceEntityId = sa.hostCard.id,
+                askingAbility = bridge.askingAbility(sa),
             )
         if (unlabelled.isNotEmpty()) bridge.recordOptionGap(request, PromptOptionGap.MissingLabel, unlabelled)
         return checkNotNull(bridge.requestStaticChoice(request).singleOrNull()) { "Dungeon choice requires one answer" }

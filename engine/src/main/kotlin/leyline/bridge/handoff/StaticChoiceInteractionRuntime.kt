@@ -1,5 +1,7 @@
 package leyline.bridge.handoff
 
+import leyline.bridge.types.AskingAbility
+
 class StaticChoiceInteractionTimeoutException : RuntimeException("Static-choice interaction timed out")
 
 /** The player cancelled a static choice that allowed it. */
@@ -14,4 +16,7 @@ interface StaticChoiceInteractionRuntime {
         request: PromptRequest,
         timeoutMs: Long?,
     ): List<Int>
+
+    /** Takes [trigger] off the stack its question was shown with: it was asked for modes and none was chosen. */
+    fun retireUnchosen(trigger: AskingAbility.BeingPutOnStack)
 }

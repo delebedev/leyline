@@ -4,6 +4,7 @@ import forge.game.card.Card
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.SpellAbility
 import leyline.bridge.NonInteractiveScope
+import leyline.bridge.types.AskingAbility
 import leyline.bridge.types.PrioritySignal
 import java.util.concurrent.TimeUnit
 
@@ -78,7 +79,11 @@ internal class ModalChoicePromptAdapter(
             return withinBudget(
                 requestByLabel(request, fallback, sourceAbility, modalRuntime, weights).mapNotNull(possible::getOrNull),
                 sourceAbility,
-            )
+            ).also { chosen ->
+                val asking = request.askingAbility
+                // Forge drops a trigger put on the stack without a mode.
+                if (chosen.isEmpty() && asking is AskingAbility.BeingPutOnStack) labelRuntime()?.retireUnchosen(asking)
+            }
         }
         record(
             request,

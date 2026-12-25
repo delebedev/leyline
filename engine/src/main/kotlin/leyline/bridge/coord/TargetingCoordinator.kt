@@ -30,6 +30,7 @@ import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.SearchSourceValue
 import leyline.bridge.handoff.TapPaymentDescriptor
 import leyline.bridge.handoff.TargetingCandidateValue
+import leyline.bridge.handoff.askingAbility
 import leyline.bridge.handoff.recordGapAnswer
 import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.interaction.ChooseCardsForEffectContext
@@ -1283,7 +1284,7 @@ class TargetingCoordinator(
         optional: Boolean,
     ): List<Int>? {
         if (!UnclassifiedEntityChoicePolicy.applies(request)) return null
-        chooseOutsideGameCards(request, options)?.let { return it }
+        chooseOutsideGameCards(request, options, sa)?.let { return it }
         val disposition =
             UnclassifiedEntityChoicePolicy.decide(
                 request,
@@ -1338,6 +1339,7 @@ class TargetingCoordinator(
     private fun chooseOutsideGameCards(
         request: PromptRequest,
         options: List<GameEntity>,
+        sa: SpellAbility?,
     ): List<Int>? {
         if (options.isEmpty() || options.any { it !is Card || it.zone != null }) return null
         val grpIds = options.map { bridge.resolveCardGrpId(it as Card) }
@@ -1358,7 +1360,7 @@ class TargetingCoordinator(
                         staticOptionIds = grpIds,
                         // Like the dungeon choice, name the resolving stack object: an ability by its instance.
                         sourceEntityId = request.sourceEntityId ?: currentSourceEntityId()?.takeIf { it > 0 },
-                        forgeAbilityId = currentStackAbilityId(null) ?: 0,
+                        askingAbility = bridge.askingAbility(sa),
                     ),
                 ).filter { it in options.indices }
                 .distinct()
@@ -1435,6 +1437,7 @@ class TargetingCoordinator(
                 val labels =
                     plain.copy(
                         route = PromptRouteResolver.resolve(PromptSemantic.NamedChoice),
+                        askingAbility = bridge.askingAbility(sa),
                         staticList = null,
                         staticOptionIds = answers.indices.map { it + 1 },
                     )

@@ -12,6 +12,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.UnitTag
 import leyline.bridge.NonInteractiveScope
 import leyline.bridge.types.AbilityDefinitionRef
+import leyline.bridge.types.AskingAbility
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.PrioritySignal
 import leyline.bridge.types.ResolvedAbilityIdentity
@@ -201,6 +202,8 @@ class InteractivePromptBridgeTest :
                                 request: PromptRequest,
                                 timeoutMs: Long?,
                             ): List<Int> = listOf(1).also { asked += request }
+
+                            override fun retireUnchosen(trigger: AskingAbility.BeingPutOnStack) = error("no trigger is being placed")
                         },
                 )
 

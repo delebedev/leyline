@@ -24,6 +24,7 @@ import leyline.bridge.handoff.TargetingInteractionKind
 import leyline.bridge.handoff.TargetingWindowValue
 import leyline.bridge.handoff.hasPrivateCandidates
 import leyline.bridge.handoff.recordOptionGap
+import leyline.bridge.types.AskingAbility
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.InstanceId
@@ -105,7 +106,7 @@ class BundleBuilder(
     private val cardSelectWindows = CardSelectWindowMaterializer()
     private val revealChoiceWindows = RevealChoiceWindowMaterializer()
     private val staticChoiceWindows = StaticChoiceWindowMaterializer()
-    private val modalChoiceWindows = ModalChoiceWindowMaterializer(seatId)
+    private val modalChoiceWindows = ModalChoiceWindowMaterializer()
     private val targetingWindows = TargetingWindowMaterializer(seatId)
     private val searchWindows = SearchWindowMaterializer(SeatId(seatId))
     private val replacementWindows = ReplacementWindowMaterializer()
@@ -2035,7 +2036,7 @@ class BundleBuilder(
         window: leyline.bridge.handoff.StaticChoiceWindowValue,
         routes: List<ViewerRoute>,
     ): PreparedViewerCut<SettledPromptMaterialization> {
-        val supplements =
+        val parity =
             if (window.kind == StaticChoiceKind.Parity && window.sourceForgeCardId != null) {
                 val creatures = game.getCardsIn(ForgeZoneType.Battlefield).filter { it.isCreature }
                 listOf(
@@ -2048,13 +2049,18 @@ class BundleBuilder(
             } else {
                 emptyList()
             }
+        val askingTrigger =
+            listOfNotNull(
+                (window.askingAbility as? AskingAbility.BeingPutOnStack)
+                    ?.let { ProjectionSupplement.ReserveTriggeredAbility(it.key.forgeAbilityId) },
+            )
         val frame =
             prepareViewerPromptProjection(
                 game,
                 counter,
                 routes,
                 ViewerProjectionIntent.of(
-                    supplements = supplements,
+                    supplements = parity + askingTrigger,
                     privateCardPrompt = PrivateCardPromptProjection.of(emptyList(), window.sourceForgeCardId),
                 ),
             )

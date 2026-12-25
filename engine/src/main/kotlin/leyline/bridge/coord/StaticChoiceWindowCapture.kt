@@ -38,7 +38,7 @@ internal object StaticChoiceWindowCapture {
         return StaticChoiceWindowValue(
             kind = route.descriptor.kind,
             staticList = request.staticList,
-            sourceForgeAbilityId = request.forgeAbilityId,
+            askingAbility = request.askingAbility,
             options =
                 request.staticOptionIds.mapIndexed { index, value ->
                     StaticChoiceOptionValue(
