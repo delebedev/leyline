@@ -222,8 +222,8 @@ internal class ManaSourcePaymentWindowCapture(
     }
 
     /**
-     * Whether Forge can pay [cost] with floating mana and mana sources other than the [chosen] cards.
-     * Those are still untapped in Forge, but Done taps them before the mana is paid.
+     * Whether Forge can pay [cost] with floating mana and mana abilities, without a {T} ability of the
+     * [chosen] cards. Those are still untapped in Forge, but Done taps them before the mana is paid.
      */
     private fun manaPays(
         cost: ManaCost,
@@ -231,22 +231,11 @@ internal class ManaSourcePaymentWindowCapture(
         payer: Player,
         chosen: Set<ForgeCardId>,
     ): Boolean {
-        val unavailable = payer.getCardsIn(ZoneType.Battlefield).filter { ForgeCardId(it.id) in chosen }
+        val rest = ManaCostBeingPaid(cost)
+        payer.getCardsIn(ZoneType.Battlefield).filter { ForgeCardId(it.id) in chosen }.forEach(rest::addTappedToReduce)
         return ActionManaCosts.affordabilityProbe(
             probe = {
-                AutomaticPayer.ask(ability, payer) {
-                    ComputerUtilMana.getManaAbilitiesToPayCost(
-                        ManaCostBeingPaid(cost),
-                        ability,
-                        payer,
-                        false,
-                        unavailable,
-                        null,
-                        emptySet(),
-                        emptySet(),
-                        0,
-                    ) != null
-                }
+                AutomaticPayer.ask(ability, payer) { ComputerUtilMana.canPayManaCost(rest, ability, payer, false) }
             },
             fallback = { false },
         )

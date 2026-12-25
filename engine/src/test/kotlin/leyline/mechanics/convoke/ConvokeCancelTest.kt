@@ -198,6 +198,19 @@ class ConvokeCancelTest :
         }
 
         session(
+            "A chosen Eldrazi Spawn can still be sacrificed for the rest",
+            puzzle = board("Plains", "Giant Koi;T:c_0_1_eldrazi_spawn_sac"),
+        ) {
+            after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+            after { respondToMakePayment(human.battlefield.iid("Giant Koi")) }.expectOnePayCostsReq()
+            after { respondToMakePayment(human.battlefield.iid("Eldrazi Spawn Token")) }.expectOnePayCostsReq()
+            copilotAnswer(this) shouldContainExactly listOf(ActionType.Pass)
+            cancelAction()
+            human.getZone(ZoneType.Battlefield).cards.map { it.name to it.isTapped } shouldContainExactly
+                listOf("Giant Koi" to true)
+        }
+
+        session(
             "The copilot answers Done when floating mana covers a waterbend cost",
             puzzle = board("Plains", koi, "humanmanapool=U U U"),
         ) {

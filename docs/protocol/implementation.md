@@ -1535,7 +1535,7 @@ that is not free. An unanswered request declines every optional cost.
     `PerformAutoTapActionsResp` ends the payment and Forge pays the rest, as
     after `Pass`. When a convoke, improvise or waterbend request has no
     solution, the copilot answers `Pass` when Forge can pay the rest with
-    mana from sources other than the cards already chosen; otherwise it
+    mana, without a {T} ability of the cards already chosen; otherwise it
     cancels. It declines an optional payment without a solution.
     Waterbend requests carry no solution.
   - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`
