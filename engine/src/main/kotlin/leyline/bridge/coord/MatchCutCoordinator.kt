@@ -53,6 +53,7 @@ internal class MatchCutCoordinator(
         val builder: BundleBuilder,
         val queue: ArrayDeque<CommittedOutputBatch> = ArrayDeque(),
         val stateChain: RecipientStateChain = RecipientStateChain(),
+        val timers: RecipientTimers = RecipientTimers(),
         var requestedCut: PlaybackCutRequest? = null,
         var pendingCut: PendingCut? = null,
         var beforeBatchEnqueue: ((Int, List<GREToClientMessage>) -> Unit)? = null,
@@ -61,10 +62,12 @@ internal class MatchCutCoordinator(
     )
 
     internal val feedLock = Any()
+
     private val acceptedActions = ConcurrentHashMap<SeatId, ClientToGREMessage>()
     internal val deliverySignal = MatchDeliverySignal()
     private val feeds = mutableMapOf<SeatId, ViewerFeed>()
     private val viewers = linkedMapOf<SeatId, ProjectionViewer>()
+    internal val clocks = MatchClocks(this)
     internal val cutInstaller = CoordinatorCutInstaller(this)
     internal val syncOnly = MatchSyncOnlyRuntime(this)
     internal val gameOver = MatchGameOverRuntime(this)
@@ -154,6 +157,17 @@ internal class MatchCutCoordinator(
         invalid: ClientToGREMessage,
         reason: FailureReason,
     ) {
+        synchronized(feedLock) {
+            clocks.refused(seatId)
+            commitIllegalRequest(seatId, invalid, reason)
+        }
+    }
+
+    private fun commitIllegalRequest(
+        seatId: SeatId,
+        invalid: ClientToGREMessage,
+        reason: FailureReason,
+    ) {
         registerViewer(seatId)
         synchronized(feedLock) {
             ensureOpen()
@@ -206,12 +220,13 @@ internal class MatchCutCoordinator(
     /**
      * Tell [seatId] that the priority action it chose was rolled back because its
      * mana cost could not be paid, echoing the `PerformActionResp` that chose it.
-     * The engine republishes the same action window after this message, so the
-     * player needs this to see why nothing happened.
+     * The engine offers priority again after this message, so the player needs
+     * this to see why nothing happened. The answers themselves were accepted, so
+     * the clock starts again.
      */
     fun publishUnpayableCost(seatId: SeatId) {
         val response = acceptedActions.remove(seatId) ?: return
-        publishIllegalRequest(seatId, response, FailureReason.UnpayableCost)
+        commitIllegalRequest(seatId, response, FailureReason.UnpayableCost)
     }
 
     fun updateDeclaration(
@@ -406,6 +421,7 @@ internal class MatchCutCoordinator(
             check(feeds.isEmpty()) { "Cannot reset coordinator with registered viewers" }
             terminal.reset()
             gameOver.reset()
+            clocks.reset()
             actions.reset()
             deferredCast.discard()
             allPromptRuntimes().forEach { it.reset() }
@@ -562,7 +578,10 @@ internal class MatchCutCoordinator(
                             break
                         }
                     }
-                    add(feed.stateChain.link(queue.removeFirstOrNull()?.messages ?: break))
+                    queue.removeFirst()
+                    val linked = feed.stateChain.link(batch.messages)
+                    val reading = batch.clocks ?: clocks.reading()
+                    add(if (reading == null) linked else feed.timers.stamp(linked, reading))
                 }
             }
         }

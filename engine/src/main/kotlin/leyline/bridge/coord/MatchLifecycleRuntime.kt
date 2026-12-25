@@ -28,6 +28,9 @@ internal class MatchLifecycleRuntime(
     )
 
     private val reconnect = MatchReconnectRuntime(owner)
+
+    fun pendingPrompt(seatId: SeatId) = reconnect.pendingPrompt(seatId)
+
     private var initialPublication: InitialPublication? = null
 
     fun hasInitialPublication(): Boolean = synchronized(owner.feedLock) { initialPublication != null }
@@ -127,7 +130,7 @@ internal class MatchLifecycleRuntime(
                     owner.bridge
                         .projectionStateSnapshot()
                         .sequence.committedOutputOrdinal > publication.outputOrdinal
-                val promptPending = reconnect.pendingPrompt(seatId) != null
+                val promptPending = pendingPrompt(seatId) != null
                 if (horizon != null || mulliganPrompt != null || promptPending || hasProgressed) {
                     val initialConnectResponse =
                         publication.outputs

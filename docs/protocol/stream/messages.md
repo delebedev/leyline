@@ -143,7 +143,9 @@ commitments travel on the regular rail.
 ## Forced actions
 
 `EdictalMessage` wraps a `ClientToGREMessage` that the server applied on a
-seat's behalf, so the client can reconcile an action it did not submit.
+seat's behalf, so the client can reconcile an action it did not submit. It is
+sent only to that seat, when the seat has run out of time.
+[Timers](timers.md#running-out) lists the answer for each request.
 
 ## Contract
 
@@ -204,4 +206,3 @@ seat's behalf, so the client can reconcile an action it did not submit.
   `update=SendAndRecord`, as the observed ones do?
 - Which of the other seat's commitments are queued, and which travel only on
   the regular rail?
-- When does the server send `EdictalMessage`, and which messages does it wrap?

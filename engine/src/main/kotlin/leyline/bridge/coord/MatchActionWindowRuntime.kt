@@ -166,7 +166,12 @@ internal class MatchActionWindowRuntime(
             if (pending.actionId in heldWindows) return false
             val window = actionWindows[pending.actionId]?.takeIf { it.status == ActionWindowStatus.Published } ?: return false
             val token = GameActionBridge.ActionSubmission.RuntimeToken(GameActionBridge.ENGINE_RECHECK_TOKEN)
-            pending.future.complete(token).also { if (it) window.status = ActionWindowStatus.Completed }
+            pending.future.complete(token).also { withdrawn ->
+                if (withdrawn) {
+                    window.status = ActionWindowStatus.Completed
+                    owner.clocks.withdrawn(window.seatId)
+                }
+            }
         }
 
     internal fun claimSynchronizationTimeout(
@@ -448,16 +453,6 @@ internal class MatchActionWindowRuntime(
             window.selections[token] = RuntimeActionSelection(offer, response)
             val kind = if (defer) ActionClaimKind.Deferred else ActionClaimKind.Immediate
             window.status = ActionWindowStatus.Claimed(kind, token)
-            if (owner.bridge.engineSettings.timer) {
-                val prior = owner.bridge.projectionStateSnapshot()
-                val planner = LogicalSequencePlanner(prior.sequence)
-                val timer = owner.feed(window.seatId).builder.timerStop(planner)
-                owner.cutInstaller.install(
-                    owner.feed(window.seatId),
-                    PreparedCut.prepare(prior, planner, timer.messages, projection = null, closesPlaybackFrame = false),
-                    onFailure = owner::fail,
-                )
-            }
             PriorityResponseClaim(offer.sourceCardId(), ActionClaim(actionId, token, kind, window.deferredCostPlans[token]))
         }
 
@@ -579,16 +574,7 @@ internal class MatchActionWindowRuntime(
                 }
             val actionPrepared = prepared.player
             val result = actionPrepared.bundle
-            val messages =
-                try {
-                    if (pending.state.kind == PendingActionKind.PRIORITY && owner.bridge.engineSettings.timer) {
-                        result.messages + playerRoute.builder.timerStart(planner).messages
-                    } else {
-                        result.messages
-                    }
-                } catch (ex: Exception) {
-                    owner.fail(ex)
-                }
+            val messages = result.messages
             val promptGsId = result.actionGameStateId ?: result.messages.firstOrNull()?.gameStateId ?: planner.currentGsId()
             val created =
                 try {

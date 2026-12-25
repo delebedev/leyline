@@ -29,6 +29,16 @@ internal val CORRELATED_CLIENT_MESSAGE_TYPES: Set<ClientMessageType> =
         ClientMessageType.ChooseStartingPlayerResp_097b,
     )
 
+/** Client messages that answer nothing, although handling them can send the open prompt again. */
+internal val NEVER_ANSWERS: Set<ClientMessageType> =
+    setOf(
+        ClientMessageType.ConnectReq_097b,
+        ClientMessageType.SetSettingsReq_097b,
+        ClientMessageType.GetSettingsReq,
+        ClientMessageType.CheckpointReq,
+        ClientMessageType.Uimessage_a39e,
+    )
+
 /** Rejects a prompt response that does not identify the most recent prompt. */
 internal object ResponseEnvelopeGuard {
     private val log = LoggerFactory.getLogger(ResponseEnvelopeGuard::class.java)

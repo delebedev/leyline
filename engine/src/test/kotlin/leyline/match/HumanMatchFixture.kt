@@ -3,6 +3,7 @@ package leyline.match
 import com.google.protobuf.ByteString
 import io.kotest.matchers.shouldBe
 import leyline.config.EngineSettings
+import leyline.config.MatchTimers
 import leyline.config.RuntimeMatchConfig
 import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
@@ -78,6 +79,7 @@ internal class HumanMatchFixture(
     private val people: Set<Int> = setOf(1, 2),
     /** Launches through the options of a host that seats at most two people. */
     twoPersonHost: Boolean = false,
+    timer: MatchTimers = MatchTimers.Off,
 ) : AutoCloseable {
     private val matchId = UUID.randomUUID().toString()
     private val requestId = AtomicInteger()
@@ -108,7 +110,7 @@ internal class HumanMatchFixture(
     val bridge get() = checkNotNull(registry.getMatch(matchId)).bridge
     private val handle =
         InProcessMatchRuntime(
-            EngineSettings(dieRollWinner = dieRollWinner, aiSpeed = 0.0, aiTurnWaitMs = 2_000),
+            EngineSettings(dieRollWinner = dieRollWinner, aiSpeed = 0.0, aiTurnWaitMs = 2_000, timer = timer),
             MatchCoordinator.NOOP,
             TestCardRegistry.repo,
             File("data/puzzles"),
@@ -117,7 +119,7 @@ internal class HumanMatchFixture(
             if (twoPersonHost) {
                 MatchRuntimeLaunch(config, onFrame = { record(1, it) }, onSeat2Frame = { record(2, it) })
             } else {
-                MatchRuntimeLaunch(config, onFrame = { record(1, it) }, onGuestFrame = ::record)
+                MatchRuntimeLaunch(config, onFrame = { record(1, it) }, onGuestFrame = ::record.takeIf { people.size > 1 })
             },
         )
 

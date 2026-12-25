@@ -167,6 +167,7 @@ class GameBridge(
      */
     internal fun leaveTable(seatId: SeatId) {
         departure(seatId).leave()
+        cutCoordinator.clocks.withdrawn(seatId)
         (people - seatId).forEach { actionBridge(it).recheckPriority() }
     }
 
@@ -451,17 +452,20 @@ class GameBridge(
         configureInteractiveSeat(SeatId(1))
     }
 
+    /** People who share a table wait for each other without a limit, and match clocks own the limit where they run. */
+    private fun Long?.unlessClocksRule(): Long? = takeUnless { sharedTable || cutCoordinator.clocks.enabled }
+
     private fun configureInteractiveSeat(seatId: SeatId) {
         actionBridges[seatId.value] =
             GameActionBridge(
-                timeoutMs = if (sharedTable) null else engineSettings.bridgeTimeoutMs,
+                timeoutMs = engineSettings.bridgeTimeoutMs.unlessClocksRule(),
                 prioritySignal = prioritySignal,
                 windowRuntime = cutCoordinator.actionWindowRuntime(seatId),
                 departure = departure(seatId),
             )
         promptBridges[seatId.value] =
             InteractivePromptBridge(
-                timeoutMs = if (sharedTable) null else engineSettings.promptFailsafeMs,
+                timeoutMs = engineSettings.promptFailsafeMs.unlessClocksRule(),
                 prioritySignal = prioritySignal,
                 departure = departure(seatId),
             ).also {

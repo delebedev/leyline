@@ -83,6 +83,11 @@ internal data class CommittedOutputBatch(
     val batchIndex: Int,
     val messages: List<GREToClientMessage>,
     val viewerIndex: Int = 0,
+    /**
+     * The timers when this was committed. Null without clocks, and for initial output sent again, whose
+     * timers [MatchCutCoordinator.drain] reads at delivery.
+     */
+    val clocks: ClockReading? = null,
 )
 
 /** Family-owned observation points around one installation. Test seams only. */
@@ -187,6 +192,8 @@ internal class CoordinatorCutInstaller(
         require(outputs.isNotEmpty()) { "Installed cut must contain output" }
         val installedMessages = outputs.flatMap { it.batches.flatten() }
         check(installedMessages == cut.messages) { "Installed batches must contain the prepared cut messages in order" }
+        owner.clocks.outputCommitted(outputs)
+        val clocks = owner.clocks.reading()
         val committedBatches =
             outputs.flatMapIndexed { viewerIndex, output ->
                 val feed = owner.feed(output.seatId)
@@ -197,6 +204,7 @@ internal class CoordinatorCutInstaller(
                             batchIndex = batchIndex,
                             messages = messages,
                             viewerIndex = viewerIndex,
+                            clocks = clocks,
                         )
                 }
             }

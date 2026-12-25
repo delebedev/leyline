@@ -91,6 +91,16 @@ class MulliganBridge(
             }
         }
 
+    /** The sequence of the prompt that still waits; the engine clears an answered one a moment later. */
+    internal fun unansweredPrompt(): Int? =
+        synchronized(this) {
+            when (val current = state) {
+                MulliganState.Idle -> null
+                is MulliganState.WaitingKeep -> current.sequence.takeUnless { current.future.isDone }
+                is MulliganState.WaitingTuck -> current.sequence.takeUnless { current.future.isDone }
+            }
+        }
+
     fun pendingPromptAfter(sequence: Int): PendingPrompt? = pendingPrompt()?.takeIf { it.sequence > sequence }
 
     private fun nextPromptSequence(): Int {
