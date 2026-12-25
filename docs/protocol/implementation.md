@@ -444,6 +444,14 @@ grouped by family, then by entity.
   - Leyline: still requests the declaration when declaring no attackers is
     not legal, such as with a creature that must attack.
   - Owner: `PriorityLoopCoordinator.declareAttackers`
+- **`compat`** — [Open points](stream/priority.md#open-points), windows at the seat's own beginning of combat
+  - Contract: which activated abilities, special actions and spells limited to
+    combat open a window there is not yet known, nor whether one opens after
+    every kind of action in the step.
+  - Leyline: opens the window for any of them the seat can use now, and
+    whenever the seat gets priority again in that step.
+  - Owner: `PriorityActionCandidates.hasOnlyUnrestrictedSpells`,
+    `PriorityPolicyRuntime`
 
 #### Timers
 

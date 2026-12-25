@@ -47,3 +47,18 @@ scenarios:
           all:
             - opponent_life: 19
             - zone_contains: { side: ours, zone: graveyard, card: Savannah Lions }
+  - id: instant-before-attack
+    puzzle: combat-instant-before-attack
+    run: pass the main phase with Shock in hand, then attack
+    expect: the pass leads straight to declaring attackers and Shock stays in hand
+    steps:
+      - pass_until:
+          prompt: DeclareAttackersReq
+          max_passes: 1
+      - expect:
+          zone_contains: { side: ours, zone: hand, card: Shock }
+      - attack_all: {}
+      - pass_until:
+          phase: Main2
+          max_passes: 12
+      - expect: { opponent_life: 18 }

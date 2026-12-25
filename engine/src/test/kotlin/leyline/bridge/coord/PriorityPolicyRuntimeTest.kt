@@ -2,6 +2,7 @@ package leyline.bridge.coord
 
 import forge.game.phase.PhaseType
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -63,6 +64,36 @@ class PriorityPolicyRuntimeTest :
                     policy.visible(observation(own = false, phase = phase, meaningful = true)) shouldBe (phase in opponentPauses)
                     policy.visible(observation(own = true, phase = phase)).shouldBeFalse()
                     policy.visible(observation(own = false, phase = phase)).shouldBeFalse()
+                }
+            }
+        }
+
+        test("spells alone do not pause at the player's own beginning of combat") {
+            // protocol: Priority.own-combat-spells-only
+            val spells = observation(phase = PhaseType.COMBAT_BEGIN, meaningful = true).copy(onlySpells = true)
+            assertSoftly {
+                runtime().visible(spells) shouldBe false
+                runtime().visible(spells.copy(onlySpells = false)) shouldBe true
+
+                val stopped = runtime()
+                stopped.submit(
+                    settingsMessage { addTransientStops(stop(StopType.BeginCombatStep, SettingScope.Team_ac6e, SettingStatus.Set)) },
+                )
+                stopped.visible(spells) shouldBe true
+
+                val fullControl = runtime()
+                fullControl.submit(settingsMessage { autoPassOption = AutoPassOption.FullControl })
+                fullControl.visible(spells) shouldBe true
+
+                for ((controller, shown) in listOf(1 to false, 2 to true)) {
+                    val afterStack = runtime()
+                    val onStack = listOf(PriorityStackObject(7, controller))
+                    withClue("stack object of player $controller") {
+                        afterStack.visible(observation(phase = PhaseType.COMBAT_BEGIN, meaningful = true, stack = onStack)) shouldBe shown
+                        afterStack.visible(spells) shouldBe true
+                        afterStack.visible(spells) shouldBe true
+                        afterStack.visible(spells.copy(turn = spells.turn + 2)) shouldBe false
+                    }
                 }
             }
         }

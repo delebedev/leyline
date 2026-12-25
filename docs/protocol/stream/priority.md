@@ -109,6 +109,12 @@ phase, combat damage or end of combat, even when the seat holds an instant.
 Smart stops can open a window in the opponent's main phase after the opponent
 acts without using the stack; which condition triggers them is an open point.
 
+The seat's own beginning of combat is narrower. While that step's stop is Set
+and spells are the only thing the seat could play, a pass from the main phase
+leads straight to the attackers request, unless a spell or ability was on the
+stack during the step. An ability the seat can activate can open the window;
+which abilities do, and whether a spell limited to combat does, are open points.
+
 With the stack not empty, the top object's controller decides:
 
 - An object of the seat's own on top resolves without a window under `Clear`
@@ -158,6 +164,13 @@ including the opponent's main phases and the seat's own stack objects.
   `MUST NOT` send the seat an `ActionsAvailableReq` in the upkeep, draw,
   combat damage or end of combat step while the seat's `Opponents` stop for
   that step is Clear.
+- <a id="Priority.own-combat-spells-only"></a>**Priority.own-combat-spells-only.**
+  *(provisional)* Grounded for the current option `Clear` with no transient
+  stop or hold, while no player has acted and no spell or ability, triggered
+  abilities included, has been on the stack during the step: when casting spells
+  without a timing restriction is the only thing the seat could do besides pass
+  and mana, the server `MUST NOT` send it an `ActionsAvailableReq` at its own
+  beginning of combat.
 - <a id="Priority.action-hold"></a>**Priority.action-hold.** When a cast
   submitted in a `PerformActionResp` with `autoPassPriority=No` completes,
   after its targets and payment, the server `MUST` send the casting seat an
@@ -194,6 +207,9 @@ including the opponent's main phases and the seat's own stack objects.
 - Does a yield set on the seat's own turn after combat, or set on an
   opponent's turn, change which declarations the server requests? Is the
   blocker declaration requested under every opponent-turn yield?
+- Which activated abilities, special actions and spells limited to combat open a
+  window at the seat's own beginning of combat, and does one open after a spell
+  or ability that is not the seat's own trigger resolves there?
 - Which windows does `smartStopsSetting` add in the opponent's main phases and
   in cleared steps of the seat's own turn?
 - Under which conditions does the server send an `ActionsAvailableReq` that

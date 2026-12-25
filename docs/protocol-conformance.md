@@ -23,6 +23,7 @@ Current contracts cover:
 |---|---|
 | `warmup/attack-main2` | Offered and selected attacker identity, recipient, tap and attacking state, combat damage and second-main continuation. |
 | `combat-warmup/block-trade` | Offered and selected blocker relationship, reciprocal combat damage and independently ordered graveyard identity chains. Two contracts share one execution. |
+| `combat-warmup/instant-before-attack` | No action request between the main phase and the attackers request when an instant is the only thing to play. |
 | `core-actions/opponent-land-play` | Opponent seat attribution and the played land's battlefield identity. |
 | `core-actions/counterspell-response` | Visible priority reference, offered hand identity, stack target binding, countered target retirement inside resolution and ordinary resolving-spell exit. Two contracts share one execution. |
 | `force-of-negation/alternative-cost` | Competing cast offers, selected hand payment identity, accepted alternative cost and marker, no Island tap or mana payment, and the targeted spell's move to exile. |

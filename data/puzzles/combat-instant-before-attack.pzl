@@ -1,0 +1,17 @@
+[metadata]
+Name:Combat - Instant Before Attack
+Goal:Win
+Turns:5
+Difficulty:Easy
+Description:Pass the main phase with a castable instant in hand and declare an attack.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Savannah Lions;Mountain
+humanhand=Shock
+humanlibrary=Plains
+ailibrary=Mountain

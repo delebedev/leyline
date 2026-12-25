@@ -8,6 +8,7 @@ import forge.game.card.Card
 import forge.game.card.CardCollectionView
 import forge.game.combat.Combat
 import forge.game.combat.CombatUtil
+import forge.game.phase.PhaseType
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.PriorityActionCandidates
@@ -99,6 +100,11 @@ class PriorityLoopCoordinator(
                     stackEmpty = game.stack.isEmpty,
                     forceVisible = keepNextVisible,
                     hasMeaningfulAction = priorityCandidates.hasLegalNonManaAction(player, isOwnTurn),
+                    onlySpells =
+                        isOwnTurn &&
+                            handler.phase == PhaseType.COMBAT_BEGIN &&
+                            game.stack.isEmpty &&
+                            priorityCandidates.hasOnlyUnrestrictedSpells(player),
                 ),
             )
         keepNextVisible = false
