@@ -7,7 +7,6 @@ import forge.game.card.CardTraitChanges
 import forge.game.card.CounterEnumType
 import forge.game.keyword.Keyword
 import forge.game.spellability.SpellAbility
-import leyline.bridge.types.AbilityDefinitionRef
 import leyline.game.codes.DetailKeys
 import leyline.game.data.EvergreenKeywords
 import leyline.game.mapping.ZoneMapper
@@ -22,8 +21,8 @@ internal object SnapshotGainedAbilities {
      * Applies again what the resolved chapters of each Saga gave to that Saga for good, and returns the Sagas for
      * which only the lore counters said which chapters those are.
      *
-     * An activated ability the state names on the Saga, or that is offered, proves its chapter resolved, and where the
-     * state names what one chapter gave, an unnamed chapter gave nothing. Otherwise the lore counters say which
+     * An ability the state names on the Saga, or that is offered, proves its chapter resolved, and where the state
+     * names what one chapter gave, an unnamed chapter gave nothing. Otherwise the lore counters say which
      * chapters have triggered, and the stack which of them are still to resolve. An ability that another effect takes
      * from the Saga is not given again. With read ahead, they do not say which chapters were skipped, so nothing is
      * applied.
@@ -90,12 +89,27 @@ internal object SnapshotGainedAbilities {
                 generateSequence(chapter.ensureAbility()) { it.subAbility }.filter(::changesItselfForGood).map { chapter.chapter to it }
             }
 
-    /** The catalog ids of the activated abilities [effect] gives; a trigger or static ability it gives has none here. */
+    /** The catalog ids of the abilities [effect] gives, as far as they are known. */
     private fun givenAbilities(
         bridge: GameBridge,
         card: Card,
         effect: SpellAbility,
-    ): List<Int> = activatedAbilities(card, effect).mapNotNull { bridge.resolveAbilityIdentity(card, it)?.abilityGrpId }
+    ): List<Int> {
+        val activated = activatedAbilities(card, effect)
+        if (effect.hasParam("Triggers") || effect.hasParam("staticAbilities")) return listOfNotNull(onlyGrant(bridge, card))
+        return activated.mapNotNull { bridge.resolveAbilityIdentity(card, it)?.abilityGrpId }
+    }
+
+    /** The catalog id of the trigger or static ability a Saga gives itself, known where the catalog lists no other grant. */
+    private fun onlyGrant(
+        bridge: GameBridge,
+        card: Card,
+    ): Int? =
+        bridge.cardRepository
+            .findByGrpId(bridge.resolveGrpId(card))
+            ?.hiddenAbilityIds
+            ?.singleOrNull()
+            ?.first
 
     private fun activatedAbilities(
         card: Card,
@@ -179,18 +193,11 @@ internal object SnapshotGainedAbilities {
     private fun addedAbilities(
         bridge: GameBridge,
         card: Card,
-    ): List<Int> =
-        card.changedCardTraits
-            .values()
-            .filterIsInstance<CardTraitChanges>()
-            .flatMap { added ->
-                added.getAbilities().map { bridge.resolveAbilityIdentity(card, it) } +
-                    added.getTriggers().map { bridge.resolveAbilityIdentity(card, AbilityDefinitionRef.Trigger(it.definitionId)) } +
-                    added.getStaticAbilities().map {
-                        bridge.resolveAbilityIdentity(
-                            card,
-                            AbilityDefinitionRef.StaticAbility(it.definitionId),
-                        )
-                    }
-            }.mapNotNull { it?.abilityGrpId }
+    ): List<Int> {
+        val added = card.changedCardTraits.values().filterIsInstance<CardTraitChanges>()
+        val activated = added.flatMap { it.getAbilities() }.mapNotNull { bridge.resolveAbilityIdentity(card, it)?.abilityGrpId }
+        val gaveItselfAnother =
+            added.any { it.getTriggers().isNotEmpty() || it.getStaticAbilities().isNotEmpty() } && selfChangingChapters(card).isNotEmpty()
+        return if (gaveItselfAnother) activated + listOfNotNull(onlyGrant(bridge, card)) else activated
+    }
 }

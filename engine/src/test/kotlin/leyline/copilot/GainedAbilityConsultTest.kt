@@ -11,10 +11,13 @@ import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
+import leyline.game.data.CardRepository
+import leyline.game.data.ForgeCardRepository
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.Action
-import wotc.mtgo.gre.external.messaging.Messages.ActionInfo
+import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 
 /** Abilities Urza's Saga gives itself are there on a rebuilt board, as they are in the running game. */
@@ -47,11 +50,27 @@ class GainedAbilityConsultTest :
         val manaAbility = "{T}: Add {C}."
         val constructAbility = "{2}, {T}: Create a 0/0 colorless Construct"
 
+        val odinTrigger = 19443
+
+        // The Forge catalog does not list the triggers a card can give itself.
+        fun withHiddenAbility(
+            catalog: CardRepository,
+            cardName: String,
+            abilityId: Int,
+        ): CardRepository =
+            object : CardRepository by catalog {
+                override fun findByGrpId(grpId: Int) =
+                    catalog.findByGrpId(grpId)?.let { data ->
+                        if (catalog.findNameByGrpId(grpId) == cardName) data.copy(hiddenAbilityIds = listOf(abilityId to 0)) else data
+                    }
+            }
+
         fun <T> MatchFlowHarness.rebuilt(
             gsm: GameStateMessage,
+            prompt: GREToClientMessage? = null,
             read: (HydratedSnapshot) -> T,
         ): T {
-            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, bridge.cardRepository)
+            val hydrated = SnapshotHydration.hydrateWithReport(gsm, 1, bridge.cardRepository, prompt = prompt)
             return try {
                 read(hydrated)
             } finally {
@@ -97,12 +116,12 @@ class GainedAbilityConsultTest :
         session("A rebuilt Urza's Saga has the abilities its chapters gave it", puzzle = puzzle, fullControl = true) {
             playLand("Urza's Saga")
             passUntil(maxPasses = 6) { game().stack.isEmpty }.shouldBeTrue()
-            val afterFirst = rebuilt(state(), ::activated)
+            val afterFirst = rebuilt(state(), read = ::activated)
             // A chapter still on the stack has its lore counter, but has given nothing yet.
             passUntil(maxPasses = 60) { game().phaseHandler.turn == 3 && !game().stack.isEmpty }.shouldBeTrue()
-            val beforeSecond = rebuilt(state(), ::activated)
+            val beforeSecond = rebuilt(state(), read = ::activated)
             passUntil(maxPasses = 6) { game().stack.isEmpty }.shouldBeTrue()
-            val afterSecond = rebuilt(state(), ::activated)
+            val afterSecond = rebuilt(state(), read = ::activated)
 
             assertSoftly {
                 afterFirst shouldBe listOf(manaAbility)
@@ -140,8 +159,10 @@ class GainedAbilityConsultTest :
                 read(board(2)) shouldBe (listOf(manaAbility, constructAbility) to listOf(sagaId))
                 // Only an offer says that the second chapter has resolved.
                 val offer = Action.newBuilder().setInstanceId(sagaId).setAbilityGrpId(construct)
-                val offered = board(1).toBuilder().clearActions().addActions(ActionInfo.newBuilder().setSeatId(1).setAction(offer))
-                rebuilt(offered.build(), ::activated) shouldBe listOf(manaAbility, constructAbility)
+                val request = ActionsAvailableReq.newBuilder().addActions(offer)
+                val prompt = GREToClientMessage.newBuilder().setActionsAvailableReq(request).build()
+                val withoutActions = board(1).toBuilder().clearActions().build()
+                rebuilt(withoutActions, prompt, ::activated) shouldBe listOf(manaAbility, constructAbility)
             }
         }
 
@@ -176,11 +197,30 @@ class GainedAbilityConsultTest :
         }
 
         session(
+            "A trigger the state names on a Saga proves its chapter too",
+            puzzle = board("Raging Goblin", "Summon: Primal Odin|Counters:LORE=1;Mountain"),
+            cardRepository = { withHiddenAbility(ForgeCardRepository.open(), "Summon: Primal Odin", odinTrigger) },
+        ) {
+            val odin = human.battlefield.iid("Summon: Primal Odin")
+
+            fun read(gsm: GameStateMessage) =
+                rebuilt(gsm) { hydrated ->
+                    val cards = checkNotNull(hydrated.bridge.getPlayer(SeatId(1))).getZone(ZoneType.Battlefield).cards
+                    cards.sumOf { rebuilt -> rebuilt.triggers.count { !it.isChapter } } to reported(hydrated)
+                }
+
+            assertSoftly {
+                read(state()) shouldBe (0 to emptyList())
+                read(state().toBuilder().addAllPersistentAnnotations(gained(odin, odinTrigger)).build()) shouldBe (1 to emptyList())
+            }
+        }
+
+        session(
             "A rebuilt Urza's Saga keeps only its mana ability under Blood Sun",
             puzzle = board("Raging Goblin", "Urza's Saga|Counters:LORE=2;Blood Sun;Mountain"),
             forgeCatalog = true,
         ) {
-            rebuilt(state(), ::activated) shouldBe listOf(manaAbility)
+            rebuilt(state(), read = ::activated) shouldBe listOf(manaAbility)
         }
 
         session(
@@ -200,7 +240,7 @@ class GainedAbilityConsultTest :
             val tapForElf = bridge.materializeGrantedAbilityEntries().single().abilityGrpId
 
             fun lost(vararg abilityIds: Int): List<Int> =
-                rebuilt(state().toBuilder().addAllPersistentAnnotations(gained(goblin, *abilityIds)).build(), ::reported)
+                rebuilt(state().toBuilder().addAllPersistentAnnotations(gained(goblin, *abilityIds)).build(), read = ::reported)
 
             lost(tapForElf) shouldBe emptyList()
             lost(tapForElf, 999_999) shouldBe listOf(goblin)
