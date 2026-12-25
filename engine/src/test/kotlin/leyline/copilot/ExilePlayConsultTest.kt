@@ -1,5 +1,7 @@
 package leyline.copilot
 
+import forge.card.MagicColor
+import forge.game.mana.Mana
 import forge.game.player.Player
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -190,6 +192,9 @@ class ExilePlayConsultTest :
                 rebuilt(withoutPayment) { player, report -> casts(player).size to lost(report) } shouldBe (1 to emptyList())
                 proposed(withoutPayment) shouldBe null
             }
+            // The same offer once two red mana are floating, which needs no solution.
+            repeat(2) { human.manaPool.addMana(Mana(MagicColor.RED, human.getZone(ZoneType.Battlefield).cards.first(), null, human)) }
+            proposed(withoutPayment) shouldBe bears
         }
 
         session(

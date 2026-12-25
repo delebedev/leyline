@@ -59,8 +59,8 @@ internal object SnapshotExilePlays {
 
     /**
      * Tries the card's own cost, then no cost, then another cost in its place, until [card] is played as [offer] says.
-     * An offer with an auto-tap solution can be paid for, so where this board cannot, the permission lets any mana pay.
-     * The other offers are casts that the player cannot pay for now.
+     * An offer with an auto-tap solution, or no dearer than the floating mana, can be paid for, so where this board
+     * cannot, the permission lets any mana pay. The other offers are casts that the player cannot pay for now.
      */
     private fun grant(
         player: Player,
@@ -72,7 +72,10 @@ internal object SnapshotExilePlays {
             return if (card.mayPlay(player).isEmpty()) Grant.None else Grant.AsOffered
         }
 
-        fun asOffered(casts: List<SpellAbility>) = casts.any { !offer.hasAutoTapSolution() || isPayable(it) }
+        // Floating mana pays without a solution.
+        val payable = offer.hasAutoTapSolution() || offer.manaCostList.sumOf { it.count } <= player.manaPool.totalMana()
+
+        fun asOffered(casts: List<SpellAbility>) = casts.any { !payable || isPayable(it) }
         val present = offeredCasts(offer, card, player)
         if (asOffered(present)) return Grant.AsOffered
         val costs = listOfNotNull("", " | MayPlayWithoutManaCost$ True", alternativeCost(offer)?.let { " | MayPlayAltManaCost$ $it" })
