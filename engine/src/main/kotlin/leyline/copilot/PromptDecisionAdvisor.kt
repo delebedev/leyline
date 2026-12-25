@@ -248,6 +248,16 @@ internal class PromptDecisionAdvisor(
         DefaultDecisions.gatherCounters(prompt)?.let { return defaulted(it) }
         return forgeAi.chooseEffectCostPayment(prompt)?.let { forgeChosen(SimDecision.EffectCost(it)) }
             ?: DefaultDecisions.forcedEffectCost(prompt)?.let { defaulted(it) }
+            ?: DefaultDecisions
+                .firstEffectCost(prompt)
+                ?.takeIf { forgeAi.paysTriggerCost(prompt) }
+                ?.let {
+                    PromptDecisionResult.Chosen(
+                        it,
+                        PromptDecisionSource.Default,
+                        note = "unconsidered: the first offered cards pay the cost; no choice was weighed",
+                    )
+                }
             ?: unavailable(
                 PromptUnavailableReason.NoForgeChoice,
                 "Forge AI returned no effect-cost selection",

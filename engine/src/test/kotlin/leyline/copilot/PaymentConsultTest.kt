@@ -180,6 +180,40 @@ class PaymentConsultTest :
                 intent shouldBe "auto_tap"
                 reason.shouldBeNull()
             }
+
+            session(
+                "The $source consult names Forge AI's card for a resolving trigger's sacrifice",
+                puzzle = board("Gut, True Soul Zealot;Ornithopter;Hill Giant;Serra Angel"),
+            ) {
+                advanceToCombat()
+                holdNextOptionalAction()
+                declareAttackers(listOf(human.battlefield.iid("Gut, True Soul Zealot")))
+                passUntil(maxPasses = 6) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+                respondToOptionalAction(accept = true)
+                val prompt = lastPayment()
+                val selection = prompt.payCostsReq.effectCostReq.costSelection
+                val chosen = consult(source, prompt)
+                assertSoftly {
+                    selection.idsCount shouldBe 3
+                    chosen.intent shouldBe "pay_cost"
+                    chosen.targets.single().instanceId shouldBe human.battlefield.iid("Ornithopter")
+                    chosen.reason.shouldBeNull()
+                }
+
+                // Forge AI's card is not among those offered: the first offered card, marked.
+                val others = selection.idsList - human.battlefield.iid("Ornithopter")
+                val narrowed = prompt.toBuilder()
+                narrowed.payCostsReqBuilder.effectCostReqBuilder.costSelectionBuilder
+                    .clearIds()
+                    .addAllIds(others)
+                    .clearWeights()
+                    .addAllWeights(others.map { 1 })
+                val defaulted = consult(source, narrowed.build())
+                assertSoftly {
+                    defaulted.targets.single().instanceId shouldBe others.first()
+                    defaulted.reason.shouldNotBeNull()
+                }
+            }
         }
 
         session(

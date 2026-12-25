@@ -93,7 +93,7 @@ private fun effectCostContexts(
                 ?.stack
                 ?.firstOrNull()
                 ?.spellAbility
-        if (pendingSa != null) return costPartsForRoute(pendingSa, published.kind)
+        if (pendingSa != null) return costPartsForRoute(payingAbility(pendingSa), published.kind)
     }
 
     val sourceId =
@@ -103,6 +103,7 @@ private fun effectCostContexts(
             ?: return emptyList()
     val forgeId = bridge.getForgeCardId(InstanceId(sourceId)) ?: return emptyList()
     val source = bridge.findCard(forgeId) ?: return emptyList()
+    payingTrigger(bridge, source)?.let { return selectableCostParts(it) }
     // A hydrated game's stack can hold imported abilities, so a sorcery-speed spell is rebuilt without a timing check.
     val abilities =
         getAllCastableAbilities(source, seatPlayer, checkTiming = false) + getNonManaActivatedAbilities(source, seatPlayer)
@@ -114,21 +115,38 @@ private fun effectCostContexts(
                 GameActionUtil.getOptionalCostValues(sa).map { optional ->
                     GameActionUtil.addOptionalCosts(sa, listOf(optional))
                 }
-        }.flatMap { sa ->
-            listOf(
-                CostSacrifice::class.java,
-                CostTapType::class.java,
-                CostReturn::class.java,
-                CostExile::class.java,
-            ).flatMap { type ->
-                sa.payCosts
-                    ?.costParts
-                    .orEmpty()
-                    .filter { type.isInstance(it) }
-                    .map { sa to it }
-            }
-        }
+        }.flatMap(::selectableCostParts)
 }
+
+private fun selectableCostParts(sa: SpellAbility): List<Pair<SpellAbility, CostPart>> =
+    listOf(
+        CostSacrifice::class.java,
+        CostTapType::class.java,
+        CostReturn::class.java,
+        CostExile::class.java,
+    ).flatMap { type ->
+        sa.payCosts
+            ?.costParts
+            .orEmpty()
+            .filter { type.isInstance(it) }
+            .map { sa to it }
+    }
+
+/** The trigger of [source] whose cost is paid as it resolves: the top of the stack, as an ability being activated would be. */
+private fun payingTrigger(
+    bridge: GameBridge,
+    source: Card,
+): SpellAbility? =
+    bridge
+        .getGame()
+        ?.stack
+        ?.firstOrNull()
+        ?.spellAbility
+        ?.takeIf { it.isTrigger && it.hostCard == source }
+        ?.let(::payingAbility)
+
+/** The ability that carries the cost of [entry]: a trigger's stack entry is a wrapper without one. */
+private fun payingAbility(entry: SpellAbility): SpellAbility = (entry as? WrappedAbility)?.wrappedAbility ?: entry
 
 private fun costPartsForRoute(
     sa: SpellAbility,
@@ -1133,6 +1151,9 @@ class ForgeAiPolicy(
             totalPower = costPart is CostTapType && costPart.type.contains("+withTotalPowerGE"),
         )
     }
+
+    /** Whether [msg] asks for the cost of a trigger that is resolving: its player has already said yes to it. */
+    fun paysTriggerCost(msg: GREToClientMessage): Boolean = effectCostContexts(msg).any { (ability, _) -> ability.isTrigger }
 
     /** Forge AI's yes or no to the optional payment [msg] asks for; null when no question is found. */
     fun paysOptionalCost(msg: GREToClientMessage): Boolean? {

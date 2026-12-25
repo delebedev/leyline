@@ -185,6 +185,15 @@ internal object DefaultDecisions {
         return SimDecision.EffectCost(ids)
     }
 
+    /** The first offered cards, as many as an effect cost needs; null when cards count differently (as by power) or are too few. */
+    fun firstEffectCost(msg: GREToClientMessage): SimDecision.EffectCost? {
+        if (!msg.payCostsReq.hasEffectCostReq()) return null
+        val selection = msg.payCostsReq.effectCostReq.costSelection
+        val ids = selection.idsList.distinct()
+        if (selection.minSel <= 0 || ids.size < selection.minSel || selection.weightsList.any { it != 1 }) return null
+        return SimDecision.EffectCost(ids.take(selection.minSel))
+    }
+
     /** Gather the exact amount a counter cost asks for, from its sources in order; null when they hold too few. */
     fun gatherCounters(msg: GREToClientMessage): SimDecision.GatherCounters? {
         if (!msg.payCostsReq.effectCostReq.hasGatherReq()) return null
