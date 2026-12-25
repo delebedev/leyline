@@ -18,14 +18,10 @@ Local playtesting server built around a native-client protocol head and Forge (o
 - **Merge authority.** “Ship it”, “land it”, or “fix and merge” authorizes merging the identified task after required checks and review findings are handled. An explicitly authorized recurring workflow may grant the same authority. “Let me look”, “prepare a PR”, or another review hold blocks merging and auto-merge until explicitly released. Silence is never approval; deliver the PR without repeatedly asking to merge.
 - **Decision boundaries.** Resolve routine implementation choices. Ask for materially different product outcomes, scope or access expansion, destructive loss of work/data, or unapproved spending/operational impact. Shared state alone is not a blocker. Preserve unrelated work; isolate it rather than stopping.
 - **Deployment.** Merge authority does not imply production deployment authority. Check automatic release/deployment effects before merging and proceed only when covered by the request or standing service policy.
-- **Plan proportionally.** Use visible task tracking for architectural decisions, changes touching 3+ files, or work with multiple viable approaches. Obvious local fixes do not need ceremony.
-- **Re-plan on repeated failure.** After two failed attempts with the same hypothesis, state the evidence, change the hypothesis or approach, and continue. Stop only at the decision boundaries above or a genuine external blocker.
-- **Autonomous bug fixing.** Given a bug report: just fix it. Logs → errors → failing test → resolve. Zero hand-holding.
+- **Stop on repeated failure.** After two failed attempts at the same idea, stop and report what you tried and what each attempt showed.
 - **Ship the feature, not just the code.** Before PRing, ask: "Does this work end-to-end from the user's perspective?" Tests green ≠ feature complete. "Pre-existing" is not an excuse when YOU created the context where it matters. "Follow-up" is not appropriate for gaps that make the feature non-functional. Trivial blockers (< 5 min) ship with the feature, not after.
-- **Elegance balance.** Non-trivial changes: pause and ask "is there a more elegant way?" Skip for simple obvious fixes.
 - **Learn from corrections.** Fold durable corrections into the relevant doc or local workflow note. Don't keep a public catch-all lessons log.
 - **Comments describe the present.** State current behavior and intent; leave refactor history and dated context to Git.
-- **Ralph PRs get labeled.** Add `--label ralph` to `gh pr create` in ralph-loop sessions.
 
 ## Modules
 
