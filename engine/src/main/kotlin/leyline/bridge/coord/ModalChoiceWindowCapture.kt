@@ -57,9 +57,9 @@ internal class ModalChoiceWindowCapture(
     /**
      * The client modal ability of [sourceCard]. A copy that keeps its own name, such as one
      * made by an effect that sets a new name, has its own grpId but the copied card's modes:
-     * when a card's grpId lists none, the face it copied answers. The card it copied is asked
-     * only when the picture names no printed face, because that card may since have become a
-     * copy of something else. The copy's ability rows have no such lookup yet: they come from
+     * when a card's grpId lists none, the face it copied answers. The card it copied may
+     * since have become a copy of something else, so it is asked only when the picture names no
+     * printed face, and only while it still shows that picture. The copy's ability rows have no such lookup yet: they come from
      * the copied card as it is now (`copiedCardRow` in `AbilityRegistry.kt`).
      */
     private fun modalOptions(sourceCard: Card): ModalAbilityInfo? {
@@ -70,7 +70,13 @@ internal class ModalChoiceWindowCapture(
 
     private fun copiedGrpIds(sourceCard: Card): Sequence<Int> {
         val cards = owner.bridge.cardRepository
-        val face = sourceCard.copiedFaceName() ?: return sourceCard.copyChain().mapNotNull(owner.bridge::cardGrpId)
+        val picture = sourceCard.currentState.imageKey
+        val face =
+            sourceCard.copiedFaceName()
+                ?: return sourceCard
+                    .copyChain()
+                    .filter { it.currentState.imageKey == picture }
+                    .mapNotNull(owner.bridge::cardGrpId)
         return sequenceOf(cards::findGrpIdByName, cards::findGrpIdByNameAnyFace).mapNotNull { it(face) }
     }
 

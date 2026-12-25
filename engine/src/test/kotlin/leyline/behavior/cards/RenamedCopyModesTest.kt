@@ -4,6 +4,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
@@ -153,7 +154,6 @@ class RenamedCopyModesTest :
             passUntil(maxPasses = 6) { allMessages.last().hasDeclareAttackersReq() }
             val beforeAttack = allMessages.size
             declareAttackers(listOf(human.battlefield.iid("Chameleon, Master of Disguise")))
-            respondToTriggerOrderAutomatically()
             val asked = mutableListOf<Int>()
             repeat(3) {
                 val start = if (it == 0) beforeAttack else allMessages.size
@@ -164,5 +164,58 @@ class RenamedCopyModesTest :
             }
 
             asked shouldBe listOf(2, 2, 2)
+        }
+
+        session(
+            "a renamed copy of an offspring token does not ask the modes of what the token became",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Chameleon, Master of Disguise;Warren Warleader;Cytoshape
+                humanbattlefield=Island;Island;Island;Island;Island;Forest;Forest;Plains;Plains;Plains;Plains;Plains;Plains;Fervor;Trufflesnout
+                humanlibrary=Island;Island;Island
+                ailibrary=Swamp;Swamp
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val offspring =
+                castSpellUntilCastingTimeOptionsReq("Warren Warleader")
+                    .castingTimeOptionReqList
+                    .single { it.castingTimeOptionType == CastingTimeOptionType.AdditionalCost }
+            respondToOptionalCost(offspring.ctoId)
+            passUntil(maxPasses = 6) { human.getZone(ZoneType.Battlefield).cards.any { it.isToken } }
+            val token = human.getZone(ZoneType.Battlefield).cards.single { it.isToken }
+            castSpellByName("Chameleon, Master of Disguise")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            respondToSelectN(listOf(bridge.instanceId(token)))
+            passUntil(maxPasses = 4) { human.battlefield.card("Chameleon, Master of Disguise").isCloned }
+            castSpellByName("Cytoshape")
+            selectTargets(listOf(bridge.instanceId(token)))
+            passUntil(maxPasses = 4) { allMessages.last().hasSelectNReq() }
+            respondToSelectN(listOf(human.battlefield.iid("Trufflesnout")))
+            passUntil(maxPasses = 4) { token.name == "Trufflesnout" }
+            passUntil(maxPasses = 6) { allMessages.last().hasDeclareAttackersReq() }
+            val beforeAttack = allMessages.size
+            declareAttackers(listOf(human.battlefield.iid("Chameleon, Master of Disguise")))
+            passUntil(maxPasses = 2) { allMessages.drop(beforeAttack).any { it.hasSelectNReq() || it.hasCastingTimeOptionsReq() } }
+            val labels =
+                allMessages
+                    .last()
+                    .selectNReq.prompt.parametersList
+                    .map { it.stringValue }
+
+            assertSoftly {
+                labels shouldHaveSize 2
+                labels.firstOrNull().orEmpty() shouldContain "Rabbit"
+            }
+            respondToSelectN(listOf(2))
+            // Warren Warleader's own trigger still asks its modes.
+            passUntil(maxPasses = 2) { allMessages.last().hasCastingTimeOptionsReq() }
+            modeGrpIds() shouldHaveSize 2
         }
     })
