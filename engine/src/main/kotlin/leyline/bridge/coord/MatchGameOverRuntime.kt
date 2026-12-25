@@ -54,9 +54,9 @@ internal class MatchGameOverRuntime(
             GameOverOutcome(
                 result = if (winningSeat == null) ResultType.Draw_a544 else ResultType.WinLoss,
                 winningTeam = winningSeat?.value ?: 0,
-                reason = resultReasonFor(losingPlayer?.second),
+                reason = resultReasonFor(losingPlayer?.first, losingPlayer?.second),
                 losingPlayerSeatId = losingPlayer?.first?.value ?: 0,
-                lossReason = annotationLossReasonFor(losingPlayer?.second?.getOutcome()?.lossState),
+                lossReason = lossReasonFor(losingPlayer?.first, losingPlayer?.second),
             ),
         )
     }
@@ -69,20 +69,40 @@ internal class MatchGameOverRuntime(
                 .getGame()
                 ?.lostPlayers
                 ?.lastOrNull { it in seats }
+        val lastSeat = seats.getValue(last)
         publish(
             seatId,
             GameOverOutcome(
                 result = ResultType.WinLoss,
                 winningTeam = 0,
-                reason = resultReasonFor(last),
-                losingPlayerSeatId = seats.getValue(last).value,
-                lossReason = annotationLossReasonFor(last?.outcome?.lossState),
+                reason = resultReasonFor(lastSeat, last),
+                losingPlayerSeatId = lastSeat.value,
+                lossReason = lossReasonFor(lastSeat, last),
             ),
         )
     }
 
-    private fun resultReasonFor(loser: Player?): ResultReason =
-        if (loser?.conceded() == true) ResultReason.Concede else ResultReason.Game_ae0a
+    private fun resultReasonFor(
+        seatId: SeatId?,
+        loser: Player?,
+    ): ResultReason =
+        when {
+            lostOnTime(seatId, loser) -> ResultReason.Timeout_ae0a
+            loser?.conceded() == true -> ResultReason.Concede
+            else -> ResultReason.Game_ae0a
+        }
+
+    private fun lossReasonFor(
+        seatId: SeatId?,
+        loser: Player?,
+    ): AnnotationLossReason =
+        if (lostOnTime(seatId, loser)) AnnotationLossReason.Unspecified else annotationLossReasonFor(loser?.outcome?.lossState)
+
+    /** Forge takes a player out of a game the others play on by a concession, whatever the reason. */
+    private fun lostOnTime(
+        seatId: SeatId?,
+        loser: Player?,
+    ) = loser?.conceded() == true && seatId != null && owner.bridge.departure(seatId).outOfTime
 
     fun publishConcession(seatId: SeatId) {
         owner.clocks.conceded(seatId)

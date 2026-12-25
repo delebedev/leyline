@@ -150,7 +150,7 @@ publications. Settings acknowledgement uses no Forge state. The concession
 outcome is a value derived from stable seats and the client command, while its
 publication materializes current Forge state on the session caller. Both use
 the ordered cut transaction under `sessionLock` then `feedLock`; neither
-advances Forge. These paths are shell integration exceptions to the default
+advances Forge. These paths and the clock below are shell integration exceptions to the default
 engine-thread owner.
 
 A concession among more than two players, of whom several are people, publishes
@@ -160,6 +160,15 @@ timeout would, later questions to them take their unprompted default, and the
 other people's open priority windows close with a recheck. `concedeLeavers` then
 applies the concession on the engine thread between two actions, and Forge's next
 state-based check removes the player.
+
+With `engine.timer = "inactivity"` a clock that runs out is a third publication
+outside the engine thread. `MatchClocks` keeps one wake-up, for the earliest
+deadline, and it runs on a pool thread without `sessionLock`. It decides under
+`feedLock`, the lock an arriving answer takes in `MatchClocks.answering`, so
+exactly one of the two counts. Where the others play on, it only marks the
+seat's `SeatDeparture`; otherwise it commits the terminal cut there. After it
+releases `feedLock` it finishes the departure (`leaveTable`) or stops the engine
+loop (`stopAfterForfeit`). A failure ends the match through the coordinator.
 
 Every coordinator-backed interaction preserves these rules:
 

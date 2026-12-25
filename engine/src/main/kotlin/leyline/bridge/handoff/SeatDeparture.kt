@@ -18,6 +18,16 @@ class SeatDeparture {
     var left: Boolean = false
         private set
 
+    /** The player left because their time ran out. Only the first reason to leave counts. */
+    @Volatile
+    var outOfTime: Boolean = false
+        private set
+
+    fun leaveOutOfTime() {
+        synchronized(this) { if (!left) outOfTime = true }
+        leave()
+    }
+
     fun leave() {
         val waiting =
             synchronized(this) {

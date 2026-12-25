@@ -132,6 +132,7 @@ internal class MatchClocks(
      * has its own limit, and Forge cannot be stopped in the middle of it.
      */
     fun checkDeadline() {
+        val playsOn = owner.bridge.playsOnAfterForfeit
         val loser =
             synchronized(owner.feedLock) {
                 if (owner.failure() != null || owner.gameOver.committed() != null) return
@@ -145,10 +146,10 @@ internal class MatchClocks(
                     return
                 }
                 // Decided under the lock, so an answer that comes now is too late.
-                if (owner.bridge.seatIds.size <= 2) owner.gameOver.publishTimeout(late) else owner.bridge.departure(late).leave()
+                if (playsOn) owner.bridge.departure(late).leaveOutOfTime() else owner.gameOver.publishTimeout(late)
                 late
             }
-        if (owner.bridge.seatIds.size > 2) owner.bridge.leaveTable(loser) else owner.bridge.stopAfterForfeit()
+        if (playsOn) owner.bridge.leaveTable(loser) else owner.bridge.stopAfterForfeit()
     }
 
     /** Nobody waits for the result of the wake-up, so a failure must end the match itself. */

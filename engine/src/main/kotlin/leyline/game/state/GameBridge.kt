@@ -151,6 +151,9 @@ class GameBridge(
      * game waits for whoever must answer without a time limit.
      */
     val sharedTable: Boolean get() = namedPeople.orEmpty().size > 1
+
+    /** When a player gives up or runs out of time, only that player is out and the others play on. */
+    internal val playsOnAfterForfeit: Boolean get() = sharedTable && seatIds.size > 2
     private val playersReady = java.util.concurrent.CountDownLatch(1)
 
     fun releaseHumanStartup() = playersReady.countDown()
