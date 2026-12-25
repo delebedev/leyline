@@ -1128,9 +1128,10 @@ class GameEventCollector(
     }
 
     /**
-     * Forge refunds a rolled-back payment by undoing its mana abilities, which untaps their sources
-     * without a tap event, then asks for a battlefield redraw. A tap still in this frame for a
-     * permanent that is now untapped was undone, so it is withdrawn rather than announced.
+     * When a payment is taken back, Forge's `ManaRefundService` untaps the sources of the mana
+     * abilities it undoes and the permanents tapped in place of mana for convoke, improvise or
+     * waterbend, without a tap event, then asks for a battlefield redraw. A tap still in this frame
+     * for a permanent that is now untapped was undone, so it is withdrawn rather than announced.
      */
     override fun visit(ev: GameEventZone) {
         if (ev.zoneType() != ZoneType.Battlefield || ev.mode() != EventValueChangeType.ComplexUpdate) return
