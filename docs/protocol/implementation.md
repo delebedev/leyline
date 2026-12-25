@@ -515,11 +515,13 @@ grouped by family, then by entity.
   - Contract: the `AbilityInstanceCreated` row naming an `Ability` object
     is in the GSM where the object first appears.
   - Leyline: a modal triggered ability that is not ordered with other
-    triggers first appears in the GSM of its mode request without the row;
-    the row comes in the GSM after the mode is chosen. One the player orders
-    is announced with its row in Pending, before its mode request, and gets
-    no second row.
-  - Owner: `ModalChoiceWindowMaterializer`
+    triggers first appears in the GSM of its mode request, a modal
+    `CastingTimeOptionsReq` or a label `SelectNReq`, without the row; the row
+    comes in the GSM after the mode is chosen. If no mode is chosen, the
+    object is deleted and the row never comes. One the player orders is
+    announced with its row in Pending, before its mode request, and gets no
+    second row.
+  - Owner: `StagedTriggers`
 
 #### DisturbBack
 
@@ -1859,11 +1861,13 @@ Accepted, not decisions Leyline makes for the player:
   - Contract: `AbilityInstanceCreated` appears in the GSM that puts the
     ability on the stack.
   - Leyline: a modal triggered ability that is not ordered with other
-    triggers is put on the stack by the GSM before its mode request without
-    the row; the row comes in the GSM after the mode is chosen. One the
-    player orders is announced with its row in Pending, before its mode
-    request, and gets no second row.
-  - Owner: `ModalChoiceWindowMaterializer`
+    triggers is put on the stack by the GSM before its mode request, a modal
+    `CastingTimeOptionsReq` or a label `SelectNReq`, without the row; the row
+    comes in the GSM after the mode is chosen. If no mode is chosen, the
+    ability is deleted and the row never comes. One the player orders is
+    announced with its row in Pending, before its mode request, and gets no
+    second row.
+  - Owner: `StagedTriggers`
 
 #### AbilityWordActive
 
@@ -2959,8 +2963,8 @@ option or a finite list of numbers, is sent as a `SelectNReq` with
 one `NonLocalizedString` parameter named `Choice` per option, aligned with
 `ids`. The response selects the option by its index.
 
-For a mode choice, an effect or answer choice, a dungeon or room, and a card from
-outside the game, `sourceId` names what asks, as Forge's stack has it at that
+For a mode choice, a choice between an effect's named options, a dungeon or
+room, and a card from outside the game, `sourceId` names what asks, as Forge's stack has it at that
 moment:
 
 - an activated or triggered ability on the stack, by its own instance;
@@ -2971,8 +2975,9 @@ moment:
 - otherwise the card: a spell, an ability not yet activated, or a static or
   replacement effect.
 
-Color, type, number, pile and bid choices name the card, also when an ability
-on the stack asks.
+Color, type, number, pile, bid, parity and search-zone choices, two-way choices
+such as tap or untap, and confirmations with Forge's own labels name the card,
+also when an ability on the stack asks.
 
 A Forge mode choice whose options the client card data does not list as modes
 of the choosing ability uses the same request, labelled by each option's Forge

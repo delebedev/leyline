@@ -16,6 +16,7 @@ import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.copiedFaceName
+import leyline.bridge.types.copyChain
 import leyline.bridge.types.manaTokensToPairs
 import leyline.game.data.ModalAbilityInfo
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -56,14 +57,22 @@ internal class ModalChoiceWindowCapture(
     /**
      * The client modal ability of [sourceCard]. A copy that keeps its own name, such as one
      * made by an effect that sets a new name, has its own grpId but the copied card's modes:
-     * when a card's grpId lists none, the face it copied answers. The card it copied can't be
-     * asked, because that card may since have become a copy of something else.
+     * when a card's grpId lists none, the face it copied answers. The card it copied is asked
+     * only when the picture names no printed face, because that card may since have become a
+     * copy of something else. The copy's ability rows have no such lookup yet: they come from
+     * the copied card as it is now (`copiedCardRow` in `AbilityRegistry.kt`).
      */
-    private fun modalOptions(sourceCard: Card): ModalAbilityInfo? =
-        sequenceOf(
-            { owner.bridge.cardGrpId(sourceCard) },
-            { sourceCard.copiedFaceName()?.let(owner.bridge.cardRepository::findGrpIdByName) },
-        ).firstNotNullOfOrNull { grpId -> grpId()?.let(owner.bridge.cardRepository::lookupModalOptions) }
+    private fun modalOptions(sourceCard: Card): ModalAbilityInfo? {
+        val cards = owner.bridge.cardRepository
+        return owner.bridge.cardGrpId(sourceCard)?.let(cards::lookupModalOptions)
+            ?: copiedGrpIds(sourceCard).firstNotNullOfOrNull(cards::lookupModalOptions)
+    }
+
+    private fun copiedGrpIds(sourceCard: Card): Sequence<Int> {
+        val cards = owner.bridge.cardRepository
+        val face = sourceCard.copiedFaceName() ?: return sourceCard.copyChain().mapNotNull(owner.bridge::cardGrpId)
+        return sequenceOf(cards::findGrpIdByName, cards::findGrpIdByNameAnyFace).mapNotNull { it(face) }
+    }
 
     /** A choice of the ability's own modes, not a vote or an effect choice made while it resolves. */
     private fun isModeChoice(

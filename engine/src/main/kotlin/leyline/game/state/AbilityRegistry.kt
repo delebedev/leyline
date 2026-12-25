@@ -872,6 +872,8 @@ class AbilityRegistry private constructor(
  * The identity a copied card's catalog gives [definition] when the copy's own catalog has no row for it: a copy that
  * keeps its own name, as Irma, Part-Time Mutant does, takes the copied card's abilities with their definitions but
  * not its catalog. Walks the chain of copied cards, latest copy effect first, and names the registry that answered.
+ * A registry is built from a live card, so this asks the copied card as it is now and finds nothing once that card has
+ * become a copy of something else. Modes don't have that limit: `ModalChoiceWindowCapture` asks the copied face.
  */
 private fun copiedCardRow(
     miss: AbilityLookup.Missing,

@@ -52,8 +52,8 @@ picked the right one. For a question, `AskingAbility` decides that once
 from Forge's stack: an ability on the stack, a trigger being put there, or
 no ability, only a card. It cannot be built from an ID, and a trigger being
 put there must be staged before a request can name it. Label choices of
-modes, effects and answers, dungeon choices and outside-game choices use it.
-Other static choices name only the card, and other prompt families still
+modes and effects, dungeon choices and outside-game choices use it. Other
+static choices, such as a color or tap or untap, name only the card, and other prompt families still
 carry a raw Forge ability ID.
 
 ## Consequences and alternatives

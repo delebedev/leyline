@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
 /** A copy that keeps its own name asks the modes of the face it copied, whatever became of the card it copied. */
@@ -82,7 +83,6 @@ class RenamedCopyModesTest :
             castSpellByName("Chameleon, Master of Disguise")
             passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
             respondToOptionalAction(true)
-            respondToSelectN(listOf(human.battlefield.iid("Trufflesnout")))
             passUntil(maxPasses = 4) { allMessages.any { it.hasCastingTimeOptionsReq() } }
             respondModalChoice(listOf(modeGrpIds().last()))
             passUntil(maxPasses = 8) { game().stack.isEmpty }
@@ -94,5 +94,75 @@ class RenamedCopyModesTest :
             passUntil(maxPasses = 8) { game().stack.isEmpty }
 
             human.life shouldBe 28
+        }
+
+        session(
+            "a renamed copy of a back face asks that face's modes",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Chameleon, Master of Disguise
+                humanbattlefield=Island;Island;Island;Island;Fervor;Teachings of the Kirin|Transformed
+                humangraveyard=Grizzly Bears;Island
+                humanlibrary=Island;Island;Island
+                ailibrary=Swamp;Swamp
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Chameleon, Master of Disguise")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            passUntil(maxPasses = 6) { allMessages.last().hasDeclareAttackersReq() }
+            declareAttackers(listOf(human.battlefield.iid("Chameleon, Master of Disguise")))
+            passUntil(maxPasses = 4) { allMessages.any { it.hasCastingTimeOptionsReq() } }
+
+            modeGrpIds() shouldHaveSize 2
+        }
+
+        session(
+            "a renamed copy of an offspring token asks the token's modes",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Chameleon, Master of Disguise;Warren Warleader
+                humanbattlefield=Island;Island;Island;Island;Plains;Plains;Plains;Plains;Plains;Plains;Fervor
+                humanlibrary=Island;Island;Island
+                ailibrary=Swamp;Swamp
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val offspring =
+                castSpellUntilCastingTimeOptionsReq("Warren Warleader")
+                    .castingTimeOptionReqList
+                    .single { it.castingTimeOptionType == CastingTimeOptionType.AdditionalCost }
+            respondToOptionalCost(offspring.ctoId)
+            passUntil(maxPasses = 6) { human.getZone(ZoneType.Battlefield).cards.any { it.isToken } }
+            castSpellByName("Chameleon, Master of Disguise")
+            passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
+            respondToOptionalAction(true)
+            val token = human.getZone(ZoneType.Battlefield).cards.single { it.isToken }
+            respondToSelectN(listOf(bridge.instanceId(token)))
+            passUntil(maxPasses = 6) { allMessages.last().hasDeclareAttackersReq() }
+            val beforeAttack = allMessages.size
+            declareAttackers(listOf(human.battlefield.iid("Chameleon, Master of Disguise")))
+            respondToTriggerOrderAutomatically()
+            val asked = mutableListOf<Int>()
+            repeat(3) {
+                val start = if (it == 0) beforeAttack else allMessages.size
+                passUntil(maxPasses = 2) { allMessages.drop(start).any { msg -> msg.hasCastingTimeOptionsReq() } }
+                val modes = modeGrpIds()
+                asked += modes.size
+                respondModalChoice(listOf(modes[1]))
+            }
+
+            asked shouldBe listOf(2, 2, 2)
         }
     })

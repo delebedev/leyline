@@ -22,10 +22,10 @@ private fun Card.latestCopyOrigin(): Card? =
 /**
  * Name of the printed face whose values [this] shows. Forge copies a face's picture with its other values and
  * leaves it when an effect gives the copy a new name, so it holds for a copy of a copy, for a token copy, and
- * after the copied card has changed. Null for a picture that is not a card's front face.
+ * after the copied card has changed. Null for a picture that names no printed card, as an offspring token's.
  */
-fun Card.copiedFaceName(): String? =
-    currentState.imageKey
-        ?.takeIf { it.startsWith(ImageKeys.CARD_PREFIX) && !it.endsWith(ImageKeys.BACKFACE_POSTFIX) }
-        ?.let(ImageUtil::getPaperCardFromImageKey)
-        ?.name
+fun Card.copiedFaceName(): String? {
+    val picture = currentState.imageKey?.takeIf { it.startsWith(ImageKeys.CARD_PREFIX) } ?: return null
+    val printed = ImageUtil.getPaperCardFromImageKey(picture.removeSuffix(ImageKeys.BACKFACE_POSTFIX)) ?: return null
+    return if (picture.endsWith(ImageKeys.BACKFACE_POSTFIX)) printed.rules.otherPart?.name else printed.name
+}
