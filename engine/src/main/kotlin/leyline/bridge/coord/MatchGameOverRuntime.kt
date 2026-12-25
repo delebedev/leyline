@@ -47,7 +47,7 @@ internal class MatchGameOverRuntime(
         val winningSeat = players.firstOrNull { (_, player) -> player?.getOutcome()?.hasWon() == true }?.first
         val lastLoss = game.lostPlayers.lastOrNull()
         val losingPlayer =
-            players.firstOrNull { (_, player) -> player === lastLoss && lastLoss != null && winningSeat != null }
+            players.lastOut(lastLoss).takeIf { winningSeat != null }
                 ?: players.firstOrNull { (seat, _) -> seat != winningSeat && winningSeat != null }
         publish(
             seatId,
@@ -63,13 +63,13 @@ internal class MatchGameOverRuntime(
 
     /** The match ends when its last person is out, even if AIs play on. The result names that person. */
     fun publishEveryPersonOut(seatId: SeatId) {
-        val seats = owner.bridge.people.associateBy { owner.bridge.getPlayer(it) }
-        val last =
+        val people = owner.bridge.people.map { it to owner.bridge.getPlayer(it) }
+        val lastLoss =
             owner.bridge
                 .getGame()
                 ?.lostPlayers
-                ?.lastOrNull { it in seats }
-        val lastSeat = seats.getValue(last)
+                ?.lastOrNull { lost -> people.any { (_, player) -> player === lost } }
+        val (lastSeat, last) = checkNotNull(people.lastOut(lastLoss)) { "Nobody has lost" }
         publish(
             seatId,
             GameOverOutcome(
@@ -81,6 +81,17 @@ internal class MatchGameOverRuntime(
             ),
         )
     }
+
+    /** The player whose loss came last. Forge removes several players who left together in seat order, so those go by when they left. */
+    private fun List<Pair<SeatId, Player?>>.lastOut(lastLoss: Player?): Pair<SeatId, Player?>? =
+        if (lastLoss?.conceded() == true) {
+            filter { (_, player) -> player?.conceded() == true }.maxByOrNull { (seat, _) ->
+                owner.bridge.departure(seat).leftAtNanos
+                    ?: Long.MIN_VALUE
+            }
+        } else {
+            firstOrNull { (_, player) -> player != null && player === lastLoss }
+        }
 
     private fun resultReasonFor(
         seatId: SeatId?,

@@ -364,6 +364,31 @@ class MatchTimersFlowTest :
             }
         }
 
+        for (first in 1..2) {
+            test("when seat $first and then the other leave before the first turn, the reason is that of the other") {
+                fun reasonAfter(vararg leave: HumanMatchFixture.(Int, AtomicLong) -> Unit) =
+                    threeSeats().use { match ->
+                        val time = match.stopTime()
+                        leave.forEachIndexed { index, how -> match.how(if (index == 0) first else 3 - first, time) }
+                        match.awaitAllCompleted(expectedWinner = 3)
+                        (1..2).map { seat -> match.results(seat).single().reason }
+                    }
+                val concession: HumanMatchFixture.(Int, AtomicLong) -> Unit = { seat, _ -> concede(seat) }
+                val timeout: HumanMatchFixture.(Int, AtomicLong) -> Unit = { seat, time ->
+                    // The opening hands are decided one after the other.
+                    val (asked, prompt) = awaitGre { it.hasMulliganReq() }
+                    if (asked != seat) {
+                        reply(asked, prompt, keepHand())
+                        awaitGre(seat) { it.hasMulliganReq() }
+                    }
+                    time.addAndGet(1_020_000)
+                    bridge.cutCoordinator.clocks.checkDeadline()
+                }
+                reasonAfter(concession, timeout) shouldBe List(2) { ResultReason.Timeout_ae0a }
+                reasonAfter(timeout, concession) shouldBe List(2) { ResultReason.Concede }
+            }
+        }
+
         test("a game decided by the rules ends with every clock stopped") {
             val goblins = "24 Mountain\n36 Raging Goblin"
             HumanMatchFixture("60 Mountain", goblins, people = setOf(1), timer = MatchTimers.Inactivity).use { match ->
