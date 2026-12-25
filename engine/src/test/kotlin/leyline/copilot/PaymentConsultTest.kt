@@ -433,6 +433,27 @@ class PaymentConsultTest :
             }
 
             session(
+                "The $source consult still knows the creature that paid for generic mana once only a colour is left",
+                forgeCatalog = true,
+                puzzle = board("Avacyn's Pilgrim;Ornithopter;Ornithopter;Savannah Lions", "Conclave Tribunal", phase = "Main1"),
+            ) {
+                castSpellByName("Conclave Tribunal").shouldBeTrue()
+                respondToMakePayment(human.battlefield.iid("Avacyn's Pilgrim"))
+                repeat(2) {
+                    val offers =
+                        lastPayment()
+                            .payCostsReq.paymentActions.actionsList
+                            .filter { it.actionType == ActionType.MakePayment }
+                    respondToMakePayment(offers.first { it.instanceId != human.battlefield.iid("Savannah Lions") }.instanceId)
+                }
+                val proposal = consult(source, lastPayment())
+                assertSoftly {
+                    proposal.intent shouldBe "perform"
+                    proposal.card?.instanceId shouldBe human.battlefield.iid("Savannah Lions")
+                }
+            }
+
+            session(
                 "The $source consult cancels a spell Forge finds no way to pay for",
                 puzzle = board("Island;Island;" + List(5) { "Ornithopter" }.joinToString(";"), "Kappa Cannoneer"),
             ) {

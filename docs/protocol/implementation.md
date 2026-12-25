@@ -1540,7 +1540,8 @@ that is not free. An unanswered request declines every optional cost.
     offered `Make_Payment` of a permanent Forge's AI taps, one request at a
     time, and cancels when Forge finds no way to pay. A waterbend request
     that mana cannot finish is cancelled.
-    It declines an optional payment without a solution.
+    For an optional payment it passes on whether Forge's AI pays, and declines,
+    marked as a default, when Forge's AI gives no answer.
     Waterbend requests carry no solution.
   - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`, `ForgeAiPolicy`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence

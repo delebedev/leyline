@@ -51,7 +51,8 @@ import forge.game.card.CounterType as ForgeCounterType
  *   the seat's own spells ride the hand line so target consults can rebuild their ability
  * - the opponent's hand: as many cards as it holds, filler except for those
  *   the snapshot shows
- * - not yet carried: triggering objects of stack abilities, the X, kicker and
+ * - not yet carried: triggering objects of stack abilities, except what a
+ *   becomes-target trigger such as ward was set off by, the X, kicker and
  *   modes of a spell, delayed triggers, commander damage, and the commander
  *   status of a card that is face down or under another player's control
  * - recomputed where possible: dynamic abilities from Forge card scripts;

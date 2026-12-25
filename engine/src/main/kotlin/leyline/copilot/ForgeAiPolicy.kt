@@ -24,6 +24,7 @@ import forge.game.card.CardLists
 import forge.game.card.CounterEnumType
 import forge.game.combat.Combat
 import forge.game.cost.Cost
+import forge.game.cost.CostAdjustment
 import forge.game.cost.CostDiscard
 import forge.game.cost.CostExile
 import forge.game.cost.CostPart
@@ -1269,7 +1270,7 @@ class ForgeAiPolicy(
         val spell = spellPaidWithPermanents(msg, offers) ?: return null
         val improvise =
             offers.firstOrNull()?.let { it.abilityGrpId == KeywordAbilityIds.IMPROVISE } ?: spell.hostCard.hasKeyword(Keyword.IMPROVISE)
-        val payment = PermanentPayment(spell, improvise, committedPermanents(msg, cost, improvise))
+        val payment = PermanentPayment(spell, improvise, committedPermanents(msg, spell, cost, improvise))
         val offered = offers.mapNotNull { offer -> cardForInstance(offer.instanceId)?.let { it to offer } }.toMap()
         return withoutFloatingMana {
             val chosen = payment.choose(cost, offered.keys)
@@ -1341,11 +1342,12 @@ class ForgeAiPolicy(
     }
 
     /**
-     * The permanents already used for this payment, untapped until it is done. A rebuilt board knows them as those
-     * that could pay a symbol of the remaining [cost] and are not offered.
+     * The permanents already used for this payment, untapped until it is done. A rebuilt board only knows which are
+     * not offered: those that could have paid a symbol of [spell]'s whole cost, or of the remaining [cost], count as used.
      */
     private fun committedPermanents(
         msg: GREToClientMessage,
+        spell: SpellAbility,
         cost: ManaCost,
         improvise: Boolean,
     ): Set<Card> {
@@ -1357,10 +1359,16 @@ class ForgeAiPolicy(
         val offered =
             msg.payCostsReq.paymentActions.actionsList
                 .map { cardForInstance(it.instanceId) }
+        val whole = CostAdjustment.adjust(spell.payCosts, spell, false).costMana?.getManaCostFor(spell) ?: cost
         return battlefield.filterTo(mutableSetOf()) { card ->
             card !in offered &&
                 (if (improvise) card.isArtifact else card.isCreature) &&
-                ComputerUtilMana.getConvokeOrImproviseFromList(cost, mutableListOf(card), improvise, !improvise).isNotEmpty()
+                (
+                    whole.countX() > 0 ||
+                        listOf(whole, cost).any {
+                            ComputerUtilMana.getConvokeOrImproviseFromList(it, mutableListOf(card), improvise, !improvise).isNotEmpty()
+                        }
+                )
         }
     }
 
