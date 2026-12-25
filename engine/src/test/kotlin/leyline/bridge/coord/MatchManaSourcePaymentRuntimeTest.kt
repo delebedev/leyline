@@ -9,6 +9,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.handoff.ManaSourcePaymentResult
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptRouteResolver
 import leyline.bridge.handoff.PromptSemantic
@@ -430,14 +431,14 @@ class MatchManaSourcePaymentRuntimeTest :
             }
         }
 
-        test("partial cancel returns accumulated original options") {
+        test("cancel after a selection abandons the payment without it") {
             val board = startPuzzleAtMain1(puzzle)
             val coordinator = board.bridge.cutCoordinator
             coordinator.drain(SeatId(1))
-            val result = AtomicReference<List<Int>>()
+            val result = AtomicReference<ManaSourcePaymentResult>()
             val finished = CountDownLatch(1)
             Thread {
-                result.set(coordinator.manaSourcePayments.awaitPayment(request(board), candidates(board), 3_000).optionIndices)
+                result.set(coordinator.manaSourcePayments.awaitPayment(request(board), candidates(board), 3_000))
                 finished.countDown()
             }.start()
             val initial = awaitPublished(coordinator)
@@ -462,7 +463,7 @@ class MatchManaSourcePaymentRuntimeTest :
                 .shouldNotBeNull()
             assertSoftly {
                 finished.await(3, TimeUnit.SECONDS) shouldBe true
-                result.get() shouldContainExactly listOf(0)
+                result.get() shouldBe ManaSourcePaymentResult(emptyList(), emptyList(), cancelled = true)
             }
         }
 

@@ -1500,7 +1500,15 @@ that is not free. An unanswered request declines every optional cost.
     is the source's own tap or mana. Forge activates the chosen ability with
     the colour the player picked, and its mana floats; the next request asks for what the
     floating mana leaves, and floating mana that pays the rest ends the
-    payment. Cancelling after an activation leaves the source tapped and its
+    payment. A convoke or improvise payment that floating mana already covers
+    is not asked for; an optional payment still is.
+    Cancelling convoke, improvise or waterbend takes the spell or ability
+    back with no candidate tapped, whether or not mana could pay the rest.
+    It completes the payment when nothing is left to pay, or when the
+    request offers no action and mana from sources it does not list pays
+    the rest: a waterbend request with no candidate left, or a convoke or
+    improvise request whose only source is a Treasure.
+    Cancelling after an activation leaves the source tapped and its
     mana floating. When a mana payment fails, automatic or one of those
     families, Leyline rolls the action back, sends `IllegalRequest` reason
     `UnpayableCost` echoing the `PerformActionResp` that chose the action to
@@ -1526,11 +1534,11 @@ that is not free. An unanswered request declines every optional cost.
     client answered no plan whose offered ids repeated and whose step named
     an id no option carried; which of the two it refuses alone is untested.
     `PerformAutoTapActionsResp` ends the payment and Forge pays the rest, as
-    after `Pass`. When a request has no solution but still offers a convoke
-    or improvise candidate, the copilot answers `Pass` when nothing is left
-    to pay or Forge's plan for the rest taps no card already chosen to
-    convoke or improvise; otherwise it cancels, as before. Waterbend
-    requests carry no solution.
+    after `Pass`. When a convoke, improvise or waterbend request has no
+    solution, the copilot answers `Pass` when Forge can pay the rest with
+    mana, without a {T} ability of the cards already chosen; otherwise it
+    cancels. It declines an optional payment without a solution.
+    Waterbend requests carry no solution.
   - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence
   - Contract: a total-weight cost carries the threshold in `minSel`, sets

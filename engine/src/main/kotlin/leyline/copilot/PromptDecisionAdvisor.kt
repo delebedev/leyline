@@ -1,7 +1,6 @@
 package leyline.copilot
 
 import leyline.bridge.handoff.AUTOMATIC_TRIGGER_ORDERING
-import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -242,7 +241,7 @@ internal class PromptDecisionAdvisor(
         if (prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount > 0) {
             return defaulted(SimDecision.AutoTapPayment(0))
         }
-        if (offersConvokeOrImproviseCandidate(prompt) && forgeAi.manaPaysRestOf(prompt)) {
+        if (isOwnManaPayment(prompt) && forgeAi.manaPaysRestOf(prompt)) {
             return defaulted(SimDecision.PassPriority)
         }
         DefaultDecisions.gatherCounters(prompt)?.let { return defaulted(it) }
@@ -606,7 +605,7 @@ internal object PromptDecisionValidator {
             SimDecision.PassPriority ->
                 prompt.hasActionsAvailableReq() &&
                     prompt.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Pass } ||
-                    offersConvokeOrImproviseCandidate(prompt)
+                    isOwnManaPayment(prompt)
             is SimDecision.DeclareAttackers ->
                 prompt.hasDeclareAttackersReq() &&
                     // Attacking with nothing is an answer unless the prompt names a required attacker.
@@ -763,13 +762,9 @@ private fun Action.isAdvisorActionable(): Boolean =
         actionType == wotc.mtgo.gre.external.messaging.Messages.ActionType.Activate_add3
 
 /**
- * A convoke or improvise payment that still offers a candidate. Done (a `Pass`) ends it and Forge pays
- * the rest, which the advisor proposes only when Forge's mana can ([ForgeAiPolicy.manaPaysRestOf]).
+ * A payment for the player's own spell or ability. Done (a `Pass`) ends it and Forge pays the rest, which
+ * the advisor proposes only when Forge's mana can ([ForgeAiPolicy.manaPaysRestOf]). An optional payment
+ * (`allowCancel=Continue`) is a choice, not covered here.
  */
-private fun offersConvokeOrImproviseCandidate(prompt: GREToClientMessage): Boolean =
-    prompt.hasPayCostsReq() &&
-        !prompt.payCostsReq.hasEffectCostReq() &&
-        prompt.payCostsReq.paymentActions.actionsList.any {
-            it.actionType == ActionType.MakePayment &&
-                it.abilityGrpId in setOf(KeywordAbilityIds.CONVOKE_PAYMENT, KeywordAbilityIds.IMPROVISE)
-        }
+private fun isOwnManaPayment(prompt: GREToClientMessage): Boolean =
+    prompt.hasPayCostsReq() && !prompt.payCostsReq.hasEffectCostReq() && prompt.allowCancel != AllowCancel.Continue

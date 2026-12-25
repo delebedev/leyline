@@ -38,7 +38,6 @@ import forge.game.cost.CostReturn
 import forge.game.cost.CostSacrifice
 import forge.game.cost.CostTapType
 import forge.game.cost.CostUntapType
-import forge.game.cost.CostWaterbend
 import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.mana.ManaConversionMatrix
@@ -1712,31 +1711,7 @@ class PlayerController(
         effect: Boolean,
     ): Boolean =
         costPaymentCoordinator.withManaPayment {
-            if (costPartMana is CostWaterbend) {
-                val untapped =
-                    CardCollection(
-                        player.getCardsIn(ZoneType.Battlefield).filter { card ->
-                            !card.isTapped && (card.isArtifact || card.isCreature)
-                        },
-                    )
-                val tappedForWaterbend =
-                    costPaymentCoordinator.chooseCardsForConvokeOrImprovise(
-                        sa = sa,
-                        manaCost = toPay,
-                        untappedCards = untapped,
-                        artifacts = true,
-                        creatures = true,
-                        maxReduction = toPay.genericCost,
-                    )
-                val remaining = ManaCostBeingPaid(toPay)
-                for ((card, shard) in tappedForWaterbend) {
-                    remaining.decreaseShard(shard, 1)
-                    card.tap(true, sa, player)
-                }
-                PlaySpellAbility.payManaCost(this, remaining.toManaCost(), costPartMana, sa, player, prompt, matrix, effect)
-            } else {
-                PlaySpellAbility.payManaCost(this, toPay, costPartMana, sa, player, prompt, matrix, effect)
-            }
+            PlaySpellAbility.payManaCost(this, toPay, costPartMana, sa, player, prompt, matrix, effect)
         }
 
     override fun applyManaToCost(

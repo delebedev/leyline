@@ -39,11 +39,11 @@ data class ManaSourcePaymentWindowValue(
     val costBeforePool: List<Pair<List<ManaColor>, Int>> = manaCost,
     /** The player's other mana sources, offered as `Activate_Mana` beside the candidates. */
     val manaAbilities: List<ManaSourcePaymentManaAbilityValue> = emptyList(),
-    /** Forge's plan for paying the rest of the cost with mana; null when its sources cannot. */
+    /** Forge's plan for paying the rest of the cost with mana; null when its sources cannot, and always for waterbend. */
     val autoTapSolution: AutoTapSolution? = null,
     /**
-     * Nothing is left to pay, or [autoTapSolution] pays the rest without tapping a chosen card:
-     * Done completes the payment.
+     * Nothing is left to pay, or Forge can pay the rest with mana, without a {T} ability of the chosen cards:
+     * Done completes the payment. It can hold with no [autoTapSolution], as for every waterbend payment.
      */
     val manaPaysRest: Boolean = false,
 )
@@ -75,6 +75,8 @@ data class ManaSourcePaymentResult(
     val shards: List<ManaSourcePaymentShardValue>,
     /** The player declined an optional payment, or its window timed out. */
     val declined: Boolean = false,
+    /** The player abandoned the spell or ability: nothing is tapped and the cost stays unpaid. */
+    val cancelled: Boolean = false,
 )
 
 data class ManaSourcePaymentShardValue(
