@@ -15,13 +15,11 @@ import org.slf4j.LoggerFactory
  * Logback's root logger is global. Simclient rows run serially, so attaching
  * the appender for the duration of one game is safe.
  *
- * **Caller contract:** before calling [stopAndDrain], drain any in-flight
- * engine-thread work (the simclient driver's `runOneGame` already concedes
- * and drains on exit). Logback's `AppenderBase.doAppend` serialises append
- * operations, but the underlying `ListAppender.list` is a plain `ArrayList`
- * — concurrent appends during `stopAndDrain`'s `toList()` would risk a
- * `ConcurrentModificationException`. The serial-runs invariant + drain-on-
- * exit make this safe in practice.
+ * [stopAndDrain] is safe while the game still logs: `ListAppender.list` is a
+ * plain `ArrayList`, so it is copied under the lock Logback's
+ * `AppenderBase.doAppend` appends with. A caller that wants every event of the
+ * game drains in-flight engine-thread work first (the simclient driver's
+ * `runOneGame` already concedes and drains on exit).
  *
  * Usage from `runOne`:
  *   val tap = GameLogCollector().apply { start() }
@@ -57,8 +55,7 @@ class GameLogCollector {
      */
     fun stopAndDrain(): CollectedLogs {
         rootLogger.detachAppender(appender)
-        val events = appender.list.toList()
-        appender.list.clear()
+        val events = synchronized(appender) { appender.list.toList().also { appender.list.clear() } }
 
         val warns =
             events

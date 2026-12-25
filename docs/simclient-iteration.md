@@ -291,7 +291,10 @@ Start with these fields in `*.stats.json`:
   the board entries only one side has.
 - `targetChoiceCounts`, `targetChoiceSamples`: repeated target fingerprints.
 - `simFindings`: derived warnings such as repeated target-choice replay suspects.
-- `stalledPrompt`, `stalledFingerprint`: last repeated client-visible prompt.
+- `stalledPrompt`, `stalledFingerprint`: last repeated client-visible prompt. On a
+  `wall-timeout` or `exception` row, the prompt that was open when the game stopped;
+  such a row also keeps `iterations`, `promptProgressSamples`, `warnsByLogger` and
+  `decisionOutcomes` up to that point.
 - `warnsByLogger`, `errorsByType`, `validationViolationsByCheck`: direct failure signals.
   JVM errors and failed asynchronous evaluations printed directly by the row
   runner or game loop also count as strict findings, even when the game finishes naturally.

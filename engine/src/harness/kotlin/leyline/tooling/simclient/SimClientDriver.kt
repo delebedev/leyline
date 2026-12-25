@@ -73,6 +73,11 @@ class SimClientDriver(
     private val promptLedger = SimPromptLedger(harness)
     private val promptProgress = PromptProgressRecorder(harness)
     private val attemptLedger = ActionAttemptLedger { currentTurnOrNull() }
+    private val tap = GameLogCollector()
+
+    /** Written by the game thread; [addRecordedState] reads it from the caller's. */
+    @Volatile
+    private var iterations = 0
     private val submitter = SimDecisionSubmitter(harness)
     private val promptPolicy: SimPromptPolicy =
         forgeAi?.let { ForgeAiPromptPolicy(harness, it) } ?: GreedyPromptPolicy(harness)
@@ -104,14 +109,13 @@ class SimClientDriver(
 
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     private fun runOneGame(aiTimeouts: AiTimeoutCounter): GameStats {
-        val tap = GameLogCollector().apply { start() }
+        tap.start()
         val t0 = System.nanoTime()
         val connectT0 = System.nanoTime()
         connect()
         connectMs = elapsedMsSince(connectT0)
         flushNewMessagesToLog()
 
-        var iter = 0
         var hitIterCap = false
         var completionReason = "natural"
         var cleanupConcede = false
@@ -126,12 +130,13 @@ class SimClientDriver(
                 completionReason = "max-turns"
                 break
             }
-            if (iter >= maxIterations) {
+            if (iterations >= maxIterations) {
                 hitIterCap = true
                 completionReason = "iter-cap"
                 break
             }
-            iter++
+            val iter = iterations + 1
+            iterations = iter
             val before = harness.allMessages.size
             val stepT0 = System.nanoTime()
             val acted = takeOneStep()
@@ -238,7 +243,7 @@ class SimClientDriver(
             table = endedTable,
             finalLifeBySeat = outcome.lifeBySeat,
             finalStatusBySeat = outcome.statusBySeat,
-            iterations = iter,
+            iterations = iterations,
             totalMessages = harness.allMessages.size,
             promptHistogram = histogram,
             hitIterCap = hitIterCap,
@@ -332,6 +337,25 @@ class SimClientDriver(
                     .takeIf { harness.bridge.engineSettings.dev.offerDiff },
         )
     }
+
+    /**
+     * [stats] of a game that did not finish, with what this driver recorded up to now. The game
+     * thread may still be writing, so a read it disturbs is retried and then left at its default.
+     * Ends the game's log collection.
+     */
+    internal fun addRecordedState(stats: GameStats): GameStats {
+        val stall = readRecorded { stalledPrompt?.let { SimStallPrompt(it, stalledFingerprint) } ?: promptLedger.stallPrompt() }
+        return stats.copy(
+            iterations = iterations,
+            stalledPrompt = stall?.prompt,
+            stalledFingerprint = stall?.fingerprint,
+            promptProgressSamples = promptProgress.snapshot(),
+            warnsByLogger = tap.stopAndDrain().warnsByLogger,
+            decisionOutcomes = readRecorded { attemptLedger.stats().outcomes }.orEmpty(),
+        )
+    }
+
+    private fun <T> readRecorded(read: () -> T): T? = (1..3).firstNotNullOfOrNull { runCatching(read).getOrNull() }
 
     private fun mergeCounts(
         first: Map<String, Int>,

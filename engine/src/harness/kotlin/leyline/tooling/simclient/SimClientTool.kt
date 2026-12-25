@@ -60,6 +60,8 @@ class SimClientRunner internal constructor(
     /** Test-only seam; production runs resolve the selected catalog. */
     private val cardRepositoryOverride: CardRepository? = null,
     private val rowRunnerOverride: ((SimClientRow) -> GameStats)? = null,
+    /** Test-only seam: wraps the log a driver writes to, so a test can hold or fail a game midway. */
+    private val gameLogOverride: ((SyntheticArtifactSink) -> SyntheticArtifactSink)? = null,
     /** Test-only seam: replaces the driver inside the row's timeout and failure handling. */
     private val gameOverride: ((MatchFlowHarness, MutableList<SnapshotDifference>) -> GameStats)? = null,
 ) {
@@ -142,6 +144,7 @@ class SimClientRunner internal constructor(
         val consoleFile = if (config.verbose) null else File(config.outDir, "${row.tag}.console.log")
         val consoleErrors = RowConsoleErrors()
         val table = AtomicReference<TableRecorder?>()
+        val driver = AtomicReference<SimClientDriver?>()
         val stats =
             SimClientLogging.withRowStdio(consoleFile, consoleErrors) {
                 val result =
@@ -158,12 +161,20 @@ class SimClientRunner internal constructor(
                                 opponentDeckOverlay = (row as? DeckSimClientRow)?.opponentOverlay,
                                 moreDeckOverlays = (row as? DeckSimClientRow)?.moreOverlays.orEmpty(),
                                 table = table,
+                                driver = driver,
                             ),
                         consoleErrors = consoleErrors,
                         createHarness = { createHarness(row, table) },
                         runGame = { harness, playerLog, aiTimeouts, differences ->
                             gameOverride?.invoke(harness, differences)
-                                ?: createDriver(row, harness, playerLog, aiTimeouts, differences, table).runOneGame()
+                                ?: createDriver(
+                                    row,
+                                    harness,
+                                    gameLogOverride?.invoke(playerLog) ?: playerLog,
+                                    aiTimeouts,
+                                    differences,
+                                    table,
+                                ).also(driver::set).runOneGame()
                         },
                     )
                 consoleErrors.addTo(result)
@@ -335,6 +346,7 @@ class SimClientRunner internal constructor(
                         run.table.get(),
                         timeoutMs,
                     ).copy(aiTimeoutsByDecision = aiTimeouts.counts(), snapshotDifferences = differences.toList())
+                        .withDriverState(run.driver.get())
                 future.cancel(true)
                 runCatching { harnessRef.get()?.shutdown() }
                 statsAtTimeout
@@ -343,6 +355,7 @@ class SimClientRunner internal constructor(
                 val statsAtException =
                     exceptionStats(harnessRef.get(), run.table.get(), (System.nanoTime() - t0) / 1_000_000, e)
                         .copy(aiTimeoutsByDecision = aiTimeouts.counts(), snapshotDifferences = differences.toList())
+                        .withDriverState(run.driver.get())
                 runCatching { harnessRef.get()?.shutdown() }
                 statsAtException
             } finally {
@@ -424,6 +437,9 @@ class SimClientRunner internal constructor(
             offerDiff = offerDiffSnapshot(harness),
         ).withIdentityLedger(harness)
     }
+
+    /** What the driver recorded before the game failed; [driver] is null when it failed earlier than that. */
+    private fun GameStats.withDriverState(driver: SimClientDriver?): GameStats = driver?.addRecordedState(this) ?: this
 
     /** A failed row still reports the identity outcomes and prompt option gaps its game reached, so strict runs see them. */
     private fun GameStats.withIdentityLedger(harness: MatchFlowHarness?): GameStats {
@@ -664,6 +680,7 @@ private data class TimedRunContext(
     val opponentDeckOverlay: DeckOverlayReport?,
     val moreDeckOverlays: List<DeckOverlayReport?>,
     val table: AtomicReference<TableRecorder?>,
+    val driver: AtomicReference<SimClientDriver?>,
 )
 
 internal fun isSimClientGameLogFile(file: File): Boolean = file.extension == "log" && !file.name.endsWith(".console.log")
