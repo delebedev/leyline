@@ -166,7 +166,8 @@ including the opponent's main phases and the seat's own stack objects.
   that step is Clear.
 - <a id="Priority.own-combat-spells-only"></a>**Priority.own-combat-spells-only.**
   *(provisional)* Grounded for the current option `Clear` with no transient
-  stop or hold, and no action by any player during the step: when casting spells
+  stop or hold, while no player has acted and no spell or ability, triggered
+  abilities included, has been on the stack during the step: when casting spells
   without a timing restriction is the only thing the seat could do besides pass
   and mana, the server `MUST NOT` send it an `ActionsAvailableReq` at its own
   beginning of combat.
