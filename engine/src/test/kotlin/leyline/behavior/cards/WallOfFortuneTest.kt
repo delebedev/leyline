@@ -5,8 +5,11 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.game.codes.DetailKeys
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
+import leyline.testkit.detailInt
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /** After a die is rolled, the player may use a permanent that rerolls dice, or keep the roll. */
 class WallOfFortuneTest :
@@ -50,7 +53,14 @@ class WallOfFortuneTest :
                 }
                 passUntil(maxPasses = 3) { game().stack.isEmpty } shouldBe true
 
+                val rows =
+                    allMessages
+                        .filter { it.hasGameStateMessage() }
+                        .flatMap { it.gameStateMessage.annotationsList }
+                        .filter { AnnotationType.DieRoll in it.typeList }
                 assertSoftly {
+                    // A rerolled die is one row, with the number the spell used.
+                    rows.map { it.detailInt(DetailKeys.RESULT) } shouldBe listOf(wall.netPower)
                     wall.isTapped shouldBe rerolls
                     human.numRollsThisTurn shouldBe if (rerolls) 2 else 1
                     wall.netPower shouldBeInRange 1..6

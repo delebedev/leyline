@@ -2,6 +2,7 @@ package leyline.mechanics.dieroll
 
 import com.google.common.eventbus.Subscribe
 import forge.game.event.GameEventDieResult
+import forge.game.player.PlayerView
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
@@ -124,5 +125,91 @@ class DieRollTest :
                 val before = messageSnapshot()
                 passUntil { annotationsSince(before).any { AnnotationType.DieRoll in it.typeList } } shouldBe true
             }
+        }
+
+        fun MatchFlowHarness.dieFrames(since: Int): List<List<AnnotationInfo>> =
+            gameStateMessagesSince(since)
+                .map { it.annotationsList }
+                .filter { frame -> frame.any { AnnotationType.DieRoll in it.typeList } }
+
+        // Fourteen cards left in hand make every total 15 or more, which scries.
+        // protocol: DieRoll.within-resolution
+        session(
+            "a roll whose outcome opens a prompt still follows its ResolutionStart",
+            puzzle =
+                puzzle(
+                    "Diviner's Portent;" + List(14) { "Island" }.joinToString(";"),
+                    List(4) { "Island" }.joinToString(";"),
+                ),
+        ) {
+            val before = messageSnapshot()
+            nextNumericInput(1)
+            castSpellByName("Diviner's Portent")
+            passUntil(maxPasses = 5) { dieFrames(before).isNotEmpty() } shouldBe true
+            val annotations = dieFrames(before).single()
+            val types = annotations.map { it.typeList.first() }
+            withClue(types) {
+                assertSoftly {
+                    annotations.annotation(AnnotationType.DieRoll).affectorId shouldBe
+                        annotations.annotation(AnnotationType.ResolutionStart).affectorId
+                    types.indexOf(AnnotationType.ResolutionStart) shouldBeLessThan types.indexOf(AnnotationType.DieRoll)
+                    (AnnotationType.ResolutionComplete in types) shouldBe false
+                }
+            }
+        }
+
+        session(
+            "a roll paid as a cost names the card",
+            puzzle = puzzle("", "Clay Golem;" + List(6) { "Mountain" }.joinToString(";")),
+        ) {
+            val golem = human.battlefield.iid("Clay Golem")
+            val before = messageSnapshot()
+            activateAbility("Clay Golem") shouldBe true
+            passUntil(maxPasses = 5) { dieFrames(before).isNotEmpty() } shouldBe true
+            val row = dieFrames(before).flatten().single { AnnotationType.DieRoll in it.typeList }
+            assertSoftly {
+                row.affectorId shouldBe golem
+                row.detailInt(DetailKeys.FACES) shouldBe 8
+            }
+        }
+
+        session(
+            "a mana ability's roll during another resolution names its own card",
+            fullControl = true,
+            forgeCatalog = true,
+            puzzle =
+                """
+                [metadata]
+                Name:Rolling to pay
+                Goal:Survive
+                Turns:6
+                Difficulty:Tutorial
+                Description:Pay a tax with a mana ability that rolls a die.
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Vexing Puzzlebox;Forest
+                humanlibrary=Forest;Forest;Forest;Forest;Forest
+                aibattlefield=Smothering Tithe
+                ailibrary=Forest;Forest;Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            val box = human.battlefield.iid("Vexing Puzzlebox")
+            holdNextOptionalAction()
+            passUntil(maxPasses = 40) { hasOptionalPayment() } shouldBe true
+            val before = messageSnapshot()
+            respondToOptionalPayment(pay = true)
+            passUntil(maxPasses = 5) { dieFrames(before).isNotEmpty() } shouldBe true
+            dieFrames(before).flatten().single { AnnotationType.DieRoll in it.typeList }.affectorId shouldBe box
+        }
+
+        session("a roll the rules ask for names nothing", puzzle = puzzle("Hill Giant", mountains)) {
+            val before = messageSnapshot()
+            game().fireEvent(GameEventDieResult(PlayerView.get(human), null, 6, 4, 4, false))
+            passUntil(maxPasses = 5) { dieFrames(before).isNotEmpty() } shouldBe true
+            val row = dieFrames(before).flatten().single { AnnotationType.DieRoll in it.typeList }
+            row.affectorId shouldBe 0
         }
     })

@@ -1434,6 +1434,8 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventDieResult) {
         val roller = bridge.seatOf(ev.roller()) ?: return
+        val source = ev.sa()?.hostCard
+        // A mana ability used to pay during a resolution rolls on its own account.
         val cause =
             bridge
                 .getGame()
@@ -1441,6 +1443,7 @@ class GameEventCollector(
                 ?.takeIf { it.isResolving }
                 ?.peek()
                 ?.spellAbility
+                ?.takeIf { source == null || it.hostCard?.id == source.id }
         frame.add(
             GameEvent.DieRolled(
                 rollerSeatId = roller,
@@ -1449,13 +1452,7 @@ class GameEventCollector(
                 result = ev.result(),
                 ignored = ev.ignored(),
                 abilityForgeId = cause?.takeUnless { it.isSpell }?.id ?: 0,
-                spellCardId = cause?.takeIf { it.isSpell }?.hostCard?.let { ForgeCardId(it.id) },
-                costCardId =
-                    ev
-                        .sa()
-                        ?.hostCard
-                        ?.takeIf { cause == null }
-                        ?.let { ForgeCardId(it.id) },
+                sourceCardId = (source?.id ?: cause?.hostCard?.id)?.let(::ForgeCardId),
             ),
         )
     }

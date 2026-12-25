@@ -2030,6 +2030,10 @@ Accepted, not decisions Leyline makes for the player:
     modifier changes only `Result`. A rerolled die has one row, with its new
     number.
   - Owner: `GameEventCollector`, `AnnotationPipeline`
+- **`compat`** — [Fields](annotations/DieRoll.md#fields), a roll outside a resolution
+  - Leyline: a roll paid as a cost or made by a mana ability names its card in
+    `affectorId`, and a roll the rules ask for names nothing.
+  - Owner: `GameEventCollector`, `AnnotationPipeline`
 
 #### DungeonStatus
 

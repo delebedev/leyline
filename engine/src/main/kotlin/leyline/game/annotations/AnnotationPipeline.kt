@@ -483,14 +483,14 @@ object AnnotationPipeline {
                     )
                 }
                 is GameEvent.CoinFlipped -> {
-                    val affector = ctx.stackAbilityIid(event.abilityForgeId, event.sourceCardId)
+                    val affector = randomResultAffector(ctx, event.abilityForgeId, event.sourceCardId)
                     addPayload(
                         affector,
                         AnnotationBuilder.coinFlip(InstanceId(affector), event.flipperSeatId, event.result),
                     )
                 }
                 is GameEvent.DieRolled -> {
-                    val affector = dieAffector(ctx, event)
+                    val affector = randomResultAffector(ctx, event.abilityForgeId, event.sourceCardId)
                     addPayload(affector, AnnotationBuilder.dieRoll(InstanceId(affector).takeIf { affector != 0 }, event))
                 }
                 is GameEvent.LifeChanged -> {
@@ -536,27 +536,31 @@ object AnnotationPipeline {
                 payloadsByAffector.remove(annotation.affectorId)?.let(ordered::addAll)
             }
         }
-        payloadsByAffector.values.forEach(ordered::addAll)
+        for ((affectorId, payload) in payloadsByAffector) {
+            // A prompt cut this frame, and its ResolutionStart is added later. The result still leads its outcome.
+            val outcome = if (payload.any(::isRandomResult)) ordered.indexOfFirst { it.affectorId == affectorId } else -1
+            ordered.addAll(if (outcome < 0) ordered.size else outcome, payload)
+        }
         ordered.addAll(unmatched)
         annotations.clear()
         annotations.addAll(ordered)
         return damageResiduals
     }
 
-    /** The resolving spell or ability, else the card whose cost asked for the roll, else nothing. */
-    private fun dieAffector(
+    /** Who rolled a die or flipped a coin: the ability, else the card, by its stack id while it is a spell. */
+    private fun randomResultAffector(
         ctx: AnnotationContext,
-        event: GameEvent.DieRolled,
-    ): Int =
-        event.abilityForgeId.takeIf { it != 0 }?.let { ctx.frameIds.triggerStackAbilityIid(it).value }
-            ?: event.spellCardId?.let { spell ->
-                ctx.transferResult
-                    ?.transfers
-                    ?.firstOrNull { it.srcZoneId == ZoneIds.STACK && it.forgeCardId == spell }
-                    ?.origId
-            }
-            ?: (event.spellCardId ?: event.costCardId)?.let { ctx.frameIds.cardIid(it).value }
-            ?: 0
+        abilityForgeId: Int,
+        sourceCardId: ForgeCardId?,
+    ): Int {
+        if (abilityForgeId != 0) return ctx.frameIds.triggerStackAbilityIid(abilityForgeId).value
+        val card = sourceCardId ?: return 0
+        return ctx.transferResult
+            ?.transfers
+            ?.firstOrNull { it.srcZoneId == ZoneIds.STACK && it.forgeCardId == card }
+            ?.origId
+            ?: ctx.frameIds.cardIid(card).value
+    }
 
     private fun phasingAffectorId(
         ctx: AnnotationContext,
