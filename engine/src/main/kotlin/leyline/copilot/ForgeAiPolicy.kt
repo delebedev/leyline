@@ -1343,7 +1343,8 @@ class ForgeAiPolicy(
 
     /**
      * The permanents already used for this payment, untapped until it is done. A rebuilt board only knows which are
-     * not offered: those that could have paid a symbol of [spell]'s whole cost, or of the remaining [cost], count as used.
+     * not offered: of those that could have paid a symbol of [spell]'s whole cost, or of the remaining [cost], as many
+     * count as used as symbols are paid, those that make no mana first.
      */
     private fun committedPermanents(
         msg: GREToClientMessage,
@@ -1360,16 +1361,20 @@ class ForgeAiPolicy(
             msg.payCostsReq.paymentActions.actionsList
                 .map { cardForInstance(it.instanceId) }
         val whole = CostAdjustment.adjust(spell.payCosts, spell, false).costMana?.getManaCostFor(spell) ?: cost
-        return battlefield.filterTo(mutableSetOf()) { card ->
-            card !in offered &&
-                (if (improvise) card.isArtifact else card.isCreature) &&
-                (
-                    whole.countX() > 0 ||
-                        listOf(whole, cost).any {
-                            ComputerUtilMana.getConvokeOrImproviseFromList(it, mutableListOf(card), improvise, !improvise).isNotEmpty()
-                        }
-                )
-        }
+        val couldHavePaid =
+            battlefield.filter { card ->
+                card !in offered &&
+                    (if (improvise) card.isArtifact else card.isCreature) &&
+                    (
+                        whole.countX() > 0 ||
+                            listOf(whole, cost).any {
+                                ComputerUtilMana.getConvokeOrImproviseFromList(it, mutableListOf(card), improvise, !improvise).isNotEmpty()
+                            }
+                    )
+            }
+        // How much an X adds to the whole cost is not known.
+        val paid = if (whole.countX() > 0) couldHavePaid.size else (whole.cmc - cost.cmc).coerceAtLeast(0)
+        return couldHavePaid.sortedBy { it.manaAbilities.size }.take(paid).toSet()
     }
 
     /** The spell being cast: the open payment's, or on a rebuilt board the one of the named card. */

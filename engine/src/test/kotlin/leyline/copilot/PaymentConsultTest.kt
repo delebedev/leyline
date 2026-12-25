@@ -454,6 +454,24 @@ class PaymentConsultTest :
             }
 
             session(
+                "The $source consult still counts a Treasure once artifacts have paid the generic mana",
+                forgeCatalog = true,
+                puzzle =
+                    board("Island;T:c_a_treasure_sac;Ornithopter;Ornithopter;Ornithopter", "Reverse Engineer", phase = "Main2"),
+            ) {
+                castSpellByName("Reverse Engineer").shouldBeTrue()
+                val ornithopters =
+                    human
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .filter { it.name == "Ornithopter" }
+                        .map(bridge::instanceId)
+                ornithopters.forEach { respondToMakePayment(it) }
+                deliver(consult(source, lastPayment()))
+                human.getZone(ZoneType.Hand).cards.count { it.name == "Reverse Engineer" } shouldBe 0
+            }
+
+            session(
                 "The $source consult cancels a spell Forge finds no way to pay for",
                 puzzle = board("Island;Island;" + List(5) { "Ornithopter" }.joinToString(";"), "Kappa Cannoneer"),
             ) {
