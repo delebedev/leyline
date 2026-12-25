@@ -27,8 +27,9 @@ import org.slf4j.LoggerFactory
  *    - Prepared-spell exile copy ([PreparedSpell.isCopy]) — TOKEN-piece-typed but
  *      represents a normal castable spell; resolve as its creature's spell face.
  *    - `card.copiedPermanent != null` — copy permanent uses source's grpId.
- *    - Source-linked token identity only when it names the live token; a granted
- *      ability can create a different token from its host's linked identity.
+ *    - Source-linked token identity with the live token's script, or with its name where
+ *      either side has no script; a granted ability can create a different token from its
+ *      host's linked identity.
  *    - Token-script or name fallback when the source mapping is absent or mismatched.
  * 3. Face-down alternate-state cards (Foretell / Disguise) — `card.name` is
  *    empty while face-down. Resolve via the Original state's name.
@@ -268,7 +269,7 @@ object GrpIdResolver {
             ?.tokenGrpIds
             ?.values
             ?.firstOrNull { script != null && cards.findTokenScript(it) == script }
-            ?: cards.tokenGrpIdForCard(sourceGrpId, card.name)
+            ?: cards.tokenGrpIdForCard(sourceGrpId, card.name)?.takeIf { script == null || cards.findTokenScript(it) == null }
     }
 
     private fun resolveByCardName(

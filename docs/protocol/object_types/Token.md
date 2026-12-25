@@ -54,6 +54,9 @@ on the Battlefield.
   (Battlefield).
 - <a id="Token.keeps-id"></a>**Token.keeps-id.** A token `MUST` keep its
   instance ID for as long as it stays on the Battlefield.
+- <a id="Token.definition-identity"></a>**Token.definition-identity.**
+  *(provisional)* Two tokens with different definitions `MUST` have different
+  `grpId` values, also when they share a name and come from one card.
 
 ## Open points
 

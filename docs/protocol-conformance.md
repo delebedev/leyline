@@ -36,6 +36,7 @@ Current contracts cover:
 | `mechanics-protocol/loyalty-oath-before-second-use` | Applying Oath earlier allows the count to rise to two on the same planeswalker and return to one after the next activation. |
 | `mechanics-protocol/llanowar-elves-mana` | Creature-source binding, activation and tap order, payment detail types, source and spell-consumer identity, accepted cast, exact payment and retirement counts. |
 | `mechanics-protocol/investigate-novice-inspector` | Trigger-source row introduction and retirement, token parent and source identity, resolution framing. |
+| `mechanics-protocol/same-name-tokens-wurmcoil-engine` | Two tokens that share a name and a parent carry different definitions. |
 | `mechanics-protocol/boast-usher-of-the-fallen` | Activation identity, exhaustion keys and remaining uses, token parent and source identity, resolution and ability retirement. |
 | `modal-warmup/shock-land-temple-garden` | Optional prompt source and incoming identity, life payment, land-entry identity and replacement-row retirement. |
 | `modal-warmup/pay-three-life-land-shatterskull` | A land entry that costs 3 life asks for 3 life, and the payment names the same replacement identity. |
@@ -181,7 +182,7 @@ are separate lists even though both use the persistent lane. A later frame may
 continue in the same message without reusing an already selected wire entry.
 Multiple types on one annotation share that entry’s position.
 An event matches `type`, optional `lane` and `op`, exact detail `keys`, typed
-`fields`, positive `present` selectors, `equals` references to earlier events, and
+`fields`, positive `present` selectors, `equals` and `differs` references to earlier events, and
 `contains` references whose value must appear in the selected list. `sameRow` relates persistent
 row introduction and deletion. Field selectors support protobuf `raw` fields,
 normalized `details`, `detailTypes`, identities, array indices, and `length`.

@@ -140,6 +140,20 @@ class ProtocolContractTest :
             shouldThrow<AssertionError> { contract.verify(listOf(withRow(8, 7))) }
         }
 
+        test("a differs reference rejects the same value and an absent one") {
+            val source = start.toBuilder().setAffectorId(7).build()
+            val contract =
+                ProtocolContract.parse(
+                    contractText.replace("fields: {details.damage: [3]}", "differs: {affectorId: start.affectorId}"),
+                )
+
+            fun withAffector(id: Int) = listOf(frame(source, damage.toBuilder().setAffectorId(id).build()))
+            contract.verify(withAffector(8))
+            shouldThrow<AssertionError> { contract.verify(withAffector(7)) }
+            val absent = contractText.replace("fields: {details.damage: [3]}", "differs: {affectorId: start.details.none}")
+            shouldThrow<AssertionError> { ProtocolContract.parse(absent).verify(withAffector(8)) }
+        }
+
         test("co-occurrence and order are required within each frame") {
             val contract = ProtocolContract.parse(contractText)
             contract.verify(listOf(frame(start, damage)))

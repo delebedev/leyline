@@ -65,6 +65,21 @@ class GrpIdResolverTest :
             }
         }
 
+        test("a granted ability's token is not taken for its host's own token of the same name") {
+            GameBootstrap.initializeCardDatabase(quiet = true)
+            val repo = ForgeCardRepository.open()
+            // Elemental Mastery makes Young Pyromancer the host; its own Elemental has no haste.
+            val host = Card(1, null, null)
+            host.name = "Young Pyromancer"
+            val elemental = Card(2, null, null)
+            elemental.name = "Elemental Token"
+            elemental.setImageKey(ImageKeys.TOKEN_PREFIX + "r_1_1_elemental_haste")
+            elemental.setGamePieceType(GamePieceType.TOKEN)
+            elemental.tokenSpawningAbility = SpellAbility.EmptySa(host)
+
+            repo.findTokenScript(GrpIdResolver.resolve(elemental, repo)) shouldBe "r_1_1_elemental_haste"
+        }
+
         test("resolves copy tokens whose copied permanent is also a token") {
             val repo = InMemoryCardRepository()
             repo.register(104161, "Rabbit")

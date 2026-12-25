@@ -1,0 +1,18 @@
+[metadata]
+Name:Token Pictures
+Goal:Win
+Turns:5
+Difficulty:Easy
+Description:Tap Wall of Kelp for a Kelp token, which was never printed and shows its name. Cast Stingerquill Charm for a Cadet, a token that several cards make. Cast Gorilla Tactics for a Gorilla token.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+removesummoningsickness=true
+
+humanhand=Stingerquill Charm;Gorilla Tactics
+humanbattlefield=Wall of Kelp;Island;Island;Swamp;Mountain;Forest;Forest
+humanlibrary=Island;Island;Island;Island
+ailibrary=Swamp;Swamp;Swamp;Swamp
