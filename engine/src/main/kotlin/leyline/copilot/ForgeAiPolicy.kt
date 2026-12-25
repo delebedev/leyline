@@ -27,6 +27,7 @@ import forge.game.cost.CostRemoveCounter
 import forge.game.cost.CostReturn
 import forge.game.cost.CostSacrifice
 import forge.game.cost.CostTapType
+import forge.game.mana.ManaConversionMatrix
 import forge.game.phase.PhaseType
 import forge.game.player.Player
 import forge.game.player.PlayerActionConfirmMode
@@ -1582,7 +1583,11 @@ class ForgeAiPolicy(
         // The fixed slot is shared, so nested consults only add/remove at depth 0.
         var result: T? = null
         var threw: Throwable? = null
-        if (askAiDepth == 0) seatPlayer.addController(Long.MAX_VALUE, seatPlayer, aiController, false)
+        // Forge applies mana conversions to a payment only while no player is named as controlling the payer.
+        val pool = seatPlayer.manaPool
+        val conversion = ManaConversionMatrix().apply { restoreColorReplacements() }
+        conversion.applyCardMatrix(pool)
+        if (askAiDepth == 0) seatPlayer.addController(Long.MAX_VALUE, null, aiController, false)
         asked = true
         askAiDepth += 1
         try {
@@ -1591,7 +1596,11 @@ class ForgeAiPolicy(
             threw = t
         } finally {
             askAiDepth -= 1
-            if (askAiDepth == 0) seatPlayer.removeController(Long.MAX_VALUE, false)
+            if (askAiDepth == 0) {
+                seatPlayer.removeController(Long.MAX_VALUE, false)
+                pool.restoreColorReplacements()
+                pool.applyCardMatrix(conversion)
+            }
         }
         val failure = threw
         if (failure != null) {

@@ -1,6 +1,5 @@
 package leyline.copilot
 
-import forge.ai.ComputerUtilMana
 import forge.game.player.Player
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -163,22 +162,23 @@ class ExilePlayConsultTest :
 
         session(
             "Mana of any type pays for an offered cast that this board could not pay for otherwise",
-            puzzle = board("Raging Goblin", "Mountain;Mountain", "Forest", exile = "Grizzly Bears;Craw Wurm"),
+            puzzle = board("Craw Wurm", "Mountain;Mountain", "Forest", exile = "Grizzly Bears;Craw Wurm"),
+            fullControl = true,
         ) {
             val bears = human.exile.iid("Grizzly Bears")
             val wurm = human.exile.iid("Craw Wurm")
 
-            fun payable(player: Player): List<String> =
-                player
-                    .getZone(ZoneType.Exile)
-                    .cards
-                    .filter { card -> getAllCastableAbilities(card, player).any { ComputerUtilMana.canPayManaCost(it, player, 0, false) } }
-                    .map { it.name }
+            val affordable = offer(bears, ManaColor.Generic to 1, ManaColor.Green_afc9 to 1)
+            val tooExpensive = offer(wurm, ManaColor.Generic to 4, ManaColor.Green_afc9 to 2)
+            val prompt = lastOffers().toBuilder().apply { actionsAvailableReqBuilder.addActions(affordable) }.build()
 
-            rebuilt(
-                offer(bears, ManaColor.Generic to 1, ManaColor.Green_afc9 to 1),
-                offer(wurm, ManaColor.Generic to 4, ManaColor.Green_afc9 to 2),
-            ) { player, report -> payable(player) to lost(report) } shouldBe (listOf("Grizzly Bears") to listOf(wurm))
+            assertSoftly {
+                rebuilt(affordable, tooExpensive) { _, report -> lost(report) } shouldBe listOf(wurm)
+                SnapshotConsult
+                    .consult(state(), prompt, 1, bridge.cardRepository)
+                    .proposal.card
+                    ?.instanceId shouldBe bears
+            }
         }
 
         session(

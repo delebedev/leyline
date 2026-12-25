@@ -1,11 +1,11 @@
 package leyline.copilot
 
-import forge.ai.ComputerUtilMana
 import forge.card.GamePieceType
 import forge.game.card.Card
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
+import leyline.bridge.ActionManaCosts
 import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.types.ManaColorMapping
 import leyline.game.data.KeywordAbilityIds
@@ -134,7 +134,7 @@ internal object SnapshotExilePlays {
                 CastDisplayCost.requirements(it, player, null).manaSignature() == offer.manaCostList.manaSignature()
         }
 
-    private fun isPayable(cast: SpellAbility): Boolean = ComputerUtilMana.canPayManaCost(cast, cast.activatingPlayer, 0, false)
+    private fun isPayable(cast: SpellAbility): Boolean = ActionManaCosts.canPayManaCost(cast, cast.activatingPlayer)
 
     /**
      * The cost to pay in place of the printed one. Airbend's is known; another is taken from the offer, which shows
