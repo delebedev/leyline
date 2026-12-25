@@ -1566,7 +1566,7 @@ that is not free. An unanswered request declines every optional cost.
     counters than it still owes.
   - Owner: `CostDecision`
 - **`partial`** — [PayCostsReq.resolving-optional](prompts/PayCostsReq.md#PayCostsReq.resolving-optional),
-  [PayCostsReq.resolving-no-yes-no](prompts/PayCostsReq.md#PayCostsReq.resolving-no-yes-no), mixed and announced costs of "you may pay" triggers
+  [PayCostsReq.resolving-no-yes-no](prompts/PayCostsReq.md#PayCostsReq.resolving-no-yes-no), mixed and announced costs of "you may pay" triggers, and triggers another player decides
   - Contract: an optional mana payment while an ability resolves ("unless
     pays", "you may pay", ward) is a mana-payment `PayCostsReq` with prompt
     `11` and `allowCancel=Continue`, with no yes-or-no question first.
@@ -1578,7 +1578,11 @@ that is not free. An unanswered request declines every optional cost.
     asks whether to pay with an `OptionalActionMessage`, then the amount,
     then sends the request. A trigger whose cost adds another part to the
     mana ("pay {1} and sacrifice an artifact") still asks with an
-    `OptionalActionMessage` and pays the mana by auto-tapping.
+    `OptionalActionMessage` and pays the mana by auto-tapping. When a
+    player other than the trigger's controller decides (Dance of the Dead
+    on a creature an opponent controls), that player gets the
+    `OptionalActionMessage` and the controller then gets the request, as
+    Forge charges the controller.
   - Owner: `CostPaymentCoordinator`, `PlayerController.applyManaToCost`, `PlayerController.confirmTrigger`
 
 #### SearchFromGroupsReq

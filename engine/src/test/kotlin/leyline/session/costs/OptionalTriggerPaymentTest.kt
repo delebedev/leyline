@@ -23,6 +23,7 @@ class OptionalTriggerPaymentTest :
         fun board(
             battlefield: String,
             hand: String,
+            graveyard: String = "",
         ) = """
             [metadata]
             Name:Optional trigger payment
@@ -36,6 +37,7 @@ class OptionalTriggerPaymentTest :
             removesummoningsickness=true
             humanhand=$hand
             humanbattlefield=$battlefield
+            humangraveyard=$graveyard
             humanlibrary=Island;Island;Island
             ailibrary=Island;Island;Island
             """.trimIndent()
@@ -100,6 +102,15 @@ class OptionalTriggerPaymentTest :
                 payments().size shouldBe 1
                 noYesNo()
             }
+        }
+
+        session(
+            "only mana that can pay is offered",
+            puzzle = board("Syndic of Tithes;Mountain;Swamp;Island;Cavern of Souls", "Raging Goblin"),
+        ) {
+            castForPayment("Raging Goblin")
+                .payCostsReq.paymentActions.actionsList
+                .map { it.instanceId } shouldBe listOf(human.battlefield.iid("Swamp"))
         }
 
         session("extort is declined with nothing paid and nothing asked again", puzzle = extort) {
@@ -180,6 +191,67 @@ class OptionalTriggerPaymentTest :
                     payments().size shouldBe 1
                     noYesNo()
                 }
+            }
+        }
+
+        session(
+            "the triggering creature can make the mana for its own payment",
+            puzzle = board("Syndic of Tithes;Cryptolith Rite;Mountain", "Raging Goblin"),
+        ) {
+            val offer = castForPayment("Raging Goblin")
+            val syndic = human.battlefield.iid("Syndic of Tithes")
+            respondToActivateMana(
+                offer.payCostsReq.paymentActions.actionsList
+                    .single { it.instanceId == syndic },
+                ManaColor.White_afc9,
+            )
+            passUntilResolved()
+            assertSoftly {
+                tapped() shouldContainExactlyInAnyOrder listOf("Mountain", "Syndic of Tithes")
+                ai.life shouldBe 19
+                human.life shouldBe 21
+            }
+        }
+
+        session(
+            "an {X} the card computes is asked by the payment alone",
+            puzzle = board("Mountain;Mountain;Mountain", "", graveyard = "Tomakul Phoenix"),
+            fullControl = true,
+        ) {
+            holdNextOptionalAction()
+            val offer = reachPayment()
+            offer.prompt.parametersList
+                .single { it.parameterName == "Cost" }
+                .stringValue shouldBe "o2oR"
+            respondToOptionalPayment(pay = true)
+            passUntil(maxPasses = 5) { game().stack.isEmpty }.shouldBeTrue()
+            assertSoftly {
+                tapped().size shouldBe 3
+                human.battlefield
+                    .card("Tomakul Phoenix")
+                    .isCreature
+                    .shouldBeTrue()
+                payments().size shouldBe 1
+                noYesNo()
+            }
+        }
+
+        session(
+            "mana with a sacrifice is asked as a yes or no",
+            puzzle = board("Dreamshaper Shaman;Mountain;Mountain;Mountain;Grizzly Bears", ""),
+            fullControl = true,
+        ) {
+            holdNextOptionalAction()
+            passUntil(maxPasses = 20) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            hasOptionalPayment() shouldBe false
+            respondToOptionalAction(accept = false)
+            assertSoftly {
+                payments().shouldBeEmpty()
+                tapped().shouldBeEmpty()
+                human.battlefield
+                    .card("Grizzly Bears")
+                    .isCreature
+                    .shouldBeTrue()
             }
         }
 

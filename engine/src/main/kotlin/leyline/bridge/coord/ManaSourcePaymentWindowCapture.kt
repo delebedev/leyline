@@ -1,6 +1,7 @@
 package leyline.bridge.coord
 
 import forge.ai.ComputerUtilMana
+import forge.card.mana.ManaAtom
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
 import forge.game.card.Card
@@ -201,9 +202,23 @@ internal class ManaSourcePaymentWindowCapture(
         val paymentSourceIds = handlesByOption.values.mapTo(selectedIds.toMutableSet()) { ForgeCardId(it.id) }
         // A permanent can make mana for its own optional payment; a spell being cast cannot.
         val spell = source.takeIf { kind != ManaSourcePaymentKind.OptionalPayment }
-        val offered = manaPayment?.let { (_, player) -> manaAbilities(player, paymentSourceIds + listOfNotNull(spell)) }.orEmpty()
         val plan =
             manaPayment?.takeIf { !cost.isNoCost }?.let { (ability, player) -> autoTapSolution(ability, player, costBeforePool) }
+        val planned =
+            plan
+                ?.autoTapActionsList
+                .orEmpty()
+                .map { it.instanceId }
+                .toSet()
+        val offered =
+            manaPayment
+                ?.let { (ability, player) ->
+                    val abilities = manaAbilities(player, paymentSourceIds + listOfNotNull(spell))
+                    if (kind != ManaSourcePaymentKind.OptionalPayment || cost.isNoCost) return@let abilities
+                    // Forge's plan can also tap a land to pay for another source's mana ability.
+                    val pays = canHelpPay(cost, ability, player)
+                    abilities.filter { (offer, mana) -> offer.action.instanceId in planned || pays(mana) }
+                }.orEmpty()
         val value =
             ManaSourcePaymentWindowValue(
                 kind = kind,
@@ -254,6 +269,21 @@ internal class ManaSourcePaymentWindowCapture(
         // Test payment: Forge refunds a full payment itself and leaves a partial one to the caller.
         if (!pool.payManaCostFromPool(toPay, ability, true, spent)) pool.refundMana(spent)
         return toPay.toManaCost()
+    }
+
+    /** Forge's test, as its own payment prompt applies it, for a mana ability whose mana [ability]'s [cost] can use. */
+    private fun canHelpPay(
+        cost: ManaCost,
+        ability: SpellAbility,
+        payer: Player,
+    ): (SpellAbility) -> Boolean {
+        val toPay = ManaCostBeingPaid(cost)
+        val usable =
+            (ManaAtom.MANATYPES.map { it.toInt() } + ManaAtom.GENERIC)
+                .filter { toPay.isAnyPartPayableWith(it.toByte(), payer.manaPool) }
+                .fold(0) { colors, color -> colors or color }
+                .toByte()
+        return { mana -> mana.isManaAbilityFor(ability, usable) }
     }
 
     private fun wireCost(cost: ManaCost): List<Pair<List<ManaColor>, Int>> =

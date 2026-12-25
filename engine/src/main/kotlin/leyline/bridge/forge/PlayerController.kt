@@ -926,14 +926,22 @@ class PlayerController(
      * "You may pay {N}. If you do, Y" with the mana as the trigger's own cost: Forge pays it next, and
      * [applyManaToCost] asks for that payment, so it is the one question. A cost whose amount the player
      * announces ({X}, "up to three times") is agreed to first, as the amount is asked before the payment.
+     * An {X} the card computes is asked by the payment, unless it leaves nothing to pay.
      */
     private fun asksByItsOwnManaPayment(wrapper: WrappedAbility): Boolean {
         val effect = wrapper.wrappedAbility
         return wrapper.decider == player &&
             effect.activatingPlayer == player &&
             !effect.hasParam("Announce") &&
-            !effect.payCosts.hasXInAnyCostPart() &&
-            optionalManaCostTrigger(effect) != null
+            optionalManaCostTrigger(effect) != null &&
+            (!effect.payCosts.hasXInAnyCostPart() || asksForComputedX(effect))
+    }
+
+    /** Whether [effect]'s {X} is computed by its card, as Forge decides when it pays, and leaves mana to pay. */
+    private fun asksForComputedX(effect: SpellAbility): Boolean {
+        val x = effect.getParamOrDefault("XAlternative", effect.getSVar("X"))
+        if (x.isEmpty() || x == "Count\$xPaid") return false
+        return !effect.payCosts.costMana.mana.isZero || AbilityUtils.calculateAmount(effect.hostCard, x, effect) > 0
     }
 
     /** The stack ID of the resolving trigger [sa] when its own cost is mana alone and its player may decline it. */
@@ -989,8 +997,7 @@ class PlayerController(
 
         // A part of the cast or activation's own cost was committed with that action. The
         // part may be an adjusted copy, so the payment of the ability's own cost also counts.
-        val ownPayment = activeCost?.payment?.ability === sa && activeCost.payment.cost === sa.payCosts
-        if (costPart != null && (ownPayment || sa.payCosts?.costParts?.any { it === costPart } == true)) {
+        if (costPart != null && (isPayingOwnCost(sa) || sa.payCosts?.costParts?.any { it === costPart } == true)) {
             return acceptCommittedCost(question, sa)
         }
 
