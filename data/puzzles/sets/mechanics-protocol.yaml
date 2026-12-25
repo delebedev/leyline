@@ -190,12 +190,12 @@ scenarios:
             - stack_empty: true
   - id: die-roll-farideh-fireball
     puzzle: farideh-fireball-die-roll
-    run: cast Farideh's Fireball at Hill Giant and resolve its d20 roll
+    run: cast Farideh's Fireball at Grizzly Bears and resolve its d20 roll
     expect: the opponent loses 2 life and the roll is published before its outcome
     steps:
       - cast: Farideh's Fireball
       - targets:
-          - { side: opponent, zone: battlefield, card: Hill Giant }
+          - { side: opponent, zone: battlefield, card: Grizzly Bears }
       - resolve_stack: {}
       - expect:
           all:

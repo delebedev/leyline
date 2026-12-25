@@ -3,10 +3,10 @@ description: The monarch's title, marker and emblem move between players with co
 scenarios:
   - id: monarch-changes-hands
     puzzle: monarch-changes-hands
-    run: cast Palace Sentinels, lose the title to Phantom Warrior, then attack with Phantom Warrior to take it back
+    run: cast Emberwilde Captain, lose the title to Phantom Warrior, then attack with Phantom Warrior to take it back
     expect: each monarch draws at their end step and the title moves to the opponent and back
     steps:
-      - cast: Palace Sentinels
+      - cast: Emberwilde Captain
       - resolve_stack: {}
       - pass_until: { prompt: DeclareAttackersReq, max_passes: 40 }
       - attack: { cards: [Phantom Warrior] }
