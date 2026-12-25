@@ -8,11 +8,8 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
-import leyline.game.snapshot.GsmSnapshot
-import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
-import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 
 class CommanderConsultTest :
     SessionTest({
@@ -31,11 +28,6 @@ class CommanderConsultTest :
             aibattlefield=Mountain;Mountain
             ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
             """.trimIndent()
-
-        fun MatchFlowHarness.state(): GameStateMessage =
-            StateMapper
-                .buildFromSnapshot(GsmSnapshot.capture(game(), bridge, "consult", 0), 0, "consult", bridge, viewingSeatId = 1)
-                .gsm
 
         for ((casts, lands, intent) in listOf(
             Triple(0, 2, "cast"),
