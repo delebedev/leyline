@@ -33,10 +33,7 @@ internal object SplitCastActions {
             val abilityIndex = castable.indexOfFirst { it.cardStateName == state && it.alternativeCost == null }
             val sa = castable.getOrNull(abilityIndex) ?: continue
             val faceName = card.getState(state)?.name ?: continue
-            val faceGrpId =
-                cardRepository.findLinkedFaces(parentGrpId).singleOrNull {
-                    cardRepository.findNameByGrpId(it) == faceName
-                } ?: continue
+            val faceGrpId = cardRepository.findLinkedFaceByName(parentGrpId, faceName) ?: continue
             emit(sa, abilityIndex, faceGrpId, player, instanceId, inactiveActions, accounting, onActive)
         }
         val fusedIndex = castable.indexOfFirst { it.isKeyword(Keyword.FUSE) }

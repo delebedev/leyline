@@ -1,0 +1,53 @@
+# protocol: Prepared.copy-detail, Prepared.copy-parent, Prepared.lose-on-cast
+name: Prudent Fateseer's prepared copy keeps its spell face from exile to the stack
+scenario: {suite: mechanics-protocol, id: prepared-prudent-fateseer}
+frames:
+  - id: prepared
+    events:
+      - id: entered
+        type: ZoneTransfer
+        lane: transient
+        where: {fields: {details.category: [Resolve]}}
+        keys: [zone_src, zone_dest, category]
+        fields: {details.category: [Resolve], details.zone_src: [27], details.zone_dest: [28]}
+      - id: designation
+        type: Designation
+        lane: persistent
+        op: create
+        where: {fields: {details.DesignationType: [24]}}
+        fields: {details.DesignationType: [24]}
+        equals: {affectorId: 'entered.affectedIds[0]', 'affectedIds[0]': 'entered.affectedIds[0]'}
+      - id: copy
+        type: Card
+        lane: object
+        where: {equals: {affectorId: 'designation.details.PreparedCopyZcid[0]'}}
+        fields: {raw.zoneId: 29, raw.isCopy: true, 'raw.cardTypes[0]': Sorcery}
+        present: [raw.grpId]
+        equals: {affectorId: 'designation.details.PreparedCopyZcid[0]', raw.parentId: 'entered.affectedIds[0]'}
+  - id: cast
+    events:
+      - id: reallocated
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {'details.orig_id[0]': copy.affectorId}}
+        keys: [orig_id, new_id]
+        equals: {'details.orig_id[0]': copy.affectorId, 'affectedIds[0]': copy.affectorId}
+      - id: cast
+        type: ZoneTransfer
+        lane: transient
+        keys: [zone_src, zone_dest, category]
+        fields: {details.category: [CastSpell], details.zone_src: [29], details.zone_dest: [27]}
+        equals: {'affectedIds[0]': 'reallocated.details.new_id[0]'}
+      - id: spell
+        type: Card
+        lane: object
+        where: {equals: {affectorId: 'cast.affectedIds[0]'}}
+        fields: {raw.zoneId: 27}
+        equals: {affectorId: 'cast.affectedIds[0]', raw.grpId: copy.raw.grpId}
+  - id: unprepared
+    events:
+      - id: lost
+        type: LoseDesignation
+        lane: transient
+        fields: {details.DesignationType: [24]}
+        equals: {affectorId: 'entered.affectedIds[0]'}

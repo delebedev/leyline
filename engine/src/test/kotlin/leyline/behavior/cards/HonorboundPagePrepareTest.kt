@@ -64,6 +64,19 @@ private val TWO_PREPARED_PUZZLE =
     ailibrary=Forest;Forest;Forest;Forest
     """.trimIndent()
 
+private val SHARED_PREPARE_SPELL_PUZZLE =
+    """
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=Prudent Fateseer;Fatehold Chronologist
+    humanbattlefield=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+    humanlibrary=Island;Island;Island;Island;Island;Island
+    ailibrary=Mountain;Mountain;Mountain
+    """.trimIndent()
+
 private val PREPARED_LOSER_PUZZLE =
     """
     [metadata]
@@ -114,7 +127,8 @@ private fun List<GREToClientMessage>.preparedDesignations(): List<AnnotationInfo
  *   the exile copy.
  * - Exile copy projects as `GameObjectType_Card` (not Token) with
  *   `isCopy=true`, `parentId` pointing back at the prepared creature, and
- *   `grpId` resolved to the prepare-spell face's id via name lookup.
+ *   `grpId` resolved to the prepare-spell face linked to that creature, with
+ *   name lookup only as a fallback.
  * - Cast-from-exile is offered as a normal `Cast` action and resolves through
  *   `GrpIdResolver.resolve` without tripping the strict-mode token-grpId
  *   guard — Forge reallocates the copy's `Card.id` on the exile→stack
@@ -169,8 +183,8 @@ class HonorboundPagePrepareTest :
             }
 
             // Exile copy GameObjectInfo: rendered as Card (not Token), parented back
-            // to the source creature, isCopy=true, grpId resolved by name to the
-            // prepare-spell face — bypasses the engine-spawned-token grpId path.
+            // to the source creature, isCopy=true, grpId resolved to the
+            // creature's own prepare-spell face — bypasses the engine-spawned-token grpId path.
             val copyObj = allMessages.firstGameObjectByIid(copyIid)
             copyObj.shouldNotBeNull()
             assertSoftly {
@@ -184,6 +198,32 @@ class HonorboundPagePrepareTest :
                 // reserved for engine-spawned tokens (e.g. Krenko goblins).
                 copyObj.objectSourceGrpId shouldBe 0
             }
+        }
+
+        session(
+            "a prepare spell shared by several creatures keeps its own creature's face in exile and on the stack",
+            puzzle = SHARED_PREPARE_SPELL_PUZZLE,
+        ) {
+            val repo = bridge.cardRepository
+
+            fun face(creature: String): Int = repo.findLinkedFaceByName(repo.findGrpIdByName(creature)!!, "Peer Review")!!
+
+            face("Prudent Fateseer") shouldNotBe face("Fatehold Chronologist")
+            listOf("Prudent Fateseer", "Fatehold Chronologist").forEach { creature ->
+                castSpellByName(creature).shouldBeTrue()
+                passUntilResolved()
+                val copy = accumulator.objects.values.single { it.parentId == human.battlefield.iid(creature) }
+                assertSoftly {
+                    copy.zoneId shouldBe ZoneIds.EXILE
+                    // protocol: Prepared.copy-parent
+                    copy.grpId shouldBe face(creature)
+                }
+            }
+
+            castSpellByName("Peer Review", zone = ZoneType.Exile).shouldBeTrue()
+            accumulator.objects.values
+                .single { it.zoneId == ZoneIds.STACK }
+                .grpId shouldBe face("Prudent Fateseer")
         }
 
         session(
@@ -208,7 +248,7 @@ class HonorboundPagePrepareTest :
         }
 
         session(
-            "GrpIdResolver.resolve on prepared copy returns by-name grpId, not 0",
+            "GrpIdResolver.resolve on prepared copy returns the creature's linked face, not 0",
             puzzleFile = "data/puzzles/honorbound-page-prepare.pzl",
         ) {
             castSpellByName("Honorbound Page")
@@ -219,26 +259,24 @@ class HonorboundPagePrepareTest :
             val copyIid = human.exile.iid("Forum's Favor")
             val grpId = bridge.resolveGrpId(copy, copyIid)
             grpId shouldNotBe 0
-            // Same value the cardRepository would resolve via name lookup.
+            // One creature carries this spell, so the name finds the same face.
             grpId shouldBe bridge.cardRepository.findGrpIdByName("Forum's Favor")
         }
 
         session(
-            "Cast-from-exile: action accepted + resolveGrpId by name (no strict-mode crash)",
+            "Cast-from-exile: action accepted and the stack copy resolves to a face",
             puzzleFile = "data/puzzles/honorbound-page-prepare.pzl",
         ) {
             castSpellByName("Honorbound Page")
             passUntilResolved()
 
             // Forge reallocates the exile copy's `Card.id` between the resolve that
-            // creates it and the cast that puts it on the stack. The previous
-            // implementation went through `resolveGrpId`'s token path on the stack
-            // form and crashed with `[strict] token grpId=0`. State-based detection
-            // routes both forms through name lookup instead.
+            // creates it and the cast that puts it on the stack. State-based detection
+            // resolves both forms as the creature's linked spell face, so the stack
+            // form never reaches the strict token path.
             val cast = castSpellByName("Forum's Favor", zone = ZoneType.Exile)
             cast shouldBe true
-            // No exception thrown means resolveGrpId succeeded by name on the new
-            // stack-form Card.id — the previously crashing path is now exercised.
+            // Strict mode throws if the stack form resolves to 0.
         }
 
         session(
@@ -495,7 +533,13 @@ class HonorboundPagePrepareTest :
                     .filter { it.zoneId == ZoneIds.STACK && it.grpId in copyGrpIds }
                     .map { it.instanceId }
                     .distinct()
-            stackIds shouldHaveSize 1
+            val repo = bridge.cardRepository
+            val face = repo.findLinkedFaceByName(repo.findGrpIdByName("Emeritus of Ideation")!!, "Ancestral Recall")
+            assertSoftly {
+                face shouldNotBe repo.findGrpIdByName("Ancestral Recall")
+                copyGrpIds shouldBe setOf(face)
+                stackIds shouldHaveSize 1
+            }
             val stackId = stackIds.single()
             val annotations = states.flatMap { it.annotationsList }
 

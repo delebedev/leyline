@@ -28,8 +28,8 @@ import leyline.game.data.CardRepository
  *    shape diverges from the Forge piece-type classification.
  *
  * This module concentrates the "Forge says X, protocol means Y" reasoning into
- * one place. Consumers ([SnapshotCapture], [GrpIdResolver]) each call one
- * function instead of repeating the state-name guards inline.
+ * one place. Consumers (`SnapshotCapture`, `GrpIdResolver`,
+ * `GameEventCollector`) each call one function instead of repeating the state-name guards inline.
  *
  * ## Generalization
  *
@@ -73,22 +73,25 @@ object PreparedSpell {
             card.currentState?.stateName == CardStateName.PreparedSpell
 
     /**
-     * Resolve a prepared-spell copy's grpId by name lookup against [cards].
-     * Returns null when [card] is not a prepared copy or the name doesn't appear
-     * in the card repository.
+     * Resolve a prepared-spell copy's grpId against [cards]. Returns null when
+     * [card] is not a prepared copy or the face is not in the card repository.
      *
-     * The fallback chain (`findGrpIdByName ?: findGrpIdByNameAnyFace`) mirrors
-     * the standard non-token branch in [GrpIdResolver]. The duplication is
-     * intentional: this branch must run before the token-spawning-ability path
-     * because prepared copies are `gamePieceType==TOKEN` but the standard chain
-     * would crash on them.
+     * Several creatures can share one prepare spell (Peer Review is on three),
+     * so the spell's name alone does not identify the face. The copy keeps the
+     * creature as its Original state, and that parent's own face is the answer.
+     * The name lookup remains for repositories without linked faces.
      */
     fun resolveCopyGrpId(
         card: Card,
         cards: CardRepository,
     ): Int? {
         if (!isCopy(card)) return null
-        return cards.findGrpIdByName(card.name)
+        return card
+            .getOriginalState(CardStateName.Original)
+            ?.name
+            ?.let(cards::findGrpIdByName)
+            ?.let { cards.findLinkedFaceByName(it, card.name) }
+            ?: cards.findGrpIdByName(card.name)
             ?: cards.findGrpIdByNameAnyFace(card.name)
     }
 }

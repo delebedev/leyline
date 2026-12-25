@@ -73,6 +73,7 @@ Current contracts cover:
 | `mechanics-protocol/tireless-provisioner-landfall` | A trigger that chooses while it resolves keeps one stack object: its choice request names it and no second Ability object is created before it resolves. |
 | `mechanics-protocol/three-trigger-order` | The trigger-order request fields (outer prompt `23`, `TriggeredAbility`/`Stacking`, `Dynamic`, instance IDs, `minSel` 1, `maxSel` 3), and one request when the automatic answer orders the abilities. |
 | `selection-cardinality/discard-unless-type-refused` | One hand selection with `minSel` 1 and `maxSel` 2 for a discard-unless-type effect, the same selection asked again after a refused answer, and one discard. |
+| `mechanics-protocol/prepared-prudent-fateseer` | A prepared copy whose spell other creatures also carry: the designation names it, its parent is the prepared creature, its spell face is known in exile and the same on the stack, and the cast ends the designation. |
 | `mechanics-protocol/ward-tax` | Ward trigger identity, source-row lifetime, and no premature ability retirement. |
 | `storied/no-story-control` | Balin, Loremaster's discard then draw: every `Discard` transfer precedes the first `Draw` transfer in the same message. |
 | `mechanics-warmup/shuffle-self-and-redraw` | Gandalf, Wandering Wizard's shuffle then draw: the `Put` into the library, the `Shuffle` that retires its ID, and the draws, in that order inside one resolution. |

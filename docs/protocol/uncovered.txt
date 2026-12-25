@@ -363,8 +363,6 @@ Plotted.no-detail
 Plotted.persistent-on-exile
 PowerUp.accepted
 PowerUp.exhausted
-Prepared.copy-detail
-Prepared.lose-on-cast
 Priority.no-untap-request
 Priority.resting-clear
 Priority.settings-accumulated
