@@ -5,6 +5,7 @@ import forge.card.GamePieceType
 import forge.game.ability.SpellAbilityEffect
 import forge.game.card.Card
 import forge.game.card.CardFactory
+import forge.game.phase.PhaseType
 import forge.game.player.Player
 import forge.game.trigger.TriggerHandler
 import forge.game.zone.ZoneType
@@ -26,6 +27,21 @@ import wotc.mtgo.gre.external.messaging.Messages.Visibility
 @FixturePinned
 class SnapshotCaptureTest :
     BoardTest({
+
+        test("only the first upkeep of a two-player game leads past the draw step") {
+            // protocol: Messages.next-step
+            val board = startWithBoard { _, _, _ -> }
+
+            fun nextFromUpkeep(turn: Int): PhaseType? {
+                board.game.phaseHandler.devModeSet(PhaseType.UPKEEP, board.human, false, turn)
+                return SnapshotCapture.run(board.game, board.bridge, "test", 1).phase.next
+            }
+
+            assertSoftly {
+                nextFromUpkeep(turn = 1) shouldBe PhaseType.MAIN1
+                nextFromUpkeep(turn = 2) shouldBe PhaseType.DRAW
+            }
+        }
 
         test("named emblem projects its hidden ability without source card characteristics") {
             lateinit var emblem: Card

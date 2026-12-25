@@ -70,7 +70,9 @@ the turn.
 
 | Now | Next |
 |---|---|
+| Untap | Upkeep |
 | Upkeep | Draw; the precombat main phase when the first draw is skipped |
+| Draw | Precombat main |
 | Precombat main | Beginning of combat |
 | Beginning of combat | Declare attackers |
 | Declare attackers, nobody attacking | End of combat |
@@ -78,7 +80,7 @@ the turn.
 | Declare blockers | First-strike damage if a creature in combat has first or double strike, otherwise combat damage |
 | First-strike damage | Combat damage |
 | Combat damage | End of combat |
-| End of combat | Postcombat main, or beginning of combat for an added combat |
+| End of combat | Postcombat main |
 | Postcombat main | End |
 | End | Cleanup |
 | Cleanup | Neither field |
@@ -223,8 +225,9 @@ seat's behalf, so the client can reconcile an action it did not submit.
 
 - <a id="Messages.next-step"></a>**Messages.next-step.** Outside cleanup,
   `turnInfo` that names a `phase` `MUST` name the `nextPhase`, and the
-  `nextStep` unless the next phase is a main phase, in the order of the table
-  under Turn information.
+  `nextStep` unless the next phase is a main phase. A phase or step an effect
+  added directly after the current one `MUST` come first; otherwise the order is
+  that of the table under Turn information.
 
 ## Open points
 
