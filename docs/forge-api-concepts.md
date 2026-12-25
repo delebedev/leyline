@@ -303,7 +303,10 @@ Stack-only keyword grants must be present for both displayed cost and affordabil
 and cast-from/player context, then restores the real static state. This lets Forge
 apply granted affinity without changing the original hand card or consuming a
 payment choice. The view-tracker scope preserves changes already queued by its
-caller. Actual casting and payment remain Forge-owned.
+caller. When the card is cast in its normal form and Forge's `CastLookahead` says that
+the effects only grant keywords that matter after casting, such as ripple or cascade,
+the copy is asked without those keywords, because they cannot change the cost. Actual
+casting and payment remain Forge-owned.
 
 For activated abilities, use `SpellAbility.payCosts.totalMana` unless the mechanic has a specific reason to use the cast-cost pipeline.
 
