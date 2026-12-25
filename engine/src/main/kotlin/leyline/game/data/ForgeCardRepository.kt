@@ -569,13 +569,15 @@ class ForgeCardRepository private constructor(
     /**
      * A name as written, then with exporter multi-face separators, then compared
      * by letters and digits: typed or pasted names drop accents, apostrophes,
-     * commas and inner quotes, or swap in other dashes and spaces.
+     * commas and inner quotes, or swap in other dashes and spaces. Last, as
+     * several names of one card.
      */
     @Synchronized
     override fun findDeckGrpIdByName(name: String): Int? =
         deckParentName(name)?.let { findGrpIdByName(it) }
             ?: canonicalMultiFaceName(name)?.let { deckParentName(it) }?.let { findGrpIdByName(it) }
             ?: looseDeckNames.parentName(name)?.let { findGrpIdByName(it) }
+            ?: sharedParentName(name)?.let { findGrpIdByName(it) }
 
     /**
      * The catalog name a deck entry's name identifies. Faces, combined
@@ -604,6 +606,17 @@ class ForgeCardRepository private constructor(
     private fun canonicalMultiFaceName(name: String): String? {
         if ('/' !in name) return null
         return MULTI_FACE_SEPARATOR_REGEX.replace(name, " // ").trim().takeIf { it != name }
+    }
+
+    /**
+     * The one deck parent that every `/` or `//` separated name identifies. A
+     * reversible printing has a one-faced card on each side, so no combined name
+     * covers the names that exports join for it.
+     */
+    private fun sharedParentName(name: String): String? {
+        val names = name.split(MULTI_FACE_SEPARATOR_REGEX)
+        if (names.size < 2 || names.any(String::isEmpty)) return null
+        return names.map { deckParentName(it) ?: looseDeckNames.parentName(it) }.distinct().singleOrNull()
     }
 
     override fun findDeckGrpIdByNameAndSet(
