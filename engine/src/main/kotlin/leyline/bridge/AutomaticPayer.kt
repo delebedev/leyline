@@ -1,5 +1,6 @@
 package leyline.bridge
 
+import forge.ai.ComputerUtilMana
 import forge.ai.PlayerControllerAi
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
@@ -55,6 +56,24 @@ internal object AutomaticPayer {
                 }
             }
         }
+
+    /**
+     * Whether Forge can pay [cost] of [sa] with floating mana and mana abilities, without a {T} ability of the
+     * [tapped] cards. Those are still untapped in Forge, but the payment taps them before the mana is paid.
+     */
+    fun manaPays(
+        cost: ManaCost,
+        sa: SpellAbility,
+        payer: Player,
+        tapped: Collection<Card>,
+    ): Boolean {
+        val rest = ManaCostBeingPaid(cost)
+        tapped.forEach(rest::addTappedToReduce)
+        return ActionManaCosts.affordabilityProbe(
+            probe = { ask(sa, payer) { ComputerUtilMana.canPayManaCost(rest, sa, payer, false) } },
+            fallback = { false },
+        )
+    }
 
     /**
      * Runs a real payment. Forge has already gathered its mana conversions into [matrix] (statics, play

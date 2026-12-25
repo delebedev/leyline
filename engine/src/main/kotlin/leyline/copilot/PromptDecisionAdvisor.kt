@@ -242,8 +242,12 @@ internal class PromptDecisionAdvisor(
         if (prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount > 0) {
             return defaulted(SimDecision.AutoTapPayment(0))
         }
-        if (isOwnManaPayment(prompt) && forgeAi.manaPaysRestOf(prompt)) {
+        if (isPaidInFull(prompt) || isOwnManaPayment(prompt) && forgeAi.manaPaysRestOf(prompt)) {
             return defaulted(SimDecision.PassPriority)
+        }
+        if (isOwnManaPayment(prompt)) {
+            return forgeAi.choosePermanentPayment(prompt)?.let(::forgeChosen)
+                ?: unavailable(PromptUnavailableReason.NoForgeChoice, "Forge AI finds no way to pay for the spell")
         }
         DefaultDecisions.gatherCounters(prompt)?.let { return defaulted(it) }
         if (forgeAi.declinesUnlessCost(prompt)) return forgeChosen(SimDecision.CancelAction)
@@ -663,7 +667,9 @@ internal object PromptDecisionValidator {
                     }
             is SimDecision.PerformAction ->
                 prompt.hasActionsAvailableReq() &&
-                    decision.action in prompt.actionsAvailableReq.actionsList
+                    decision.action in prompt.actionsAvailableReq.actionsList ||
+                    prompt.isManaPayment() &&
+                    decision.action in prompt.payCostsReq.paymentActions.actionsList
             SimDecision.CancelAction -> prompt.isOptionalPayment() || prompt.hasPayCostsReq() && prompt.payCostsReq.hasEffectCostReq()
             is SimDecision.SelectTargets ->
                 prompt.hasSelectTargetsReq() && TargetSelectionDiff.isValid(prompt.selectTargetsReq, decision.targetGroups)
@@ -794,11 +800,16 @@ private fun Action.isAdvisorActionable(): Boolean =
         actionType == wotc.mtgo.gre.external.messaging.Messages.ActionType.Activate_add3
 
 /**
- * A payment for the player's own spell or ability. Done (a `Pass`) ends it and Forge pays the rest, which
- * the advisor proposes only when Forge's mana can ([ForgeAiPolicy.manaPaysRestOf]). An optional payment
- * (`allowCancel=Continue`) is a choice, not covered here.
+ * The payment of mana for the player's own spell or ability. Its `Pass` means Done: Forge pays the rest with mana.
+ * The advisor proposes it when the cost is paid in full ([isPaidInFull]), when the open payment says mana pays the
+ * rest ([ForgeAiPolicy.manaPaysRestOf]), and on a rebuilt board when Forge AI taps no permanent and mana pays
+ * ([ForgeAiPolicy.choosePermanentPayment]). An optional payment (`allowCancel=Continue`) is a choice, not covered here.
  */
 private fun isOwnManaPayment(prompt: GREToClientMessage): Boolean = prompt.isManaPayment() && !prompt.isOptionalPayment()
+
+/** A payment whose cost the chosen permanents already paid: only Done is left to answer. */
+private fun isPaidInFull(prompt: GREToClientMessage): Boolean =
+    isOwnManaPayment(prompt) && prompt.payCostsReq.hasPaymentSelection() && prompt.payCostsReq.manaCostCount == 0
 
 /** A `PayCostsReq` for mana, rather than for cards or counters. */
 internal fun GREToClientMessage.isManaPayment(): Boolean = hasPayCostsReq() && !payCostsReq.hasEffectCostReq()

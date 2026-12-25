@@ -4,12 +4,15 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeIn
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -327,6 +330,138 @@ class PaymentConsultTest :
                     defaulted.reason.shouldNotBeNull()
                 }
             }
+
+            for (cast in listOf(
+                PermanentCast("Kappa Cannoneer", "Island;Island;Ornithopter;Ornithopter;Ornithopter;Ornithopter;Ornithopter"),
+                PermanentCast("Venerated Loxodon", "Plains;Plains;Savannah Lions;Savannah Lions;Savannah Lions;Savannah Lions"),
+                PermanentCast("Venerated Loxodon", "Plains;Plains;Savannah Lions;Savannah Lions;Savannah Lions;Savannah Lions", "Main1"),
+                PermanentCast("Conclave Tribunal", "Plains;Avacyn's Pilgrim;Savannah Lions;Savannah Lions"),
+                PermanentCast("Divination", "Inspiring Statuary;Ornithopter;Island"),
+                PermanentCast("Sprout Swarm", "Avacyn's Pilgrim;Grizzly Bears"),
+            )) {
+                session(
+                    "The $source consult casts ${cast.spell} in ${cast.phase} with the permanents it needs",
+                    forgeCatalog = true,
+                    puzzle = board(cast.battlefield, cast.spell, phase = cast.phase),
+                    fullControl = true,
+                ) {
+                    castSpellByName(cast.spell).shouldBeTrue()
+                    // Sprout Swarm without its buyback.
+                    if (allMessages.any { it.hasCastingTimeOptionsReq() }) respondToOptionalCost(0)
+                    val intents = mutableListOf<String>()
+                    while (bridge.cutCoordinator.manaSourcePayments.current() != null && intents.size < 10) {
+                        val prompt = lastPayment()
+                        val proposal = consult(source, prompt)
+                        intents += proposal.intent
+                        if (proposal.intent == "cancel") break
+                        proposal.card?.let { card ->
+                            prompt.payCostsReq.paymentActions.actionsList
+                                .filter { it.actionType == ActionType.MakePayment }
+                                .map { it.instanceId } shouldContain card.instanceId
+                        }
+                        deliver(proposal)
+                    }
+                    assertSoftly {
+                        intents.dropLast(1).toSet() shouldBe setOf("perform")
+                        intents.last() shouldNotBe "cancel"
+                        human.getZone(ZoneType.Hand).cards.map { it.name } shouldNotContain cast.spell
+                    }
+                    if (cast.spell == "Venerated Loxodon") {
+                        val lions = human.getZone(ZoneType.Battlefield).cards.filter { it.name == "Savannah Lions" }
+                        val tapped = lions.filter { it.isTapped }
+                        passUntil(maxPasses = 5) { lions.any { it.netPower == 3 } }
+                        assertSoftly {
+                            tapped.size shouldBe 3
+                            lions.filter { it.netPower == 3 } shouldBe tapped
+                        }
+                    }
+                }
+            }
+
+            session(
+                "The $source consult leaves Venerated Loxodon to the lands that can pay for it",
+                puzzle =
+                    board(
+                        List(5) { "Plains" }.joinToString(";") + ";Savannah Lions;Savannah Lions",
+                        "Venerated Loxodon",
+                        phase = "Main2",
+                    ),
+                fullControl = true,
+            ) {
+                castSpellByName("Venerated Loxodon").shouldBeTrue()
+                val proposal = consult(source, lastPayment())
+                deliver(proposal)
+                val tapped =
+                    human
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .filter { it.isTapped }
+                        .map { it.name }
+                passUntilResolved()
+                assertSoftly {
+                    proposal.intent shouldBe "auto_tap"
+                    tapped shouldBe List(5) { "Plains" }
+                    human.getZone(ZoneType.Battlefield).cards.map { it.name } shouldContain "Venerated Loxodon"
+                }
+            }
+
+            session(
+                "The $source consult pays with a Treasure that the request does not offer",
+                forgeCatalog = true,
+                puzzle = board("Plains;Plains;Plains;Plains;T:c_a_treasure_sac;Savannah Lions", "Venerated Loxodon"),
+            ) {
+                castSpellByName("Venerated Loxodon").shouldBeTrue()
+                consult(source, lastPayment()).intent shouldBe "pass"
+            }
+
+            session(
+                "The $source consult does not count the mana of a creature already tapped for convoke",
+                forgeCatalog = true,
+                puzzle = board("Plains;Avacyn's Pilgrim;Savannah Lions;Savannah Lions;Savannah Lions", "Venerated Loxodon"),
+            ) {
+                castSpellByName("Venerated Loxodon").shouldBeTrue()
+                respondToMakePayment(human.battlefield.iid("Avacyn's Pilgrim"))
+                val proposal = consult(source, lastPayment())
+                assertSoftly {
+                    proposal.intent shouldBe "perform"
+                    human
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .filter { it.name == "Savannah Lions" }
+                        .map { bridge.instanceId(it) } shouldContain proposal.card?.instanceId
+                }
+            }
+
+            session(
+                "The $source consult cancels a spell Forge finds no way to pay for",
+                puzzle = board("Island;Island;" + List(5) { "Ornithopter" }.joinToString(";"), "Kappa Cannoneer"),
+            ) {
+                castSpellByName("Kappa Cannoneer").shouldBeTrue()
+                val proposal = consult(source, lastPayment())
+                deliver(proposal)
+                assertSoftly {
+                    proposal.intent shouldBe "cancel"
+                    human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain "Kappa Cannoneer"
+                    human.getZone(ZoneType.Battlefield).cards.count { it.isTapped } shouldBe 0
+                }
+            }
+
+            session(
+                "The $source consult does not count the mana of an artifact already tapped for improvise",
+                forgeCatalog = true,
+                puzzle = board("Island;Sol Ring;Ornithopter;Ornithopter;Ornithopter", "Kappa Cannoneer", phase = "Main2"),
+            ) {
+                castSpellByName("Kappa Cannoneer").shouldBeTrue()
+                repeat(4) {
+                    val offer =
+                        lastPayment()
+                            .payCostsReq.paymentActions.actionsList
+                            .filter { it.actionType == ActionType.MakePayment }
+                            .maxBy { it.instanceId == human.battlefield.iid("Sol Ring") }
+                    respondToMakePayment(offer.instanceId)
+                }
+                consult(source, lastPayment()).intent shouldBe "cancel"
+            }
         }
 
         session(
@@ -385,4 +520,10 @@ private data class TriggerCost(
     val missing: Int,
     val answer: String,
     val floating: String = "",
+)
+
+private data class PermanentCast(
+    val spell: String,
+    val battlefield: String,
+    val phase: String = "Main2",
 )

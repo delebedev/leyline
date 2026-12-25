@@ -1534,12 +1534,15 @@ that is not free. An unanswered request declines every optional cost.
     client answered no plan whose offered ids repeated and whose step named
     an id no option carried; which of the two it refuses alone is untested.
     `PerformAutoTapActionsResp` ends the payment and Forge pays the rest, as
-    after `Pass`. When a convoke, improvise or waterbend request has no
-    solution, the copilot answers `Pass` when Forge can pay the rest with
-    mana, without a {T} ability of the cards already chosen; otherwise it
-    cancels. It declines an optional payment without a solution.
+    after `Pass`. When a convoke or improvise request has no solution, the
+    copilot answers `Pass` when Forge can pay the rest with mana, without a
+    {T} ability of the cards already chosen. Otherwise it answers with the
+    offered `Make_Payment` of a permanent Forge's AI taps, one request at a
+    time, and cancels when Forge finds no way to pay. A waterbend request
+    that mana cannot finish is cancelled.
+    It declines an optional payment without a solution.
     Waterbend requests carry no solution.
-  - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`
+  - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`, `ForgeAiPolicy`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence
   - Contract: a total-weight cost carries the threshold in `minSel`, sets
     `maxSel` to `2147483647`, and leaves `minWeight` at the signed 32-bit
