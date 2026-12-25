@@ -22,6 +22,8 @@ class GsmFrameTest :
                     turnNumber = 3,
                     phase = Phase.Main1_a549,
                     step = Step.None_a2cb,
+                    nextPhase = Phase.Combat_a549,
+                    nextStep = Step.BeginCombat_a2cb,
                 )
 
             val ti = frame.turnInfo()
@@ -32,6 +34,8 @@ class GsmFrameTest :
                 ti.turnNumber shouldBe 3
                 ti.phase shouldBe Phase.Main1_a549
                 ti.step shouldBe Step.None_a2cb
+                ti.nextPhase shouldBe Phase.Combat_a549
+                ti.nextStep shouldBe Step.BeginCombat_a2cb
             }
         }
 

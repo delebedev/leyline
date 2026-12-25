@@ -22,6 +22,9 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairInfo
 import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairValueType
+import wotc.mtgo.gre.external.messaging.Messages.Phase
+import wotc.mtgo.gre.external.messaging.Messages.Step
+import wotc.mtgo.gre.external.messaging.Messages.TurnInfo
 
 /** Unit tests for single [InvariantChecker] checks, each selected with [InvariantSelection.only]. */
 class InvariantCheckerTest :
@@ -395,6 +398,22 @@ class InvariantCheckerTest :
             checker.process(greMessage(3, stepGsm(3, stepRow(4, step = 2), update = GameStateUpdate.Undo)))
 
             checker.violations.shouldBeEmpty()
+        }
+
+        test("next_step flags turn information that leaves out what comes next") {
+            // protocol: Messages.next-step
+            fun at(
+                gsId: Int,
+                turn: TurnInfo.Builder.() -> Unit,
+            ) = greMessage(gsId, gsm(gsId, emptyList()).toBuilder().setTurnInfo(TurnInfo.newBuilder().apply(turn)).build())
+            val checker = checkerFor("next step", InvariantCheck.NextStep)
+            checker.process(at(1) { setPhase(Phase.Main1_a549) })
+            checker.process(at(2) { setPhase(Phase.Main1_a549).setNextPhase(Phase.Combat_a549) })
+            checker.process(at(3) { setPhase(Phase.Main1_a549).setNextPhase(Phase.Combat_a549).setNextStep(Step.BeginCombat_a2cb) })
+            checker.process(at(4) { setPhase(Phase.Combat_a549).setStep(Step.EndCombat_a2cb).setNextPhase(Phase.Main2_a549) })
+            checker.process(at(5) { setPhase(Phase.Ending_a549).setStep(Step.Cleanup_a2cb) })
+
+            checker.violations.map { it.gsId to it.check } shouldBe listOf(1 to "next_step", 2 to "next_step")
         }
 
         test("triggering_object_zone flags a source_zone that names no zone") {

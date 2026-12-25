@@ -16,6 +16,7 @@ enum class InvariantCheck(
     AnnotationOrdering("annotation_ordering"),
     PhaseFirst("phase_first"),
     PhaseStepOnce("phase_step_once"),
+    NextStep("next_step"),
     TriggeringObjectZone("triggering_object_zone"),
     ResolutionTransferOrdering("resolution_transfer_ordering"),
     AidAffector("aid_affector"),

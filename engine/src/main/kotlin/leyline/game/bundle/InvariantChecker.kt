@@ -94,6 +94,9 @@ class InvariantChecker(
             if (selection.includes(InvariantCheck.PhaseStepOnce)) {
                 checkPhaseStepOnce(gsm)
             }
+            if (selection.includes(InvariantCheck.NextStep)) {
+                checkNextStep(gsm)
+            }
             if (selection.includes(InvariantCheck.TriggeringObjectZone)) {
                 checkTriggeringObjectZone(gsm)
             }
@@ -383,6 +386,20 @@ class InvariantChecker(
                         "of the same GSM (gsId=${gsm.gameStateId}, annotation ${row.id})",
                 )
             }
+        }
+    }
+
+    /** Turn information that names a phase says what comes next, except in cleanup. */
+    private fun checkNextStep(gsm: GameStateMessage) {
+        val turn = gsm.turnInfo
+        if (turn.phase == Phase.None_a549 || turn.step == Step.Cleanup_a2cb) return
+        val nextIsMain = turn.nextPhase == Phase.Main1_a549 || turn.nextPhase == Phase.Main2_a549
+        if (turn.nextPhase == Phase.None_a549 || (turn.nextStep == Step.None_a2cb) != nextIsMain) {
+            record(
+                gsm.gameStateId,
+                InvariantCheck.NextStep.id,
+                "turnInfo at ${turn.phase}/${turn.step} names ${turn.nextPhase}/${turn.nextStep} as next (gsId=${gsm.gameStateId})",
+            )
         }
     }
 

@@ -1667,6 +1667,8 @@ object StateMapper {
         actions: ActionsAvailableReq?,
         prioritySeat: Int,
     ): GameStateMessage {
+        val stepAfterDamage =
+            if (combatResult.damageStep == Step.FirstStrikeDamage_a2cb) Step.CombatDamage_a2cb else Step.EndCombat_a2cb
         val effectiveTurnInfo =
             if (combatResult.hasCombatDamage) {
                 frame
@@ -1674,6 +1676,8 @@ object StateMapper {
                     .toBuilder()
                     .setPhase(Phase.Combat_a549)
                     .setStep(combatResult.damageStep)
+                    .setNextPhase(Phase.Combat_a549)
+                    .setNextStep(stepAfterDamage)
             } else {
                 frame.turnInfo().toBuilder()
             }

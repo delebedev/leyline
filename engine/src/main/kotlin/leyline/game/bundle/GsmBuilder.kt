@@ -26,6 +26,8 @@ data class GsmFrame(
     val turnNumber: Int,
     val phase: Phase,
     val step: Step,
+    val nextPhase: Phase = Phase.None_a549,
+    val nextStep: Step = Step.None_a2cb,
 ) {
     /** Build a [TurnInfo] proto from this frame's fields. */
     fun turnInfo(): TurnInfo =
@@ -33,6 +35,8 @@ data class GsmFrame(
             .newBuilder()
             .setPhase(phase)
             .setStep(step)
+            .setNextPhase(nextPhase)
+            .setNextStep(nextStep)
             .setTurnNumber(turnNumber)
             .setActivePlayer(activeSeat)
             .setPriorityPlayer(prioritySeat)
@@ -56,6 +60,8 @@ data class GsmFrame(
                 turnNumber = snap.phase.turn.coerceAtLeast(1),
                 phase = PlayerMapper.mapPhase(snap.phase.phase),
                 step = PlayerMapper.mapStep(snap.phase.phase),
+                nextPhase = PlayerMapper.mapPhase(snap.phase.next),
+                nextStep = PlayerMapper.mapStep(snap.phase.next),
             )
     }
 }

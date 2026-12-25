@@ -1,5 +1,7 @@
 package leyline.game.snapshot
 
+import forge.game.combat.Combat
+import forge.game.phase.PhaseHandler
 import forge.game.phase.PhaseType
 import leyline.bridge.types.SeatId
 
@@ -13,6 +15,8 @@ data class PhaseSnapshot(
     val priorityPlayer: SeatId?,
     val phase: PhaseType?,
     val combatNumber: Int = 0,
+    /** The step that follows when nobody acts, or null when the turn ends after this one. */
+    val next: PhaseType? = null,
 ) {
     /** Whether [earlier] is this same step of this turn, whose step row the viewer already has. */
     fun continuesStepOf(earlier: PhaseSnapshot?): Boolean =
@@ -22,3 +26,27 @@ data class PhaseSnapshot(
             earlier.phase == phase &&
             earlier.combatNumber == combatNumber
 }
+
+/**
+ * The phase this turn goes to next, in Forge's order: an added phase first, then the turn's
+ * own sequence. Steps Forge will pass over are left out: the first draw of a two-player game,
+ * the rest of a combat without attackers, and first-strike damage when no creature in combat
+ * has first or double strike.
+ * An effect that skips a phase is not known until that phase begins.
+ */
+internal fun PhaseHandler.nextPhase(): PhaseType? {
+    val current = phase ?: return null
+    if (current == PhaseType.CLEANUP) return null
+    val next =
+        PhaseType.entries.firstOrNull { hasExtraPhaseAfter(current, it) }
+            ?: PhaseType.getNext(current, playerTurn.isPhasesReversed)
+    val noAttackers = combat?.attackers.isNullOrEmpty()
+    return when {
+        next == PhaseType.DRAW && turn == 1 && playerTurn.game.players.size == 2 -> PhaseType.MAIN1
+        next == PhaseType.COMBAT_DECLARE_BLOCKERS && noAttackers -> PhaseType.COMBAT_END
+        next == PhaseType.COMBAT_FIRST_STRIKE_DAMAGE && combat?.hasFirstStriker() != true -> PhaseType.COMBAT_DAMAGE
+        else -> next
+    }
+}
+
+private fun Combat.hasFirstStriker(): Boolean = (attackers + allBlockers).any { it.hasFirstStrike() || it.hasDoubleStrike() }
