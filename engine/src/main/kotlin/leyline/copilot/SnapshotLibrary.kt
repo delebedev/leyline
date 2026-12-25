@@ -178,6 +178,12 @@ internal object SnapshotLibrary {
         )
     }
 
+    /** Whether both [cardRepository] and Forge know the card, so placing it by name works. */
+    fun isKnown(
+        grpId: Int,
+        cardRepository: CardRepository,
+    ): Boolean = cardRepository.findNameByGrpId(grpId)?.let(::rulesOf) != null
+
     /** Rules for a card by any face name; null when Forge does not know the card. */
     private fun rulesOf(name: String): CardRules? = StaticData.instance().commonCards.getRules(name, true)
 

@@ -156,6 +156,7 @@ object SnapshotHydration {
         try {
             rebindInstanceIds(puzzle, bridge)
             SnapshotPlacementCorrections.restoreLifeTotals(gsm, bridge)
+            SnapshotPlacementCorrections.restoreHands(gsm, idToCardOf(puzzle), bridge)
             projection.clearedNamedCardIds = SnapshotPlacementCorrections.clearSetupNamedCards(idToCardOf(puzzle))
             SnapshotEnteredThisTurn.restore(gsm, idToCardOf(puzzle), game)
             // Drop grants that only held while every placed card counted as entered this turn.
@@ -522,8 +523,11 @@ object SnapshotHydration {
             val shown = objects.filter { it.zoneId == zone.zoneId && !it.isFacedown }.associateBy { it.instanceId }
             val cards =
                 zone.objectInstanceIdsList.map { id ->
-                    shown[id]?.takeIf { cardRepository.findNameByGrpId(it.grpId) != null }?.let(::cardEntry)
-                        ?: optionSafeName(SnapshotLibrary.FILLER_CARD).also { hiddenHandCount++ }
+                    shown[id]?.takeIf { SnapshotLibrary.isKnown(it.grpId, cardRepository) }?.let(::cardEntry) ?: run {
+                        hiddenHandCount++
+                        // Filler for a hidden card takes its id; a shown card's traits do not belong on filler.
+                        optionSafeName(SnapshotLibrary.FILLER_CARD) + if (id in shown) "" else "|Id:$id"
+                    }
                 }
             zoneLine("${prefix(zone.ownerSeatId)}hand", cards)?.let { lines += it }
         }

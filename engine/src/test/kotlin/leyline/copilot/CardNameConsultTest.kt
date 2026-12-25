@@ -10,6 +10,7 @@ import io.kotest.matchers.string.shouldStartWith
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType as WireZone
 
 /**
  * A consult has no history, so its first card name must be one the effect accepts. Each answer is
@@ -132,9 +133,50 @@ class CardNameConsultTest :
             val rebuilt = consult("snapshot", prompt)
             assertSoftly {
                 consult("live", prompt).cardName shouldBe "Grizzly Bears"
-                // The rebuilt opponent library and hand are unknown, and their filler shares a name with the Mountain in play.
+                // The rebuilt opponent library is unknown, and its filler shares a name with the Mountain in play.
                 rebuilt.cardName shouldNotBe SnapshotLibrary.FILLER_CARD
                 rebuilt.reason.shouldNotBeNull() shouldStartWith "unconsidered:"
+            }
+        }
+
+        session(
+            "Sorcerous Spyglass on a rebuilt board does not take filler in the opponent's hand for a card to name",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Plains;Plains
+                humanhand=Sorcerous Spyglass
+                humanlibrary=Plains;Plains;Plains
+                aihand=Grizzly Bears;Grizzly Bears;Grizzly Bears
+                aibattlefield=Prodigal Pyromancer
+                ailibrary=Grizzly Bears;Grizzly Bears;Grizzly Bears
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Sorcerous Spyglass") shouldBe true
+            val prompt = namePrompt()
+            // Spyglass shows the hand; once the state hides it again, the rebuilt hand is filler, whose mana ability counts.
+            val gsm = state()
+            val hand = gsm.zonesList.single { it.type == WireZone.Hand && it.ownerSeatId == 2 }
+            val hidden = gsm.gameObjectsList.filter { it.zoneId != hand.zoneId }
+            val rebuilt =
+                SnapshotConsult.consult(
+                    gsm
+                        .toBuilder()
+                        .clearGameObjects()
+                        .addAllGameObjects(hidden)
+                        .build(),
+                    prompt,
+                    1,
+                    bridge.cardRepository,
+                )
+            assertSoftly {
+                hand.objectInstanceIdsCount shouldBe 3
+                consult("live", prompt).cardName shouldBe "Prodigal Pyromancer"
+                rebuilt.proposal.cardName shouldBe "Prodigal Pyromancer"
             }
         }
     })
