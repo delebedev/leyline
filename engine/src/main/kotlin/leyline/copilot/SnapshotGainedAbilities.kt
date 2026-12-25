@@ -19,13 +19,13 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 internal object SnapshotGainedAbilities {
     /**
      * Applies again what the resolved chapters of each Saga gave to that Saga for good, and returns the Sagas for
-     * which only the lore counters said which chapters those are.
+     * which the state does not say which chapters those are.
      *
      * An ability the state names on the Saga, or that is offered, proves its chapter resolved, and where the state
-     * names what one chapter gave, an unnamed chapter gave nothing. Otherwise the lore counters say which
-     * chapters have triggered, and the stack which of them are still to resolve. An ability that another effect takes
-     * from the Saga is not given again. With read ahead, they do not say which chapters were skipped, so nothing is
-     * applied.
+     * names what one chapter gave, an unnamed chapter gave nothing. Otherwise the lore counters say which chapters
+     * have triggered, and the stack which of them are still to resolve. What another effect may have taken from the
+     * Saga since is not given again. With read ahead, the counters do not say which chapters were skipped, so nothing
+     * is applied.
      */
     fun restoreChapters(
         gsm: GameStateMessage,
@@ -36,26 +36,32 @@ internal object SnapshotGainedAbilities {
         val named = namedAbilities(gsm)
         val offered = offeredAbilities(gsm, prompt)
         val waiting = SnapshotStackImport.stackAbilities(gsm).mapTo(mutableSetOf()) { it.parentId to it.grpId }
-        val counted = mutableSetOf<Int>()
+        val uncertain = mutableSetOf<Int>()
         for ((instanceId, card) in cards) {
-            if (!card.isInPlay || hasReadAhead(card)) continue
+            if (!card.isInPlay) continue
+            val lore = card.getCounters(CounterEnumType.LORE)
             val chapters = selfChangingChapters(card)
             if (chapters.isEmpty()) continue
+            if (hasReadAhead(card)) {
+                if (chapters.any { (number, _) -> number <= lore }) uncertain += instanceId
+                continue
+            }
             val given = chapters.associateWith { (_, effect) -> givenAbilities(bridge, card, effect).map { instanceId to it } }
             val stateNamesChapters = given.values.any { ids -> ids.any(named::contains) }
             for (chapter in chapters) {
                 val (number, effect) = chapter
                 val ids = given.getValue(chapter)
                 val proven = ids.any { it in named || it in offered }
-                val triggered = number <= card.getCounters(CounterEnumType.LORE) && !isTaken(card, effect)
+                val triggered = number <= lore
                 val refuted = stateNamesChapters && ids.isNotEmpty()
                 if (!proven && (!triggered || refuted || instanceId to chapterGrpId(bridge, card, number) in waiting)) continue
-                if (!proven) counted += instanceId
+                if (!proven) uncertain += instanceId
+                if (!proven && isTaken(card, effect)) continue
                 // Only this part of the chapter: what follows it is not applied again.
                 effect.copy(card, card.controller, false, true).resolve()
             }
         }
-        return counted
+        return uncertain
     }
 
     /** Whether the Saga has read ahead from another card, or prints it, also when it has lost it since. */
@@ -149,28 +155,28 @@ internal object SnapshotGainedAbilities {
         effect.api == ApiType.Animate && effect.getParam("Defined") == "Self" && effect.getParam("Duration") == "Permanent"
 
     /**
-     * Reports the cards whose gained abilities the rebuilt board does not have, and the Sagas in [countedSagas],
-     * whose resolved chapters were only counted.
+     * Reports the cards whose gained abilities the rebuilt board does not have, and the Sagas in [uncertainSagas],
+     * for which the state does not say what their chapters gave.
      */
     fun fidelity(
         gsm: GameStateMessage,
         bridge: GameBridge,
         cards: Map<Int, Card>,
-        countedSagas: Set<Int>,
+        uncertainSagas: Set<Int>,
     ): SnapshotFidelityFeature {
         val gained =
             namedAbilities(gsm).filter { (id, abilityId) ->
                 cards[id]?.isInPlay == true && EvergreenKeywords.fromAbilityId(abilityId) == null
             }
         val lost = if (gained.isEmpty()) emptySet() else gained - rebuiltGrants(bridge, cards)
-        val uncertain = lost.mapTo(sortedSetOf()) { it.first } + countedSagas
+        val uncertain = lost.mapTo(sortedSetOf()) { it.first } + uncertainSagas
         return SnapshotFidelityFeature(
             "gained_abilities",
             if (uncertain.isEmpty()) "carried" else "approximated",
-            gained.size + countedSagas.size,
+            gained.size + uncertainSagas.size,
             uncertain.takeIf { it.isNotEmpty() }?.let {
                 "${lost.size} abilities a permanent has gained could not be rebuilt; " +
-                    "the resolved chapters of ${countedSagas.size} Sagas were read from their lore counters"
+                    "the state does not say what the chapters of ${uncertainSagas.size} Sagas gave them"
             },
             instanceIds = uncertain.sorted(),
         )

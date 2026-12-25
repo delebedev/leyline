@@ -182,7 +182,7 @@ class GainedAbilityConsultTest :
 
         for ((spoiler, saga) in listOf("Barbara Wright" to "Urza's Saga", "Dress Down" to "Summon: Primal Odin")) {
             session(
-                "A rebuilt $saga is not given what $spoiler kept or took from it",
+                "A rebuilt $saga is not given what $spoiler kept or took from it, and is reported",
                 puzzle = board("Raging Goblin", "$saga|Counters:LORE=2;$spoiler;Mountain"),
                 forgeCatalog = true,
             ) {
@@ -191,8 +191,11 @@ class GainedAbilityConsultTest :
                         .getZone(ZoneType.Battlefield)
                         .cards
                         .single { it.name == saga }
-                        .let { card -> card.spellAbilities.count { it.isActivatedAbility } to card.triggers.count { !it.isChapter } }
-                } shouldBe (0 to 0)
+                        .let { card ->
+                            card.spellAbilities.count { it.isActivatedAbility } + card.triggers.count { !it.isChapter } to
+                                reported(hydrated)
+                        }
+                } shouldBe (0 to listOf(human.battlefield.iid(saga)))
             }
         }
 
