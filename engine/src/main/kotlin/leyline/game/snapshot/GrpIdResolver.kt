@@ -25,7 +25,7 @@ import org.slf4j.LoggerFactory
  *      copied name, unregistered.
  *    - Cached entry in [TokenIdentityRegistry] wins (stable across diff ticks).
  *    - Prepared-spell exile copy ([PreparedSpell.isCopy]) — TOKEN-piece-typed but
- *      represents a normal castable spell; resolve by current-state name.
+ *      represents a normal castable spell; resolve as its creature's spell face.
  *    - `card.copiedPermanent != null` — copy permanent uses source's grpId.
  *    - Source-linked token identity only when it names the live token; a granted
  *      ability can create a different token from its host's linked identity.
@@ -151,8 +151,8 @@ object GrpIdResolver {
             tokenRegistry.resolve(instanceId)?.let { return it }
 
             // 2. Prepared-spell copy — Forge marks the alt face copy as TOKEN-piece
-            // typed, but it represents a normal castable spell. Resolve by name on
-            // the current face, which survives the Forge `Card.id` reallocation
+            // typed, but it represents a normal castable spell. Resolve as its
+            // creature's spell face, which survives the Forge `Card.id` reallocation
             // that happens when the copy moves Exile → Stack on cast.
             //
             // This branch must run BEFORE the token-spawning-ability path

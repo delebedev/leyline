@@ -64,6 +64,19 @@ private val TWO_PREPARED_PUZZLE =
     ailibrary=Forest;Forest;Forest;Forest
     """.trimIndent()
 
+private val SHARED_PREPARE_SPELL_PUZZLE =
+    """
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+
+    humanhand=Prudent Fateseer;Fatehold Chronologist
+    humanbattlefield=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+    humanlibrary=Island;Island;Island;Island;Island;Island
+    ailibrary=Mountain;Mountain;Mountain
+    """.trimIndent()
+
 private val PREPARED_LOSER_PUZZLE =
     """
     [metadata]
@@ -184,6 +197,33 @@ class HonorboundPagePrepareTest :
                 // reserved for engine-spawned tokens (e.g. Krenko goblins).
                 copyObj.objectSourceGrpId shouldBe 0
             }
+        }
+
+        session(
+            "a prepare spell shared by several creatures keeps its own creature's face in exile and on the stack",
+            puzzle = SHARED_PREPARE_SPELL_PUZZLE,
+        ) {
+            val repo = bridge.cardRepository
+
+            fun face(creature: String): Int =
+                repo.findLinkedFaces(repo.findGrpIdByName(creature)!!).single { repo.findNameByGrpId(it) == "Peer Review" }
+
+            face("Prudent Fateseer") shouldNotBe face("Fatehold Chronologist")
+            listOf("Prudent Fateseer", "Fatehold Chronologist").forEach { creature ->
+                castSpellByName(creature).shouldBeTrue()
+                passUntilResolved()
+                val copy = accumulator.objects.values.single { it.parentId == human.battlefield.iid(creature) }
+                assertSoftly {
+                    copy.zoneId shouldBe ZoneIds.EXILE
+                    // protocol: Prepared.copy-parent
+                    copy.grpId shouldBe face(creature)
+                }
+            }
+
+            castSpellByName("Peer Review", zone = ZoneType.Exile).shouldBeTrue()
+            accumulator.objects.values
+                .single { it.zoneId == ZoneIds.STACK }
+                .grpId shouldBe face("Prudent Fateseer")
         }
 
         session(

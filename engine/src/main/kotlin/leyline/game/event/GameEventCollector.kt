@@ -37,6 +37,7 @@ import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.GrantedAlternativeCosts
 import leyline.game.mapping.PlayerMapper
 import leyline.game.mapping.ZoneIds
+import leyline.game.snapshot.PreparedSpell
 import leyline.game.state.AbilityIdentityLedger
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
@@ -345,7 +346,12 @@ class GameEventCollector(
             } else {
                 null
             } ?: CastChoices()
-        val grpId = choices.spellGrpId ?: bridge.cardRepository.findGrpIdByName(card.name) ?: 0
+        // The zone transfer shows the spell under this identity, so a prepared copy keeps the one it had in exile.
+        val grpId =
+            choices.spellGrpId
+                ?: realCard?.let { PreparedSpell.resolveCopyGrpId(it, bridge.cardRepository) }
+                ?: bridge.cardRepository.findGrpIdByName(card.name)
+                ?: 0
         val keywordId = castThroughAbilityKeywordId(eventSa, saAltCost)
         val isParadigmCopyCast = isParadigmCopyCast(eventSa)
         val castingPermission =
