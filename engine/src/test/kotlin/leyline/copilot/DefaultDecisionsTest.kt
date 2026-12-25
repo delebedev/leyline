@@ -122,6 +122,31 @@ class DefaultDecisionsTest :
             }
         }
 
+        test("a card cost takes the first offered cards, by weight where cards count differently") {
+            fun picks(
+                minSel: Int,
+                minWeight: Int,
+                maxSel: Int = 3,
+            ): List<Int>? {
+                val prompt = GREToClientMessage.newBuilder().setType(GREMessageType.PayCostsReq_695e)
+                prompt.payCostsReqBuilder.effectCostReqBuilder.costSelectionBuilder
+                    .setMinSel(minSel)
+                    .setMaxSel(maxSel)
+                    .setMinWeight(minWeight)
+                    .addAllIds(listOf(7, 8, 9))
+                    .addAllWeights(listOf(1, 3, 2))
+                return DefaultDecisions.firstEffectCost(prompt.build())?.selectedInstanceIds
+            }
+            assertSoftly {
+                picks(minSel = 2, minWeight = Int.MIN_VALUE) shouldBe listOf(7, 8)
+                picks(minSel = 0, minWeight = 4) shouldBe listOf(7, 8)
+                picks(minSel = 0, minWeight = 7) shouldBe null
+                // Total power 5: the minimum counts power, not cards.
+                picks(minSel = 5, minWeight = Int.MIN_VALUE, maxSel = Int.MAX_VALUE) shouldBe listOf(7, 8, 9)
+                picks(minSel = 1, minWeight = Int.MIN_VALUE, maxSel = Int.MAX_VALUE) shouldBe listOf(7)
+            }
+        }
+
         test("strategic distribution remains unmapped") {
             DefaultDecisions.forcedDistribution(distributionPrompt(total = 3, minPerTarget = 1, targets = listOf(300, 361))) shouldBe
                 null
