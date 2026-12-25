@@ -60,7 +60,6 @@ import leyline.game.data.CardProtoBuilder
 import leyline.game.data.CardRepository
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.OPENING_HAND_ABILITY_CATEGORY
-import leyline.game.data.RingCatalog
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.GameEventCollector
@@ -743,6 +742,19 @@ class GameBridge(
     internal fun emblemLineage(cardId: ForgeCardId): EmblemSnapshot? =
         activeProjectionEditor.get()?.emblemLineage?.get(cardId) ?: projectionStateSnapshot().emblemLineage[cardId]
 
+    /** The emblem already published for a rules emblem's fixed source, with the Forge card it was first seen as. */
+    internal fun emblemLineageOf(sourceGrpId: Int): Map.Entry<ForgeCardId, EmblemSnapshot>? =
+        (activeProjectionEditor.get()?.emblemLineage ?: projectionStateSnapshot().emblemLineage)
+            .entries
+            .firstOrNull { it.value.sourceGrpId == sourceGrpId }
+
+    internal fun recordEmblemLineage(
+        cardId: ForgeCardId,
+        emblem: EmblemSnapshot,
+    ) {
+        editActiveOrCommitted { it.emblemLineage.putIfAbsent(cardId, emblem) }
+    }
+
     internal fun tokenParentInstanceId(cardId: ForgeCardId): Int? =
         activeProjectionEditor.get()?.tokenParentInstanceIds?.get(cardId) ?: projectionStateSnapshot().tokenParentInstanceIds[cardId]
 
@@ -942,6 +954,14 @@ class GameBridge(
     ) {
         activeProjectionEditor.get()?.identities?.bind(forgeCardId, instanceId)
             ?: updateProjection { it.identities.bind(forgeCardId, instanceId) }
+    }
+
+    /** Gives [alias] the instance of [existing], unless it already has one of its own. */
+    internal fun aliasInstanceId(
+        existing: ForgeCardId,
+        alias: ForgeCardId,
+    ) {
+        if (peekInstanceId(alias) == null) editActiveOrCommitted { it.identities.alias(existing, alias) }
     }
 
     fun peekInstanceId(forgeCardId: ForgeCardId): InstanceId? = peekProjectionId(forgeCardId)
@@ -1484,9 +1504,8 @@ class GameBridge(
     ): ResolvedAbilityIdentity? = abilityIdentities.lookup(card, definition).valueOrNull()
 
     private fun abilityCardData(card: Card): CardData? =
-        if (card.isEmblem || RingCatalog.isRing(card)) {
-            leyline.game.snapshot.EmblemSnapshot
-                .abilityData(card, this)
+        if (card.isEmblem || EmblemSnapshot.isRulesEmblem(card)) {
+            EmblemSnapshot.abilityData(card, this)
         } else {
             cardRepository.findByGrpId(resolveGrpId(card))
         }

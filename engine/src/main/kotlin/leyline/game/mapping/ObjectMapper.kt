@@ -342,7 +342,7 @@ object ObjectMapper {
                 .setControllerSeatId(cardSnap.controller.value)
                 .setObjectSourceGrpId(emblem.sourceGrpId)
                 .setParentId(emblem.parentInstanceId)
-                .setName(1)
+                .setName(emblem.nameId)
                 .addAllUniqueAbilities(
                     emblem.abilityGrpIds.mapIndexed { index, grpId ->
                         UniqueAbilityInfo

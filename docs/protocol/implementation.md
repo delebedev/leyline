@@ -100,7 +100,7 @@ activation and the emblem's own abilities.
 | [AnimatedLand](designations/AnimatedLand.md) | `EarthbendEmitter`, `AnnotationBuilder.manaCreatureDesignation` | `partial` |
 | [DayNight](designations/DayNight.md) | `DayNightDesignationKind`, `AnnotationBuilder.dayNightDesignation`, `AnnotationBuilder.gainDesignationOnGame`, `AnnotationBuilder.loseDesignationOnGame` | `partial` |
 | [Intensity](designations/Intensity.md) | — | `absent` |
-| [Monarch](designations/Monarch.md) | — | `absent` |
+| [Monarch](designations/Monarch.md) | `EmblemSnapshot`, `MonarchCatalog`, `PersistentFeedBuilder`, `MonarchDesignationKind`, `AnnotationBuilder.gainDesignation` | `implemented` |
 | [PlayerSpeed](designations/PlayerSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `PlayerSpeedDesignationKind`, `StateMapper`, `PlayerSpeedTrigger`, `SnapshotCapture` | `implemented` |
 | [Plotted](designations/Plotted.md) | `CardStateDesignations`, `AnnotationBuilder.plottedDesignation`, `PlottedDesignationKind` | `partial` |
 | [Prepared](designations/Prepared.md) | `CardStateDesignations`, `AnnotationBuilder.preparedDesignation`, `PreparedDesignationKind`, `PersistentFeedBuilder` | `implemented` |
@@ -924,13 +924,6 @@ grouped by family, then by entity.
     so the player cannot see a card's current value. Forge applies the value
     correctly (#1732).
   - Owner: `CardStateDesignations`
-
-#### Monarch
-
-- **`absent`** — [Monarch](designations/Monarch.md), the entity
-  - Leyline: publishes neither the designation rows nor the emblem, so nothing
-    shows who the monarch is. Forge runs both abilities.
-  - Owner: `GrpIdResolver`, `SeatDesignation`
 
 #### Plotted
 

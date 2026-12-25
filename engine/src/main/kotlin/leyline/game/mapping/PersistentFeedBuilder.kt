@@ -31,6 +31,7 @@ import leyline.game.state.HolderRecord
 import leyline.game.state.ImprintDisplayKind
 import leyline.game.state.LinkInfoChoiceKind
 import leyline.game.state.LoyaltyActivationsRemainingKind
+import leyline.game.state.MonarchDesignationKind
 import leyline.game.state.PersistentAnnotationKind
 import leyline.game.state.PersistentFeedFacts
 import leyline.game.state.PlayerSpeedDesignationKind
@@ -340,6 +341,10 @@ internal object PersistentFeedBuilder {
                 CompanionDesignationKind to companions,
                 BattleProtectorDesignationKind to battleProtectors,
                 PlayerSpeedDesignationKind to playerSpeed,
+                MonarchDesignationKind to
+                    snap.seats.filter { it.isMonarch }.map {
+                        AnnotationBuilder.designation(it.seatId, AnnotationConstants.DESIGNATION_TYPE_MONARCH)
+                    },
                 SeatDesignationKind to
                     snap.seats.flatMap { seat ->
                         seat.designations.map { AnnotationBuilder.seatDesignation(seat.seatId, it) }

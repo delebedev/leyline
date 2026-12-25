@@ -32,11 +32,13 @@ import leyline.bridge.types.SelectedAdditionalCost
 import leyline.bridge.types.StackAbilityKey
 import leyline.bridge.types.WubrgColorMapping
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.data.MonarchCatalog
 import leyline.game.mapping.CastRails
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.GrantedAlternativeCosts
 import leyline.game.mapping.PlayerMapper
 import leyline.game.mapping.ZoneIds
+import leyline.game.snapshot.EmblemSnapshot
 import leyline.game.snapshot.PreparedSpell
 import leyline.game.state.AbilityIdentityLedger
 import leyline.game.state.AbilityRegistry
@@ -900,7 +902,14 @@ class GameEventCollector(
         recordEarthbendResolution(card, saId, isTrigger || isAbility, abilityGrpId, ev.hasFizzled())
         if (!ev.hasFizzled()) {
             // The Ring is installed directly into Command, so Forge emits no zone move for its birth.
+            // The monarch's effect card arrives the same way.
             val resolving = bridge.getGame()?.stack?.resolvingAbility
+            bridge
+                .getGame()
+                ?.monarch
+                ?.getCardsIn(ZoneType.Command)
+                ?.firstOrNull(MonarchCatalog::isMonarch)
+                ?.let { EmblemSnapshot.captureMonarch(it, bridge) }
             resolving?.activatingPlayer?.theRing?.let { ring ->
                 ringParentIds.computeIfAbsent(ForgeCardId(ring.id)) {
                     val parent = if (resolving.isSpell) cardId else StackAbilityKey.of(saId, cardId)
