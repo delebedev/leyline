@@ -11,6 +11,7 @@ import leyline.game.codes.CounterTypes
 import leyline.game.codes.DetailKeys
 import leyline.game.codes.QualificationType
 import leyline.game.event.DamageSourceKind
+import leyline.game.event.GameEvent
 import leyline.game.mapping.PromptIds
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
@@ -529,6 +530,21 @@ object AnnotationBuilder {
             .setAffectorId(abilityInstanceId.value)
             .addAffectedIds(flipperSeatId.value)
             .addDetails(int32Detail(DetailKeys.COIN_FLIP_RESULT, result))
+            .build()
+
+    fun dieRoll(
+        affectorId: InstanceId?,
+        die: GameEvent.DieRolled,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(AnnotationType.DieRoll)
+            .apply { affectorId?.let { setAffectorId(it.value) } }
+            .addAffectedIds(die.rollerSeatId.value)
+            .addDetails(int32Detail(DetailKeys.FACES, die.faces))
+            .addDetails(int32Detail(DetailKeys.NATURAL_RESULT, die.naturalResult))
+            .addDetails(int32Detail(DetailKeys.RESULT, die.result))
+            .addDetails(typedStringDetail(DetailKeys.IGNORED, if (die.ignored) "TRUE" else "FALSE"))
             .build()
 
     fun linkInfoChoice(

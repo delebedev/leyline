@@ -337,6 +337,10 @@ data object PhaseOrStepFirstRule : OrderRule {
     }
 }
 
+/** The number a die rolled or the outcome of a coin flip. */
+internal fun isRandomResult(annotation: AnnotationInfo): Boolean =
+    AnnotationType.DieRoll in annotation.typeList || AnnotationType.CoinFlip in annotation.typeList
+
 /**
  * Resolution effects precede completion. A spell becoming a permanent keeps its
  * stack ID, so that ID can also name a layer or attachment created on entry.
@@ -358,6 +362,7 @@ data object ResolutionLifecycleRule : OrderRule {
                 lifecycle.deletions[abilityId]?.forEach { add(completion to it) }
             }
             addAll(sagaRetirementEdges(annotations, lifecycle.completions, sagaInstanceIds))
+            addAll(randomResultEdges(annotations, lifecycle.starts))
             for ((index, annotation) in annotations.withIndex()) {
                 if (AnnotationType.MultistepEffectStarted in annotation.typeList) {
                     lifecycle.starts[annotation.affectorId]?.let { add(it to index) }
@@ -387,6 +392,22 @@ data object ResolutionLifecycleRule : OrderRule {
             }
         }
     }
+
+    /** protocol: DieRoll.within-resolution, CoinFlip.within-resolution */
+    private fun randomResultEdges(
+        annotations: List<AnnotationInfo>,
+        starts: Map<Int, Int>,
+    ): List<Pair<Int, Int>> =
+        buildList {
+            for ((index, annotation) in annotations.withIndex()) {
+                if (!isRandomResult(annotation)) continue
+                val start = starts[annotation.affectorId] ?: continue
+                add(start to index)
+                for (later in index + 1 until annotations.size) {
+                    if (later != start && annotations[later].affectorId == annotation.affectorId) add(index to later)
+                }
+            }
+        }
 
     /** The index of the ObjectIdChanged that gave a transfer's moved object its ID, or -1. */
     private fun reallocationOf(

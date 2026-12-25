@@ -1,0 +1,18 @@
+[metadata]
+Name:Farideh's Fireball Die Roll
+Goal:Survive
+Turns:3
+Difficulty:Easy
+Description:Cast Farideh's Fireball at Hill Giant and watch its d20 roll. On 1-9 each player takes 2 damage; on 10-20 only the opponent does.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Farideh's Fireball;Farideh's Fireball
+humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+humanlibrary=Mountain;Mountain;Mountain
+aibattlefield=Hill Giant;Hill Giant
+ailibrary=Mountain;Mountain;Mountain

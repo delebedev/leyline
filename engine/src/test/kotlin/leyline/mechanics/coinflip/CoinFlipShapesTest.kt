@@ -8,6 +8,7 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.game.codes.DetailKeys
 import leyline.testkit.SessionTest
+import leyline.testkit.annotation
 import leyline.testkit.detailInt
 import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -116,5 +117,21 @@ class CoinFlipShapesTest :
                 respondToOptionalAction(accept = true)
                 passUntilResolved()
             }
+        }
+
+        // protocol: CoinFlip.within-resolution
+        session(
+            "Stitch in Time: a spell's flip names the spell",
+            puzzle = puzzle("Stitch in Time", "Island;Mountain;Mountain"),
+        ) {
+            val before = messageSnapshot()
+            castSpellByName("Stitch in Time")
+            passUntilResolved()
+            val annotations =
+                gameStateMessagesSince(before)
+                    .map { it.annotationsList }
+                    .single { frame -> frame.any { AnnotationType.CoinFlip in it.typeList } }
+            annotations.annotation(AnnotationType.CoinFlip).affectorId shouldBe
+                annotations.annotation(AnnotationType.ResolutionStart).affectorId
         }
     })

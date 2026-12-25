@@ -91,5 +91,9 @@ object DetailKeys {
     const val REMOVES_FROM_ZONE = "removesFromZone"
     const val IS_TOP = "isTop"
     const val COIN_FLIP_RESULT = "CoinFlipResult"
+    const val FACES = "Faces"
+    const val NATURAL_RESULT = "NaturalResult"
+    const val RESULT = "Result"
+    const val IGNORED = "Ignored"
     const val AFFECTED_OBJECTS = "affected_objects"
 }
