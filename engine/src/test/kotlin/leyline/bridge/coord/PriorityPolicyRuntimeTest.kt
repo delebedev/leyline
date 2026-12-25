@@ -67,6 +67,31 @@ class PriorityPolicyRuntimeTest :
             }
         }
 
+        test("spells alone do not pause at the player's own beginning of combat") {
+            // protocol: Priority.own-combat-spells-only
+            val spells = observation(phase = PhaseType.COMBAT_BEGIN, meaningful = true).copy(onlySpells = true)
+            assertSoftly {
+                runtime().visible(spells) shouldBe false
+                runtime().visible(spells.copy(onlySpells = false)) shouldBe true
+
+                val stopped = runtime()
+                stopped.submit(
+                    settingsMessage { addTransientStops(stop(StopType.BeginCombatStep, SettingScope.Team_ac6e, SettingStatus.Set)) },
+                )
+                stopped.visible(spells) shouldBe true
+
+                val fullControl = runtime()
+                fullControl.submit(settingsMessage { autoPassOption = AutoPassOption.FullControl })
+                fullControl.visible(spells) shouldBe true
+
+                val afterTrigger = runtime()
+                afterTrigger.visible(
+                    observation(phase = PhaseType.COMBAT_BEGIN, meaningful = true, stack = listOf(PriorityStackObject(7, 1))),
+                ) shouldBe false
+                afterTrigger.visible(spells) shouldBe true
+            }
+        }
+
         test("opponent-turn stops set and cleared decide opponent-turn windows only") {
             // protocol: Priority.opponent-turn-cleared-stop
             assertSoftly {

@@ -22,6 +22,8 @@ internal data class PriorityWindowObservation(
     val stackEmpty: Boolean,
     val forceVisible: Boolean,
     val hasMeaningfulAction: Boolean,
+    /** At the player's own beginning of combat: spells they may cast at other times too are all they could play. */
+    val onlySpells: Boolean = false,
     val turn: Int = 0,
     val playerId: Int = 1,
     val stack: List<PriorityStackObject> = emptyList(),
@@ -54,6 +56,7 @@ private enum class PriorityWindowReason(
     OPPONENT_STACK(true),
     ENABLED_PHASE(true),
     PHASE_NOT_ENABLED(false),
+    QUIET_COMBAT_BEGINNING(false),
 }
 
 /** Owns priority preferences, explicit stops and bounded player-requested yields. */
@@ -234,6 +237,8 @@ class PriorityPolicyRuntime(
 
     internal fun classifyPriorityWindow(observation: PriorityWindowObservation): PriorityWindowDecision =
         synchronized(stateLock) {
+            val stackJustEmptied =
+                lastObservation?.let { !it.stackEmpty && it.turn == observation.turn && it.phase == observation.phase } == true
             val forcedStop = advanceControls(observation)
             val held = holdNextPriority
             holdNextPriority = false
@@ -250,6 +255,7 @@ class PriorityPolicyRuntime(
                     !observation.stackEmpty &&
                         observation.stack.firstOrNull()?.controllerId == observation.playerId -> PriorityWindowReason.OWN_STACK
                     !observation.stackEmpty -> PriorityWindowReason.OPPONENT_STACK
+                    observation.onlySpells && !stackJustEmptied -> PriorityWindowReason.QUIET_COMBAT_BEGINNING
                     observation.phase in turnPhaseStops(observation) -> PriorityWindowReason.ENABLED_PHASE
                     else -> PriorityWindowReason.PHASE_NOT_ENABLED
                 }

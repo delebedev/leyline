@@ -45,6 +45,18 @@ class PriorityActionCandidates internal constructor(
             }
         }
 
+    /**
+     * Whether the player could play nothing but spells they may cast at other times too.
+     * A spell limited to certain steps, such as "Cast this spell only during combat", is not one of those.
+     */
+    fun hasOnlyUnrestrictedSpells(player: Player): Boolean =
+        ActionAvailability.stableTapChecks(player.game) {
+            byCardId.values.none { candidate ->
+                (candidate.activations + candidate.casts.filter { it.restrictions.phases.isNotEmpty() })
+                    .any { ActionAvailability.canExecute(it, player) }
+            }
+        }
+
     companion object {
         fun query(
             game: Game,

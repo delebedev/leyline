@@ -1,0 +1,30 @@
+# protocol: Priority.own-combat-spells-only
+name: Attackers follow the main phase when only spells could be cast
+scenario: {suite: combat-warmup, id: instant-before-attack}
+frames:
+  - id: main
+    events:
+      - id: main
+        type: ActionsAvailableReq
+        lane: prompt
+  - id: combat-begins
+    events:
+      - id: combat-begins
+        type: PhaseOrStepModified
+        lane: transient
+        where: {fields: {details.phase: [3], details.step: [4]}}
+        fields: {details.phase: [3], details.step: [4], affectedIds: [1]}
+  - id: attackers
+    events:
+      - id: attackers
+        type: DeclareAttackersReq
+        lane: prompt
+        fields: {raw.declareAttackersReq.attackers.length: 1}
+windows:
+  - id: no-window-before-attackers
+    after: main
+    before: attackers
+    absent: {type: ActionsAvailableReq, lane: prompt}
+accepts:
+  - mutation: "drop attackers"
+    reason: the attackers request is sent again with the chosen attacker
