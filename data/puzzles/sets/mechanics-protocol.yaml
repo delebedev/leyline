@@ -1459,6 +1459,26 @@ scenarios:
             - annotation_seen: LoseDesignation
             - annotation_seen: PowerToughnessModCreated
             - stack_empty: true
+  - id: prepared-prudent-fateseer
+    puzzle: prudent-fateseer-prepare
+    run: cast Prudent Fateseer, then cast the prepared Peer Review copy from exile
+    expect: Fateseer enters prepared with an exile copy of a spell that other creatures also carry; casting it makes a Cadet token
+    steps:
+      - expect:
+          action: { type: cast, card: Prudent Fateseer }
+      - cast: Prudent Fateseer
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Prudent Fateseer }
+            - zone_contains: { side: ours, zone: exile, card: Peer Review }
+      - cast: { card: Peer Review, zone: exile }
+      - group_keep: {}
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_not_contains: { side: ours, zone: exile, card: Peer Review }
+            - zone_contains: { side: ours, zone: battlefield, card: Cadet }
   - id: warp-quantum-riddler
     puzzle: try-warp
     run: cast Quantum Riddler for its Warp cost, exile it at end step, then cast it from exile
