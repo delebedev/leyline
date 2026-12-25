@@ -276,12 +276,21 @@ internal object SnapshotStackImport {
         val host = cards[obj.parentId] ?: return null
         val controller = bridge.getPlayer(SeatId(obj.controllerSeatId)) ?: return null
         host.triggers
-            .firstOrNull { bridge.resolveAbilityIdentity(host, AbilityDefinitionRef.Trigger(it.definitionId))?.abilityGrpId == obj.grpId }
+            .firstOrNull { triggerGrpId(it, host, bridge) == obj.grpId }
             ?.let { trigger -> return wrappedTrigger(trigger, host, controller) }
         return host.spellAbilities
             .firstOrNull { !it.isSpell && bridge.resolveAbilityIdentity(host, it)?.abilityGrpId == obj.grpId }
             ?.copy(host, controller, false, true)
     }
+
+    /** The ability id of [trigger], which may come with a keyword another card gives [host], such as ward. */
+    private fun triggerGrpId(
+        trigger: Trigger,
+        host: Card,
+        bridge: GameBridge,
+    ): Int? =
+        bridge.resolveAbilityIdentity(host, AbilityDefinitionRef.Trigger(trigger.definitionId))?.abilityGrpId
+            ?: trigger.ensureAbility()?.let(bridge.abilityIdentities::grantedKeywordAbilityGrpId)
 
     /**
      * Wrap [trigger]'s effect the way Forge's trigger handler does when the trigger fires: the

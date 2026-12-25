@@ -66,10 +66,13 @@ class PaymentConsultTest :
             return lastPayment()
         }
 
-        fun MatchFlowHarness.reachWard(spell: String): GREToClientMessage {
+        fun MatchFlowHarness.reachWard(
+            spell: String,
+            creature: String,
+        ): GREToClientMessage {
             castSpellByName(spell).shouldBeTrue()
             holdNextOptionalAction()
-            selectTargets(listOf(ai.battlefield.iid("Sovereign Okinec Ahau")))
+            selectTargets(listOf(ai.battlefield.iid(creature)))
             passUntil(maxPasses = 10) { hasOptionalPayment() }.shouldBeTrue()
             return lastPayment()
         }
@@ -104,13 +107,22 @@ class PaymentConsultTest :
                 WardTax("declines ward for a spell that cannot be countered", "Rending Volley", "Mountain;Forest;Forest", "", "cancel"),
                 WardTax("pays ward that floating mana covers", "Lightning Bolt", "Mountain", "G G", "pass"),
                 WardTax("declines ward that floating mana covers in part", "Lightning Bolt", "Mountain", "G", "cancel"),
+                WardTax(
+                    "pays ward another card gives",
+                    "Lightning Bolt",
+                    "Mountain;Forest",
+                    "",
+                    "auto_tap",
+                    listOf("Isamaru, Hound of Konda", "Flowering of the White Tree"),
+                ),
             )) {
                 session(
                     "The $source consult ${ward.label}",
-                    puzzle = board(ward.battlefield, ward.spell, "Sovereign Okinec Ahau", floating = ward.floating),
+                    forgeCatalog = true,
+                    puzzle = board(ward.battlefield, ward.spell, ward.warded.joinToString(";"), floating = ward.floating),
                 ) {
                     val proposal =
-                        reachWard(ward.spell).let { request ->
+                        reachWard(ward.spell, ward.warded.first()).let { request ->
                             consult(source, if (source == "live") request else asArena(request) { it.type == GameObjectType.Card })
                         }
                     assertSoftly(proposal) {
@@ -196,6 +208,7 @@ private data class WardTax(
     val battlefield: String,
     val floating: String,
     val answer: String,
+    val warded: List<String> = listOf("Sovereign Okinec Ahau"),
 )
 
 private data class TriggerCost(
