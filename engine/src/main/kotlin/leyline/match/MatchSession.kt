@@ -442,11 +442,11 @@ class MatchSession(
      */
     override fun onConcede() =
         synchronized(sessionLock) {
-            if (gameBridge.sharedTable && gameBridge.seatIds.size > 2) {
+            if (gameBridge.playsOnAfterForfeit) {
                 gameBridge.leaveTable(seatId)
                 return
             }
-            if (gameBridge.sharedTable) gameBridge.stopForConcession()
+            if (gameBridge.sharedTable) gameBridge.stopAfterForfeit()
             gameBridge.cutCoordinator.publishConcession(seatId)
             sendGameOver()
         }

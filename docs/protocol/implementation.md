@@ -473,10 +473,11 @@ grouped by family, then by entity.
   - Leyline: has no turn clocks, never sends `TimeoutMessage` and sets none of
     `maxTimeoutCount`, `maxPipCount` or `timeoutDurationSec`.
   - Owner: `SeatClock`, `MatchClocks`
-- **`absent`** — [Timers.loss-reason](stream/timers.md#Timers.loss-reason)
-  - Contract: a silent seat loses with reason `Timeout`.
-  - Leyline: no timer ends a game. With clocks off, a configured prompt or
-    priority timeout applies a default answer without telling the client.
+- **`diverges`** — [Timers.set-inactivity-only](stream/timers.md#Timers.set-inactivity-only), the computer's clock
+  - Contract: every seat's `Inactivity` has behavior `Timeout`.
+  - Leyline: Forge's AI has a clock and shows it, but never loses on time. It
+    thinks on the engine thread and cannot be stopped in the middle of a
+    decision; `engine.ai_timeout_seconds` limits each search instead.
   - Owner: `MatchClocks`
 
 ### Object exceptions

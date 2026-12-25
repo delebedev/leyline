@@ -47,62 +47,103 @@ internal class MatchGameOverRuntime(
         val winningSeat = players.firstOrNull { (_, player) -> player?.getOutcome()?.hasWon() == true }?.first
         val lastLoss = game.lostPlayers.lastOrNull()
         val losingPlayer =
-            players.firstOrNull { (_, player) -> player === lastLoss && lastLoss != null && winningSeat != null }
+            players.lastOut(lastLoss).takeIf { winningSeat != null }
                 ?: players.firstOrNull { (seat, _) -> seat != winningSeat && winningSeat != null }
         publish(
             seatId,
             GameOverOutcome(
                 result = if (winningSeat == null) ResultType.Draw_a544 else ResultType.WinLoss,
                 winningTeam = winningSeat?.value ?: 0,
-                reason = resultReasonFor(losingPlayer?.second),
+                reason = resultReasonFor(losingPlayer?.first, losingPlayer?.second),
                 losingPlayerSeatId = losingPlayer?.first?.value ?: 0,
-                lossReason = annotationLossReasonFor(losingPlayer?.second?.getOutcome()?.lossState),
+                lossReason = lossReasonFor(losingPlayer?.first, losingPlayer?.second),
             ),
         )
     }
 
     /** The match ends when its last person is out, even if AIs play on. The result names that person. */
     fun publishEveryPersonOut(seatId: SeatId) {
-        val seats = owner.bridge.people.associateBy { owner.bridge.getPlayer(it) }
-        val last =
+        val people = owner.bridge.people.map { it to owner.bridge.getPlayer(it) }
+        val lastLoss =
             owner.bridge
                 .getGame()
                 ?.lostPlayers
-                ?.lastOrNull { it in seats }
+                ?.lastOrNull { lost -> people.any { (_, player) -> player === lost } }
+        val (lastSeat, last) = checkNotNull(people.lastOut(lastLoss)) { "Nobody has lost" }
         publish(
             seatId,
             GameOverOutcome(
                 result = ResultType.WinLoss,
                 winningTeam = 0,
-                reason = resultReasonFor(last),
-                losingPlayerSeatId = seats.getValue(last).value,
-                lossReason = annotationLossReasonFor(last?.outcome?.lossState),
+                reason = resultReasonFor(lastSeat, last),
+                losingPlayerSeatId = lastSeat.value,
+                lossReason = lossReasonFor(lastSeat, last),
             ),
         )
     }
 
-    private fun resultReasonFor(loser: Player?): ResultReason =
-        if (loser?.conceded() == true) ResultReason.Concede else ResultReason.Game_ae0a
+    /** The player whose loss came last. Forge removes several players who left together in seat order, so those go by when they left. */
+    private fun List<Pair<SeatId, Player?>>.lastOut(lastLoss: Player?): Pair<SeatId, Player?>? =
+        if (lastLoss?.conceded() == true) {
+            filter { (_, player) -> player?.conceded() == true }.maxByOrNull { (seat, _) ->
+                owner.bridge.departure(seat).leftAtNanos
+                    ?: Long.MIN_VALUE
+            }
+        } else {
+            firstOrNull { (_, player) -> player != null && player === lastLoss }
+        }
 
-    /** Concession semantics require no live Forge observation. */
-    fun publishConcession(seatId: SeatId) =
-        publish(
-            seatId,
-            GameOverOutcome(
-                result = ResultType.WinLoss,
-                winningTeam =
-                    if (owner.bridge.seatIds.size <= 2) {
-                        seatId.opponent.value
-                    } else {
-                        owner.bridge.seatIds
-                            .singleOrNull { it != seatId && owner.bridge.getPlayer(it)?.hasLost() == false }
-                            ?.value ?: 0
-                    },
-                reason = ResultReason.Concede,
-                losingPlayerSeatId = seatId.value,
-                lossReason = AnnotationLossReason.Concede,
-            ),
-        )
+    private fun resultReasonFor(
+        seatId: SeatId?,
+        loser: Player?,
+    ): ResultReason =
+        when {
+            lostOnTime(seatId, loser) -> ResultReason.Timeout_ae0a
+            loser?.conceded() == true -> ResultReason.Concede
+            else -> ResultReason.Game_ae0a
+        }
+
+    private fun lossReasonFor(
+        seatId: SeatId?,
+        loser: Player?,
+    ): AnnotationLossReason =
+        if (lostOnTime(seatId, loser)) AnnotationLossReason.Unspecified else annotationLossReasonFor(loser?.outcome?.lossState)
+
+    /** Forge takes a player out of a game the others play on by a concession, whatever the reason. */
+    private fun lostOnTime(
+        seatId: SeatId?,
+        loser: Player?,
+    ) = loser?.conceded() == true && seatId != null && owner.bridge.departure(seatId).outOfTime
+
+    fun publishConcession(seatId: SeatId) {
+        owner.clocks.conceded(seatId)
+        publishLoss(seatId, ResultReason.Concede, AnnotationLossReason.Concede)
+    }
+
+    fun publishTimeout(seatId: SeatId) = publishLoss(seatId, ResultReason.Timeout_ae0a, AnnotationLossReason.Unspecified)
+
+    /** A loss the rules of the game do not decide needs no live Forge observation. */
+    private fun publishLoss(
+        seatId: SeatId,
+        reason: ResultReason,
+        lossReason: AnnotationLossReason,
+    ) = publish(
+        seatId,
+        GameOverOutcome(
+            result = ResultType.WinLoss,
+            winningTeam =
+                if (owner.bridge.seatIds.size <= 2) {
+                    seatId.opponent.value
+                } else {
+                    owner.bridge.seatIds
+                        .singleOrNull { it != seatId && owner.bridge.getPlayer(it)?.hasLost() == false }
+                        ?.value ?: 0
+                },
+            reason = reason,
+            losingPlayerSeatId = seatId.value,
+            lossReason = lossReason,
+        ),
+    )
 
     /** Publish pending resolution facts before the terminal game-over sequence. */
     fun publish(
@@ -113,7 +154,7 @@ internal class MatchGameOverRuntime(
         synchronized(owner.feedLock) {
             owner.ensureOpen()
             committedOutcome?.let { committed ->
-                if (committed != outcome && !owner.bridge.sharedTable) {
+                if (committed != outcome && !owner.bridge.sharedTable && committed.reason != ResultReason.Timeout_ae0a) {
                     owner.fail(IllegalStateException("Terminal outcome is already committed"))
                 }
                 return
@@ -174,7 +215,7 @@ internal class MatchGameOverRuntime(
                     nextState = terminal.transition.nextState.copy(revision = initialProjection.revision + 1),
                     acknowledgements = pending?.transition?.acknowledgements ?: terminal.transition.acknowledgements,
                 )
-            owner.clocks.finish()
+            owner.clocks.ending(outcome.reason)
             owner.cutInstaller.install(
                 cut =
                     PreparedCut.prepareForViewers(
@@ -188,6 +229,7 @@ internal class MatchGameOverRuntime(
                 hooks = CutInstallHooks(beforeInstall = beforeInstall),
                 onInstalled = {
                     committedOutcome = outcome
+                    owner.clocks.ended()
                     owner.bridge.prioritySignal.signal()
                     if (owner.bridge.sharedTable) {
                         terminalReconnect =

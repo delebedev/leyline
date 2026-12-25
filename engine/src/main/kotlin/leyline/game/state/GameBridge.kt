@@ -151,11 +151,15 @@ class GameBridge(
      * game waits for whoever must answer without a time limit.
      */
     val sharedTable: Boolean get() = namedPeople.orEmpty().size > 1
+
+    /** When a player gives up or runs out of time, only that player is out and the others play on. */
+    internal val playsOnAfterForfeit: Boolean get() = sharedTable && seatIds.size > 2
     private val playersReady = java.util.concurrent.CountDownLatch(1)
 
     fun releaseHumanStartup() = playersReady.countDown()
 
-    internal fun stopForConcession() = loopController?.shutdown()
+    /** A player forfeited; Forge plays no further. */
+    internal fun stopAfterForfeit() = loopController?.shutdown()
 
     private val departures = ConcurrentHashMap<SeatId, SeatDeparture>()
 
@@ -167,7 +171,7 @@ class GameBridge(
      */
     internal fun leaveTable(seatId: SeatId) {
         departure(seatId).leave()
-        cutCoordinator.clocks.withdrawn(seatId)
+        cutCoordinator.clocks.left(seatId)
         (people - seatId).forEach { actionBridge(it).recheckPriority() }
     }
 

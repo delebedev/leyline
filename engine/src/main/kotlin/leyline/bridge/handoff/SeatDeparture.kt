@@ -18,9 +18,25 @@ class SeatDeparture {
     var left: Boolean = false
         private set
 
+    /** Orders players who left before Forge removed any of them. Null while the player is at the table. */
+    @Volatile
+    var leftAtNanos: Long? = null
+        private set
+
+    /** The player left because their time ran out. Only the first reason to leave counts. */
+    @Volatile
+    var outOfTime: Boolean = false
+        private set
+
+    fun leaveOutOfTime() {
+        synchronized(this) { if (!left) outOfTime = true }
+        leave()
+    }
+
     fun leave() {
         val waiting =
             synchronized(this) {
+                if (!left) leftAtNanos = System.nanoTime()
                 left = true
                 wake
             }

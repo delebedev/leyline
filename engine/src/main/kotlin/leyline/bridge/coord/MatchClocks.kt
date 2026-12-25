@@ -5,8 +5,13 @@ import leyline.config.MatchTimers
 import leyline.game.bundle.PROMPT_GRE_TYPES
 import leyline.game.timer.SeatClock
 import leyline.game.timer.SeatTimer
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.ResultReason
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /** Every seat's timers as they stood when one cut was committed. */
 internal data class ClockReading(
@@ -39,6 +44,8 @@ internal class MatchClocks(
 
     private val beforeAnswer = mutableMapOf<SeatId, BeforeAnswer>()
 
+    private var deadline: CompletableFuture<Unit>? = null
+
     val enabled: Boolean
         get() = owner.bridge.engineSettings.timer != MatchTimers.Off
 
@@ -60,13 +67,16 @@ internal class MatchClocks(
 
     /**
      * Runs [handle] on an answer from [seatId]. The clock stops when the answer arrives. An answer that
-     * leaves the request open is no answer, and the clock goes on as if it had not come.
+     * leaves the request open is no answer, and the clock goes on as if it had not come. An answer that
+     * arrives after a loss on time, or from a player who has left the table, is dropped.
      */
-    fun <T> answering(
+    fun answering(
         seatId: SeatId,
-        handle: () -> T,
-    ): T {
+        handle: () -> Unit,
+    ) {
         synchronized(owner.feedLock) {
+            if (owner.gameOver.committed()?.reason == ResultReason.Timeout_ae0a) return
+            if (enabled && owner.bridge.departure(seatId).left) return
             if (ready() && seatId in asked) {
                 val clock = clocks.getValue(seatId)
                 beforeAnswer[seatId] = BeforeAnswer(clock.withdrawn(now()), openMulliganPrompt(seatId))
@@ -74,7 +84,7 @@ internal class MatchClocks(
             }
         }
         try {
-            return handle()
+            handle()
         } finally {
             synchronized(owner.feedLock) {
                 goOnIfStillAsked(seatId)
@@ -82,12 +92,32 @@ internal class MatchClocks(
         }
     }
 
-    /** The answer being handled was refused. Asking again, now or in a moment, does not give new time. */
-    fun refused(seatId: SeatId) {
+    /**
+     * What the player sent was refused, so the clock goes on as if it had not come.
+     * Asking again, now or in a moment, does not give new time.
+     */
+    fun notAnswered(seatId: SeatId) {
         check(Thread.holdsLock(owner.feedLock)) { "Clock change requires coordinator feed ownership" }
         val before = beforeAnswer[seatId] ?: return
         goOnIfStillAsked(seatId)
         if (seatId !in asked) update(seatId) { before.clock }
+    }
+
+    /** What the player sent was a concession: their clock runs until the game's last states stop it. */
+    fun conceded(seatId: SeatId) {
+        synchronized(owner.feedLock) {
+            val before = beforeAnswer.remove(seatId) ?: return
+            update(seatId) { before.clock }
+            requested(seatId)
+        }
+    }
+
+    /** The player is out while the others play on. Their clock keeps the time it shows. */
+    fun left(seatId: SeatId) {
+        synchronized(owner.feedLock) {
+            notAnswered(seatId)
+            withdrawn(seatId)
+        }
     }
 
     /** The open request to [seatId] is gone without an answer. */
@@ -97,18 +127,82 @@ internal class MatchClocks(
         }
     }
 
+    /**
+     * Ends the game for a player whose time is used up. The computer never loses on time: its thinking
+     * has its own limit, and Forge cannot be stopped in the middle of it.
+     */
+    fun checkDeadline() {
+        val playsOn = owner.bridge.playsOnAfterForfeit
+        val loser =
+            synchronized(owner.feedLock) {
+                if (owner.failure() != null || owner.gameOver.committed() != null) return
+                val late =
+                    asked.firstOrNull { seat ->
+                        losesAt(seat).let { it != null && it <= now() } &&
+                            isAsked(seat, openMulliganPrompt(seat))
+                    }
+                if (late == null) {
+                    watchDeadline()
+                    return
+                }
+                // Decided under the lock, so an answer that comes now is too late.
+                if (playsOn) owner.bridge.departure(late).leaveOutOfTime() else owner.gameOver.publishTimeout(late)
+                late
+            }
+        if (playsOn) owner.bridge.leaveTable(loser) else owner.bridge.stopAfterForfeit()
+    }
+
+    /** Nobody waits for the result of the wake-up, so a failure must end the match itself. */
+    private fun checkDeadlineOrFail() {
+        try {
+            checkDeadline()
+        } catch (ex: Exception) {
+            log.error("A player's time ran out and the game could not go on", ex)
+            owner.fail(ex)
+        }
+    }
+
+    private fun losesAt(seatId: SeatId) = clocks.getValue(seatId).losesAtMs()
+
+    private fun watchDeadline() {
+        deadline?.cancel(false)
+        val next = asked.mapNotNull(::losesAt).minOrNull()
+        deadline =
+            next?.let { at ->
+                CompletableFuture<Unit>()
+                    .completeOnTimeout(Unit, (at - now()).coerceAtLeast(MIN_WAIT_MS), TimeUnit.MILLISECONDS)
+                    .also { it.thenRunAsync(::checkDeadlineOrFail) }
+            }
+    }
+
     fun reset() {
         check(Thread.holdsLock(owner.feedLock)) { "Clock reset requires coordinator feed ownership" }
         clocks = emptyMap()
-        asked.clear()
-        beforeAnswer.clear()
+        stop()
     }
 
-    /** The game is over: every clock returns to its start value. */
-    fun finish() {
+    /** Nothing runs out any more. */
+    fun stop() {
         asked.clear()
         beforeAnswer.clear()
-        clocks = clocks.mapValues { (_, clock) -> clock.answered() }
+        watchDeadline()
+    }
+
+    /**
+     * The game is about to end for [reason]. A decided game ends with the computer's move, if its clock
+     * was running. A concession leaves the clocks running in the first final state.
+     */
+    fun ending(reason: ResultReason) {
+        stop()
+        if (reason == ResultReason.Concede) return
+        if (reason == ResultReason.Game_ae0a) computers().forEach { seat -> update(seat) { it.answered() } }
+        ended()
+    }
+
+    /** The last states are committed: every clock stands still. */
+    fun ended() {
+        val end = now()
+        clocks = clocks.mapValues { (_, clock) -> clock.withdrawn(end) }
     }
 
     private fun goOnIfStillAsked(seatId: SeatId) {
@@ -122,6 +216,7 @@ internal class MatchClocks(
         asked += seatId
         update(seatId) { it.requested(now()) }
         computers().forEach { seat -> update(seat) { it.answered() } }
+        watchDeadline()
     }
 
     private fun settled(
@@ -131,6 +226,7 @@ internal class MatchClocks(
         asked -= seatId
         update(seatId) { clock }
         if (asked.isEmpty()) computers().forEach { seat -> update(seat) { it.requested(now()) } }
+        watchDeadline()
     }
 
     private fun computers() = clocks.keys.filterNot(owner.bridge::isInteractiveSeat)
@@ -174,6 +270,8 @@ internal class MatchClocks(
         }
 
     private companion object {
+        val log: Logger = LoggerFactory.getLogger(MatchClocks::class.java)
         val ASKS_NOTHING = setOf(GREMessageType.ChooseStartingPlayerReq_695e, GREMessageType.PromptReq)
+        const val MIN_WAIT_MS = 10L
     }
 }

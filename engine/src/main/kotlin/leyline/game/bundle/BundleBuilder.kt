@@ -2566,8 +2566,8 @@ class BundleBuilder(
         }
         // Timers — inactivity timer on gs1
         gs1.addAllTimers(PlayerMapper.buildTimers(bridge.seatIds.map { it.value }))
-        // LossOfGame annotation
-        if (losingPlayerSeatId != 0) {
+        // LossOfGame annotation; the result alone tells a loss on time
+        if (losingPlayerSeatId != 0 && reason != ResultReason.Timeout_ae0a) {
             if (persistentLoss != null) {
                 gs1.addPersistentAnnotations(persistentLoss)
             } else {
