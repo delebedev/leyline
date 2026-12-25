@@ -3,12 +3,14 @@ package leyline.copilot
 import forge.ai.AiCostDecision
 import forge.ai.ComputerUtilCard
 import forge.ai.ComputerUtilCost
+import forge.ai.ComputerUtilMana
 import forge.ai.PlayerControllerAi
 import forge.ai.SpellApiToAi
 import forge.ai.simulation.GameStateEvaluator
 import forge.card.ColorSet
 import forge.card.MagicColor
 import forge.card.mana.ManaCost
+import forge.card.mana.ManaCostShard
 import forge.game.Game
 import forge.game.GameActionUtil
 import forge.game.GameObject
@@ -22,6 +24,7 @@ import forge.game.card.CardLists
 import forge.game.card.CounterEnumType
 import forge.game.combat.Combat
 import forge.game.cost.Cost
+import forge.game.cost.CostAdjustment
 import forge.game.cost.CostDiscard
 import forge.game.cost.CostExile
 import forge.game.cost.CostPart
@@ -30,6 +33,8 @@ import forge.game.cost.CostRemoveCounter
 import forge.game.cost.CostReturn
 import forge.game.cost.CostSacrifice
 import forge.game.cost.CostTapType
+import forge.game.keyword.Keyword
+import forge.game.mana.ManaCostBeingPaid
 import forge.game.phase.PhaseType
 import forge.game.player.Player
 import forge.game.player.PlayerActionConfirmMode
@@ -42,6 +47,8 @@ import forge.game.spellability.TargetChoices
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.util.collect.FCollection
+import leyline.bridge.ActionManaCosts
+import leyline.bridge.AutomaticPayer
 import leyline.bridge.aiPaysUnlessCost
 import leyline.bridge.coord.copyInSameGame
 import leyline.bridge.forge.PlayerController
@@ -56,6 +63,7 @@ import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds
 import leyline.game.codes.CounterTypes
+import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.PromptIds
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
@@ -1139,10 +1147,7 @@ class ForgeAiPolicy(
     fun manaPaysRestOf(msg: GREToClientMessage): Boolean =
         msg.hasPayCostsReq() &&
             runCatching {
-                promptRuntimes.manaSourcePayments
-                    .current()
-                    ?.takeIf { it.gameStateId == msg.gameStateId }
-                    ?.manaPaysRest == true
+                openManaPayment(msg)?.manaPaysRest == true
             }.getOrDefault(false)
 
     /** Choose cards for a supported non-mana cost through Forge's cost visitor. */
@@ -1251,6 +1256,156 @@ class ForgeAiPolicy(
     ): Boolean = steps(entry).any { it.api == ApiType.Counter && it.usesTargeting() && named in it.targets }
 
     private fun targetsStack(step: SpellAbility): Boolean = step.targets.any { it is SpellAbility }
+
+    /**
+     * The offered payment of the next permanent Forge AI taps for the convoke or improvise cost in [msg], or Done
+     * on a rebuilt board when it leaves the rest to mana. Null when Forge finds no way to pay for the spell.
+     */
+    internal fun choosePermanentPayment(msg: GREToClientMessage): SimDecision? {
+        val offers =
+            msg.payCostsReq.paymentActions.actionsList
+                .filter { it.actionType == ActionType.MakePayment }
+        if (offers.any { it.abilityGrpId !in setOf(KeywordAbilityIds.CONVOKE_PAYMENT, KeywordAbilityIds.IMPROVISE) }) return null
+        val cost = requestedMana(msg) ?: return null
+        val spell = spellPaidWithPermanents(msg, offers) ?: return null
+        val improvise =
+            offers.firstOrNull()?.let { it.abilityGrpId == KeywordAbilityIds.IMPROVISE } ?: spell.hostCard.hasKeyword(Keyword.IMPROVISE)
+        val offered = offers.mapNotNull { offer -> cardForInstance(offer.instanceId)?.let { it to offer } }.toMap()
+        return withoutFloatingMana {
+            committedPermanents(msg, spell, cost, improvise).firstNotNullOfOrNull { committed ->
+                nextPermanent(PermanentPayment(spell, improvise, committed), cost, offered)
+            }
+        }
+    }
+
+    private fun nextPermanent(
+        payment: PermanentPayment,
+        cost: ManaCost,
+        offered: Map<Card, Action>,
+    ): SimDecision? {
+        val chosen = payment.choose(cost, offered.keys) ?: return null
+        // A live payment has already said that mana alone does not pay the rest; a rebuilt one says nothing.
+        if (chosen.isEmpty()) {
+            return SimDecision.PassPriority.takeIf { SnapshotStackImport.isHydrated(game()) && payment.manaPays(cost, emptySet()) }
+        }
+        return offered
+            .filterKeys { it in chosen }
+            .mapNotNull { (card, offer) -> symbolPaid(offer, card, cost)?.let { Triple(card, offer, it) } }
+            // The request gives each permanent one symbol, which may not be the one Forge AI has it pay.
+            .sortedByDescending { (card, _, symbol) -> chosen[card] == symbol }
+            .firstOrNull { (card, _, symbol) -> payment.completes(cost, card, symbol, offered.keys) }
+            ?.let { (_, offer, _) -> SimDecision.PerformAction(offer) }
+    }
+
+    /** Forge's answers about paying for [spell] with permanents, of which the [committed] ones are already used. */
+    private inner class PermanentPayment(
+        private val spell: SpellAbility,
+        private val improvise: Boolean,
+        private val committed: Set<Card>,
+    ) {
+        fun choose(
+            cost: ManaCost,
+            cards: Collection<Card>,
+        ): Map<Card, ManaCostShard>? =
+            askAi("chooseCardsForConvokeOrImprovise") {
+                // The spell's own record of what convoked it stays as it is.
+                ActionManaCosts.preservingPaymentProbeState(spell, seatPlayer) {
+                    // Those already chosen are still untapped; marked as used, they make no more mana.
+                    committed.forEach { it.setUsedToPay(true) }
+                    aiController.chooseCardsForConvokeOrImprovise(spell, cost, CardCollection(cards), improvise, !improvise, null)
+                }
+            }
+
+        fun manaPays(
+            cost: ManaCost,
+            tapped: Set<Card>,
+        ): Boolean = AutomaticPayer.manaPays(cost, spell, seatPlayer, committed + tapped)
+
+        /** Whether the rest of [cost] can still be paid once [card] has paid [symbol]. */
+        fun completes(
+            cost: ManaCost,
+            card: Card,
+            symbol: ManaCostShard,
+            cards: Set<Card>,
+        ): Boolean {
+            val rest = ManaCostBeingPaid(cost).apply { decreaseShard(symbol, 1) }
+            if (rest.isPaid) return true
+            val more = choose(rest.toManaCost(), cards - card) ?: return false
+            more.values.forEach { rest.decreaseShard(it, 1) }
+            return rest.isPaid || manaPays(rest.toManaCost(), more.keys + card)
+        }
+    }
+
+    /** The symbol of [cost] that [card] pays when it takes [offer]: one of the offer's colour, or generic. */
+    private fun symbolPaid(
+        offer: Action,
+        card: Card,
+        cost: ManaCost,
+    ): ManaCostShard? {
+        val colors = offer.manaPaymentOptionsList.flatMap { it.manaList }.map { it.color }
+        return cost.firstOrNull { ManaColorMapping.paymentWireColor(it, card.color) in colors }
+            ?: ManaCostShard.GENERIC.takeIf { cost.genericCost > 0 }
+    }
+
+    /**
+     * The permanents already used for this payment, untapped until it is done. A rebuilt board only knows which are
+     * not offered. First all of those count as used that could have paid a symbol of [spell]'s whole cost, or of the
+     * remaining [cost]; for when Forge then finds no way to pay, only as many as symbols are paid, those that make no
+     * mana first.
+     */
+    private fun committedPermanents(
+        msg: GREToClientMessage,
+        spell: SpellAbility,
+        cost: ManaCost,
+        improvise: Boolean,
+    ): List<Set<Card>> {
+        val battlefield = seatPlayer.getCardsIn(ZoneType.Battlefield)
+        if (!SnapshotStackImport.isHydrated(game())) {
+            val selected = promptRuntimes.manaSourcePayments.chosenPermanents()
+            return listOf(battlefield.filterTo(mutableSetOf()) { it.id in selected })
+        }
+        val offered =
+            msg.payCostsReq.paymentActions.actionsList
+                .map { cardForInstance(it.instanceId) }
+        val whole = CostAdjustment.adjust(spell.payCosts, spell, false).costMana?.getManaCostFor(spell) ?: cost
+        val couldHavePaid =
+            battlefield.filter { card ->
+                card !in offered &&
+                    (if (improvise) card.isArtifact else card.isCreature) &&
+                    (
+                        whole.countX() > 0 ||
+                            listOf(whole, cost).any {
+                                ComputerUtilMana.getConvokeOrImproviseFromList(it, mutableListOf(card), improvise, !improvise).isNotEmpty()
+                            }
+                    )
+            }
+        // How much an X adds to the whole cost is not known.
+        val paid = if (whole.countX() > 0) couldHavePaid.size else (whole.cmc - cost.cmc).coerceAtLeast(0)
+        return listOf(couldHavePaid.toSet(), couldHavePaid.sortedBy { it.manaAbilities.size }.take(paid).toSet()).distinct()
+    }
+
+    /** The spell being cast: the open payment's, or on a rebuilt board the one of the named card. */
+    private fun spellPaidWithPermanents(
+        msg: GREToClientMessage,
+        offers: List<Action>,
+    ): SpellAbility? {
+        if (!SnapshotStackImport.isHydrated(game())) {
+            return openManaPayment(msg)?.let { promptRuntimes.manaSourcePayments.payingAbility() }
+        }
+        val source =
+            msg.payCostsReq.manaCostList
+                .firstOrNull()
+                ?.let { cardForInstance(it.objectId) }
+                // Once nothing more is offered, only the card itself says that permanents may pay for it.
+                ?.takeIf { offers.isNotEmpty() || it.hasKeyword(Keyword.CONVOKE) || it.hasKeyword(Keyword.IMPROVISE) }
+                ?: return null
+        return getAllCastableAbilities(source, seatPlayer, checkTiming = false)
+            .firstOrNull { it.isSpell }
+            ?.also { it.activatingPlayer = seatPlayer }
+    }
+
+    private fun openManaPayment(msg: GREToClientMessage) =
+        promptRuntimes.manaSourcePayments.current()?.takeIf { it.gameStateId == msg.gameStateId }
 
     /** The mana [msg] still asks for; null when it holds a requirement Forge has no symbol for. */
     private fun requestedMana(msg: GREToClientMessage): ManaCost? {

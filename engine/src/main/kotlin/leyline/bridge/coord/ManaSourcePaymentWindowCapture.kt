@@ -13,7 +13,6 @@ import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
-import leyline.bridge.ActionManaCosts
 import leyline.bridge.AutomaticPayer
 import leyline.bridge.handoff.ManaSourcePaymentCandidateValue
 import leyline.bridge.handoff.ManaSourcePaymentKind
@@ -151,10 +150,16 @@ internal class ManaSourcePaymentWindowCapture(
         val costBeforePool = ManaColorMapping.manaCostOf(shardCounts(manaCost))
         val cost = manaPayment?.let { (ability, player) -> afterFloatingMana(costBeforePool, ability, player) } ?: costBeforePool
         val displayedCost = if (cost === costBeforePool) manaCost else wireCost(cost)
-        // Forge picks what each creature pays, as it does for the payment itself.
+        // Forge picks what each creature pays, as it does for the payment itself. A creature that can make mana
+        // comes last: its own mana may be what pays another symbol.
         val convokeShards =
             if (kind == ManaSourcePaymentKind.Convoke) {
-                ComputerUtilMana.getConvokeOrImproviseFromList(cost, handlesByOption.values.toMutableList(), false, true)
+                ComputerUtilMana.getConvokeOrImproviseFromList(
+                    cost,
+                    handlesByOption.values.sortedBy { it.manaAbilities.isNotEmpty() }.toMutableList(),
+                    false,
+                    true,
+                )
             } else {
                 emptyMap()
             }
@@ -216,30 +221,19 @@ internal class ManaSourcePaymentWindowCapture(
                 autoTapSolution = plan,
                 manaPaysRest =
                     displayedCost.isEmpty() ||
-                        (payingAbility != null && payer != null && manaPays(costBeforePool, payingAbility, payer, selectedIds)),
+                        (
+                            payingAbility != null &&
+                                payer != null &&
+                                AutomaticPayer.manaPays(costBeforePool, payingAbility, payer, chosenCards(payer, selectedIds))
+                        ),
             )
         return Built(value, offered)
     }
 
-    /**
-     * Whether Forge can pay [cost] with floating mana and mana abilities, without a {T} ability of the
-     * [chosen] cards. Those are still untapped in Forge, but Done taps them before the mana is paid.
-     */
-    private fun manaPays(
-        cost: ManaCost,
-        ability: SpellAbility,
+    private fun chosenCards(
         payer: Player,
         chosen: Set<ForgeCardId>,
-    ): Boolean {
-        val rest = ManaCostBeingPaid(cost)
-        payer.getCardsIn(ZoneType.Battlefield).filter { ForgeCardId(it.id) in chosen }.forEach(rest::addTappedToReduce)
-        return ActionManaCosts.affordabilityProbe(
-            probe = {
-                AutomaticPayer.ask(ability, payer) { ComputerUtilMana.canPayManaCost(rest, ability, payer, false) }
-            },
-            fallback = { false },
-        )
-    }
+    ): List<Card> = payer.getCardsIn(ZoneType.Battlefield).filter { ForgeCardId(it.id) in chosen }
 
     /** What is left of [cost] after the floating mana Forge would spend on it. */
     private fun afterFloatingMana(
