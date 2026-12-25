@@ -754,7 +754,7 @@ class SnapshotConsultTest :
                 val stack = hydrated.fidelity.features.single { it.feature == "stack" }
                 stack.status shouldBe "approximated"
                 stack.instanceIds shouldBe listOf(PENDING_TRIGGER_ID)
-                stack.detail shouldBe "some stack abilities lack targets"
+                stack.detail shouldBe "some stack entries lack targets"
             } finally {
                 hydrated.bridge.teardownResources()
             }
@@ -784,6 +784,81 @@ class SnapshotConsultTest :
             } finally {
                 hydrated.bridge.teardownResources()
             }
+        }
+
+        for (name in listOf("Bonecrusher Giant", "Stomp", "Harnfel, Horn of Bounty", "Waildrifter", "Deluge of the Dead")) {
+            test("an opponent's $name is on the rebuilt stack below the trigger that targets it") {
+                val spellId = 800
+                val gsm =
+                    withStackSpell(pendingTriggerGsm(seat = 1), spellId, name, seat = 2)
+                        .toBuilder()
+                        .addPersistentAnnotations(targetSpec(listOf(spellId)))
+                        .build()
+                val hydrated = SnapshotHydration.hydrateWithReport(gsm, consultSeat = 1, cardRepository = TestCardRegistry.repo)
+                try {
+                    val entries =
+                        hydrated.bridge
+                            .getGame()
+                            .shouldNotBeNull()
+                            .stack
+                            .map { it.spellAbility }
+                    entries.size shouldBe 2
+                    entries.last().isSpell shouldBe true
+                    entries.last().hostCard.name shouldBe name
+                    entries.first().targets.toList() shouldBe listOf(entries.last())
+                    hydrated.fidelity.features
+                        .single { it.feature == "stack" }
+                        .status shouldBe "carried"
+                } finally {
+                    hydrated.bridge.teardownResources()
+                }
+            }
+        }
+
+        for ((name, choice, status) in listOf(
+            Triple("Murder", null, "carried"),
+            Triple("Murder", AnnotationType.CastingTimeOption, "approximated"),
+            Triple("Farewell", null, "approximated"),
+            Triple("Blaze", null, "approximated"),
+        )) {
+            test("an opponent's $name ${if (choice == null) "without" else "with"} a casting option keeps its target and is $status") {
+                val spellId = 800
+                val base = withStackSpell(pendingTriggerGsm(seat = 1), spellId, name, seat = 2).toBuilder()
+                if (name != "Farewell") base.addPersistentAnnotations(targetSpec(listOf(STRONGER_CREATURE_ID), affector = spellId))
+                if (choice != null) {
+                    base.addPersistentAnnotations(
+                        AnnotationInfo
+                            .newBuilder()
+                            .setId(10)
+                            .addType(choice)
+                            .addAffectedIds(spellId),
+                    )
+                }
+                val hydrated = SnapshotHydration.hydrateWithReport(base.build(), consultSeat = 1, cardRepository = TestCardRegistry.repo)
+                try {
+                    val game = hydrated.bridge.getGame().shouldNotBeNull()
+                    val spell = SnapshotStackImport.importedAbility(game, spellId).shouldNotBeNull()
+                    spell.targets.map { hydrated.bridge.instanceId(it as forge.game.card.Card) } shouldBe
+                        if (name == "Farewell") emptyList() else listOf(STRONGER_CREATURE_ID)
+                    hydrated.fidelity.features.single { it.feature == "stack" }.let {
+                        it.status shouldBe status
+                        it.instanceIds shouldBe if (status == "carried") emptyList() else listOf(spellId)
+                    }
+                } finally {
+                    hydrated.bridge.teardownResources()
+                }
+            }
+        }
+
+        test("a counterspell names the spell Forge AI picks, not the first one listed") {
+            val counterId = 803
+            val spells = mapOf(801 to "Grizzly Bears", 802 to "Serra Angel")
+            var gsm = withStackSpell(pendingTriggerGsm(seat = 2), counterId, "Hurl into History", seat = 1)
+            for ((id, name) in spells) gsm = withStackSpell(gsm, id, name, seat = 2)
+
+            val result = SnapshotConsult.consult(gsm, targetPrompt(counterId, spells.keys.toList()), 1, TestCardRegistry.repo)
+
+            result.proposal.responseIds shouldBe listOf(802)
         }
 
         test("an imported entry is found by reference, not by a stack ID Forge reuses") {
@@ -1641,13 +1716,49 @@ private fun pendingTriggerGsm(
         ).build()
 }
 
-/** One `TargetSpec` row: the pending trigger's first target group, naming [targets]. */
-private fun targetSpec(targets: List<Int>): AnnotationInfo =
+/** Asks seat 1 for one target of [sourceId] among [targets]. */
+private fun targetPrompt(
+    sourceId: Int,
+    targets: List<Int>,
+): GREToClientMessage =
+    GREToClientMessage
+        .newBuilder()
+        .setType(GREMessageType.SelectTargetsReq_695e)
+        .setMsgId(92)
+        .setGameStateId(88)
+        .addSystemSeatIds(1)
+        .setSelectTargetsReq(
+            SelectTargetsReq
+                .newBuilder()
+                .setSourceId(sourceId)
+                .addTargets(
+                    TargetSelection
+                        .newBuilder()
+                        .setTargetIdx(1)
+                        .setMinTargets(1)
+                        .setMaxTargets(1)
+                        .addAllTargets(
+                            targets.map {
+                                Target
+                                    .newBuilder()
+                                    .setTargetInstanceId(it)
+                                    .setLegalAction(SelectAction.Select_a1ad)
+                                    .build()
+                            },
+                        ),
+                ),
+        ).build()
+
+/** One `TargetSpec` row: the first target group of [affector], by default the pending trigger, naming [targets]. */
+private fun targetSpec(
+    targets: List<Int>,
+    affector: Int = PENDING_TRIGGER_ID,
+): AnnotationInfo =
     AnnotationInfo
         .newBuilder()
         .setId(9)
         .addType(AnnotationType.TargetSpec)
-        .setAffectorId(PENDING_TRIGGER_ID)
+        .setAffectorId(affector)
         .addAllAffectedIds(targets)
         .addDetails(
             KeyValuePairInfo
