@@ -921,8 +921,10 @@ class GameBridge(
         }
     }
 
-    private fun <T> editActiveOrCommitted(block: (ProjectionState.Editor) -> T): T =
-        activeProjectionEditor.get()?.let(block) ?: updateProjection(block)
+    private fun <T> editActiveOrCommitted(block: (ProjectionState.Editor) -> T): T {
+        val editor = activeProjectionEditor.get() ?: return updateProjection(block)
+        return block(editor)
+    }
 
     // --- Interface implementations (IdMapping, PlayerLookup, ZoneTracking, etc.) ---
 

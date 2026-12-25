@@ -652,6 +652,9 @@ object SnapshotCapture {
         val currentStateNameIsBackside =
             card.currentState?.stateName == forge.card.CardStateName.Backside
 
+        // Before the instance lookup below: a later monarch's card takes the instance of the emblem already shown.
+        val emblem = EmblemSnapshot.capture(card, bridge)
+
         // grpId — single resolution path. [GrpIdResolver] handles every case
         // (EFFECT → 0, tokens via registry/preparedCopy/copyPermanent/standard,
         // foretold via original-state name, regular via primary/any-face).
@@ -706,7 +709,6 @@ object SnapshotCapture {
                 sa.isActivatedAbility && !sa.isManaAbility()
             }
 
-        val emblem = EmblemSnapshot.capture(card, bridge)
         // A face-down permanent's removals hide its grants but are never resolved against
         // printed rows, which would name the hidden card's abilities.
         val abilityRemovals =
