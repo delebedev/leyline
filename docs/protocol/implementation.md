@@ -1503,8 +1503,10 @@ that is not free. An unanswered request declines every optional cost.
     is not asked for; an optional payment still is.
     Cancelling convoke, improvise or waterbend takes the spell or ability
     back with no candidate tapped, whether or not mana could pay the rest.
-    It completes the payment when nothing is left to pay, or when a
-    waterbend request has no candidate left and mana pays the rest.
+    It completes the payment when nothing is left to pay, or when the
+    request offers no action and mana from sources it does not list pays
+    the rest: a waterbend request with no candidate left, or a convoke or
+    improvise request whose only source is a Treasure.
     Cancelling after an activation leaves the source tapped and its
     mana floating. When a mana payment fails, automatic or one of those
     families, Leyline rolls the action back, sends `IllegalRequest` reason
@@ -1531,9 +1533,10 @@ that is not free. An unanswered request declines every optional cost.
     client answered no plan whose offered ids repeated and whose step named
     an id no option carried; which of the two it refuses alone is untested.
     `PerformAutoTapActionsResp` ends the payment and Forge pays the rest, as
-    after `Pass`. When such a request has no solution, the copilot answers `Pass`
-    when Forge can pay the rest with mana and taps no card already chosen;
-    otherwise it cancels.
+    after `Pass`. When a convoke, improvise or waterbend request has no
+    solution, the copilot answers `Pass` when Forge can pay the rest with
+    mana from sources other than the cards already chosen; otherwise it
+    cancels. It declines an optional payment without a solution.
     Waterbend requests carry no solution.
   - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence

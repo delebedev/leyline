@@ -321,8 +321,7 @@ internal class MatchManaSourcePaymentRuntime(
     /**
      * Declining an optional payment lets the resolution go on with the cost unpaid. A payment that offers
      * nothing more to choose is done, as the client then has nothing but Cancel to send: nothing is left to
-     * pay, or a waterbend request, which never lists mana sources, leaves the rest to them. Any other is
-     * abandoned.
+     * pay, or mana sources the request does not list pay the rest. Any other is abandoned.
      */
     private fun cancel(
         pending: Window,
@@ -331,7 +330,7 @@ internal class MatchManaSourcePaymentRuntime(
         val value = pending.value
         val done =
             value.manaCost.isEmpty() ||
-                (value.kind == ManaSourcePaymentKind.Waterbend && value.candidates.isEmpty() && value.manaPaysRest)
+                (value.candidates.isEmpty() && value.manaAbilities.isEmpty() && value.manaPaysRest)
         val abandoned = value.kind != ManaSourcePaymentKind.OptionalPayment && !done
         val result = complete(pending, command, if (abandoned) value.copy(selections = emptyList()) else value)
         return result.copy(declined = value.kind == ManaSourcePaymentKind.OptionalPayment, cancelled = abandoned)

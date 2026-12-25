@@ -138,6 +138,16 @@ class ConvokeCancelTest :
             castSpellByName("Gather Courage").shouldBeTrue()
             selectTargets(listOf(human.battlefield.iid("Savannah Lions")))
             copilotAnswer(this) shouldContainExactly listOf(ActionType.Pass)
+            // The request lists nothing to choose, so Cancel is all a client can send.
+            cancelAction()
+            passUntilResolved(maxPasses = 8)
+            assertSoftly {
+                human.getZone(ZoneType.Graveyard).cards.map { it.name } shouldContainExactly listOf("Gather Courage")
+                human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .map { it.name } shouldContainExactly listOf("Savannah Lions")
+            }
         }
 
         val koi = "Giant Koi;Coral Merfolk"
@@ -173,6 +183,18 @@ class ConvokeCancelTest :
             after { respondToMakePayment(human.battlefield.iid("Giant Koi")) }.expectOnePayCostsReq()
             cancelAction()
             tapped() shouldContainExactlyInAnyOrder listOf("Coral Merfolk", "Giant Koi", "Island")
+        }
+
+        session(
+            "A land pays the rest when a chosen artifact could also make the mana",
+            puzzle = board("Plains", "Giant Koi;Darksteel Citadel;Island"),
+        ) {
+            after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+            after { respondToMakePayment(human.battlefield.iid("Giant Koi")) }.expectOnePayCostsReq()
+            after { respondToMakePayment(human.battlefield.iid("Darksteel Citadel")) }.expectOnePayCostsReq()
+            copilotAnswer(this) shouldContainExactly listOf(ActionType.Pass)
+            cancelAction()
+            tapped() shouldContainExactlyInAnyOrder listOf("Giant Koi", "Darksteel Citadel", "Island")
         }
 
         session(

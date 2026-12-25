@@ -165,7 +165,7 @@ Waterbend `PayCostsReq` loops:
 - The engine thread freezes exact candidate handles, shard choices, source, and mana-cost values.
 - Initial state and PayCosts request commit before signalling.
 - MakePayment updates the immutable plan and commits the replacement request before delivery acknowledgement.
-- Pass resolves original prompt indices. Cancel abandons an unpaid spell or ability with no selection, declines an optional payment, and completes a payment with nothing more to choose. A timeout keeps the selections made, or returns the configured default without any.
+- Pass resolves original prompt indices. Cancel abandons an unpaid spell or ability with no selection, declines an optional payment, and completes a payment with nothing more to choose. A timeout keeps the selections made, if any, and Forge pays the rest with mana; an optional payment is declined.
 - Convoke and Improvise payment facts are staged by the replacement cut, corrected before engine progression, and retained until stack-exit consumption.
 
 `MatchOneShotPayCostsRuntime` owns Sacrifice, exile-from-grave, return-unblocked-attacker,

@@ -13,6 +13,8 @@ import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
+import leyline.bridge.ActionManaCosts
+import leyline.bridge.AutomaticPayer
 import leyline.bridge.handoff.ManaSourcePaymentCandidateValue
 import leyline.bridge.handoff.ManaSourcePaymentKind
 import leyline.bridge.handoff.ManaSourcePaymentManaAbilityValue
@@ -192,15 +194,6 @@ internal class ManaSourcePaymentWindowCapture(
         val offered = manaPayment?.let { (_, player) -> manaAbilities(player, paymentSourceIds + listOfNotNull(source)) }.orEmpty()
         val plan =
             manaPayment?.takeIf { !cost.isNoCost }?.let { (ability, player) -> autoTapSolution(ability, player, costBeforePool) }
-        val waterbend =
-            payingAbility
-                ?.takeIf { kind == ManaSourcePaymentKind.Waterbend && !cost.isNoCost }
-                ?.let { ability -> payer?.let { ability to it } }
-        val identities =
-            owner.bridge
-                .projectionStateSnapshot()
-                .identities.keyToInstanceId
-        val selectedInstanceIds = selectedIds.mapNotNullTo(mutableSetOf()) { identities[it]?.value }
         val value =
             ManaSourcePaymentWindowValue(
                 kind = kind,
@@ -223,25 +216,41 @@ internal class ManaSourcePaymentWindowCapture(
                 autoTapSolution = plan,
                 manaPaysRest =
                     displayedCost.isEmpty() ||
-                        waterbend?.let { (ability, player) -> manaPaysWaterbend(cost, ability, player, selectedInstanceIds) }
-                            ?: plan.tapsNone(selectedInstanceIds),
+                        (payingAbility != null && payer != null && manaPays(costBeforePool, payingAbility, payer, selectedIds)),
             )
         return Built(value, offered)
     }
 
-    /** A waterbend request shows neither floating mana nor a solution, but Done still pays the rest with both. */
-    private fun manaPaysWaterbend(
+    /**
+     * Whether Forge can pay [cost] with floating mana and mana sources other than the [chosen] cards.
+     * Those are still untapped in Forge, but Done taps them before the mana is paid.
+     */
+    private fun manaPays(
         cost: ManaCost,
         ability: SpellAbility,
         payer: Player,
-        selectedInstanceIds: Set<Int>,
-    ): Boolean =
-        wireCost(afterFloatingMana(cost, ability, payer)).isEmpty() ||
-            autoTapSolution(ability, payer, cost).tapsNone(selectedInstanceIds)
-
-    /** Forge plans with chosen cards still untapped; a plan that taps one does not survive Done. */
-    private fun AutoTapSolution?.tapsNone(selectedInstanceIds: Set<Int>): Boolean =
-        this?.autoTapActionsList?.none { it.instanceId in selectedInstanceIds } == true
+        chosen: Set<ForgeCardId>,
+    ): Boolean {
+        val unavailable = payer.getCardsIn(ZoneType.Battlefield).filter { ForgeCardId(it.id) in chosen }
+        return ActionManaCosts.affordabilityProbe(
+            probe = {
+                AutomaticPayer.ask(ability, payer) {
+                    ComputerUtilMana.getManaAbilitiesToPayCost(
+                        ManaCostBeingPaid(cost),
+                        ability,
+                        payer,
+                        false,
+                        unavailable,
+                        null,
+                        emptySet(),
+                        emptySet(),
+                        0,
+                    ) != null
+                }
+            },
+            fallback = { false },
+        )
+    }
 
     /** What is left of [cost] after the floating mana Forge would spend on it. */
     private fun afterFloatingMana(

@@ -42,8 +42,8 @@ data class ManaSourcePaymentWindowValue(
     /** Forge's plan for paying the rest of the cost with mana; null when its sources cannot, and always for waterbend. */
     val autoTapSolution: AutoTapSolution? = null,
     /**
-     * Nothing is left to pay, or Forge can pay the rest with mana without tapping a chosen card:
-     * Done completes the payment. A waterbend payment can have this with no [autoTapSolution].
+     * Nothing is left to pay, or Forge can pay the rest with mana from sources other than the chosen cards:
+     * Done completes the payment. It can hold with no [autoTapSolution], as for every waterbend payment.
      */
     val manaPaysRest: Boolean = false,
 )
