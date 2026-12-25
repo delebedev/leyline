@@ -208,7 +208,7 @@ internal class ManaSourcePaymentWindowCapture(
             plan
                 ?.autoTapActionsList
                 .orEmpty()
-                .map { it.instanceId }
+                .map { it.instanceId to it.abilityGrpId }
                 .toSet()
         val offered =
             manaPayment
@@ -217,7 +217,7 @@ internal class ManaSourcePaymentWindowCapture(
                     if (kind != ManaSourcePaymentKind.OptionalPayment || cost.isNoCost) return@let abilities
                     // Forge's plan can also tap a land to pay for another source's mana ability.
                     val pays = canHelpPay(cost, ability, player)
-                    abilities.filter { (offer, mana) -> offer.action.instanceId in planned || pays(mana) }
+                    abilities.filter { (offer, mana) -> (offer.action.instanceId to offer.action.abilityGrpId) in planned || pays(mana) }
                 }.orEmpty()
         val value =
             ManaSourcePaymentWindowValue(
@@ -267,7 +267,9 @@ internal class ManaSourcePaymentWindowCapture(
         val toPay = ManaCostBeingPaid(cost)
         val spent = mutableListOf<Mana>()
         // Test payment: Forge refunds a full payment itself and leaves a partial one to the caller.
-        if (!pool.payManaCostFromPool(toPay, ability, true, spent)) pool.refundMana(spent)
+        AutomaticPayer.converting(payer, AutomaticPayer.conversions(ability, payer)) {
+            if (!pool.payManaCostFromPool(toPay, ability, true, spent)) pool.refundMana(spent)
+        }
         return toPay.toManaCost()
     }
 
@@ -279,10 +281,12 @@ internal class ManaSourcePaymentWindowCapture(
     ): (SpellAbility) -> Boolean {
         val toPay = ManaCostBeingPaid(cost)
         val usable =
-            (ManaAtom.MANATYPES.map { it.toInt() } + ManaAtom.GENERIC)
-                .filter { toPay.isAnyPartPayableWith(it.toByte(), payer.manaPool) }
-                .fold(0) { colors, color -> colors or color }
-                .toByte()
+            AutomaticPayer.converting(payer, AutomaticPayer.conversions(ability, payer)) {
+                (ManaAtom.MANATYPES.map { it.toInt() } + ManaAtom.GENERIC)
+                    .filter { toPay.isAnyPartPayableWith(it.toByte(), payer.manaPool) }
+                    .fold(0) { colors, color -> colors or color }
+                    .toByte()
+            }
         return { mana -> mana.isManaAbilityFor(ability, usable) }
     }
 

@@ -7,6 +7,7 @@ import forge.card.mana.ManaCostShard
 import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.card.CardCollectionView
+import forge.game.cost.CostPayment
 import forge.game.mana.ManaConversionMatrix
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
@@ -14,6 +15,7 @@ import forge.game.player.PlayerActionConfirmMode
 import forge.game.player.PlayerController
 import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbility
+import forge.game.staticability.StaticAbilityManaConvert
 import forge.util.collect.FCollectionView
 
 /**
@@ -85,11 +87,21 @@ internal object AutomaticPayer {
         payment: () -> T,
     ): T {
         if (player.controller is PlayerControllerAi) return payment()
-        return keepingConversions(player) {
-            matrix?.let(player.manaPool::applyCardMatrix)
+        return converting(player, matrix) {
             layered(player, player, PlayerControllerAi(player.game, player, player.originalLobbyPlayer), payment)
         }
     }
+
+    /** Runs [block] with [matrix] added to the mana conversions of [player]'s pool. */
+    fun <T> converting(
+        player: Player,
+        matrix: ManaConversionMatrix?,
+        block: () -> T,
+    ): T =
+        keepingConversions(player) {
+            matrix?.let(player.manaPool::applyCardMatrix)
+            block()
+        }
 
     /** Runs [block], which may change the mana conversions of [player]'s pool, and puts back those from before. */
     fun <T> keepingConversions(
@@ -106,6 +118,28 @@ internal object AutomaticPayer {
             pool.applyCardMatrix(conversion)
         }
     }
+
+    /**
+     * The mana conversions that hold while [player] pays for [sa]: those Forge gathered for [sa]'s own cost
+     * while it pays that, else the statics for a cost its effect asks for, as `PlaySpellAbility.payManaCost`
+     * gathers them.
+     */
+    fun conversions(
+        sa: SpellAbility,
+        player: Player,
+    ): ManaConversionMatrix =
+        ownCostPayment(sa)
+            ?: ManaConversionMatrix().apply {
+                restoreColorReplacements()
+                StaticAbilityManaConvert.manaConvert(this, player, sa.hostCard, null)
+            }
+
+    /** The payment of [sa]'s own cost, when that is what Forge is paying now. */
+    fun ownCostPayment(sa: SpellAbility): CostPayment? =
+        sa.hostCard.game.costPaymentStack
+            .peek()
+            ?.payment
+            ?.takeIf { it.ability === sa && it.cost === sa.payCosts }
 
     private fun <T> layered(
         player: Player,

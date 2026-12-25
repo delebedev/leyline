@@ -16,7 +16,6 @@ import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
-import forge.game.staticability.StaticAbilityManaConvert
 import leyline.bridge.AutomaticPayer
 import leyline.bridge.coord.HybridManaChoices.LifePayment
 import leyline.bridge.handoff.FinalManaSourcePaymentEntryValue
@@ -424,10 +423,7 @@ class CostPaymentCoordinator(
         }
         if (!requestOptionalManaPayment(manaPart, sa)) return false
         val toPay = ManaCostBeingPaid(manaPart.mana)
-        // Effect payments gather static conversions themselves, as PlaySpellAbility.payManaCost does.
-        val matrix = ManaConversionMatrix().apply { restoreColorReplacements() }
-        StaticAbilityManaConvert.manaConvert(matrix, player, hostCard, null)
-        val paid = applyManaToCost(toPay, sa, matrix, effect = true)
+        val paid = applyManaToCost(toPay, sa, AutomaticPayer.conversions(sa, player), effect = true)
         if (!paid) {
             log.warn("Optional mana cost: auto-tap could not pay {} for {}", cost, hostCard?.name)
         }

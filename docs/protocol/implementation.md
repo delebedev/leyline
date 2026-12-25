@@ -1490,7 +1490,8 @@ that is not free. An unanswered request declines every optional cost.
     It sends the mana family only for convoke, improvise and waterbend, as
     `Make_Payment` steps, and for an optional payment while an ability
     resolves (see `PayCostsReq.resolving-optional` below), which offers the
-    payer's mana abilities as `Activate_Mana` steps with floating mana; convoke and improvise also offer the player's other
+    payer's mana abilities as `Activate_Mana` steps with floating mana, only those
+    whose mana can pay part of what is left or that Forge's plan uses; convoke and improvise also offer the player's other
     untapped mana sources as `Activate_Mana` steps, only abilities whose cost
     is the source's own tap or mana. Forge activates the chosen ability with
     the colour the player picked, and its mana floats; the next request asks for what the

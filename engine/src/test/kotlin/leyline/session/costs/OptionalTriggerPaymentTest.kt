@@ -113,6 +113,36 @@ class OptionalTriggerPaymentTest :
                 .map { it.instanceId } shouldBe listOf(human.battlefield.iid("Swamp"))
         }
 
+        session(
+            "a mana ability that cannot pay is not offered beside one of the same land that can",
+            puzzle = board("Mentor of the Meek;Cavern of Souls", "Memnite"),
+        ) {
+            val offered = castForPayment("Memnite").payCostsReq.paymentActions.actionsList
+            offered.map { it.instanceId } shouldBe listOf(human.battlefield.iid("Cavern of Souls"))
+            respondToActivateMana(offered.single())
+            passUntilResolved()
+            payments().size shouldBe 1
+            tapped() shouldContainExactly listOf("Cavern of Souls")
+        }
+
+        for (land in listOf("Island", "Forest")) {
+            session(
+                "extort is paid with $land mana spent as though it were any color",
+                puzzle = board("Syndic of Tithes;Chromatic Orrery|Tapped;Island;Forest", "Memnite"),
+            ) {
+                val offered = castForPayment("Memnite").payCostsReq.paymentActions.actionsList
+                offered.map { it.instanceId } shouldContainExactlyInAnyOrder
+                    listOf(human.battlefield.iid("Island"), human.battlefield.iid("Forest"))
+                respondToActivateMana(offered.single { it.instanceId == human.battlefield.iid(land) })
+                passUntilResolved()
+                assertSoftly {
+                    tapped() shouldContainExactlyInAnyOrder listOf("Chromatic Orrery", land)
+                    ai.life shouldBe 19
+                    payments().size shouldBe 1
+                }
+            }
+        }
+
         session("extort is declined with nothing paid and nothing asked again", puzzle = extort) {
             castForPayment("Raging Goblin")
             respondToOptionalPayment(pay = false)

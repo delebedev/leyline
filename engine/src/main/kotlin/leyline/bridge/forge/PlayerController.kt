@@ -66,6 +66,7 @@ import forge.util.collect.FCollection
 import forge.util.collect.FCollectionView
 import leyline.bridge.ActionAvailability
 import leyline.bridge.AffordabilityDiagnostics
+import leyline.bridge.AutomaticPayer
 import leyline.bridge.CompanionAction
 import leyline.bridge.NonInteractiveScope
 import leyline.bridge.aiPaysUnlessCost
@@ -954,12 +955,6 @@ class PlayerController(
         return currentStackAbilityId(sa)
     }
 
-    /** Whether Forge is paying [sa]'s own cost, rather than a cost its effect asks for. */
-    private fun isPayingOwnCost(sa: SpellAbility): Boolean {
-        val payment = game.costPaymentStack.peek()?.payment ?: return false
-        return payment.ability === sa && payment.cost === sa.payCosts
-    }
-
     /**
      * Replaces PCHuman's desktop-only InputConfirm on the engine thread.
      * Costs of the cast or activation being paid are accepted under
@@ -997,7 +992,7 @@ class PlayerController(
 
         // A part of the cast or activation's own cost was committed with that action. The
         // part may be an adjusted copy, so the payment of the ability's own cost also counts.
-        if (costPart != null && (isPayingOwnCost(sa) || sa.payCosts?.costParts?.any { it === costPart } == true)) {
+        if (costPart != null && (AutomaticPayer.ownCostPayment(sa) != null || sa.payCosts?.costParts?.any { it === costPart } == true)) {
             return acceptCommittedCost(question, sa)
         }
 
@@ -1763,7 +1758,7 @@ class PlayerController(
         matrix: ManaConversionMatrix?,
         effect: Boolean,
     ): Boolean {
-        val trigger = if (isPayingOwnCost(ability)) optionalManaCostTrigger(ability) else null
+        val trigger = AutomaticPayer.ownCostPayment(ability)?.let { optionalManaCostTrigger(ability) }
         if (trigger != null && !costPaymentCoordinator.requestOwnManaCost(toPay, ability, trigger)) return false
         return costPaymentCoordinator.applyManaToCost(toPay, ability, matrix, effect)
     }
