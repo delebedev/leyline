@@ -261,7 +261,14 @@ object GrpIdResolver {
         val sourceGrpId =
             resolveByCardName(sourceCard, cards)
                 ?: return null
-        return cards.tokenGrpIdForCard(sourceGrpId, card.name)
+        // One card can make several tokens of one name (Wurmcoil Engine), so the script decides before the name.
+        val script = tokenScript(card)
+        return cards
+            .findByGrpId(sourceGrpId)
+            ?.tokenGrpIds
+            ?.values
+            ?.firstOrNull { script != null && cards.findTokenScript(it) == script }
+            ?: cards.tokenGrpIdForCard(sourceGrpId, card.name)
     }
 
     private fun resolveByCardName(
@@ -329,10 +336,10 @@ object GrpIdResolver {
         card: Card,
         cards: CardRepository,
     ): Int? =
-        ImageKeys
-            .getTokenImageName(card.imageKey)
-            ?.substringBefore('|')
+        tokenScript(card)
             ?.let(cards::findTokenGrpIdByScript)
             ?: cards.findTokenGrpIdByName(card.name)
             ?: card.displayName.takeIf { it != card.name }?.let { cards.findTokenGrpIdByName(it) }
+
+    private fun tokenScript(card: Card): String? = ImageKeys.getTokenImageName(card.imageKey)?.substringBefore('|')
 }

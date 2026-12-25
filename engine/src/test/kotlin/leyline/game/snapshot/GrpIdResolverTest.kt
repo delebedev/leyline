@@ -1,16 +1,21 @@
 package leyline.game.snapshot
 
+import forge.ImageKeys
 import forge.card.CardStateName
 import forge.card.GamePieceType
 import forge.game.card.Card
 import forge.game.card.CardCloneStates
+import forge.game.spellability.SpellAbility
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.DevCheck
 import leyline.UnitTag
+import leyline.bridge.bootstrap.GameBootstrap
 import leyline.game.InMemoryCardRepository
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
+import leyline.game.data.ForgeCardRepository
 import leyline.game.state.GameBridge
 import leyline.game.state.TokenIdentityRegistry
 
@@ -38,6 +43,26 @@ class GrpIdResolverTest :
             card.setGamePieceType(GamePieceType.TOKEN)
 
             GrpIdResolver.resolve(card, repo) shouldBe 87484
+        }
+
+        test("a card that makes two tokens of one name gives each its own identity") {
+            GameBootstrap.initializeCardDatabase(quiet = true)
+            val repo = ForgeCardRepository.open()
+            val engine = Card(1, null, null)
+            engine.name = "Wurmcoil Engine"
+            val linked = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName(engine.name)))).tokenGrpIds.values
+
+            for (script in listOf("c_3_3_a_phyrexian_wurm_deathtouch", "c_3_3_a_phyrexian_wurm_lifelink")) {
+                val wurm = Card(2, null, null)
+                wurm.name = "Phyrexian Wurm Token"
+                wurm.setImageKey(ImageKeys.TOKEN_PREFIX + script)
+                wurm.setGamePieceType(GamePieceType.TOKEN)
+                wurm.tokenSpawningAbility = SpellAbility.EmptySa(engine)
+
+                val grpId = GrpIdResolver.resolve(wurm, repo)
+                linked shouldContain grpId
+                repo.findTokenScript(grpId) shouldBe script
+            }
         }
 
         test("resolves copy tokens whose copied permanent is also a token") {
