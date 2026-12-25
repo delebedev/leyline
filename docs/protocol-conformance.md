@@ -65,6 +65,7 @@ Current contracts cover:
 | `mechanics-protocol/stock-up-bottom-order` | Resolution begins before selection, exact selection bounds, Put transfers, bottom-order domain and source, and no repeated selection. |
 | `resolution-choice/alter-reality-color-words` | Complete color list for the replaced word, then a restricted card-color list holding exactly the four other colors for the replacement, from the same source. |
 | `search-owner/own-revealed-split` | Cultivate's split of its revealed lands as one single-pick choice with the split prompt naming the spell and no unfiltered list. |
+| `resolution-choice/extort-paid` | One declinable payment for the extort trigger on the stack, with no yes/no question while the trigger is there. |
 | `resolution-choice/rals-dispersal-search-zones` | One zone choice over the searcher's library and graveyard zone IDs, with no per-zone yes/no question. |
 | `optional-interactions/optional-action-recipients` | An optional action whose prompt names a card lists that card as its one recipient; one whose prompt names a count lists none. |
 | `resolution-choice/swampcycling-search-prompt` | A swampcycling search carries the prompt of a search for a Swamp card (`3926`). |
@@ -233,7 +234,7 @@ windows:
 ```
 
 The prompt lane supports `DeclareAttackersReq`, `DeclareBlockersReq`, `SelectTargetsReq`, `OptionalActionMessage`, `SelectNReq`,
-`OrderReq`, `ActionsAvailableReq`, `IntermissionReq`, `MulliganReq`, `GroupReq`, `CastingTimeOptionsReq`, `SearchReq`, and `NumericInputReq`. Their full protobuf payload remains
+`OrderReq`, `ActionsAvailableReq`, `IntermissionReq`, `MulliganReq`, `GroupReq`, `CastingTimeOptionsReq`, `SearchReq`, `NumericInputReq`, and `PayCostsReq`. Their full protobuf payload remains
 available through `raw` selectors. The `state` selector exposes the GSM payload
 only on events from that message. It is absent from prompt events; `gameStateId`
 binds their reference to the corresponding state publication. The `Action` type uses `lane: action` and

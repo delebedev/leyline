@@ -161,12 +161,41 @@ scenarios:
       - optional_action: { accept: true }
       - expect: { prompt: NumericInputReq }
       - numeric_input: 1
+      - optional_action: { accept: true }
       - target: { side: ours, zone: battlefield, card: Grizzly Bears }
       - resolve_stack: {}
       - expect:
           all:
             - battlefield_stats: { side: ours, card: Grizzly Bears, power: 3, toughness: 3 }
             - battlefield_stats: { side: ours, card: Tester of the Tangential, power: 2, toughness: 2 }
+            - stack_empty: true
+  - id: extort-paid
+    puzzle: resolution-extort
+    run: cast Raging Goblin and pay for the extort trigger of Syndic of Tithes
+    expect: the opponent loses 1 life and the caster gains 1
+    steps:
+      - cast: Raging Goblin
+      - optional_action: { accept: true }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - opponent_life: 19
+            - our_life: 21
+            - zone_contains: { side: ours, zone: battlefield, card: Raging Goblin }
+            - stack_empty: true
+  - id: extort-declined
+    puzzle: resolution-extort
+    run: cast Raging Goblin and decline to pay for the extort trigger of Syndic of Tithes
+    expect: no life changes and Raging Goblin still resolves
+    steps:
+      - cast: Raging Goblin
+      - optional_action: { accept: false }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - opponent_life: 20
+            - our_life: 20
+            - zone_contains: { side: ours, zone: battlefield, card: Raging Goblin }
             - stack_empty: true
   - id: life-bid-raise
     puzzle: resolution-life-bid

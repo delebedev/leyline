@@ -208,8 +208,8 @@ class LabelledModeChoiceTest :
         labelled("mana paid for a tapped creature asks its modes", board("Hylda of the Icy Crown;Swamp;Swamp;Icy Manipulator")) {
             activateAbility("Icy Manipulator")
             selectTargets(listOf(ai.battlefield.iid("Wall of Stone")))
-            passUntil(maxPasses = 6) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
-            respondToOptionalAction(true)
+            passUntil(maxPasses = 6) { hasOptionalPayment() }
+            respondToOptionalPayment(pay = true)
             passUntilLabelRequest()
             choosePlacedMode("Create a 4/4")
 

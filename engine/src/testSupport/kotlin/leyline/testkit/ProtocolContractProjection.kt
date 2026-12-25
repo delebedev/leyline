@@ -129,6 +129,7 @@ private fun GREToClientMessage.contractPromptType(): String? =
         hasCastingTimeOptionsReq() -> "CastingTimeOptionsReq"
         hasSearchReq() -> "SearchReq"
         hasNumericInputReq() -> "NumericInputReq"
+        hasPayCostsReq() -> "PayCostsReq"
         else -> null
     }
 

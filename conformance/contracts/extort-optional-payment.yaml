@@ -1,0 +1,33 @@
+# protocol: PayCostsReq.resolving-optional, PayCostsReq.resolving-no-yes-no
+name: Extort asks for its mana with one payment the player may decline, and no yes/no
+scenario: {suite: resolution-choice, id: extort-paid}
+frames:
+  - id: trigger
+    events:
+      - id: ability
+        type: Ability
+        lane: object
+        op: create
+        fields:
+          raw.zoneId: 27
+  - id: payment
+    events:
+      - id: prompt
+        type: PayCostsReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 11
+          raw.allowCancel: Continue
+          raw.payCostsReq.manaCost.length: 1
+          raw.payCostsReq.manaCost[0].count: 1
+          raw.payCostsReq.manaCost[0].color.length: 2
+        equals:
+          raw.payCostsReq.manaCost[0].objectId: ability.affectorId
+windows:
+  - id: no-yes-no
+    after: ability
+    before: prompt
+    absent: {type: OptionalActionMessage, lane: prompt}
+accepts:
+  - mutation: "drop ability"
+    reason: the trigger is published again while it waits on the stack, so a later message still introduces it
