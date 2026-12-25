@@ -49,6 +49,7 @@ import forge.game.card.CounterType as ForgeCounterType
  *   of either seat, the opponent's spells, and at a priority prompt the consult
  *   seat's own, as Forge stack entries ([SnapshotStackImport]); at any other prompt
  *   the seat's own spells ride the hand line so target consults can rebuild their ability
+ * - the offered plays of exiled cards, from the prompt ([SnapshotExilePlays])
  * - the opponent's hand: as many cards as it holds, filler except for those
  *   the snapshot shows
  * - not yet carried: triggering objects of stack abilities, the X, kicker and
@@ -81,7 +82,10 @@ object SnapshotHydration {
         engineSettings: EngineSettings = EngineSettings(),
     ): GameBridge = hydrateWithReport(gsm, consultSeat, cardRepository, engineSettings).bridge
 
-    /** The [prompt] to be answered decides where the consult seat's own spells go, see [SnapshotStackImport.spells]. */
+    /**
+     * The [prompt] to be answered decides where the consult seat's own spells go, see [SnapshotStackImport.spells],
+     * and which exiled cards may be played, see [SnapshotExilePlays]. Without it no exiled card gets that permission.
+     */
     fun hydrateWithReport(
         gsm: GameStateMessage,
         consultSeat: Int,
