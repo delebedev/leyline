@@ -9,6 +9,7 @@ import leyline.bridge.handoff.StaticChoiceInteractionRuntime
 import leyline.bridge.handoff.StaticChoiceInteractionTimeoutException
 import leyline.bridge.handoff.StaticChoiceKind
 import leyline.bridge.handoff.StaticChoiceWindowValue
+import leyline.bridge.types.AskingAbility
 import leyline.bridge.types.SeatId
 import leyline.game.PendingPromptCut
 import leyline.game.PromptMaterializationDiagnostic
@@ -72,6 +73,16 @@ internal class MatchStaticChoiceInteractionRuntime(
             }
         return owner.feed(runtimeSeat).builder.staticChoiceShownOptions(initial)
     }
+
+    override fun retireUnchosen(trigger: AskingAbility.BeingPutOnStack) =
+        synchronized(owner.feedLock) {
+            // Absent when no question reached the player.
+            val instanceId =
+                owner.bridge
+                    .projectionStateSnapshot()
+                    .identities.keyToInstanceId[trigger.key] ?: return
+            owner.retireStagedAbilityLocked(runtimeSeat, instanceId.value)
+        }
 
     fun current(): PublishedStaticChoiceInteraction? = slot.current()?.published
 

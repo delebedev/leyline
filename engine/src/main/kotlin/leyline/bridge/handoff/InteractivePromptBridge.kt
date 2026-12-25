@@ -10,6 +10,7 @@ import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import leyline.DevCheck
 import leyline.bridge.NonInteractiveScope
+import leyline.bridge.types.AskingAbility
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.PrioritySignal
@@ -811,6 +812,11 @@ class InteractivePromptBridge(
     fun resolveTriggerStackAbilityInstanceId(abilityId: Int): Int? = triggerStackAbilityInstanceIdResolver?.invoke(abilityId)
 }
 
+/** What asks when [sa] asks a question now, with the catalog rows of a trigger still being put on the stack. */
+fun InteractivePromptBridge.askingAbility(sa: SpellAbility?): AskingAbility =
+    sa?.let { AskingAbility.of(it, { trigger -> resolveAbilityIdentity(trigger)?.abilityGrpId ?: 0 }, ::resolveCardGrpId) }
+        ?: AskingAbility.NoAbility
+
 /**
  * The answer to an unanswered static choice: an optional zone search ("you may search")
  * declines, a trigger order is left to the game, and any other choice takes its default.
@@ -1034,6 +1040,8 @@ data class PromptRequest(
      * AbilityInstanceCreated. Zero for spell prompts or prompts without an exact ability source.
      */
     val forgeAbilityId: Int = 0,
+    /** What asks a choice on the static-choice route; left out, the choice names only its card. The other routes read [forgeAbilityId]. */
+    val askingAbility: AskingAbility = AskingAbility.NoAbility,
     /**
      * All revealed cards (unfiltered) for reveal-choose prompts.
      * Maps to `unfilteredIds` in SelectNReq — shows the full hand even when

@@ -15,6 +15,7 @@ import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
+import leyline.bridge.types.copiedFaceName
 import leyline.bridge.types.copyChain
 import leyline.bridge.types.manaTokensToPairs
 import leyline.game.data.ModalAbilityInfo
@@ -56,13 +57,28 @@ internal class ModalChoiceWindowCapture(
     /**
      * The client modal ability of [sourceCard]. A copy that keeps its own name, such as one
      * made by an effect that sets a new name, has its own grpId but the copied card's modes:
-     * when a card's grpId lists none, the card it copies answers, through a chain of copies.
-     * The copy's own grpId comes first because the card it copies is the live card, which may
-     * since have become a copy of something else.
+     * when a card's grpId lists none, the face it copied answers. The card it copied may
+     * since have become a copy of something else, so it is asked only when the picture names no
+     * printed face, and only while it still shows that picture. The copy's ability rows have no such lookup yet: they come from
+     * the copied card as it is now (`copiedCardRow` in `AbilityRegistry.kt`).
      */
-    private fun modalOptions(sourceCard: Card): ModalAbilityInfo? =
-        (sequenceOf(sourceCard) + sourceCard.copyChain())
-            .firstNotNullOfOrNull { card -> owner.bridge.cardGrpId(card)?.let(owner.bridge.cardRepository::lookupModalOptions) }
+    private fun modalOptions(sourceCard: Card): ModalAbilityInfo? {
+        val cards = owner.bridge.cardRepository
+        return owner.bridge.cardGrpId(sourceCard)?.let(cards::lookupModalOptions)
+            ?: copiedGrpIds(sourceCard).firstNotNullOfOrNull(cards::lookupModalOptions)
+    }
+
+    private fun copiedGrpIds(sourceCard: Card): Sequence<Int> {
+        val cards = owner.bridge.cardRepository
+        val picture = sourceCard.currentState.imageKey
+        val face =
+            sourceCard.copiedFaceName()
+                ?: return sourceCard
+                    .copyChain()
+                    .filter { it.currentState.imageKey == picture }
+                    .mapNotNull(owner.bridge::cardGrpId)
+        return sequenceOf(cards::findGrpIdByName, cards::findGrpIdByNameAnyFace).mapNotNull { it(face) }
+    }
 
     /** A choice of the ability's own modes, not a vote or an effect choice made while it resolves. */
     private fun isModeChoice(

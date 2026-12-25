@@ -100,6 +100,7 @@ import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.PromptSideEffect
 import leyline.bridge.handoff.RuntimeHorizonMode
 import leyline.bridge.handoff.TargetingCandidateValue
+import leyline.bridge.handoff.askingAbility
 import leyline.bridge.handoff.blockingPromptTimeout
 import leyline.bridge.handoff.recordChosenPile
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
@@ -2322,6 +2323,7 @@ class PlayerController(
                 isTriggeredAbility = sa.isTrigger,
                 // A resolving trigger asks through its effect or a sub-ability; the prompt names its stack object.
                 forgeAbilityId = if (sa.isTrigger) currentStackAbilityId(sa) ?: sa.id else 0,
+                askingAbility = bridge.askingAbility(sa),
             )
         return bridge.requestModalChoice(request, possible, sa.hostCard, sa)
     }
