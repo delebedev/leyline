@@ -2,6 +2,8 @@
 # Emberwilde Captain makes the player the monarch, who draws at the end step.
 # The opponent's two Phantom Warriors can't be blocked, so both deal combat damage
 # and the first of the two triggers to resolve moves the title.
+# Emberwilde Captain also triggers when the opponent attacks the monarch. It deals damage
+# equal to the opponent's hand, which is 0 on turn 2: they have played the Island they drew.
 # The player's own Phantom Warrior can take the title back on the next turn.
 [metadata]
 Name:The Monarch Changes Hands
