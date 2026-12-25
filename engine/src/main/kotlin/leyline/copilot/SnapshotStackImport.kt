@@ -89,6 +89,9 @@ internal object SnapshotStackImport {
         return entry.spellAbility.takeIf { game.stack.any { it === entry } }
     }
 
+    /** What is on top of the snapshot's Stack, if it could be imported. */
+    fun topAbility(game: Game): SpellAbility? = stackIdsByGame[game]?.firstOrNull()?.let { importedAbility(game, it) }
+
     /**
      * Runs [ask] with the entry imported for [instanceId] off [game]'s stack, if it is choosing its first targets.
      * A snapshot shows an ability on top of the Stack while it does, but Forge puts it there afterwards, and its

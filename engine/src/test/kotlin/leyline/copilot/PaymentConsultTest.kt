@@ -90,7 +90,9 @@ class PaymentConsultTest :
                     puzzle = board(tax.battlefield, tax.hand, aiBattlefield = "Smothering Tithe"),
                     fullControl = true,
                 ) {
-                    val proposal = consult(source, reachTax().let { if (source == "live") it else asArena(it) })
+                    val request = reachTax()
+                    val proposal = consult(source, request)
+                    if (source == "snapshot") consult(source, asArena(request)).intent shouldBe proposal.intent
                     assertSoftly(proposal) {
                         (intent != "cancel") shouldBe tax.pays
                         intent shouldBeIn listOf("auto_tap", "pass", "cancel")
@@ -136,7 +138,7 @@ class PaymentConsultTest :
         for (own in listOf(
             TriggerCost("pays for its own trigger", "Forest;Forest", 1, "pass"),
             TriggerCost("declines its own trigger's cost it cannot pay", "Forest", 1, "cancel"),
-            TriggerCost("pays for its own trigger with floating mana", "Forest", 0, "pass", floating = "G"),
+            TriggerCost("pays for its own trigger with floating mana", "Ornithopter", 0, "pass", floating = "G G"),
         )) {
             session(
                 "A rebuilt board ${own.label}",
@@ -189,6 +191,25 @@ class PaymentConsultTest :
             prompt.payCostsReqBuilder.manaCostBuilderList.forEach { it.objectId = 0 }
             val proposal = consult("snapshot", prompt.build())
             assertSoftly(proposal) {
+                intent shouldBe "cancel"
+                reason.shouldNotBeNull()
+            }
+
+            // Floating mana leaves nothing to name, and what is on top of the stack is not known here.
+            prompt.payCostsReqBuilder.clearManaCost()
+            val state = state().toBuilder()
+            val stack = state.zonesBuilderList.single { it.type == ProtoZoneType.Stack }
+            val unknown =
+                GameObjectInfo
+                    .newBuilder()
+                    .setInstanceId(9001)
+                    .setGrpId(999_999)
+                    .setType(GameObjectType.Ability)
+            state.addGameObjects(unknown.setZoneId(stack.zoneId).setOwnerSeatId(2).setControllerSeatId(2))
+            val below = stack.objectInstanceIdsList.toList()
+            stack.clearObjectInstanceIds().addObjectInstanceIds(9001).addAllObjectInstanceIds(below)
+            val unnamed = SnapshotConsult.consult(state.build(), prompt.build(), 1, bridge.cardRepository).proposal
+            assertSoftly(unnamed) {
                 intent shouldBe "cancel"
                 reason.shouldNotBeNull()
             }

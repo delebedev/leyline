@@ -1179,13 +1179,15 @@ class ForgeAiPolicy(
 
     /**
      * The stack entry that asks for mana. A request names it, or the entry the mana saves: from ward, which that
-     * entry set off (protocol: Ward.tax-object), or from a counterspell. A request that floating mana covers names
-     * nothing, and the top of the stack asks.
+     * entry set off (protocol: Ward.tax-object), or from a counterspell. Leyline's own request names the permanent
+     * that asks. A request that floating mana covers names nothing, and the top of the stack asks.
      */
     private fun askingEntry(msg: GREToClientMessage): SpellAbility? {
         val entries = game().stack.map { it.spellAbility }
-        val requirement = msg.payCostsReq.manaCostList.firstOrNull() ?: return entries.firstOrNull()
-        val named = stackAbilityFor(requirement.objectId) ?: return null
+        val requirement = msg.payCostsReq.manaCostList.firstOrNull() ?: return SnapshotStackImport.topAbility(game())
+        val named =
+            stackAbilityFor(requirement.objectId)
+                ?: return cardForInstance(requirement.objectId)?.let { card -> entries.firstOrNull { it.hostCard == card } }
         return entries.firstOrNull { entry -> entry.getTriggeringObject(AbilityKey.SourceSA) === named || counters(entry, named) } ?: named
     }
 
