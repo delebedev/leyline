@@ -200,6 +200,27 @@ class GainedAbilityConsultTest :
         }
 
         session(
+            "A rebuilt Urza's Saga with read ahead has what the state names or the prompt offers",
+            puzzle = board("Raging Goblin", "Urza's Saga|Counters:LORE=2;Barbara Wright;Mountain"),
+            forgeCatalog = true,
+        ) {
+            val saga = human.battlefield.iid("Urza's Saga")
+            val card = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Urza's Saga" }
+            val (mana, construct) =
+                checkNotNull(bridge.cardRepository.findByGrpId(bridge.resolveGrpId(card))).hiddenAbilityIds.map { it.first }
+            val offer = Action.newBuilder().setInstanceId(saga).setAbilityGrpId(construct)
+            val request = ActionsAvailableReq.newBuilder().addActions(offer)
+            val prompt = GREToClientMessage.newBuilder().setActionsAvailableReq(request).build()
+            val named = state().toBuilder().addAllPersistentAnnotations(gained(saga, mana, construct)).build()
+
+            assertSoftly {
+                rebuilt(named) { activated(it) to reported(it) } shouldBe (listOf(manaAbility, constructAbility) to emptyList())
+                // Nothing says whether the first chapter was skipped.
+                rebuilt(state(), prompt) { activated(it) to reported(it) } shouldBe (listOf(constructAbility) to listOf(saga))
+            }
+        }
+
+        session(
             "A trigger the state names on a Saga proves its chapter too",
             puzzle = board("Raging Goblin", "Summon: Primal Odin|Counters:LORE=1;Mountain"),
             cardRepository = { withHiddenAbility(ForgeCardRepository.open(), "Summon: Primal Odin", odinTrigger) },

@@ -24,8 +24,8 @@ internal object SnapshotGainedAbilities {
      * An ability the state names on the Saga, or that is offered, proves its chapter resolved, and where the state
      * names what one chapter gave, an unnamed chapter gave nothing. Otherwise the lore counters say which chapters
      * have triggered, and the stack which of them are still to resolve. What another effect may have taken from the
-     * Saga since is not given again. With read ahead, the counters do not say which chapters were skipped, so nothing
-     * is applied.
+     * Saga since is not given again. With read ahead, the counters do not say which chapters were skipped, so only
+     * proven chapters are applied.
      */
     fun restoreChapters(
         gsm: GameStateMessage,
@@ -42,10 +42,7 @@ internal object SnapshotGainedAbilities {
             val lore = card.getCounters(CounterEnumType.LORE)
             val chapters = selfChangingChapters(card)
             if (chapters.isEmpty()) continue
-            if (hasReadAhead(card)) {
-                if (chapters.any { (number, _) -> number <= lore }) uncertain += instanceId
-                continue
-            }
+            val readAhead = hasReadAhead(card)
             val given = chapters.associateWith { (_, effect) -> givenAbilities(bridge, card, effect).map { instanceId to it } }
             val stateNamesChapters = given.values.any { ids -> ids.any(named::contains) }
             for (chapter in chapters) {
@@ -56,7 +53,7 @@ internal object SnapshotGainedAbilities {
                 val refuted = stateNamesChapters && ids.isNotEmpty()
                 if (!proven && (!triggered || refuted || instanceId to chapterGrpId(bridge, card, number) in waiting)) continue
                 if (!proven) uncertain += instanceId
-                if (!proven && isTaken(card, effect)) continue
+                if (!proven && (readAhead || isTaken(card, effect))) continue
                 // Only this part of the chapter: what follows it is not applied again.
                 effect.copy(card, card.controller, false, true).resolve()
             }
