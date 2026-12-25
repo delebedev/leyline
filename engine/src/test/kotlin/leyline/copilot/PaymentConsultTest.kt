@@ -1,0 +1,241 @@
+package leyline.copilot
+
+import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeIn
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+import leyline.testkit.MatchFlowHarness
+import leyline.testkit.SessionTest
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
+import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType as ProtoZoneType
+
+/** What the copilot pays with, or declines to pay, live and on a rebuilt board: Forge AI's answer, or a marked default. */
+class PaymentConsultTest :
+    SessionTest({
+        fun board(
+            battlefield: String,
+            hand: String = "",
+            aiBattlefield: String = "",
+            phase: String = "Main1",
+            floating: String = "",
+        ) = """
+            [metadata]
+            Name:Payment consult
+            Goal:Survive
+            Turns:6
+            Difficulty:Tutorial
+            Description:Answer one payment.
+            [state]
+            ActivePlayer=Human
+            ActivePhase=$phase
+            HumanLife=20
+            AILife=20
+            humanhand=$hand
+            humanbattlefield=$battlefield
+            humanmanapool=$floating
+            humanlibrary=Forest;Forest;Forest;Forest;Forest
+            aibattlefield=$aiBattlefield
+            ailibrary=Forest;Forest;Forest;Forest;Forest
+            """.trimIndent()
+
+        fun MatchFlowHarness.lastPayment(): GREToClientMessage = allMessages.last { it.hasPayCostsReq() }
+
+        /** [prompt] naming what Arena's own requests name: a stack entry, by default the top one. */
+        fun MatchFlowHarness.asArena(
+            prompt: GREToClientMessage,
+            entry: (GameObjectInfo) -> Boolean = { true },
+        ): GREToClientMessage {
+            val state = state()
+            val stack = state.zonesList.single { it.type == ProtoZoneType.Stack }.objectInstanceIdsList
+            val named = stack.first { id -> state.gameObjectsList.any { it.instanceId == id && entry(it) } }
+            return prompt.toBuilder().apply { payCostsReqBuilder.manaCostBuilderList.forEach { it.objectId = named } }.build()
+        }
+
+        fun MatchFlowHarness.reachTax(): GREToClientMessage {
+            holdNextOptionalAction()
+            passUntil(maxPasses = 40) { hasOptionalPayment() }.shouldBeTrue()
+            return lastPayment()
+        }
+
+        fun MatchFlowHarness.reachWard(
+            spell: String,
+            creature: String,
+        ): GREToClientMessage {
+            castSpellByName(spell).shouldBeTrue()
+            holdNextOptionalAction()
+            selectTargets(listOf(ai.battlefield.iid(creature)))
+            passUntil(maxPasses = 10) { hasOptionalPayment() }.shouldBeTrue()
+            return lastPayment()
+        }
+
+        fun MatchFlowHarness.treasures() = ai.getZone(ZoneType.Battlefield).cards.count { it.type.hasSubtype("Treasure") }
+
+        for (source in listOf("live", "snapshot")) {
+            for (tax in listOf(
+                Tax("pays a tax that costs it no spell", "Forest;Forest;Forest;Forest", "", true),
+                Tax("keeps its mana for a spell in hand", "Forest;Forest", "Grizzly Bears", false),
+                Tax("declines a tax it cannot pay", "Forest", "", false),
+            )) {
+                session(
+                    "The $source consult ${tax.label}",
+                    puzzle = board(tax.battlefield, tax.hand, aiBattlefield = "Smothering Tithe"),
+                    fullControl = true,
+                ) {
+                    val request = reachTax()
+                    val proposal = consult(source, request)
+                    if (source == "snapshot") consult(source, asArena(request)).intent shouldBe proposal.intent
+                    assertSoftly(proposal) {
+                        (intent != "cancel") shouldBe tax.pays
+                        intent shouldBeIn listOf("auto_tap", "pass", "cancel")
+                        reason.shouldBeNull()
+                    }
+                    deliver(proposal)
+                    advanceToMain1()
+                    treasures() shouldBe if (tax.pays) 0 else 1
+                }
+            }
+
+            for (ward in listOf(
+                WardTax("pays ward for its spell", "Lightning Bolt", "Mountain;Forest;Forest", "", "auto_tap"),
+                WardTax("declines ward for a spell that cannot be countered", "Rending Volley", "Mountain;Forest;Forest", "", "cancel"),
+                WardTax("pays ward that floating mana covers", "Lightning Bolt", "Mountain", "G G", "pass"),
+                WardTax("declines ward that floating mana covers in part", "Lightning Bolt", "Mountain", "G", "cancel"),
+                WardTax(
+                    "pays ward another card gives",
+                    "Lightning Bolt",
+                    "Mountain;Forest",
+                    "",
+                    "auto_tap",
+                    listOf("Isamaru, Hound of Konda", "Flowering of the White Tree"),
+                ),
+            )) {
+                session(
+                    "The $source consult ${ward.label}",
+                    forgeCatalog = true,
+                    puzzle = board(ward.battlefield, ward.spell, ward.warded.joinToString(";"), floating = ward.floating),
+                ) {
+                    val proposal =
+                        reachWard(ward.spell, ward.warded.first()).let { request ->
+                            consult(source, if (source == "live") request else asArena(request) { it.type == GameObjectType.Card })
+                        }
+                    assertSoftly(proposal) {
+                        intent shouldBe ward.answer
+                        reason.shouldBeNull()
+                    }
+                }
+            }
+        }
+
+        for (own in listOf(
+            TriggerCost("pays for its own trigger", "Forest;Forest", 1, "pass"),
+            TriggerCost("declines its own trigger's cost it cannot pay", "Forest", 1, "cancel"),
+            TriggerCost("pays for its own trigger with floating mana", "Ornithopter", 0, "pass", floating = "G G"),
+        )) {
+            session(
+                "A rebuilt board ${own.label}",
+                forgeCatalog = true,
+                puzzle = board("Leaf-Crowned Visionary;${own.battlefield}", "Llanowar Elves", floating = own.floating),
+            ) {
+                holdNextOptionalAction()
+                castSpellByName("Llanowar Elves").shouldBeTrue()
+                passUntil(maxPasses = 5) { allMessages.any { it.hasOptionalActionMessage() } }
+                val request = GREToClientMessage.newBuilder().setType(GREMessageType.PayCostsReq_695e).setAllowCancel(AllowCancel.Continue)
+                val mana = ManaRequirement.newBuilder().addColor(ManaColor.Green_afc9).setCount(1)
+                repeat(own.missing) { request.payCostsReqBuilder.addManaCost(mana) }
+                val proposal = consult("snapshot", asArena(request.build()))
+                assertSoftly(proposal) {
+                    intent shouldBe own.answer
+                    reason.shouldBeNull()
+                }
+            }
+        }
+
+        session(
+            "A rebuilt board pays to save its spell from a counterspell",
+            puzzle = board("Mountain;Island;Island;Island;Island", "Shock;It'll Quench Ya!"),
+            fullControl = true,
+        ) {
+            castSpellByName("Shock").shouldBeTrue()
+            selectTargets(listOf(2))
+            val shock =
+                game()
+                    .stack
+                    .first()
+                    .spellAbility.hostCard
+            castSpellByName("It'll Quench Ya!").shouldBeTrue()
+            selectTargets(listOf(bridge.instanceId(shock)))
+            holdNextOptionalAction()
+            passUntil(maxPasses = 5) { hasOptionalPayment() }.shouldBeTrue()
+            val proposal = consult("snapshot", asArena(lastPayment()) { it.instanceId == bridge.instanceId(shock) })
+            assertSoftly(proposal) {
+                intent shouldBe "auto_tap"
+                reason.shouldBeNull()
+            }
+        }
+
+        session(
+            "A rebuilt board that does not know what the payment is for declines it, marked",
+            puzzle = board("Forest;Forest;Forest;Forest", aiBattlefield = "Smothering Tithe"),
+            fullControl = true,
+        ) {
+            val prompt = reachTax().toBuilder()
+            prompt.payCostsReqBuilder.manaCostBuilderList.forEach { it.objectId = 0 }
+            val proposal = consult("snapshot", prompt.build())
+            assertSoftly(proposal) {
+                intent shouldBe "cancel"
+                reason.shouldNotBeNull()
+            }
+
+            // Floating mana leaves nothing to name, and what is on top of the stack is not known here.
+            prompt.payCostsReqBuilder.clearManaCost()
+            val state = state().toBuilder()
+            val stack = state.zonesBuilderList.single { it.type == ProtoZoneType.Stack }
+            val unknown =
+                GameObjectInfo
+                    .newBuilder()
+                    .setInstanceId(9001)
+                    .setGrpId(999_999)
+                    .setType(GameObjectType.Ability)
+            state.addGameObjects(unknown.setZoneId(stack.zoneId).setOwnerSeatId(2).setControllerSeatId(2))
+            val below = stack.objectInstanceIdsList.toList()
+            stack.clearObjectInstanceIds().addObjectInstanceIds(9001).addAllObjectInstanceIds(below)
+            val unnamed = SnapshotConsult.consult(state.build(), prompt.build(), 1, bridge.cardRepository).proposal
+            assertSoftly(unnamed) {
+                intent shouldBe "cancel"
+                reason.shouldNotBeNull()
+            }
+        }
+    })
+
+private data class Tax(
+    val label: String,
+    val battlefield: String,
+    val hand: String,
+    val pays: Boolean,
+)
+
+private data class WardTax(
+    val label: String,
+    val spell: String,
+    val battlefield: String,
+    val floating: String,
+    val answer: String,
+    val warded: List<String> = listOf("Sovereign Okinec Ahau"),
+)
+
+private data class TriggerCost(
+    val label: String,
+    val battlefield: String,
+    val missing: Int,
+    val answer: String,
+    val floating: String = "",
+)

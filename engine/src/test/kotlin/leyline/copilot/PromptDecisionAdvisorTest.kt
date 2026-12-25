@@ -179,35 +179,6 @@ class PromptDecisionAdvisorTest :
                 PromptUnavailableReason.RejectedAttempt
         }
 
-        test("an optional mana payment is paid with Forge's auto-tap plan") {
-            val prompt =
-                GREToClientMessage
-                    .newBuilder()
-                    .setType(GREMessageType.PayCostsReq_695e)
-                    .setAllowCancel(wotc.mtgo.gre.external.messaging.Messages.AllowCancel.Continue)
-                    .setPrompt(Prompt.newBuilder().setPromptId(11))
-                    .setPayCostsReq(
-                        wotc.mtgo.gre.external.messaging.Messages.PayCostsReq
-                            .newBuilder()
-                            .setAutoTapActionsReq(
-                                wotc.mtgo.gre.external.messaging.Messages.AutoTapActionsAvailableReq
-                                    .newBuilder()
-                                    .addAutoTapSolutions(
-                                        wotc.mtgo.gre.external.messaging.Messages.AutoTapSolution
-                                            .getDefaultInstance(),
-                                    ),
-                            ),
-                    ).build()
-            val chosen =
-                PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))
-                    .decide(prompt)
-                    .shouldBeInstanceOf<PromptDecisionResult.Chosen>()
-            assertSoftly {
-                chosen.decision shouldBe SimDecision.AutoTapPayment(0)
-                chosen.source shouldBe PromptDecisionSource.Default
-            }
-        }
-
         test("forced effect cost remains payable without reconstructed Forge cost context") {
             val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("no live cost context") }, leyline.bridge.types.SeatId(1)))
             val prompt =

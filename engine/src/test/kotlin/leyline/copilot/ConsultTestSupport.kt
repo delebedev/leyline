@@ -3,7 +3,6 @@ package leyline.copilot
 import leyline.bridge.types.SeatId
 import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.MatchFlowHarness
-import leyline.testkit.TestCardRegistry
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
@@ -18,7 +17,7 @@ internal fun MatchFlowHarness.consult(
     deckCards: List<Int>? = null,
 ): CopilotProposal {
     if (source == "live") return CopilotProposalService(bridge, SeatId(1)).propose(prompt)
-    return SnapshotConsult.consult(state(), prompt, 1, TestCardRegistry.repo, deckCards = deckCards).proposal
+    return SnapshotConsult.consult(state(), prompt, 1, bridge.cardRepository, deckCards = deckCards).proposal
 }
 
 /** Seat 1's view of the running game, as a consult gets it. */

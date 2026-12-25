@@ -238,6 +238,7 @@ internal class PromptDecisionAdvisor(
     }
 
     private fun choosePayCosts(prompt: GREToClientMessage): PromptDecisionResult {
+        if (prompt.isOptionalPayment()) return optionalPaymentDecision(prompt)
         if (prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount > 0) {
             return defaulted(SimDecision.AutoTapPayment(0))
         }
@@ -252,6 +253,26 @@ internal class PromptDecisionAdvisor(
                 "Forge AI returned no effect-cost selection",
             )
     }
+
+    /** Forge AI's yes, paid as the request offers, or its no; without its answer the cost is declined, marked. */
+    private fun optionalPaymentDecision(prompt: GREToClientMessage): PromptDecisionResult =
+        when (forgeAi.paysOptionalCost(prompt)) {
+            true ->
+                forgeChosen(
+                    if (prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount > 0) {
+                        SimDecision.AutoTapPayment(0)
+                    } else {
+                        SimDecision.PassPriority
+                    },
+                )
+            false -> forgeChosen(SimDecision.CancelAction)
+            null ->
+                PromptDecisionResult.Chosen(
+                    SimDecision.CancelAction,
+                    PromptDecisionSource.Default,
+                    note = "unconsidered: the optional payment is declined; no choice was weighed",
+                )
+        }
 
     private fun defaulted(decision: SimDecision): PromptDecisionResult.Chosen =
         PromptDecisionResult.Chosen(decision, PromptDecisionSource.Default)
@@ -605,7 +626,7 @@ internal object PromptDecisionValidator {
             SimDecision.PassPriority ->
                 prompt.hasActionsAvailableReq() &&
                     prompt.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Pass } ||
-                    isOwnManaPayment(prompt)
+                    prompt.isManaPayment()
             is SimDecision.DeclareAttackers ->
                 prompt.hasDeclareAttackersReq() &&
                     // Attacking with nothing is an answer unless the prompt names a required attacker.
@@ -632,6 +653,7 @@ internal object PromptDecisionValidator {
             is SimDecision.PerformAction ->
                 prompt.hasActionsAvailableReq() &&
                     decision.action in prompt.actionsAvailableReq.actionsList
+            SimDecision.CancelAction -> prompt.isOptionalPayment()
             is SimDecision.SelectTargets ->
                 prompt.hasSelectTargetsReq() && TargetSelectionDiff.isValid(prompt.selectTargetsReq, decision.targetGroups)
             is SimDecision.CastingTimeX ->
@@ -646,7 +668,6 @@ internal object PromptDecisionValidator {
             SimDecision.SubmitTargets,
             SimDecision.DeclareAllAttackers,
             is SimDecision.UndeclareBlocker,
-            SimDecision.CancelAction,
             -> false
         }
 
@@ -766,5 +787,10 @@ private fun Action.isAdvisorActionable(): Boolean =
  * the advisor proposes only when Forge's mana can ([ForgeAiPolicy.manaPaysRestOf]). An optional payment
  * (`allowCancel=Continue`) is a choice, not covered here.
  */
-private fun isOwnManaPayment(prompt: GREToClientMessage): Boolean =
-    prompt.hasPayCostsReq() && !prompt.payCostsReq.hasEffectCostReq() && prompt.allowCancel != AllowCancel.Continue
+private fun isOwnManaPayment(prompt: GREToClientMessage): Boolean = prompt.isManaPayment() && !prompt.isOptionalPayment()
+
+/** A `PayCostsReq` for mana, rather than for cards or counters. */
+internal fun GREToClientMessage.isManaPayment(): Boolean = hasPayCostsReq() && !payCostsReq.hasEffectCostReq()
+
+/** A mana payment the player may decline while an effect resolves, rather than one for their own spell or ability. */
+internal fun GREToClientMessage.isOptionalPayment(): Boolean = isManaPayment() && allowCancel == AllowCancel.Continue

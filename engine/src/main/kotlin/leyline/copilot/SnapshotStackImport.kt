@@ -2,6 +2,7 @@ package leyline.copilot
 
 import forge.game.Game
 import forge.game.GameObject
+import forge.game.ability.AbilityKey
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
@@ -11,6 +12,7 @@ import forge.game.spellability.SpellAbility
 import forge.game.spellability.SpellAbilityStackInstance
 import forge.game.spellability.SpellPermanent
 import forge.game.trigger.Trigger
+import forge.game.trigger.TriggerType
 import forge.game.trigger.WrappedAbility
 import forge.game.zone.MagicStack
 import leyline.bridge.types.AbilityDefinitionRef
@@ -41,7 +43,7 @@ import java.util.WeakHashMap
  * stack entry that happens to share the ID never answers.
  *
  * Entries are imported as state, not cast: no costs, no cast triggers, and no target legality
- * check, because a pending target prompt is still choosing the targets the entry needs. Triggering
+ * check, because a pending target prompt is still choosing the targets the entry needs. Other triggering
  * objects, remembered values, and the X, kicker and modes of a spell are not carried. An object whose parent
  * or row cannot be resolved, or whose import fails, is skipped and counts as approximated.
  */
@@ -87,6 +89,9 @@ internal object SnapshotStackImport {
         return entry.spellAbility.takeIf { game.stack.any { it === entry } }
     }
 
+    /** What is on top of the snapshot's Stack, if it could be imported. */
+    fun topAbility(game: Game): SpellAbility? = stackIdsByGame[game]?.firstOrNull()?.let { importedAbility(game, it) }
+
     /**
      * Runs [ask] with the entry imported for [instanceId] off [game]'s stack, if it is choosing its first targets.
      * A snapshot shows an ability on top of the Stack while it does, but Forge puts it there afterwards, and its
@@ -130,17 +135,18 @@ internal object SnapshotStackImport {
 
     /**
      * The spells on the snapshot's Stack that belong on Forge's, bottom first: the opponent's, and those of
-     * [consultSeat] once it has priority again. Any other [prompt] can come in the middle of a cast, so the
-     * seat's own spell then stays in hand, where its ability can be rebuilt.
+     * [consultSeat] once it has priority again or may decline a payment, as for a counterspell.
+     * Any other [prompt] can come in the middle of a cast, so the seat's own spell then stays in hand, where its
+     * ability can be rebuilt.
      */
     fun spells(
         gsm: GameStateMessage,
         consultSeat: Int,
         prompt: GREToClientMessage?,
-    ): List<GameObjectInfo> =
-        stackObjects(gsm, GameObjectType.Card).filter {
-            it.controllerSeatId != consultSeat || prompt?.hasActionsAvailableReq() == true
-        }
+    ): List<GameObjectInfo> {
+        val castIsOver = prompt?.hasActionsAvailableReq() == true || prompt?.isOptionalPayment() == true
+        return stackObjects(gsm, GameObjectType.Card).filter { castIsOver || it.controllerSeatId != consultSeat }
+    }
 
     /**
      * Moves the placed cards of [spells] to Forge's stack zone, without the events of a cast. A card cast
@@ -197,8 +203,9 @@ internal object SnapshotStackImport {
                     log.debug("Stack object iid={} grpId={} has no resolvable definition", obj.instanceId, obj.grpId)
                     return@runCatching
                 }
-                val complete =
-                    restoreTargets(gsm, obj.instanceId, ability, bridge, cards, stackObjectIds) { imported[it]?.get()?.spellAbility }
+                val importedBelow = { id: Int -> imported[id]?.get()?.spellAbility }
+                restoreTargetingSource(gsm, obj.instanceId, ability, importedBelow)
+                val complete = restoreTargets(gsm, obj.instanceId, ability, bridge, cards, stackObjectIds, importedBelow)
                 val entry = SpellAbilityStackInstance(ability, obj.instanceId)
                 stackDeque(game.stack).addFirst(entry)
                 imported[obj.instanceId] = WeakReference(entry)
@@ -272,12 +279,21 @@ internal object SnapshotStackImport {
         val host = cards[obj.parentId] ?: return null
         val controller = bridge.getPlayer(SeatId(obj.controllerSeatId)) ?: return null
         host.triggers
-            .firstOrNull { bridge.resolveAbilityIdentity(host, AbilityDefinitionRef.Trigger(it.definitionId))?.abilityGrpId == obj.grpId }
+            .firstOrNull { triggerGrpId(it, host, bridge) == obj.grpId }
             ?.let { trigger -> return wrappedTrigger(trigger, host, controller) }
         return host.spellAbilities
             .firstOrNull { !it.isSpell && bridge.resolveAbilityIdentity(host, it)?.abilityGrpId == obj.grpId }
             ?.copy(host, controller, false, true)
     }
+
+    /** The ability id of [trigger], which may come with a keyword another card gives [host], such as ward. */
+    private fun triggerGrpId(
+        trigger: Trigger,
+        host: Card,
+        bridge: GameBridge,
+    ): Int? =
+        bridge.resolveAbilityIdentity(host, AbilityDefinitionRef.Trigger(trigger.definitionId))?.abilityGrpId
+            ?: trigger.ensureAbility()?.let(bridge.abilityIdentities::grantedKeywordAbilityGrpId)
 
     /**
      * Wrap [trigger]'s effect the way Forge's trigger handler does when the trigger fires: the
@@ -302,6 +318,27 @@ internal object SnapshotStackImport {
             }
         effect.isOptionalTrigger = trigger.hasParam("OptionalDecider") || decider != null
         return WrappedAbility(trigger, effect, decider).also { it.activatingPlayer = controller }
+    }
+
+    /**
+     * Tells a trigger on becoming the target, such as ward, which entry did the targeting. The state names it
+     * (protocol: Ward.triggering-object).
+     */
+    private fun restoreTargetingSource(
+        gsm: GameStateMessage,
+        abilityId: Int,
+        ability: SpellAbility,
+        importedBelow: (Int) -> SpellAbility?,
+    ) {
+        val trigger = ability.trigger?.takeIf { it.mode == TriggerType.BecomesTarget } ?: return
+        val source =
+            gsm.persistentAnnotationsList
+                .filter { AnnotationType.TriggeringObject in it.typeList && it.affectorId == abilityId }
+                .flatMap { it.affectedIdsList }
+                .firstNotNullOfOrNull(importedBelow) ?: return
+        ability.setTriggeringObject(AbilityKey.Source, source.hostCard)
+        ability.setTriggeringObject(AbilityKey.SourceSA, source)
+        ability.setTriggeringObject(AbilityKey.Target, trigger.hostCard)
     }
 
     /**
