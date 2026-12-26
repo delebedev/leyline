@@ -210,8 +210,10 @@ class RuntimeBoundaryTest :
 
         test("settled prompt families share a lifecycle owner") {
             val runtime = classes.single { it.name == "leyline.bridge.coord.MatchPromptRuntimeSet" }
-            runtime.constructorCallsFromSelf.count { it.targetOwner.simpleName == "SettledPromptOwner" } shouldBe 1
-            runtime.methodCallsFromSelf.count { kotlinName(it.target.name) == "own" } shouldBe 4
+            assertSoftly {
+                runtime.constructorCallsFromSelf.count { it.targetOwner.simpleName == "SettledPromptOwner" } shouldBe 1
+                runtime.methodCallsFromSelf.count { kotlinName(it.target.name) == "own" } shouldBe 4
+            }
             classes
                 .filter { !it.isInterface && it.isAssignableTo("leyline.bridge.coord.PromptLifecycle") }
                 .map { it.simpleName }
