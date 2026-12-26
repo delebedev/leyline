@@ -953,6 +953,29 @@ object AnnotationPipeline {
         }
     }
 
+    private fun boostSourceResolver(
+        ctx: AnnotationContext,
+        resolution: MechanicAnnotations.FrameResolution?,
+    ): (EffectTracker.TrackedEffect, GrpId?) -> InstanceId? {
+        val resolutions = ctx.events.filterIsInstance<GameEvent.SpellResolved>()
+        val resolvedSpell = resolutions.lastOrNull()?.takeUnless { it.hasFizzled || it.isTrigger || it.isAbility }
+        return resolve@{ effect, sourceAbilityGrpId ->
+            effect.sourceForgeCardId?.let { return@resolve ctx.frameIds.cardIid(it) }
+            if (sourceAbilityGrpId?.value == KeywordAbilityIds.ENLIST) {
+                val enlisted =
+                    resolutions.lastOrNull { resolved ->
+                        resolved.isTrigger &&
+                            resolved.abilityGrpId == KeywordAbilityIds.ENLIST &&
+                            ctx.frameIds.cardIid(resolved.cardId).value == effect.cardInstanceId
+                    }
+                return@resolve enlisted?.let { InstanceId(ctx.stackAbilityIid(it.abilityForgeId, it.cardId)) }
+            }
+            resolvedSpell
+                ?.takeIf { resolution?.created(effect.cardInstanceId, effect.fingerprint.staticId) == true }
+                ?.let { ctx.frameIds.cardIid(it.cardId) }
+        }
+    }
+
     /** Stages 4-5: mechanic + effect annotations and persistent computation. */
     @Suppress("LongParameterList", "LongMethod")
     internal fun computeRemainingAnnotations(
@@ -1123,22 +1146,7 @@ object AnnotationPipeline {
                 grantedAbilitySourceInstanceId = frameIds::cardIid,
                 keywordAffectorFallbackForgeCardId = keywordAffectorFallbackForgeCardId,
                 keywordAffectorInstanceId = frameIds::cardIid,
-                boostAffectorResolver = { effect, sourceAbilityGrpId ->
-                    effect.sourceForgeCardId?.let(frameIds::cardIid)
-                        ?: if (sourceAbilityGrpId?.value == KeywordAbilityIds.ENLIST) {
-                            events
-                                .filterIsInstance<GameEvent.SpellResolved>()
-                                .lastOrNull { resolved ->
-                                    resolved.isTrigger &&
-                                        resolved.abilityGrpId == KeywordAbilityIds.ENLIST &&
-                                        frameIds.cardIid(resolved.cardId).value == effect.cardInstanceId
-                                }?.let { resolved ->
-                                    InstanceId(ctx.stackAbilityIid(resolved.abilityForgeId, resolved.cardId))
-                                }
-                        } else {
-                            null
-                        }
-                },
+                boostAffectorResolver = boostSourceResolver(ctx, resolution),
                 uniqueAbilityIdAllocator = { ctx.effects.effects.nextEffectId() },
                 resolution = resolution,
                 keywordExtraAbilityGrpIds = { instanceId, keyword ->

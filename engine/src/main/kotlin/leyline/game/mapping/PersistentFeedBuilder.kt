@@ -450,10 +450,22 @@ internal object PersistentFeedBuilder {
     ): List<AnnotationInfo> =
         snap.boundCards.values.flatMap { bound ->
             if (!bound.snapshot.isOnBattlefield) return@flatMap emptyList()
-            if (bound.snapshot.chosenType == null && bound.snapshot.chosenColorIds.isEmpty()) return@flatMap emptyList()
+            if (bound.snapshot.chosenType == null && bound.snapshot.chosenColorIds.isEmpty() && bound.snapshot.chosenName == null) {
+                return@flatMap emptyList()
+            }
             val sourceAbilityGrpId = references.choiceSourceAbilityGrpId(bound.data) ?: return@flatMap emptyList()
             val sourceIid = frameIds.cardIid(bound.forgeCardId)
             buildList {
+                bound.snapshot.chosenName?.let(references::titleId)?.let { titleId ->
+                    add(
+                        AnnotationBuilder.linkInfoChoice(
+                            sourceInstanceId = sourceIid,
+                            affectedIds = listOf(titleId),
+                            chooseLinkType = "CardName",
+                            sourceAbilityGrpId = GrpId(sourceAbilityGrpId),
+                        ),
+                    )
+                }
                 val chosenTypeId = bound.snapshot.chosenType?.let { StaticChoiceIds.subtypeIdFor(it) }
                 if (chosenTypeId != null) {
                     add(

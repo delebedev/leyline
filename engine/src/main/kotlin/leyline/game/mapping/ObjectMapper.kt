@@ -557,9 +557,9 @@ object ObjectMapper {
         }
 
         // A token's catalog row carries no colors; its colors are engine state.
-        if (cardSnap.isToken) {
+        if (cardSnap.isToken || cardSnap.changedColors != null) {
             clearColor()
-            cardSnap.tokenColorNumbers.forEach { number -> CardColor.forNumber(number)?.let { addColor(it) } }
+            (cardSnap.changedColors ?: cardSnap.tokenColorNumbers).forEach { number -> CardColor.forNumber(number)?.let { addColor(it) } }
         }
 
         // Copy token identity
@@ -647,10 +647,10 @@ object ObjectMapper {
 
     /**
      * Overlay live subtypes from [CardSnapshot.liveSubtypeNumbers] when the snapshot carries them
-     * (face-down cards, bestowed cards and clones) and they differ from the DB-provided set.
+     * (type changes, face-down cards, bestowed cards and clones) and they differ from the DB-provided set.
      */
     private fun GameObjectInfo.Builder.overlaySubtypesFromSnapshot(cardSnap: CardSnapshot) {
-        if (cardSnap.liveSubtypeNumbers.isEmpty()) return
+        if (!cardSnap.changedType && cardSnap.liveSubtypeNumbers.isEmpty()) return
         if (cardSnap.liveSubtypeNumbers.toSet() == subtypesList.map { it.number }.toSet()) return
         clearSubtypes()
         cardSnap.liveSubtypeNumbers.forEach { number -> CardProtoBuilder.subtypesByNumber[number]?.let { addSubtypes(it) } }

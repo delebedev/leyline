@@ -1,0 +1,18 @@
+[metadata]
+Name:One ability stays active
+Goal:Survive
+Turns:4
+Difficulty:Easy
+Description:Inspect Mind Stone. Use the Plains to destroy Pithing Needle, then draw a card with Mind Stone.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Disenchant
+humanbattlefield=Mind Stone;Llanowar Elves;Plains;Plains
+humanlibrary=Mountain;Forest;Plains;Island;Plains;Forest;Island;Mountain
+aibattlefield=Pithing Needle|NamedCard:Mind Stone
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

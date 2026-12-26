@@ -6,6 +6,8 @@ import forge.game.card.Card
 import forge.game.player.Player
 import forge.game.spellability.LandAbility
 import forge.game.spellability.SpellAbility
+import forge.game.staticability.StaticAbilityCantBeCast
+import forge.game.staticability.StaticAbilityMode
 import leyline.bridge.ActionAvailability
 import leyline.bridge.ActionManaCosts
 import leyline.bridge.AdditionalCostChoices
@@ -336,6 +338,28 @@ object ActionMapper {
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
             )
 
+        // Only public, face-up permanents can be identified as the reason here.
+        // Forge evaluates the static, including its zone, named card and mana exceptions.
+        val restrictions by lazy {
+            snap.objects.filterValues { it.isOnBattlefield && !it.isFaceDown }.keys.flatMap { fid ->
+                bridge
+                    .findCard(fid)
+                    ?.staticAbilities
+                    .orEmpty()
+                    .filter { it.checkConditions(StaticAbilityMode.CantBeActivated) }
+                    .map { fid to it }
+            }
+        }
+
+        fun forbiddenBy(ability: SpellAbility): Int? {
+            if (player == null || !ability.isActivatedAbility || ability.isTrigger) return null
+            val source =
+                restrictions.firstOrNull { (_, rule) ->
+                    StaticAbilityCantBeCast.applyCantBeActivatedAbility(rule, ability, ability.hostCard, player)
+                } ?: return null
+            return bridge.getOrAllocInstanceId(source.first).value
+        }
+
         // --- Battlefield: ActivateMana + Activate (own permanents only) ---
         for (fid in battlefield) {
             val card = snap.objects[fid] ?: continue
@@ -344,8 +368,9 @@ object ActionMapper {
             val instanceId = bridge.getOrAllocInstanceId(fid).value
             val grpId = card.grpId
 
-            if (!card.tapped && card.hasManaAbilities) {
+            if (card.hasManaAbilities) {
                 val forgeCard = bridge.findCard(fid) ?: continue
+                val playableMana = candidates?.forCard(forgeCard)?.manaAbilities.orEmpty()
                 for (
                 manaAction in
                 ActivatedActionEmitter.buildActivateManaActions(
@@ -354,7 +379,7 @@ object ActionMapper {
                     grpId,
                     { c -> snap.boundCards[ForgeCardId(c.id)]?.data },
                     { c, d -> bridge.abilityRegistryFor(c, d) },
-                    candidates?.forCard(forgeCard)?.manaAbilities ?: emptyList(),
+                    playableMana,
                     accounting,
                 )
                 ) {
@@ -363,35 +388,20 @@ object ActionMapper {
                         PlayerAction.ActivateMana(fid, manaAction.abilityIndex, ability = manaAction.ability),
                     )
                 }
-            } else if (card.tapped && card.hasManaAbilities) {
-                val forgeCard = bridge.findCard(fid) ?: continue
-                for (
-                manaAction in
-                ActivatedActionEmitter.buildActivateManaActions(
-                    forgeCard,
-                    instanceId,
-                    grpId,
-                    { c -> snap.boundCards[ForgeCardId(c.id)]?.data },
-                    { c, d -> bridge.abilityRegistryFor(c, d) },
-                    candidates?.forCard(forgeCard)?.manaAbilities ?: emptyList(),
-                    accounting,
-                )
-                ) {
-                    addOffer(
-                        manaAction.action,
-                        PlayerAction.ActivateMana(fid, manaAction.abilityIndex, ability = manaAction.ability),
+                if (card.tapped || (!card.isFaceDown && playableMana.size != forgeCard.manaAbilities.size)) {
+                    inactiveActions.addAll(
+                        ActivatedActionEmitter.buildInactiveActivateManaActions(
+                            forgeCard,
+                            instanceId,
+                            grpId,
+                            { c -> snap.boundCards[ForgeCardId(c.id)]?.data },
+                            { c, d -> bridge.abilityRegistryFor(c, d) },
+                            accounting::inactive,
+                            includeUnattributed = card.tapped,
+                            forbiddenBy = { if (card.isFaceDown) null else forbiddenBy(it) },
+                        ),
                     )
                 }
-                inactiveActions.addAll(
-                    ActivatedActionEmitter.buildInactiveActivateManaActions(
-                        forgeCard,
-                        instanceId,
-                        grpId,
-                        { c -> snap.boundCards[ForgeCardId(c.id)]?.data },
-                        { c, d -> bridge.abilityRegistryFor(c, d) },
-                        accounting::inactive,
-                    ),
-                )
             }
 
             if (card.hasNonManaActivatedAbilities) {
@@ -407,6 +417,7 @@ object ActionMapper {
                     abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
                     autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                     skipSpecialTurnFaceUp = true,
+                    forbiddenBy = { if (card.isFaceDown) null else forbiddenBy(it) },
                     abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
                     occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
                     onInactive = accounting::inactive,
