@@ -93,8 +93,9 @@ class TargetingHandler(
      * returns mana). We then resend the game state so the client sees the
      * board return to pre-cast state with available actions.
      *
-     * A triggered ability's targeting window publishes `allowCancel=No`; a cancel
-     * against it is ignored and the prompt stays pending.
+     * A triggered ability's targeting window and a mandatory choice made
+     * during resolution publish `allowCancel=No`; a cancel against them is ignored and the
+     * prompt stays pending.
      */
     internal fun onCancelAction(greMsg: ClientToGREMessage): HandlerResult {
         val bridge = ctx.bridge

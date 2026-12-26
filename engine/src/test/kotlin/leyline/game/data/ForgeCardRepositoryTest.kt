@@ -2,6 +2,7 @@ package leyline.game.data
 
 import forge.game.keyword.Keyword
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.ints.shouldBeGreaterThan
@@ -328,6 +329,28 @@ class ForgeCardRepositoryTest :
                 repo.findDeckGrpIdByName("Etali, Primal Conqueror / Etali, Primal Sickness") shouldBe etali
                 repo.findDeckGrpIdByName("Ojer Kaslem, Deepest Growth / Temple of Cultivation") shouldBe ojerKaslem
                 repo.findDeckGrpIdByName("Fell the Profane / Made Up Back Face") shouldBe null
+            }
+        }
+
+        test("deck entry resolves names of one card joined by a separator, and not names of different cards") {
+            val repo = ForgeCardRepository.open()
+            val expected =
+                mapOf(
+                    "African Swallow / European Swallow" to "Birds of Paradise",
+                    "Birds of Paradise / Birds of Paradise" to "Birds of Paradise",
+                    "Sol Ring // Sol Ring" to "Sol Ring",
+                    "Megatron / Megatron" to "Blightsteel Colossus",
+                    "Chucky / Kardur, Doomscourge" to "Kardur, Doomscourge",
+                    "Sir Didymus, Rider of Ambrosius / Sir Didymus, Faithful Companion" to "Lu Xun, Scholar General",
+                    "Bloomvine Regent // Claim Territory // Bloomvine Regent" to "Bloomvine Regent",
+                )
+            assertSoftly {
+                expected.forEach { (line, card) ->
+                    val grpId = requireNotNull(repo.findGrpIdByName(card))
+                    withClue(line) { repo.findDeckGrpIdByName(line) shouldBe grpId }
+                }
+                listOf("Sol Ring // Birds of Paradise", "Sol Ring // Sol Ring // Birds of Paradise", "Sol Ring // Made Up Card")
+                    .forEach { line -> withClue(line) { repo.findDeckGrpIdByName(line) shouldBe null } }
             }
         }
 

@@ -8,6 +8,7 @@ import leyline.bridge.handoff.TargetingCandidateValue
 import leyline.bridge.handoff.TargetingWindowValue
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.interaction.TargetGroupShapes
+import leyline.bridge.interaction.canAbandonChoice
 import leyline.bridge.types.AbilityKeywordFamily
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.PromptCandidateKind
@@ -42,6 +43,7 @@ internal class TargetingWindowCapture(
         request: PromptRequest,
         targetingAbility: SpellAbility?,
         abilityIdentity: ResolvedAbilityIdentity?,
+        askingAbility: SpellAbility? = targetingAbility,
     ): TargetingWindowValue {
         val sourceId = request.sourceEntityId?.let(::ForgeCardId)
         val sourceCard =
@@ -89,9 +91,23 @@ internal class TargetingWindowCapture(
             stackAbilityGrpId = stackIdentity?.abilityGrpId ?: 0,
             castAlternateCostGrpId = castAlternateCostGrpId,
             castAbilityGrpId = if (SpellAbilityShapes.usesCostOnlyCastingOption(targetingAbility)) 0 else castAlternateCostGrpId,
-            allowCancel = !(request.route is ResolvedPromptRoute.Targeting && request.isTriggeredAbility),
+            allowCancel = mayCancel(request, askingAbility),
         )
     }
+
+    /**
+     * A triggered ability's targets cannot be abandoned. A mandatory entity choice can only be where
+     * Forge can back out of it; an optional one is declined by cancelling.
+     */
+    private fun mayCancel(
+        request: PromptRequest,
+        askingAbility: SpellAbility?,
+    ): Boolean =
+        if (request.route is ResolvedPromptRoute.Targeting) {
+            !request.isTriggeredAbility
+        } else {
+            request.min == 0 || request.isCostSelection || owner.bridge.getGame()?.canAbandonChoice(askingAbility) == true
+        }
 
     private fun resolveCastAlternateCostGrpId(
         castRoot: SpellAbility?,

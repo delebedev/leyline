@@ -96,6 +96,7 @@ internal class MatchManaSourcePaymentRuntime(
     internal var beforeInstall: (() -> Unit)? = null
     internal var afterInstall: (() -> Unit)? = null
     internal var afterCommandEnqueue: (() -> Unit)? = null
+    internal var beforeActivation: (() -> Unit)? = null
     internal var beforeTimeoutClaim: (() -> Unit)? = null
     internal var afterDeliveryCutLookup: (() -> Unit)? = null
     internal var beforeDeliveryRelease: (() -> Unit)? = null
@@ -202,26 +203,29 @@ internal class MatchManaSourcePaymentRuntime(
         gameStateId: Int,
     ): ManaSourcePaymentCommandReceipt? = submit(Command.Cancel(interactionId, gameStateId))
 
-    /** The player activated one of the window's offered mana abilities. */
+    /**
+     * The player activated one of the window's offered mana abilities. True when the command was admitted.
+     * Activation can ask the player something, and the session thread that delivers the question must not
+     * wait here for it: the caller waits for the next horizon, the question or the reissued payment.
+     */
     fun activateMana(
         interactionId: String,
         gameStateId: Int,
         instanceId: Int,
         abilityGrpId: Int,
         selectedColor: Byte?,
-    ): ManaSourcePaymentCommandReceipt? {
-        val command =
-            synchronized(owner.feedLock) {
-                owner.ensureOpen()
-                val pending = matching(interactionId, gameStateId) ?: return@synchronized null
-                val ability =
-                    pending.value.manaAbilities.firstOrNull {
-                        it.action.instanceId == instanceId && (abilityGrpId == 0 || it.action.abilityGrpId == abilityGrpId)
-                    } ?: return@synchronized null
-                Command.ActivateMana(interactionId, gameStateId, ability, selectedColor)
-            } ?: return null
-        return submit(command)
-    }
+    ): Boolean =
+        synchronized(owner.feedLock) {
+            owner.ensureOpen()
+            val pending = matching(interactionId, gameStateId) ?: return@synchronized false
+            val ability =
+                pending.value.manaAbilities.firstOrNull {
+                    it.action.instanceId == instanceId && (abilityGrpId == 0 || it.action.abilityGrpId == abilityGrpId)
+                } ?: return@synchronized false
+            pending.exchange.admitLocked(Command.ActivateMana(interactionId, gameStateId, ability, selectedColor))
+            afterCommandEnqueue?.invoke()
+            true
+        }
 
     fun acknowledgeDelivery(
         interactionId: String,
@@ -311,7 +315,7 @@ internal class MatchManaSourcePaymentRuntime(
                     if (next.value.manaCost.isEmpty()) {
                         return complete(pending, command, next.value)
                     }
-                    republish(pending, command, next)
+                    reissue(pending, command, next)
                 }
                 is Command.Complete -> {
                     val value =
@@ -354,6 +358,7 @@ internal class MatchManaSourcePaymentRuntime(
         pending: Window,
         command: Command.ActivateMana,
     ): ManaSourcePaymentWindowCapture.Built {
+        beforeActivation?.invoke()
         val player = checkNotNull(pending.payer) { "Mana abilities are offered only for a paying player" }
         val manaAbility = checkNotNull(pending.manaAbilities[command.ability]) { "Offered mana ability has no Forge ability" }
         SpellExecutor(player.game, player, owner.bridge.promptBridge(runtimeSeat))
@@ -366,8 +371,36 @@ internal class MatchManaSourcePaymentRuntime(
         command: Command,
         built: ManaSourcePaymentWindowCapture.Built,
     ) {
-        val next = built.value
         lateinit var delivery: CommandDelivery
+        publishNext(pending, command, built) {
+            delivery = pending.exchange.beginDeliveryLocked()
+            command.reply.complete(ManaSourcePaymentCommandReceipt(pending.interactionId, completed = false, delivery.token))
+        }
+        delivery.awaitAcknowledgement()
+        beforeDeliveryRelease?.invoke()
+        synchronized(owner.feedLock) {
+            if (window === pending) pending.exchange.clearDeliveryLocked()
+            delivery.released.complete(Unit)
+        }
+    }
+
+    /** Publish the payment again for a command no thread waits on: the next horizon delivers it. */
+    private fun reissue(
+        pending: Window,
+        command: Command,
+        built: ManaSourcePaymentWindowCapture.Built,
+    ) {
+        publishNext(pending, command, built) { pending.exchange.clearDeliveryLocked() }
+        owner.bridge.prioritySignal.signal()
+    }
+
+    private fun publishNext(
+        pending: Window,
+        command: Command,
+        built: ManaSourcePaymentWindowCapture.Built,
+        onInstalled: () -> Unit,
+    ) {
+        val next = built.value
         publish(
             interactionId = pending.interactionId,
             value = next,
@@ -379,14 +412,7 @@ internal class MatchManaSourcePaymentRuntime(
             pending.published = publication.published
             pending.cut = publication.cut
             pending.optionByInstanceId = publication.optionByInstanceId
-            delivery = pending.exchange.beginDeliveryLocked()
-            command.reply.complete(ManaSourcePaymentCommandReceipt(pending.interactionId, completed = false, delivery.token))
-        }
-        delivery.awaitAcknowledgement()
-        beforeDeliveryRelease?.invoke()
-        synchronized(owner.feedLock) {
-            if (window === pending) pending.exchange.clearDeliveryLocked()
-            delivery.released.complete(Unit)
+            onInstalled()
         }
     }
 
@@ -508,7 +534,7 @@ internal class MatchManaSourcePaymentRuntime(
         when (command) {
             is Command.Select -> matching(command.interactionId, command.gameStateId)
             is Command.Complete -> matching(command.interactionId, command.gameStateId)
-            is Command.ActivateMana -> matching(command.interactionId, command.gameStateId)
+            is Command.ActivateMana -> null
             is Command.Cancel -> matching(command.interactionId, command.gameStateId)
             is Command.Terminal -> null
         }

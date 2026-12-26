@@ -381,6 +381,14 @@ private fun nonManaActivatedAbilities(
 private fun isReconfigureUnattach(ability: SpellAbility): Boolean =
     ability.api == ApiType.Unattach && ability.getParam("PrecostDesc") == "Reconfigure"
 
+/**
+ * Forge's answer to whether this may be activated now. `canPlay()` does not apply `CantBeActivated`
+ * statics (Linvala, Pithing Needle); `checkRestrictions` does. The second check walks every static
+ * ability, so it runs only for activated abilities `canPlay()` already passes.
+ */
+internal fun SpellAbility.canActivate(): Boolean =
+    canPlay() && (!isActivatedAbility || checkRestrictions(activatingPlayer ?: hostCard.controller))
+
 fun getPlayableManaAbilities(
     card: Card,
     player: Player,
@@ -388,7 +396,7 @@ fun getPlayableManaAbilities(
     val abilities = mutableListOf<SpellAbility>()
     for (ability in card.manaAbilities) {
         ability.setActivatingPlayer(player)
-        if (ability.canPlay()) abilities.add(ability)
+        if (ability.canActivate()) abilities.add(ability)
     }
     return abilities
 }

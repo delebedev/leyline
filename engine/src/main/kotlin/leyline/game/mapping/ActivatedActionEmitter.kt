@@ -14,6 +14,7 @@ import leyline.bridge.ActionAvailability
 import leyline.bridge.ActionManaCosts
 import leyline.bridge.OfferAccounting
 import leyline.bridge.OfferSuppression
+import leyline.bridge.canActivate
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.getPlayableManaAbilities
 import leyline.bridge.perTurnActivationLimit
@@ -67,7 +68,7 @@ internal object ActivatedActionEmitter {
         onInactive: (SpellAbility) -> Unit = {},
     ) {
         for ((abilityIndex, ability) in abilities.withIndex()) {
-            if (!ability.canPlay()) continue
+            if (!ability.canActivate()) continue
             if (skipSpecialTurnFaceUp && ability.isTurnFaceUp) continue
             val canPay = ActionAvailability.canExecute(ability, player)
             val abilityCost = CastDisplayCost.of(ability, player) ?: ability.payCosts?.totalMana
@@ -296,7 +297,7 @@ internal object ActivatedActionEmitter {
             .map { it.value }
             .filterNot { sa ->
                 sa.setActivatingPlayer(card.controller)
-                sa.canPlay()
+                sa.canActivate()
             }.map { sa -> buildInactiveActivateManaAction(card, sa, instanceId, grpId, cardDataLookup, abilityRegistryLookup, onInactive) }
 
     /** The same minimal inactive shape for one ability, such as a playable one whose cost cannot be paid. */
