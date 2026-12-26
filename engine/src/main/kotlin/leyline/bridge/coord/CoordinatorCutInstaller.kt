@@ -192,8 +192,7 @@ internal class CoordinatorCutInstaller(
         require(outputs.isNotEmpty()) { "Installed cut must contain output" }
         val installedMessages = outputs.flatMap { it.batches.flatten() }
         check(installedMessages == cut.messages) { "Installed batches must contain the prepared cut messages in order" }
-        owner.clocks.outputCommitted(outputs)
-        val clocks = owner.clocks.reading()
+        val clocks = owner.clocks.outputCommitted(outputs)
         val committedBatches =
             outputs.flatMapIndexed { viewerIndex, output ->
                 val feed = owner.feed(output.seatId)

@@ -4,6 +4,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldBeIn
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
@@ -211,7 +212,7 @@ class MatchTimersFlowTest :
                 time.addAndGet(10_000)
                 val mulligans = match.bridge.mulliganBridge(SeatId(seat))
                 synchronized(coordinator.feedLock) {
-                    coordinator.clocks.answering(SeatId(seat)) {
+                    coordinator.clocks.answering(SeatId(seat), keepHand()) {
                         val answered = mulligans.promptSequence
                         mulligans.submitKeep() shouldBe true
                         while (mulligans.pendingPromptAfter(answered) == null) Thread.onSpinWait()
@@ -229,7 +230,7 @@ class MatchTimersFlowTest :
                 val (leaver, _) = match.awaitGre { it.hasActionsAvailableReq() }
                 val coordinator = match.bridge.cutCoordinator
                 time.addAndGet(5_000)
-                synchronized(coordinator.feedLock) {
+                match.whileNothingIsCommitted(leaver) {
                     match.concede(leaver)
                     val timers = coordinator.clocks.reading()!!.timers
                     timers.filter { it.runningSinceMs != null }.map { it.id } shouldBe listOf(3)
@@ -270,7 +271,7 @@ class MatchTimersFlowTest :
                     match.reply(loser, prompt, performAction { actionType = ActionType.Pass })
                     match.concede(loser)
                     match.awaitAllCompleted(expectedWinner = 3 - loser)
-                    clocks.answering(SeatId(loser)) { error("A late answer was handled") }
+                    clocks.answering(SeatId(loser), keepHand()) { error("A late answer was handled") }
                     assertSoftly {
                         for (seat in 1..2) {
                             // protocol: Timers.loss-reason
@@ -317,7 +318,7 @@ class MatchTimersFlowTest :
                 val (late, _) = match.awaitGre { it.hasActionsAvailableReq() }
                 time.addAndGet(1_020_000)
                 coordinator.clocks.checkDeadline()
-                coordinator.clocks.answering(SeatId(late)) { error("A late answer was handled") }
+                coordinator.clocks.answering(SeatId(late), keepHand()) { error("A late answer was handled") }
                 val (stays, prompt) = match.awaitGre { it.hasActionsAvailableReq() }
                 assertSoftly {
                     stays shouldBe 3 - late
@@ -461,6 +462,151 @@ class MatchTimersFlowTest :
             }
         }
 
+        test("turn clocks: the delay comes first, then the clock of the seat that is asked") {
+            match(MatchTimers.TurnClocks).use { match ->
+                val time = match.stopTime()
+                val clocks = match.bridge.cutCoordinator.clocks
+                val started = mutableSetOf<Pair<Int, TimerType>>()
+                match.play { seat, prompt ->
+                    val running = match.timersAt(seat, prompt).values.filter { it.running }
+                    withClue("seat $seat ${prompt.type} msgId=${prompt.msgId}") {
+                        assertSoftly {
+                            running.map { (it.timerId - 1) / 6 + 1 }.toSet() shouldBe setOf(seat)
+                            running.map { it.type }.toSet() shouldBeIn
+                                listOf(
+                                    // protocol: Timers.delay-first
+                                    setOf(TimerType.Delay_a5e2),
+                                    setOf(TimerType.Prologue, TimerType.Inactivity_a5e2),
+                                    setOf(TimerType.ActivePlayer, TimerType.Inactivity_a5e2),
+                                    setOf(TimerType.NonActivePlayer, TimerType.Inactivity_a5e2),
+                                )
+                        }
+                    }
+                    started += running.map { seat to it.type }
+                    time.addAndGet(2_000)
+                    clocks.checkDeadline()
+                }
+                for (viewer in 1..2) {
+                    val sent = match.greHistory(viewer)
+                    val restated = sent.filter { it.hasTimerStateMessage() }.map { it.timerStateMessage }
+                    val states = sent.filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+                    assertSoftly {
+                        // protocol: Timers.delay-expiry
+                        restated.map { it.seatId }.toSet() shouldBe setOf(1, 2)
+                        for (message in restated) {
+                            // protocol: Timers.state-message-seat
+                            message.timersList.map { it.timerId } shouldBe (1..6).map { it + (message.seatId - 1) * 6 }
+                            val (inactivity, turnClock) =
+                                message.timersList.filter { it.running }.partition {
+                                    it.type ==
+                                        TimerType.Inactivity_a5e2
+                                }
+                            inactivity.size shouldBe 1
+                            turnClock.single().type shouldBeIn listOf(TimerType.ActivePlayer, TimerType.NonActivePlayer)
+                            message.timersList.single { it.type == TimerType.Delay_a5e2 }.elapsedMs shouldBe 0
+                        }
+                        // protocol: Timers.server-behaviors
+                        (states.flatMap { it.timersList } + restated.flatMap { it.timersList }).map { it.behavior }.toSet() shouldBe
+                            setOf(TimerBehavior.TakeControl, TimerBehavior.Timeout_a3cd, TimerBehavior.StartDelayedTimer)
+                        // protocol: Timers.set-turn-clock
+                        states.first { it.type == GameStateType.Full }.timersList.map {
+                            Triple(
+                                it.timerId,
+                                it.type,
+                                it.durationSec,
+                            )
+                        } shouldBe
+                            listOf(0, 6).flatMap { first ->
+                                listOf(
+                                    Triple(first + 1, TimerType.Prologue, 120),
+                                    Triple(first + 2, TimerType.Epilogue, 145),
+                                    Triple(first + 3, TimerType.ActivePlayer, 61),
+                                    Triple(first + 4, TimerType.NonActivePlayer, 45),
+                                    Triple(first + 5, TimerType.Delay_a5e2, 2),
+                                    Triple(first + 6, TimerType.Inactivity_a5e2, 150),
+                                )
+                            }
+                        states
+                            .filter { it.hasGameInfo() }
+                            .map { Triple(it.gameInfo.maxTimeoutCount, it.gameInfo.maxPipCount, it.gameInfo.timeoutDurationSec) }
+                            .toSet() shouldBe setOf(Triple(4, 3, 30))
+                        states.flatMap { it.playersList }.map { it.systemSeatNumber to it.timerIdsList.toList() }.toSet() shouldBe
+                            setOf(1 to (1..6).toList(), 2 to (7..12).toList())
+                    }
+                }
+                for (seat in 1..2) {
+                    started.filter { it.first == seat }.map { it.second } shouldContainAll
+                        listOf(TimerType.Prologue, TimerType.Delay_a5e2, TimerType.ActivePlayer)
+                }
+            }
+        }
+
+        test("turn clocks: both players are told when the delay ends, while nobody answers") {
+            match(MatchTimers.TurnClocks).use { match ->
+                val time = match.stopTime()
+                match.keepAll()
+                val (asked, _) = match.awaitGre { it.hasActionsAvailableReq() }
+                time.addAndGet(2_000)
+                match.bridge.cutCoordinator.clocks
+                    .checkDeadline()
+                val told = List(2) { match.awaitGre { it.hasTimerStateMessage() } }
+                told.map { (viewer, _) -> viewer }.toSet() shouldBe setOf(1, 2)
+                told.map { (_, message) -> message.timerStateMessage.seatId }.toSet() shouldBe setOf(asked)
+            }
+        }
+
+        test("turn clocks: the state that begins a turn shows both players' clocks at their start") {
+            match(MatchTimers.TurnClocks).use { match ->
+                val time = match.stopTime()
+                match.play { _, _ ->
+                    time.addAndGet(3_000)
+                    match.bridge.cutCoordinator.clocks
+                        .checkDeadline()
+                }
+                val turnClocks = setOf(TimerType.ActivePlayer, TimerType.NonActivePlayer)
+                for (viewer in 1..2) {
+                    val known = mutableMapOf<Int, TimerInfo>()
+                    var resets = 0
+                    match.greHistory(viewer).forEach { message ->
+                        val moved = known.values.count { it.type in turnClocks && (it.elapsedMs > 0 || it.durationSec !in setOf(61, 45)) }
+                        val sent = message.gameStateMessage.timersList + message.timerStateMessage.timersList
+                        sent.forEach { known[it.timerId] = it }
+                        if (message.gameStateMessage.annotationsList.any { AnnotationType.NewTurnStarted in it.typeList }) {
+                            resets += moved
+                            withClue("seat $viewer msgId=${message.msgId}") {
+                                // protocol: Timers.turn-reset
+                                known.values
+                                    .filter { it.type in turnClocks }
+                                    .map { Triple(it.durationSec, it.elapsedMs, it.running) }
+                                    .toSet() shouldBe setOf(Triple(61, 0, false), Triple(45, 0, false))
+                            }
+                        }
+                    }
+                    resets shouldBeGreaterThan 3
+                    known.values.map { it.timerId }.toSet() shouldBe (1..12).toSet()
+                }
+            }
+        }
+
+        test("turn clocks: a land, an attack and combat add time to the clocks") {
+            match(MatchTimers.TurnClocks).use { match ->
+                match.stopTime()
+                match.play { _, _ -> }
+                val durations =
+                    match
+                        .greHistory(1)
+                        .flatMap { it.gameStateMessage.timersList }
+                        .groupBy({ it.type }, { it.durationSec })
+                        .mapValues { (_, seconds) -> seconds.toSet() }
+                assertSoftly {
+                    durations.getValue(TimerType.ActivePlayer) shouldContainAll setOf(61, 68, 75)
+                    // A land, a creature, attackers against none or one creature, the attack, blockers and damage.
+                    durations.getValue(TimerType.ActivePlayer).max() shouldBeGreaterThan 61 + 7 + 20 + 7 + 15
+                    durations.getValue(TimerType.NonActivePlayer) shouldContainAll setOf(45, 60)
+                }
+            }
+        }
+
         test("without clocks the timers never change, and clocks change nothing but the timers") {
             fun messages(timer: MatchTimers) =
                 match(timer).use { match ->
@@ -531,7 +677,7 @@ private fun HumanMatchFixture.timersAt(
 ): Map<Int, TimerInfo> =
     greHistory(seat)
         .takeWhile { it.msgId <= prompt.msgId }
-        .flatMap { it.gameStateMessage.timersList }
+        .flatMap { it.gameStateMessage.timersList + it.timerStateMessage.timersList }
         .associateBy { it.timerId }
 
 /** Both people play lands, creatures and one Shock each, and attack with one creature. */

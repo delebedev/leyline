@@ -437,7 +437,7 @@ class MatchConnection(
 
         val bridge = (session as? MatchSession)?.gameBridge
         if (bridge != null && greMsg.type !in NEVER_ANSWERS) {
-            bridge.cutCoordinator.clocks.answering(SeatId(seatId)) { dispatchCurrentGREMessage(greMsg) }
+            bridge.cutCoordinator.clocks.answering(SeatId(seatId), greMsg) { dispatchCurrentGREMessage(greMsg) }
         } else {
             dispatchCurrentGREMessage(greMsg)
         }
