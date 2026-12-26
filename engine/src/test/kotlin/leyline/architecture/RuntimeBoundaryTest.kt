@@ -101,21 +101,40 @@ class RuntimeBoundaryTest :
         // state publications for viewer isolation; confirmations without a projection need no exception.
         test("only reviewed seat-scoped paths publish state to a single feed") {
             val root = EngineArchitecture.sourceRoot.resolve("leyline/bridge/coord")
-            val publications = mutableMapOf<String, Int>()
+            // A different transition at the same install site can advance other viewers' cursors.
+            // Bytecode call counts cannot tell which projection was passed.
+            val publications = mutableMapOf<String, List<String>>()
             Files.walk(root).use { files ->
                 files.filter { it.toString().endsWith(".kt") }.forEach { file ->
-                    val count = preparedCutCalls(Files.readString(file)).count { !nullProjection.containsMatchIn(it) }
-                    if (count > 0) publications[file.fileName.toString()] = count
+                    val calls =
+                        preparedCutCalls(Files.readString(file))
+                            .filterNot(nullProjection::containsMatchIn)
+                            .map { it.substringAfter("PreparedCut.prepare(").dropLast(1).filterNot(Char::isWhitespace).removeSuffix(",") }
+                    if (calls.isNotEmpty()) publications[file.fileName.toString()] = calls.sorted()
                 }
             }
+            val bundle = "prior,planner,prepared.bundle.messages,prepared.transition,prepared.closesPlaybackFrame"
             publications shouldBe
                 mapOf(
-                    "MatchActionWindowRuntime.kt" to 1,
-                    "MatchBlockingInteractionRuntime.kt" to 2,
-                    "MatchLifecycleRuntime.kt" to 2,
-                    "MatchReconnectRuntime.kt" to 1,
-                    "MatchTargetingInteractionRuntime.kt" to 1,
+                    "MatchActionWindowRuntime.kt" to listOf("prior,planner,messages,prepared.transition,prepared.closesPlaybackFrame"),
+                    "MatchBlockingInteractionRuntime.kt" to listOf(bundle, bundle),
+                    "MatchLifecycleRuntime.kt" to
+                        listOf(
+                            "prior,planner,messages,full.transition,closesPlaybackFrame=false",
+                            "prior,planner,prepared.messages,prepared.transition,closesPlaybackFrame=false",
+                        ),
+                    "MatchReconnectRuntime.kt" to listOf("prior,planner,messages,transition,closesPlaybackFrame=false"),
+                    "MatchTargetingInteractionRuntime.kt" to listOf(bundle),
                 )
+        }
+
+        test("mulligan handling leaves identity reset to the redraw transaction") {
+            val handler = classes.single { it.name == "leyline.match.MulliganHandler" }
+            classes
+                .filter { it.name.substringBefore('$') == handler.name }
+                .flatMap { it.methodCallsFromSelf }
+                .filter { kotlinName(it.target.name) == "resetInstanceIds" }
+                .shouldBeEmpty()
         }
 
         test("pending actions read visibility and prompt correlation from the window runtime") {
@@ -184,6 +203,9 @@ class RuntimeBoundaryTest :
         }
 
         test("settled prompt families share a lifecycle owner") {
+            val runtime = classes.single { it.name == "leyline.bridge.coord.MatchPromptRuntimeSet" }
+            runtime.constructorCallsFromSelf.count { it.targetOwner.simpleName == "SettledPromptOwner" } shouldBe 1
+            runtime.methodCallsFromSelf.count { kotlinName(it.target.name) == "own" } shouldBe 4
             classes
                 .filter { !it.isInterface && it.isAssignableTo("leyline.bridge.coord.PromptLifecycle") }
                 .map { it.simpleName }
