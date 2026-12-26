@@ -5,6 +5,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
+import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -13,8 +14,6 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AttackState
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
-import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairInfo
-import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairValueType
 import wotc.mtgo.gre.external.messaging.Messages.Phase
 import wotc.mtgo.gre.external.messaging.Messages.Step
 import wotc.mtgo.gre.external.messaging.Messages.TimerType
@@ -37,6 +36,7 @@ private class Turns {
         step: Step = Step.None_a2cb,
         vararg annotations: AnnotationInfo,
         attacking: Boolean = false,
+        removed: Boolean = false,
     ) {
         val state =
             GameStateMessage
@@ -50,8 +50,10 @@ private class Turns {
                         .setPhase(phase)
                         .setStep(step),
                 ).addAllAnnotations(annotations.toList())
-                .apply { if (attacking) addGameObjects(GameObjectInfo.newBuilder().setAttackState(AttackState.Attacking)) }
-                .build()
+                .apply {
+                    if (attacking) addGameObjects(GameObjectInfo.newBuilder().setInstanceId(101).setAttackState(AttackState.Attacking))
+                    if (removed) addDiffDeletedInstanceIds(101)
+                }.build()
         // Both viewers receive a copy of the same state.
         repeat(2) { clocks = time.after(listOf(state, state), clocks, NOW) }
     }
@@ -66,8 +68,9 @@ private class Turns {
     fun block(
         able: Int,
         attackers: Int,
+        seat: Int = 2,
     ) {
-        clocks = listOf(clocks[0], time.block(clocks[1], able, attackers))
+        clocks = clocks.map { if (it.seat == seat) time.block(it, able, attackers) else it }
     }
 
     fun timer(
@@ -88,18 +91,7 @@ private fun action(
     seat: Int,
     type: ActionType,
     card: Int = 100,
-) = AnnotationInfo
-    .newBuilder()
-    .addType(AnnotationType.UserActionTaken)
-    .setAffectorId(seat)
-    .addAffectedIds(card)
-    .addDetails(
-        KeyValuePairInfo
-            .newBuilder()
-            .setKey("actionType")
-            .setType(KeyValuePairValueType.Int32)
-            .addValueInt32(type.number),
-    ).build()
+) = AnnotationBuilder.userActionTaken(InstanceId(card), SeatId(seat), type)
 
 class TurnTimeTest :
     FunSpec({
@@ -169,6 +161,47 @@ class TurnTimeTest :
             turns.added() shouldBe (0 to 0)
         }
 
+        test("removing the last attacker skips blocks and damage, including in a later empty combat") {
+            val turns = Turns()
+            turns.state(1, Phase.Combat_a549, Step.DeclareAttack_a2cb, attacking = true)
+            turns.state(1, Phase.Combat_a549, Step.DeclareAttack_a2cb, removed = true)
+            repeat(2) {
+                turns.state(1, Phase.Combat_a549, Step.DeclareAttack_a2cb)
+                turns.state(1, Phase.Combat_a549, Step.DeclareBlock_a2cb)
+                turns.state(1, Phase.Combat_a549, Step.CombatDamage_a2cb)
+                turns.state(1, Phase.Combat_a549, Step.EndCombat_a2cb)
+            }
+            turns.added() shouldBe (0 to 0)
+        }
+
+        test("regular damage alongside both phase rows adds time once and refills at most the missing seconds") {
+            for (begin in listOf(false, true)) {
+                val turns = Turns()
+                if (begin) turns.state(1, Phase.Combat_a549, Step.BeginCombat_a2cb)
+                turns.state(1, Phase.Combat_a549, Step.DeclareAttack_a2cb, attacking = true)
+                turns.state(
+                    1,
+                    Phase.Combat_a549,
+                    Step.CombatDamage_a2cb,
+                    AnnotationBuilder.phaseOrStepModified(SeatId(1), Phase.Combat_a549.number, Step.FirstStrikeDamage_a2cb.number),
+                    AnnotationBuilder.phaseOrStepModified(SeatId(1), Phase.Combat_a549.number, Step.CombatDamage_a2cb.number),
+                    AnnotationInfo.newBuilder().addType(AnnotationType.DamageDealt_af5a).build(),
+                )
+                turns.added() shouldBe (7 to if (begin) 20 else 7)
+            }
+        }
+
+        test("each defender gets blocker time once per step") {
+            val turns = Turns()
+            turns.clocks += SeatClock.turnClocks(3)
+            turns.state(1, Phase.Combat_a549, Step.DeclareBlock_a2cb, attacking = true)
+            repeat(2) {
+                turns.block(able = 1, attackers = 2, seat = 2)
+                turns.block(able = 2, attackers = 2, seat = 3)
+            }
+            (2..3).map { turns.timer(it, TimerType.NonActivePlayer).durationSec } shouldBe listOf(58, 61)
+        }
+
         test("nobody able to attack or block adds nothing for them") {
             val turns = Turns()
             turns.state(1, Phase.Combat_a549, Step.DeclareAttack_a2cb)
@@ -184,6 +217,8 @@ class TurnTimeTest :
                 ActionType.Cast to 7,
                 ActionType.Activate_add3 to 7,
                 ActionType.ActivateMana to 0,
+                ActionType.MakePayment to 0,
+                ActionType.Pass to 0,
             )) {
                 val turns = Turns()
                 withClue(type) {
@@ -193,6 +228,20 @@ class TurnTimeTest :
                     turns.added() shouldBe (seconds to seconds)
                 }
             }
+        }
+
+        test("three convoke payments and the completed cast add time once") {
+            val turns = Turns()
+            turns.state(
+                1,
+                Phase.Main1_a549,
+                Step.None_a2cb,
+                action(1, ActionType.MakePayment, 101),
+                action(1, ActionType.MakePayment, 102),
+                action(1, ActionType.MakePayment, 103),
+                action(1, ActionType.Cast),
+            )
+            turns.added() shouldBe (7 to 0)
         }
 
         test("refills never lift the other player above 45 seconds left") {

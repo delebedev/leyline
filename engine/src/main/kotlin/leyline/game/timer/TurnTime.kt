@@ -1,14 +1,16 @@
 package leyline.game.timer
 
+import leyline.game.annotations.detailInt
 import leyline.game.codes.DetailKeys
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
-import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.AttackState
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import wotc.mtgo.gre.external.messaging.Messages.Phase
 import wotc.mtgo.gre.external.messaging.Messages.Step
 import wotc.mtgo.gre.external.messaging.Messages.TimerType
+import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 
 /**
  * What the committed states say about the turn, and the time each moment of it adds to the turn clocks
@@ -19,8 +21,8 @@ internal class TurnTime {
     private var turn = 0
     private var active = 0
     private var step: Pair<Int, Int>? = null
-    private var combatCounted = false
-    private var attacked = false
+    private val combatCounted = mutableSetOf<Int>()
+    private val attackers = mutableSetOf<Int>()
 
     /** The clock that measures a request to [seat] now. */
     fun clockOf(seat: Int): TimerType =
@@ -46,28 +48,28 @@ internal class TurnTime {
             turn = info.turnNumber
             active = info.activePlayer
             step = null
-            attacked = false
+            attackers.clear()
+            combatCounted.clear()
             result = result.map { it.turnBegan() }
         }
         if (active == 0) return result
-        if (copies.any { copy -> copy.gameObjectsList.any { it.attackState == AttackState.Attacking } }) attacked = true
-        val damage = annotations.any { AnnotationType.DamageDealt_af5a in it.typeList }
+        updateAttackers(copies)
+        val firstStrike = info?.step == Step.FirstStrikeDamage_a2cb && annotations.any { AnnotationType.DamageDealt_af5a in it.typeList }
         val steps =
             annotations.filter { AnnotationType.PhaseOrStepModified in it.typeList }.map {
-                it.detail(DetailKeys.PHASE) to
-                    it.detail(DetailKeys.STEP)
+                it.detailInt(DetailKeys.PHASE) to it.detailInt(DetailKeys.STEP)
             } +
                 listOfNotNull(info?.let { it.phase.number to it.step.number })
         steps.distinct().forEach { next ->
             if (next != step) {
                 step = next
-                combatCounted = false
-                if (happens(next, damage)) result = result.map { entered(next, it, nowMs) }
-                if (next == END_COMBAT) attacked = false
+                combatCounted.clear()
+                if (happens(next, firstStrike)) result = result.map { entered(next, it, nowMs) }
+                if (next == END_COMBAT) attackers.clear()
             }
         }
         annotations
-            .filter { AnnotationType.UserActionTaken in it.typeList && it.detail(DetailKeys.ACTION_TYPE) !in NOT_AN_ACTION }
+            .filter { AnnotationType.UserActionTaken in it.typeList && it.detailInt(DetailKeys.ACTION_TYPE) in COMPLETED_ACTIONS }
             .distinctBy { it.affectorId to it.affectedIdsList }
             .forEach { action ->
                 result =
@@ -83,16 +85,28 @@ internal class TurnTime {
         return if (priority == 0) result else result.map { if (it.seat == priority) it else it.priorityLeft() }
     }
 
+    /** A Diff can omit unchanged attackers or retire one through a zone change. */
+    private fun updateAttackers(copies: List<GameStateMessage>) {
+        if (copies.any { it.type == GameStateType.Full }) attackers.clear()
+        for (state in copies) {
+            for (obj in state.gameObjectsList) {
+                if (obj.attackState == AttackState.Attacking) attackers.add(obj.instanceId) else attackers.remove(obj.instanceId)
+            }
+            attackers.removeAll(state.diffDeletedInstanceIdsList.toSet())
+            state.zonesList.firstOrNull { it.type == ZoneType.Battlefield }?.let { attackers.retainAll(it.objectInstanceIdsList.toSet()) }
+        }
+    }
+
     /**
      * The states also name the steps that Forge passes over: all after an attack without attackers, and one for
      * first strike in every combat.
      */
     private fun happens(
         step: Pair<Int, Int>,
-        damage: Boolean,
+        firstStrike: Boolean,
     ) = when (step) {
-        DECLARE_BLOCK, COMBAT_DAMAGE -> attacked
-        FIRST_STRIKE_DAMAGE -> attacked && damage
+        DECLARE_BLOCK, COMBAT_DAMAGE -> attackers.isNotEmpty()
+        FIRST_STRIKE_DAMAGE -> attackers.isNotEmpty() && firstStrike
         else -> true
     }
 
@@ -140,12 +154,9 @@ internal class TurnTime {
         able: Int,
         add: (SeatClock) -> SeatClock,
     ): SeatClock {
-        if (able == 0 || combatCounted) return clock
-        combatCounted = true
+        if (able == 0 || !combatCounted.add(clock.seat)) return clock
         return add(clock)
     }
-
-    private fun AnnotationInfo.detail(key: String): Int = detailsList.firstOrNull { it.key == key }?.valueInt32List?.firstOrNull() ?: 0
 
     internal companion object {
         /** What one completed action adds. */
@@ -157,6 +168,20 @@ internal class TurnTime {
         private val COMBAT_DAMAGE = Phase.Combat_a549.number to Step.CombatDamage_a2cb.number
         private val END_COMBAT = Phase.Combat_a549.number to Step.EndCombat_a2cb.number
         private val SECOND_MAIN = Phase.Main2_a549.number to Step.None_a2cb.number
-        private val NOT_AN_ACTION = setOf(ActionType.None_add3.number, ActionType.ActivateMana.number)
+        private val COMPLETED_ACTIONS =
+            setOf(
+                ActionType.Play_add3,
+                ActionType.PlayMdfc,
+                ActionType.Activate_add3,
+                ActionType.Cast,
+                ActionType.CastMdfc,
+                ActionType.CastAdventure,
+                ActionType.CastOmen,
+                ActionType.CastLeft,
+                ActionType.CastRight,
+                ActionType.CastPrototype,
+                ActionType.CastLeftRoom,
+                ActionType.CastRightRoom,
+            ).mapTo(mutableSetOf()) { it.number }
     }
 }

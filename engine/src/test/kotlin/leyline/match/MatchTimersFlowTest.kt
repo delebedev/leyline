@@ -462,6 +462,28 @@ class MatchTimersFlowTest :
             }
         }
 
+        test("turn clocks: an expired clock leaves the request open for the player's answer") {
+            match(MatchTimers.TurnClocks).use { match ->
+                val time = match.stopTime()
+                val coordinator = match.bridge.cutCoordinator
+                match.keepAll()
+                val (seat, prompt) = match.awaitGre { it.hasActionsAvailableReq() }
+                time.addAndGet(2_000)
+                coordinator.clocks.checkDeadline()
+                time.addAndGet(200_000)
+                coordinator.clocks.checkDeadline()
+                val reading = synchronized(coordinator.feedLock) { checkNotNull(coordinator.clocks.reading()) }
+                assertSoftly {
+                    reading.timers.filter { it.runningSinceMs != null }.map { it.elapsedMs(reading.atMs) } shouldBe
+                        listOf(61_000L, 150_000L)
+                    coordinator.committedGameOverOutcome() shouldBe null
+                    (1..2).flatMap { match.greHistory(it) }.filter { it.hasIntermissionReq() || it.hasEdictalMessage() }.shouldBeEmpty()
+                }
+                match.reply(seat, prompt, performAction { actionType = ActionType.Pass })
+                match.awaitGre { isTableQuestion(it) }.second.msgId shouldBeGreaterThan prompt.msgId
+            }
+        }
+
         test("turn clocks: the delay comes first, then the clock of the seat that is asked") {
             match(MatchTimers.TurnClocks).use { match ->
                 val time = match.stopTime()

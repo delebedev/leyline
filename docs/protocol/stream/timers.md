@@ -105,7 +105,8 @@ set above.
 
 ## When clocks run
 
-Only a seat with an open request has a running clock.
+During a game only a seat with an open request has a running clock. Between
+games of a best-of-three direct challenge both inactivity timers can run.
 
 1. **Before the first turn.** `Prologue` and `Inactivity` run while a seat
    chooses the starting player, decides on its hand or puts cards back.
@@ -135,7 +136,7 @@ request itself and returns to zero at the answer. Nothing carries over to the
 next request or the next game.
 
 Between the games of a best-of-three direct challenge, both seats' `Inactivity`
-timers run from the end of the game and start again from zero with the
+timers run before sideboarding and start again from zero with the
 `SubmitDeckReq`. That request carries no other limit.
 
 ## Added time
@@ -237,6 +238,8 @@ shows every clock stopped. After a concession an `Inactivity` that was running
 still runs in the first final state, and the second one stops it. Turn clocks
 return to their start values. A stopped `Inactivity` keeps its elapsed time,
 which is its full duration after a loss on time in the inactivity-only set.
+These final states describe the game that ended. If a direct challenge
+continues, the between-games interval has its own inactivity timing.
 
 A disconnected seat is treated like a silent one. Its clocks run and the
 server answers for it. On return it receives a `Full` state with the current
@@ -249,7 +252,8 @@ nothing about the disconnect or the return.
   in the `timerIds` of at most one seat.
 - <a id="Timers.open-request"></a>**Timers.open-request.** A seat's clock `MUST`
   run only while that seat has an open request. That includes the choice of the
-  starting player.
+  starting player. The exception is `Inactivity` between games of a
+  best-of-three direct challenge, before `SubmitDeckReq`.
 - <a id="Timers.state-message-seat"></a>**Timers.state-message-seat.** Every
   timer in a `TimerStateMessage` `MUST` be listed in the `timerIds` of the
   seat named by its `seatId`.
@@ -294,6 +298,8 @@ nothing about the disconnect or the return.
 
 ## Open points
 
+- Exactly when do the two inactivity timers restart between games of a
+  best-of-three direct challenge?
 - Do best-of-three matches in a queue use the turn-clock set, and what happens
   to pips, timeouts and any `MatchClock` between games and during sideboarding?
 - What happens when time runs out during sideboarding, in a later game of a

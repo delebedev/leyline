@@ -10,8 +10,8 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 /**
  * Puts the running match's timers into the states one recipient is sent (protocol: stream/Timers).
  *
- * A `Full` state carries every timer, a `Diff` the timers that changed since the last ones this recipient
- * received. At the end of the game the first final state does that, and the one after it stops a clock that
+ * A `Full` state carries every timer. Changes go on each `Diff` with turn clocks and only on the last
+ * state of a batch with inactivity alone. At game end the first final state carries changes and the next stops a clock that
  * still ran. With turn clocks the players name their timers and the game its timeout policy.
  */
 internal class RecipientTimers {
@@ -22,6 +22,7 @@ internal class RecipientTimers {
         reading: ClockReading,
     ): List<GREToClientMessage> {
         val end = messages.indexOfFirst { it.gameStateMessage.gameInfo.stage == GameStage.GameOver }
+        val last = messages.indexOfLast { it.hasGameStateMessage() }
         return messages.mapIndexed { index, message ->
             if (message.hasTimerStateMessage()) {
                 val seat = message.timerStateMessage.seatId
@@ -38,8 +39,8 @@ internal class RecipientTimers {
             val timers =
                 when {
                     state.type == GameStateType.Full -> current
-                    index < end -> emptyList()
-                    else -> current - sent.toSet()
+                    end in 0..index || index == last || (reading.turnClocks && end < 0) -> current - sent.toSet()
+                    else -> emptyList()
                 }
             if (timers.isNotEmpty()) sent = current
             message

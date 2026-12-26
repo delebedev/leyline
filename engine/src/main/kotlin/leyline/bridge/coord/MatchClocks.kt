@@ -31,7 +31,8 @@ internal data class ClockReading(
 
 /**
  * Runs the seats' clocks. A person's clock runs while a request to that seat is open, so the time the
- * engine takes is nobody's. The computer has no requests: its clocks run while no person has one.
+ * engine takes is nobody's. In inactivity-only games a computer's clock runs while no person has a
+ * request. With turn clocks no computer clock runs.
  *
  * Every state is read and changed under the coordinator feed lock, in the order the output is committed.
  */
@@ -113,7 +114,10 @@ internal class MatchClocks(
             question.hasDeclareAttackersReq() ->
                 turnTime.attack(
                     clock,
-                    able = question.declareAttackersReq.qualifiedAttackersCount,
+                    able =
+                        question.declareAttackersReq.qualifiedAttackersList
+                            .distinctBy { it.attackerInstanceId }
+                            .size,
                     opposing =
                         opponents.sumOf {
                             owner.bridge
@@ -169,7 +173,10 @@ internal class MatchClocks(
         val answered = answered(now())
         return when {
             answer.type == ClientMessageType.SubmitAttackersReq -> answered.extended(TimerType.ActivePlayer, TurnTime.ACTION_SEC)
-            answer.performActionResp.actionsList.any { it.actionType == ActionType.Pass } -> answered.priorityLeft()
+            // Done in a mana-source payment is also Pass. The player is still casting.
+            turnClocks &&
+                answer.performActionResp.actionsList.any { it.actionType == ActionType.Pass } &&
+                owner.promptRuntimes(SeatId(seat)).manaSourcePayments.current() == null -> answered.priorityLeft()
             else -> answered
         }
     }
@@ -299,7 +306,8 @@ internal class MatchClocks(
 
     /**
      * The game is about to end for [reason]. A decided game ends with the computer's move, if its clock
-     * was running. A concession leaves the clocks running in the first final state.
+     * was running. On concession the first final state leaves a running `Inactivity` running,
+     * and returns the turn clocks and delay to their starting values.
      */
     fun ending(reason: ResultReason) {
         stop()
