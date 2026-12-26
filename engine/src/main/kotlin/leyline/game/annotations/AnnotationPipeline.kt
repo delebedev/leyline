@@ -327,6 +327,7 @@ object AnnotationPipeline {
                         sourceCardInstanceId = InstanceId(a.triggeringObjectInstanceId ?: a.sourceCardInstanceId),
                         sourceZone = a.triggeringObjectZoneId.takeIf { it != 0 } ?: sourceZone,
                         wardTargetingIid = ctx?.stackEntryIidByAbilityId(a.wardTargetingAbilityId),
+                        successor = a.triggeringObjectSuccessor?.let(::InstanceId),
                     ),
                 )
             }
@@ -353,6 +354,7 @@ object AnnotationPipeline {
         if (ctx != null) {
             emitTriggerLifecycleAnnotations(
                 ctx = ctx,
+                transfers = transferResult.transfers,
                 snapshotSourceIids = snapshotSourceIids,
                 snapshotAppearanceIids = snapshotAppearanceIids,
                 snapshotDisappearanceIids = snapshotDisappearanceIids,
@@ -697,6 +699,7 @@ object AnnotationPipeline {
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     private fun emitTriggerLifecycleAnnotations(
         ctx: AnnotationContext,
+        transfers: List<AppliedTransfer>,
         snapshotSourceIids: Set<Int>,
         snapshotAppearanceIids: Set<Int>,
         snapshotDisappearanceIids: Set<Int>,
@@ -729,13 +732,16 @@ object AnnotationPipeline {
             val abilityIid = ctx.stackAbilityIid(cast.abilityForgeId, cast.cardId)
             val enlistTriggeringObjectIid =
                 if (cast.abilityGrpId == KeywordAbilityIds.ENLIST) enlistedIidsByAttacker[cast.cardId] else null
+            val death = TriggeringObjectProjection.death(cast, transfers)
             val triggeringObjectIid: Int =
                 cast.triggeringObjectInstanceId?.value
                     ?: enlistTriggeringObjectIid
                     ?: cast.triggeringObjectCardId?.let { frameIds.cardIid(it).value }
                     ?: sourceCardIid
             val sourceZone =
-                if (isParadigmTrigger) {
+                if (death?.battlefieldId == sourceCardIid) {
+                    ZoneIds.BATTLEFIELD
+                } else if (isParadigmTrigger) {
                     ZoneIds.STACK
                 } else {
                     MechanicSourceProjection.sourceZoneId(cast, ctx.mechanicSourceFacts)
@@ -774,8 +780,9 @@ object AnnotationPipeline {
                 transferPersistent.add(
                     AnnotationBuilder.triggeringObject(
                         abilityInstanceId = InstanceId(abilityIid),
-                        sourceCardInstanceId = InstanceId(triggeringObjectIid),
-                        sourceZone = triggeringObjectZone,
+                        sourceCardInstanceId = InstanceId(death?.battlefieldId ?: triggeringObjectIid),
+                        sourceZone = if (death != null) ZoneIds.BATTLEFIELD else triggeringObjectZone,
+                        successor = death?.successor?.let(::InstanceId),
                         wardTargetingIid = ctx.stackEntryIidByAbilityId(cast.wardTargetingAbilityId),
                     ),
                 )

@@ -82,6 +82,15 @@ for triggered abilities that carry one.
   When `source_zone` is present, its value `MUST` be a zone ID from the zone
   layout. `0` names no zone and is never sent.
 
+- <a id="TriggeringObject.self-return"></a>**TriggeringObject.self-return.**
+  *(provisional)* When a dies trigger directly returns its own card from
+  the graveyard (for example, persist), `affectedIds` `MUST` name the old
+  battlefield instance and `source_zone` the battlefield. `NEW_OBJECT_ID`
+  `MUST` name the graveyard instance created by that death. The ability's
+  `parentId` and the affector of `AbilityInstanceCreated` keep the old ID.
+  A later return to play creates a third identity. Afterlife and a different
+  creature watching the death do not carry this detail.
+
 ## Open points
 
 - What selects whether a triggered ability carries the row? Phase and step

@@ -195,7 +195,7 @@ activation and the emblem's own abilities.
 | [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
 | [TargetSpec](annotations/TargetSpec.md) | `TargetGroupShapes`, `TargetingCoordinator.recordCompletedTargetSpec`, `TargetingCoordinator.isSpellTargeting` (source card identity), `AnnotationContext.stackEntryIidByAbilityId`, `AnnotationContext.targetSpecStackAbilityIid`, `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
-| [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection.shouldEmit`, `ZoneTransferDetector` (source zone) | `partial` |
+| [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection`, `ZoneTransferDetector` (source zone) | `partial` |
 | [UserActionTaken](annotations/UserActionTaken.md) | `ZoneTransferDetector`, `AnnotationBuilder.userActionTaken`, `TransferAnnotations` | `implemented` |
 | [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer`. The detector expands consecutive moves through a face-up battlefield or graveyard lifetime when the ordered moves match the prior and final zones. The intermediate ID has a public Limbo object for the transfer frame and can take or deal damage during its battlefield lifetime. | `partial` |
 
@@ -2446,7 +2446,11 @@ Accepted, not decisions Leyline makes for the player:
   - Leyline: [ward](mechanics/Ward.md#Ward.triggering-object) names the
     targeting stack object and the protected permanent when Forge supplies
     the targeting ability and it is still on the stack. Other triggers name
-    one object. No row carries `NEW_OBJECT_ID`.
+    one object. [Direct self-return](annotations/TriggeringObject.md#TriggeringObject.self-return)
+    carries `NEW_OBJECT_ID` when the same frame contains a unique battlefield
+    to graveyard move for that card. Other dies triggers keep the battlefield
+    reference alone. Delayed returns and moves across frames remain outside
+    this rule.
   - Owner: `GameEventCollector`, `AnnotationPipeline`, `AnnotationBuilder.triggeringObject`
 
 #### ZoneTransfer

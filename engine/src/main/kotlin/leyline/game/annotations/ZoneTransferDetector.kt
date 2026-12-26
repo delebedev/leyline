@@ -79,6 +79,7 @@ data class StackAbilityAppearance(
     val isActivatedDiscover: Boolean = false,
     val activationZoneId: Int = 0,
     val triggeringObjectInstanceId: Int? = null,
+    val triggeringObjectSuccessor: Int? = null,
     val triggeringObjectZoneId: Int = 0,
     val wardTargetingAbilityId: Int? = null,
     val voidTrigger: Boolean = false,
@@ -1468,6 +1469,7 @@ object ZoneTransferDetector {
                     }
             val isActivated = matchingCast?.let { it.isAbility && !it.isTrigger } ?: stackFacts?.isActivatedAbility ?: false
             val isParadigmTrigger = matchingCast?.abilityGrpId == KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER
+            val death = TriggeringObjectProjection.death(matchingCast, transfers)
             val sourceHolder = holders[obj.parentId]
             val sourceCardIid =
                 when {
@@ -1501,13 +1503,14 @@ object ZoneTransferDetector {
                 StackAbilityAppearance(
                     abilityInstanceId = obj.instanceId,
                     sourceCardInstanceId = sourceCardIid,
-                    sourceZoneId = sourceZoneId,
+                    sourceZoneId = if (death?.battlefieldId == sourceCardIid) ZoneIds.BATTLEFIELD else sourceZoneId,
                     grpId = obj.grpId,
                     isActivatedAbility = isActivated,
                     isActivatedDiscover = matchingCast?.isActivatedDiscover == true,
                     activationZoneId = activationZone,
-                    triggeringObjectInstanceId = triggeringObjectIid,
-                    triggeringObjectZoneId = triggeringObjectZone,
+                    triggeringObjectInstanceId = death?.battlefieldId ?: triggeringObjectIid,
+                    triggeringObjectSuccessor = death?.successor,
+                    triggeringObjectZoneId = if (death != null) ZoneIds.BATTLEFIELD else triggeringObjectZone,
                     wardTargetingAbilityId = matchingCast?.wardTargetingAbilityId,
                     voidTrigger = matchingCast?.voidTrigger == true,
                     inPending = obj.zoneId == ZoneIds.PENDING,

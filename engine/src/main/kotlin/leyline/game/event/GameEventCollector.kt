@@ -582,6 +582,7 @@ class GameEventCollector(
                 paradigmSourceCardId = paradigmSourceCardId,
                 triggeringObjectCardId = triggeringObjectCardId,
                 triggeringObjectInstanceId = triggeringObjectInstanceId,
+                deathTrigger = if (isTrigger) deathTrigger(eventSa, card.id == forgeTriggeringCard?.id) else null,
                 wardTargetingAbilityId =
                     if (isTrigger && eventSa?.trigger?.keyword?.keyword == Keyword.WARD) {
                         (eventSa.getTriggeringObject(AbilityKey.SourceSA) as? SpellAbility)?.id
@@ -684,6 +685,30 @@ class GameEventCollector(
         val stackIid = bridge.getOrAllocInstanceId(cardId).value
         if (spellAbilityId != 0) pendingParadigmCopyStackIids[spellAbilityId] = stackIid
         return stackIid
+    }
+
+    private fun deathTrigger(
+        sa: SpellAbility?,
+        self: Boolean,
+    ): GameEvent.DeathTrigger? {
+        val trigger = sa?.trigger ?: return null
+        if (trigger.getParam("Mode") != "ChangesZone" ||
+            trigger.getParam("Origin") != "Battlefield" ||
+            trigger.getParam("Destination") != "Graveyard"
+        ) {
+            return null
+        }
+        val effect = trigger.overridingAbility
+        return if (self &&
+            effect?.api == ApiType.ChangeZone &&
+            effect.getParam("Defined") == "TriggeredNewCardLKICopy" &&
+            effect.getParam("Origin") == "Graveyard" &&
+            effect.getParam("Destination") == "Battlefield"
+        ) {
+            GameEvent.DeathTrigger.ReturnSelf
+        } else {
+            GameEvent.DeathTrigger.Ordinary
+        }
     }
 
     private fun isParadigmDelayedTrigger(

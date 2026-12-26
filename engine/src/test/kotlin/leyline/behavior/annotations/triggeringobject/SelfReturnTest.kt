@@ -1,0 +1,74 @@
+package leyline.behavior.annotations.triggeringobject
+
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.shouldBe
+import leyline.game.mapping.ZoneIds
+import leyline.testkit.*
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+
+@FixturePinned
+class SelfReturnTest :
+    SessionTest({
+        for (creature in listOf("Kitchen Finks", "Infernal Vessel", "Ministrant of Obligation")) {
+            session(
+                "death of $creature keeps its battlefield source distinct from the graveyard card",
+                puzzle = """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanbattlefield=Mountain;Malakir Cullblade
+                    humanhand=Shock
+                    humanlibrary=Mountain;Mountain;Mountain
+                    aibattlefield=$creature
+                    ailibrary=Forest;Forest;Forest
+                    """,
+            ) {
+                val old = instanceIdOf(creature, ai)
+                val watcher = instanceIdOf("Malakir Cullblade")
+                val messages =
+                    after {
+                        castSpellByName("Shock") shouldBe true
+                        selectTargetsIterative(listOf(old))
+                        submitTargets()
+                        passUntilResolved(maxPasses = 20)
+                    }.messages
+                val grave =
+                    messages
+                        .annotationsOfType(
+                            AnnotationType.ObjectIdChanged,
+                        ).single { it.detailInt("orig_id") == old }
+                        .detailInt("new_id")
+                val created = messages.annotationsOfType(AnnotationType.AbilityInstanceCreated)
+                // protocol: TriggeringObject.self-return
+                for (source in listOf(old, watcher)) {
+                    val birth = created.first { it.affectorId == source }
+                    val ability = birth.affectedIdsList.single()
+                    val frame = messages.gameStateMessages().first { birth in it.annotationsList }
+                    val row =
+                        frame.persistentAnnotationsList.single {
+                            it.affectorId == ability &&
+                                AnnotationType.TriggeringObject in it.typeList
+                        }
+                    assertSoftly {
+                        birth.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
+                        messages.allGameObjects().first { it.instanceId == ability }.parentId shouldBe source
+                        row.affectedIdsList shouldBe listOf(old)
+                        row.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
+                    }
+                    if (source == old && creature != "Ministrant of Obligation") {
+                        row.detailInt("NEW_OBJECT_ID") shouldBe grave
+                        val returned =
+                            messages
+                                .annotationsOfType(
+                                    AnnotationType.ObjectIdChanged,
+                                ).single { it.detailInt("orig_id") == grave }
+                                .detailInt("new_id")
+                        messages.allGameObjects().first { it.instanceId == returned }.zoneId shouldBe ZoneIds.BATTLEFIELD
+                    } else {
+                        row.detailsList.any { it.key == "NEW_OBJECT_ID" } shouldBe false
+                    }
+                }
+            }
+        }
+    })
