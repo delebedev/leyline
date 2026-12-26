@@ -1,0 +1,18 @@
+[metadata]
+Name:Break the lock
+Goal:Survive
+Turns:4
+Difficulty:Easy
+Description:Compare the two creatures across the table. Turn one into a Frog, then try to grow the Bears.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Turn to Frog;Giant Growth
+humanbattlefield=Llanowar Elves;Grizzly Bears|Counters:P1P1=1;Island;Island;Island;Island
+humanlibrary=Mountain;Forest;Plains;Island;Plains;Forest;Island;Mountain
+aibattlefield=Linvala, Keeper of Silence;Thalia, Guardian of Thraben
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

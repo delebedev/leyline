@@ -1,0 +1,18 @@
+[metadata]
+Name:Change the Angel
+Goal:Survive
+Turns:4
+Difficulty:Easy
+Description:Enchant Serra Angel, inspect the result, then destroy the Aura.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Darksteel Mutation;Disenchant
+humanbattlefield=Plains;Plains;Plains;Plains
+humanlibrary=Mountain;Forest;Plains;Island;Plains;Forest;Island;Mountain
+aibattlefield=Serra Angel
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

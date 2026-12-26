@@ -1,0 +1,18 @@
+[metadata]
+Name:Count the chapters
+Goal:Survive
+Turns:4
+Difficulty:Easy
+Description:Inspect both permanents and proliferate. Follow the next chapter as it resolves.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Contentious Plan
+humanbattlefield=History of Benalia|Counters:LORE=1,SHIELD=1;Grizzly Bears|Counters:P1P1=2;Island;Island
+humanlibrary=Mountain;Forest;Plains;Island;Plains;Forest;Island;Mountain
+aibattlefield=Mountain
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

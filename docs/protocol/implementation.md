@@ -58,7 +58,7 @@ Rows are grouped by family and sorted by entity name.
 | [Ability](object_types/Ability.md) | `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot` | `partial` |
 | [Adventure](object_types/Adventure.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
 | [Boon](object_types/Boon.md) | — | `absent` |
-| [Card](object_types/Card.md) | `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
+| [Card](object_types/Card.md) | `SnapshotCapture` (live colors and subtypes), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
 | [DisturbBack](object_types/DisturbBack.md) | `ZoneMapper.addDisturbBackObject`, `ObjectMapper.buildDisturbBackObject`, `StateMapper` | `partial` |
 | [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot`, `ForgeCardRepository` | `implemented` |
 | [MDFCBack](object_types/MDFCBack.md) | `LinkedFaceCompanionProjector` | `absent` |
@@ -82,8 +82,8 @@ activation and the emblem's own abilities.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [Activate](actions/Activate.md) | `ActivatedActionEmitter`, `ActionMapper` | `partial` |
-| [Activate_Mana](actions/Activate_Mana.md) | `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
+| [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper` | `partial` |
+| [Activate_Mana](actions/Activate_Mana.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
 | [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
@@ -113,7 +113,7 @@ activation and the emblem's own abilities.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `InvariantChecker`, `AbilityRegistry`, `ActionMapper.buildProjectionFromSnapshot`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority`, `OpeningHandActionCoordinator`, `MatchBlockingInteractionRuntime.submitOpeningHandActions` | `partial` |
+| [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `ActivatedActionEmitter` (inactive activations), `InvariantChecker`, `AbilityRegistry`, `ActionMapper.buildProjectionFromSnapshot`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority`, `OpeningHandActionCoordinator`, `MatchBlockingInteractionRuntime.submitOpeningHandActions` | `partial` |
 | [AssignDamageReq](prompts/AssignDamageReq.md) | `BlockingInteractionMaterializer.damage`, `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.submitDamageCommand`, `MatchBlockingInteractionRuntime.resendDamage` | `partial` |
 | [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
 | [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `GsmBuilder.buildDealHand` (human pending seats), `MulliganHandler` | `partial` |
@@ -164,9 +164,9 @@ activation and the emblem's own abilities.
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
 | [GroupedIds](annotations/GroupedIds.md) | — | `absent` |
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
-| [LayeredEffect](annotations/LayeredEffect.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked`, `MechanicAnnotations.effectAnnotations` (source ability from the frame's resolving ability) | `partial` |
+| [LayeredEffect](annotations/LayeredEffect.md) | `AnnotationPipeline.computeRemainingAnnotations` (resolving pump spells), `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked`, `MechanicAnnotations.effectAnnotations` (source ability from the frame's resolving ability) | `partial` |
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet) | `implemented` |
-| [LinkInfo](annotations/LinkInfo.md) | `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `CardRepository.findChoiceAbilityGrpId`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
+| [LinkInfo](annotations/LinkInfo.md) | `ProjectionCardReferences.titleId` (single named choice), `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `CardRepository.findChoiceAbilityGrpId`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
 | [LoopCount](annotations/LoopCount.md) | — | `absent` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |

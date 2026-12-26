@@ -28,6 +28,7 @@ On `LinkType` `3`, `ChooseLinkType` names the kind of choice:
 |---|---|
 | `Color` | One `CardColor` value, such as `3` for black. |
 | `Type` | Two values: `6`, then the chosen subtype's identifier. |
+| `CardName` | One title identifier for the chosen card name. |
 | `Parity` | One value for the chosen parity. |
 | `Amount` | The chosen number. |
 

@@ -34,7 +34,7 @@ class ForgeCardRepository private constructor(
     private val rows = InMemoryCardRepository().also(RingCatalog::register).also(MonarchCatalog::register)
     private val loading = mutableSetOf<String>()
 
-    /** Rows whose effect makes a choice the permanent remembers: ChooseType or ChooseColor. */
+    /** Rows whose effect makes a choice the permanent remembers: ChooseType, ChooseColor or NameCard. */
     private val choiceAbilityIds: MutableSet<Int> =
         java.util.concurrent.ConcurrentHashMap
             .newKeySet()
@@ -496,7 +496,7 @@ class ForgeCardRepository private constructor(
         }
 
         private val MODAL_EFFECTS = setOf("Charm", "GenericChoice", "VillainousChoice", "Vote")
-        private val REMEMBERED_CHOICE_EFFECTS = setOf("ChooseType", "ChooseColor")
+        private val REMEMBERED_CHOICE_EFFECTS = setOf("ChooseType", "ChooseColor", "NameCard")
 
         /**
          * Effect parameters naming a subability that resolves within the same effect: execution, triggers and

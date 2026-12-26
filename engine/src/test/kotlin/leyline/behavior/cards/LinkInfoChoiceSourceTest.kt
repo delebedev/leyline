@@ -68,6 +68,28 @@ class LinkInfoChoiceSourceTest :
         }
 
         session(
+            "A public card name belongs to the permanent that remembers it",
+            turns = 3,
+            puzzle =
+                puzzle(
+                    "",
+                    "Pithing Needle|NamedCard:Prodigal Pyromancer",
+                ).replace(
+                    "ActivePlayer=AI",
+                    "ActivePlayer=Human",
+                ).replace("humanbattlefield=Mountain", "humanbattlefield=Prodigal Pyromancer;Mountain"),
+        ) {
+            val needle = ai.getZone(ZoneType.Battlefield).cards.single { it.name == "Pithing Needle" }
+            val repository = bridge.cardRepository
+            needle.namedCards.distinct() shouldBe listOf("Prodigal Pyromancer")
+            val source = checkNotNull(repository.findByGrpId(checkNotNull(repository.findGrpIdByName(needle.name))))
+            repository.findChoiceAbilityGrpId(source) shouldBe choosingAbility(needle.name)
+            val row = linkInfoFor(needle.name)
+            row.detailString(DetailKeys.CHOOSE_LINK_TYPE) shouldBe "CardName"
+            row.affectedIdsList shouldBe listOf(repository.findGrpIdByName("Prodigal Pyromancer"))
+        }
+
+        session(
             "Cavern of Souls, with no static ability, links its creature type to its choosing ability",
             turns = 3,
             puzzle = puzzle("Cavern of Souls"),

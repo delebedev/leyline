@@ -616,6 +616,7 @@ object SnapshotCapture {
         val resolvedName = originalState?.name?.takeIf { it.isNotEmpty() } ?: card.name
 
         // Live card types as proto CardType ordinal ints (mirrors overlayCardTypes logic)
+        val changedType = onBf && card.changedCardTypes.iterator().hasNext()
         val liveTypeNumbers =
             type.coreTypes
                 .mapNotNull { coreTypeToProto[it] }
@@ -754,6 +755,7 @@ object SnapshotCapture {
             hasManaAbilities = hasManaAbilities,
             manaProductionColors = manaProductionColors,
             chosenType = chosenType,
+            chosenName = if (onBf && !card.isFaceDown) card.namedCards.distinct().singleOrNull() else null,
             chosenColorIds = chosenColorIds,
             hasNonManaActivatedAbilities = hasNonManaActivatedAbilities,
             isOnBattlefield = onBf,
@@ -776,6 +778,15 @@ object SnapshotCapture {
                     card.castSA?.isEvoke == true,
             isToken = card.isToken,
             isCopyToken = card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL || (card.isToken && card.copiedPermanent != null),
+            changedType = changedType,
+            changedColors =
+                if (onBf &&
+                    card.hasChangedCardColors()
+                ) {
+                    WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt())
+                } else {
+                    null
+                },
             tokenColorNumbers =
                 if (card.isToken) WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt()) else emptyList(),
             tokenSourceCardGrpId = tokenSourceCardGrpId,
@@ -788,7 +799,7 @@ object SnapshotCapture {
             // copied card's catalog row, so a clone carries its live subtypes too. A bestowed card is an
             // Aura and has lost its creature subtypes.
             liveSubtypeNumbers =
-                if (card.isFaceDown || card.isCloned || card.isBestowed) {
+                if (changedType || card.isFaceDown || card.isCloned || card.isBestowed) {
                     type.subtypes.mapNotNull {
                         subtypeNumbers[it.filter(Char::isLetterOrDigit).lowercase()]
                     }

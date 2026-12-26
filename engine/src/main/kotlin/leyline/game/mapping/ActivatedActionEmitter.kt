@@ -66,11 +66,12 @@ internal object ActivatedActionEmitter {
         abilities: List<SpellAbility> = getNonManaActivatedAbilities(card, player),
         occurrences: List<ActivatedAbilityOccurrence> = emptyList(),
         onInactive: (SpellAbility) -> Unit = {},
+        forbiddenBy: (SpellAbility) -> Int? = { null },
     ) {
         for ((abilityIndex, ability) in abilities.withIndex()) {
-            if (!ability.canActivate()) continue
+            val source = if (ability.canActivate()) null else forbiddenBy(ability) ?: continue
             if (skipSpecialTurnFaceUp && ability.isTurnFaceUp) continue
-            val canPay = ActionAvailability.canExecute(ability, player)
+            val canPay = source == null && ActionAvailability.canExecute(ability, player)
             val abilityCost = CastDisplayCost.of(ability, player) ?: ability.payCosts?.totalMana
             val autoTap =
                 if (canPay && abilityCost != null && !abilityCost.isNoCost) {
@@ -113,7 +114,7 @@ internal object ActivatedActionEmitter {
             if (canPay) {
                 onActive(action, abilityIndex, ability, abilityGrpId)
             } else {
-                inactiveActions.add(action)
+                inactiveActions.add(if (source == null) action else action.toBuilder().setDisqualifyingSourceId(source).build())
                 onInactive(ability)
             }
         }
@@ -279,7 +280,7 @@ internal object ActivatedActionEmitter {
     }
 
     /**
-     * Build the minimal inactive mana-action rail for a tapped source.
+     * Build the inactive mana-action rail for a tapped or explicitly prohibited source.
      *
      * Inactive mana actions identify the source and ability but deliberately
      * omit payment options and selections: the client only needs enough shape
@@ -291,14 +292,19 @@ internal object ActivatedActionEmitter {
         grpId: Int,
         cardDataLookup: (Card) -> CardData?,
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
-        onInactive: (SpellAbility) -> Unit = {},
+        onInactive: (SpellAbility) -> Unit,
+        includeUnattributed: Boolean,
+        forbiddenBy: (SpellAbility) -> Int?,
     ): List<Action> =
         distinctManaAbilities(card, card.manaAbilities)
-            .map { it.value }
-            .filterNot { sa ->
+            .mapNotNull { (_, sa) ->
                 sa.setActivatingPlayer(card.controller)
-                sa.canActivate()
-            }.map { sa -> buildInactiveActivateManaAction(card, sa, instanceId, grpId, cardDataLookup, abilityRegistryLookup, onInactive) }
+                if (sa.canActivate()) return@mapNotNull null
+                val source = forbiddenBy(sa)
+                if (source == null && !includeUnattributed) return@mapNotNull null
+                val action = buildInactiveActivateManaAction(card, sa, instanceId, grpId, cardDataLookup, abilityRegistryLookup, onInactive)
+                if (source == null) action else action.toBuilder().setDisqualifyingSourceId(source).build()
+            }
 
     /** The same minimal inactive shape for one ability, such as a playable one whose cost cannot be paid. */
     fun buildInactiveActivateManaAction(

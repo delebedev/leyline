@@ -46,9 +46,14 @@ class ActivatedActionEmitterTest :
                         addCard("Pithing Needle", opponent, ZoneType.Battlefield).addNamedCard(name)
                     }
                 }
+            val request = board.actions()
+            val source = board.ai.battlefield.iid("Linvala, Keeper of Silence")
+            for (name in listOf("Llanowar Elves", "Kibo, Uktabi Prince")) {
+                val iid = board.human.battlefield.iid(name)
+                request.inactiveActionsList.any { it.instanceId == iid && it.disqualifyingSourceId == source } shouldBe true
+            }
             val offered =
-                board
-                    .actions()
+                request
                     .actionsList
                     .filter { it.actionType == ActionType.ActivateMana || it.actionType == ActionType.Activate_add3 }
                     .map { it.instanceId }
@@ -60,6 +65,29 @@ class ActivatedActionEmitterTest :
                 (board.human.battlefield.iid("Kibo, Uktabi Prince") in offered) shouldBe false
                 (board.human.hand.iid("Street Wraith") in offered) shouldBe false
                 (board.human.graveyard.iid("Dregscape Zombie") in offered) shouldBe false
+            }
+        }
+
+        test("a public prohibition explains only the affected activation") {
+            val board =
+                startWithBoard { _, human, ai ->
+                    addCard("Llanowar Elves", human, ZoneType.Battlefield).isTapped = true
+                    addCard("Linvala, Keeper of Silence", ai, ZoneType.Battlefield)
+                    addCard("Mind Stone", human, ZoneType.Battlefield)
+                    addCard("Pithing Needle", ai, ZoneType.Battlefield).addNamedCard("Mind Stone")
+                    addCard("Forest", human, ZoneType.Battlefield).isTapped = true
+                }
+            val request = board.actions()
+            val elves = board.human.battlefield.iid("Llanowar Elves")
+            val stone = board.human.battlefield.iid("Mind Stone")
+            val forest = board.human.battlefield.iid("Forest")
+            assertSoftly {
+                request.inactiveActionsList.single { it.instanceId == elves }.disqualifyingSourceId shouldBe
+                    board.ai.battlefield.iid("Linvala, Keeper of Silence")
+                request.inactiveActionsList.single { it.instanceId == stone }.disqualifyingSourceId shouldBe
+                    board.ai.battlefield.iid("Pithing Needle")
+                request.actionsList.single { it.instanceId == stone }.actionType shouldBe ActionType.ActivateMana
+                request.inactiveActionsList.single { it.instanceId == forest }.disqualifyingSourceId shouldBe 0
             }
         }
 

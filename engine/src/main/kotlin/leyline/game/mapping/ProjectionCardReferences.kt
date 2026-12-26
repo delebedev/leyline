@@ -21,6 +21,8 @@ class ProjectionCardReferences internal constructor(
 
     fun cardDataByName(cardName: String): CardData? = cards.findGrpIdByName(cardName)?.let(cards::findByGrpId)
 
+    fun titleId(name: String): Int? = cardDataByName(name)?.titleId?.takeIf { it > 0 }
+
     fun hasTraining(grpId: Int): Boolean = cards.findKeywordAbilityGrpId(grpId, KeywordAbilityIds.TRAINING) != null
 
     fun isBackupAbility(

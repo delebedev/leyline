@@ -55,6 +55,7 @@ data class CardSnapshot(
     val manaProductionColors: List<Int> = emptyList(),
     /** Chosen creature/card type string from Forge, when a battlefield permanent stores one. */
     val chosenType: String? = null,
+    val chosenName: String? = null,
     /** Chosen color ids in Arena's static color domain. */
     val chosenColorIds: List<Int> = emptyList(),
     /**
@@ -93,6 +94,8 @@ data class CardSnapshot(
      * colors, so the token's colors come from engine state. Empty for colorless tokens and nontokens.
      */
     val tokenColorNumbers: List<Int> = emptyList(),
+    val changedColors: List<Int>? = null,
+    val changedType: Boolean = false,
     /** Source-card grpId for tokens created by a stack ability. */
     val tokenSourceCardGrpId: Int = 0,
     /** Stack ability iid that created this token. */
