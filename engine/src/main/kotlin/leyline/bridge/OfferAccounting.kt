@@ -124,7 +124,7 @@ class OfferAccounting(
         try {
             NonInteractiveScope.bestEffort {
                 player?.let { sa.activatingPlayer = it }
-                sa.canPlay()
+                sa.canActivate()
             }
         } catch (_: Exception) {
             true

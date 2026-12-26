@@ -56,7 +56,7 @@ internal object ActionAvailability {
                     sa.activatingPlayer = player
                     stableTapChecks(player.game) {
                         when {
-                            !sa.canPlay() || sa.payCosts?.canPay(sa, player, false) == false -> Affordability.Unaffordable
+                            !sa.canActivate() || sa.payCosts?.canPay(sa, player, false) == false -> Affordability.Unaffordable
                             hasLegalTargetsAndModes(sa) -> manaAffordability(sa, player)
                             else -> affordabilityWithPreTargetChoices(sa, player)
                         }
