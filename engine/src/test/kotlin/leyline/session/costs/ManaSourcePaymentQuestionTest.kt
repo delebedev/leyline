@@ -159,6 +159,19 @@ class ManaSourcePaymentQuestionTest :
             drainSink()
             val question = allMessages.last { it.hasSelectTargetsReq() }
             question.allowCancel shouldBe AllowCancel.No_a526
+
+            // A refused cancel publishes nothing, so send it without waiting for a reply.
+            send(cancelActionReq().toBuilder().setGameStateId(question.gameStateId).build())
+            drainSink()
+            allMessages.count { it.hasSelectTargetsReq() && it.msgId > question.msgId } shouldBe 0
+
+            selectTargets(listOf(1))
+            respondToSelectN(listOf(color(MagicColor.BLUE)))
+            passUntilResolved()
+            assertSoftly {
+                tapped() shouldContainExactly listOf("Spectral Searchlight")
+                human.manaPool.totalMana() shouldBe 0
+            }
         }
 
         session("a repeated tap and Cancel do nothing while the question is open", puzzle = enchanted) {
