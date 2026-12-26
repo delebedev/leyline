@@ -45,6 +45,7 @@ import leyline.bridge.interaction.RevealKnowledge
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.interaction.UnclassifiedEntityChoicePolicy
+import leyline.bridge.interaction.canAbandonChoice
 import leyline.bridge.interaction.candidateRefs
 import leyline.bridge.interaction.shouldAutoResolve
 import leyline.bridge.interaction.shouldReturnAll
@@ -102,6 +103,19 @@ class TargetingCoordinator(
     private val spellAffectorIids = mutableMapOf<Int, Int>()
 
     // -- Entity choice ---------------------------------------------------
+
+    private fun <T : GameEntity> chooseEntityOnBoard(
+        request: PromptRequest,
+        options: List<T>,
+        sa: SpellAbility?,
+        isOptional: Boolean,
+    ): T? {
+        val selected = bridge.requestCompatibilityCostSelection(request, options, sa)
+        val chosen = selected.handles.firstOrNull()?.let { handle -> options.first { it === handle } }
+        // Forge reads null as backing out, which a mandatory effect choice does not allow.
+        val mayDecline = isOptional || sa?.hostCard?.game?.canAbandonChoice(sa) == true
+        return chosen ?: if (mayDecline) null else options.first()
+    }
 
     fun <T : GameEntity> chooseSingleEntity(
         optionList: FCollectionView<T>,
@@ -175,8 +189,7 @@ class TargetingCoordinator(
                 selectCards(request, optionList.toList(), sa).firstOrNull()?.let(optionList::get)
                     ?: if (isOptional) null else optionList.getFirst()
             } else if (request.route is ResolvedPromptRoute.CompatibilityCostSelection) {
-                val selected = bridge.requestCompatibilityCostSelection(request, optionList.toList(), sa)
-                selected.handles.firstOrNull()?.let { handle -> optionList.first { it === handle } }
+                chooseEntityOnBoard(request, optionList.toList(), sa, isOptional)
             } else {
                 val idx = bridge.requestChoice(request).firstOrNull()
                 if (idx != null && idx in 0 until optionList.size) {
@@ -1143,6 +1156,7 @@ class TargetingCoordinator(
         searchGroupOptionIndices: List<List<Int>> = emptyList(),
         resolutionRouteInput: ResolutionRouteInput? = null,
         forgeAbilityId: Int = 0,
+        isCostSelection: Boolean = false,
     ): CardCollection {
         if (cards.isEmpty()) return CardCollection()
         val effectiveMax = max.coerceAtMost(cards.size)
@@ -1172,6 +1186,7 @@ class TargetingCoordinator(
                     ),
                 sourceEntityId = sourceEntityId,
                 forgeAbilityId = forgeAbilityId,
+                isCostSelection = isCostSelection,
                 costSelectionWeights = costSelectionWeights,
                 minSelectionWeight = minSelectionWeight,
                 payCostsPromptSource = payCostsPromptSource,

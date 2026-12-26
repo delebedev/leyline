@@ -15,6 +15,7 @@ import leyline.bridge.OfferAccounting
 import leyline.bridge.OfferSuppression
 import leyline.bridge.PriorityActionCandidates
 import leyline.bridge.buildMdfcBackLandAbility
+import leyline.bridge.canActivate
 import leyline.bridge.getAllCastableAbilities
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.handoff.GameActionBridge.ActionOffer
@@ -1573,7 +1574,7 @@ object ActionMapper {
 
     private fun canPlay(sa: SpellAbility): Boolean =
         try {
-            sa.canPlay()
+            sa.canActivate()
         } catch (_: Exception) {
             false
         }

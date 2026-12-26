@@ -33,6 +33,36 @@ class ActivatedActionEmitterTest :
             }
         }
 
+        test("abilities a CantBeActivated static forbids are not offered as active") {
+            val board =
+                startWithBoard { _, player, opponent ->
+                    listOf("Forest", "Llanowar Elves", "Kibo, Uktabi Prince").forEach { addCard(it, player, ZoneType.Battlefield) }
+                    addCard("Swamp", player, ZoneType.Battlefield)
+                    addCard("Swamp", player, ZoneType.Battlefield)
+                    addCard("Street Wraith", player, ZoneType.Hand)
+                    addCard("Dregscape Zombie", player, ZoneType.Graveyard)
+                    addCard("Linvala, Keeper of Silence", opponent, ZoneType.Battlefield)
+                    listOf("Street Wraith", "Dregscape Zombie").forEach { name ->
+                        addCard("Pithing Needle", opponent, ZoneType.Battlefield).addNamedCard(name)
+                    }
+                }
+            val offered =
+                board
+                    .actions()
+                    .actionsList
+                    .filter { it.actionType == ActionType.ActivateMana || it.actionType == ActionType.Activate_add3 }
+                    .map { it.instanceId }
+                    .toSet()
+
+            assertSoftly {
+                (board.human.battlefield.iid("Forest") in offered) shouldBe true
+                (board.human.battlefield.iid("Llanowar Elves") in offered) shouldBe false
+                (board.human.battlefield.iid("Kibo, Uktabi Prince") in offered) shouldBe false
+                (board.human.hand.iid("Street Wraith") in offered) shouldBe false
+                (board.human.graveyard.iid("Dregscape Zombie") in offered) shouldBe false
+            }
+        }
+
         test("an unset entry color gives no active mana offer") {
             val name = "Shimmerdrift Vale"
             val board = startWithBoard { _, player, _ -> addCard(name, player, ZoneType.Battlefield) }

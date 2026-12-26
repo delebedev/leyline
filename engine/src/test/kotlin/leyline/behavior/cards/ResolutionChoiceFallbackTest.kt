@@ -15,8 +15,11 @@ import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
 import leyline.testkit.beOnBattlefieldOf
+import leyline.testkit.cancelActionReq
 import leyline.testkit.promptOptionGaps
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.IdType
 import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
@@ -226,5 +229,126 @@ class ResolutionChoiceFallbackTest :
                 human.life shouldBe 16
                 ai.exile.card("Ornithopter")
             }
+        }
+
+        // The caster and three opponents, so naming an opponent is a real choice.
+        fun tablePuzzle(
+            hand: String,
+            lands: String,
+            graveyard: String = "",
+        ) = """
+            [metadata]
+            Name:Choose an opponent
+            Players:4
+            Goal:Win
+            Turns:1
+
+            [state]
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            p2life=20
+            p3life=20
+            humanhand=$hand
+            humanbattlefield=$lands
+            humangraveyard=$graveyard
+            humanlibrary=Swamp;Swamp;Swamp
+            aibattlefield=Grizzly Bears
+            ailibrary=Island;Island;Island
+            p2library=Forest;Forest;Forest
+            p3library=Mountain;Mountain;Mountain
+            """.trimIndent()
+
+        session(
+            "Revive the Fallen's clash opponent cannot be cancelled",
+            puzzle = tablePuzzle("Revive the Fallen", "Swamp;Swamp", graveyard = "Walking Corpse"),
+            fullControl = true,
+        ) {
+            castSpellUntilSelectTargetsReq("Revive the Fallen")
+            cancelAction()
+            human.hand.card("Revive the Fallen").name shouldBe "Revive the Fallen"
+            game().stackZone.size() shouldBe 0
+
+            castSpellUntilSelectTargetsReq("Revive the Fallen")
+            selectTargets(listOf(human.graveyard.iid("Walking Corpse")))
+            passUntil(maxPasses = 10) {
+                bridge.cutCoordinator.targeting
+                    .current()
+                    ?.kind ==
+                    TargetingInteractionKind.CompatibilityCostSelection
+            }.shouldBeTrue()
+            val prompt = allMessages.last { it.hasSelectTargetsReq() }
+            assertSoftly {
+                prompt.allowCancel shouldBe AllowCancel.No_a526
+                prompt.allowUndo shouldBe false
+            }
+
+            // A refused cancel publishes nothing, so send it without waiting for a reply.
+            send(submitWithGsId(cancelActionReq()))
+            assertSoftly {
+                bridge.cutCoordinator.targeting
+                    .current()
+                    ?.kind shouldBe TargetingInteractionKind.CompatibilityCostSelection
+                game().stackZone.size() shouldBe 1
+            }
+
+            selectTargets(listOf(2))
+            passUntil(maxPasses = 10) { game().stackZone.size() == 0 }.shouldBeTrue()
+            "Walking Corpse" should beInHandOf(human)
+        }
+
+        session(
+            "cancelling the choice of an opponent for a promised gift withdraws the cast",
+            puzzle = tablePuzzle("Into the Flood Maw", "Island"),
+            fullControl = true,
+        ) {
+            val options = castSpellUntilCastingTimeOptionsReq("Into the Flood Maw").castingTimeOptionReqList
+            respondToOptionalCost(options.first { it.castingTimeOptionType != CastingTimeOptionType.Done }.ctoId)
+            val prompt = allMessages.last { it.hasSelectTargetsReq() }
+            prompt.allowCancel shouldBe AllowCancel.Abort
+
+            cancelAction()
+            assertSoftly {
+                human.hand.card("Into the Flood Maw").name shouldBe "Into the Flood Maw"
+                game().stackZone.size() shouldBe 0
+                human.getZone(ZoneType.Battlefield).cards.count { it.isTapped } shouldBe 0
+            }
+        }
+
+        session(
+            "cancelling the choice of who targets for an ability withdraws the activation",
+            puzzle = tablePuzzle("", "Cuombajj Witches"),
+            fullControl = true,
+        ) {
+            activateAbility("Cuombajj Witches").shouldBeTrue()
+            selectTargets(listOf(2))
+            passUntil(maxPasses = 10) {
+                bridge.cutCoordinator.targeting
+                    .current()
+                    ?.kind ==
+                    TargetingInteractionKind.CompatibilityCostSelection
+            }.shouldBeTrue()
+            allMessages.last { it.hasSelectTargetsReq() }.allowCancel shouldBe AllowCancel.Abort
+
+            cancelAction()
+            assertSoftly {
+                game().stackZone.size() shouldBe 0
+                human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .single()
+                    .isTapped shouldBe false
+            }
+        }
+
+        session(
+            "a mana ability's choice of player cannot be cancelled",
+            puzzle = tablePuzzle("", "Spectral Searchlight"),
+            fullControl = true,
+        ) {
+            check(activateMana("Spectral Searchlight"))
+            passUntil(maxPasses = 10) { allMessages.any { it.hasSelectTargetsReq() } }.shouldBeTrue()
+            allMessages.last { it.hasSelectTargetsReq() }.allowCancel shouldBe AllowCancel.No_a526
         }
     })
