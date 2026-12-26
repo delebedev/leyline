@@ -109,7 +109,13 @@ class RuntimeBoundaryTest :
                     val calls =
                         preparedCutCalls(Files.readString(file))
                             .filterNot(nullProjection::containsMatchIn)
-                            .map { it.substringAfter("PreparedCut.prepare(").dropLast(1).filterNot(Char::isWhitespace).removeSuffix(",") }
+                            .map {
+                                it
+                                    .substringAfter("PreparedCut.prepare(")
+                                    .dropLast(1)
+                                    .filterNot(Char::isWhitespace)
+                                    .removeSuffix(",")
+                            }
                     if (calls.isNotEmpty()) publications[file.fileName.toString()] = calls.sorted()
                 }
             }
