@@ -313,6 +313,25 @@ class ForgeCardRepositoryTest :
             }
         }
 
+        test("activated keywords granted by Animate are available to card metadata") {
+            val repository = ForgeCardRepository.open()
+            val grants =
+                mapOf(
+                    "The Irencrag" to "Equip:3",
+                    "Domesticated Watercourse" to "Equip:2",
+                    "Captain Rex Nebula" to "Crew:2",
+                )
+            grants.forEach { (name, keyword) ->
+                val cardId = requireNotNull(repository.findGrpIdByName(name)) { name }
+                val card = requireNotNull(repository.findByGrpId(cardId))
+                val abilityId = card.grantedKeywordAbilityIds.getValue(keyword)
+                assertSoftly {
+                    repository.findGrantedKeywordAbilityGrpId(cardId, keyword) shouldBe abilityId
+                    repository.findAbilityLocalization(abilityId)?.keyword shouldBe Keyword.getInstance(keyword).title
+                }
+            }
+        }
+
         test("deck entry resolves multi-face names written with any separator") {
             val repo = ForgeCardRepository.open()
             val split = requireNotNull(repo.findGrpIdByName("Fire // Ice"))

@@ -346,13 +346,11 @@ class ForgeCardRepository private constructor(
                 parseParams(raw)["AddAbility"]?.split(" & ")?.forEach { variable ->
                     add("$prefix:granted-ability:$variable")
                 }
-                parseParams(raw)["AddKeyword"]?.split(" & ")?.forEach { keyword ->
-                    add("granted-keyword:$keyword")
-                }
             }
             resolutionGrantedAbilities(face).forEach { variable ->
                 add("$prefix:granted-ability:$variable")
             }
+            grantedKeywordDeclarations(face).forEach { add("granted-keyword:$it") }
             addRows(face.replacements)
             emblemAbilityDefinitions(face).forEach { (variable, _) ->
                 add("$prefix:emblem-ability:$variable")
@@ -408,6 +406,12 @@ class ForgeCardRepository private constructor(
                 .filter { it in variables }
                 .distinct()
                 .sorted()
+        }
+
+        private fun grantedKeywordDeclarations(face: ICardFace): List<String> {
+            val continuous = face.staticAbilities.flatMap { parseParams(it)["AddKeyword"]?.split(" & ").orEmpty() }
+            val onResolution = (face.abilities + face.variables.map { it.value }).flatMap { resolutionGrantedKeywords(parseParams(it)) }
+            return (continuous + onResolution).distinct()
         }
 
         private fun emblemAbilityDefinitions(face: ICardFace): List<Pair<String, Int>> {
@@ -783,7 +787,6 @@ class ForgeCardRepository private constructor(
         val hiddenAbilities = mutableListOf<Pair<Int, Int>>()
         val kinds = mutableListOf<SlotKind>()
         val categories = mutableListOf<Int>()
-        val grantedKeywords = mutableMapOf<String, Int>()
         val variables = face.variables.associate { it.key to it.value }
 
         var semanticSlot = 0
@@ -868,9 +871,6 @@ class ForgeCardRepository private constructor(
                 ?.split(" & ")
                 ?.mapNotNull { registerGrantedAbility(identityPrefix, it, variables) }
                 ?.let(hiddenAbilities::addAll)
-            parseParams(raw)["AddKeyword"]?.split(" & ")?.forEach { keyword ->
-                findGrantedKeywordAbilityGrpId(cardId, keyword)?.let { grantedKeywords[keyword] = it }
-            }
         }
         resolutionGrantedAbilities(face).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(identityPrefix, it, variables) }
         face.replacements.forEach { raw -> addRow(raw, 3, SlotKind.Intrinsic) }
@@ -920,12 +920,20 @@ class ForgeCardRepository private constructor(
                 typeNames = typeNames,
                 subtypeNames = subtypeNames,
                 keywordNames = face.keywords.map { it.substringBefore(':').replace('_', ' ') },
-                grantedKeywordAbilityIds = grantedKeywords,
+                grantedKeywordAbilityIds = grantedKeywordRows(face, cardId),
                 emblemAbilityIds = emblemAbilityIds,
             ),
             face.name,
         )
     }
+
+    private fun grantedKeywordRows(
+        face: ICardFace,
+        cardId: Int,
+    ): Map<String, Int> =
+        grantedKeywordDeclarations(face)
+            .mapNotNull { keyword -> findGrantedKeywordAbilityGrpId(cardId, keyword)?.let { keyword to it } }
+            .toMap()
 
     private fun registerEmblemAbilities(
         face: ICardFace,

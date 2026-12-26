@@ -653,6 +653,13 @@ grouped by family, then by entity.
     hand and graveyard sources.
   - Owner: `ActivatedActionEmitter`, `ActionMapper`
 
+- **`compat`** — alternative costs for [Activate](actions/Activate.md)
+  - Leyline: distinct ways to activate the same catalog ability use distinct
+    `uniqueAbilityId` handles on the source. If no catalog row names the
+    ability, Leyline logs the miss and leaves the offer without a handle;
+    indistinguishable offers collapse to one.
+  - Owner: `ObjectMapper.planActivationOccurrences`, `ActivatedActionEmitter`
+
 #### Activate_Mana
 
 - **`compat`** — [Open points](actions/Activate_Mana.md#open-points), `isBatchable` and single-color `manaSelections`
