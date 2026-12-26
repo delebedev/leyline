@@ -15,6 +15,7 @@ import leyline.testkit.SessionTest
 import leyline.tooling.headless.cancelActionReq
 import leyline.tooling.headless.performAction
 import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -147,6 +148,17 @@ class ManaSourcePaymentQuestionTest :
             }
             respondToActivateMana(offer("Island"))
             human.manaPool.totalMana() shouldBe 2
+        }
+
+        session(
+            "a mana source's mandatory choice of player cannot be cancelled during a payment",
+            puzzle = board("Mentor of the Meek;Spectral Searchlight"),
+        ) {
+            castForPayment()
+            send(tap("Spectral Searchlight"))
+            drainSink()
+            val question = allMessages.last { it.hasSelectTargetsReq() }
+            question.allowCancel shouldBe AllowCancel.No_a526
         }
 
         session("a repeated tap and Cancel do nothing while the question is open", puzzle = enchanted) {

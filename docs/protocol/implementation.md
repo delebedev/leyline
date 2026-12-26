@@ -2978,7 +2978,10 @@ among creatures and players, is sent through the `SelectTargetsReq`
 lifecycle. Candidates are the shown, selectable permanents by instance ID and
 players by seat ID. An optional choice accepts an empty submission. Because
 nothing is being targeted, the state carries no `PlayerSelectingTargets` or
-`PlayerSubmittedTargets` rows.
+`PlayerSubmittedTargets` rows. A mandatory choice has `allowCancel=No` and no
+undo, and a `CancelActionReq` leaves it pending. An optional choice, one
+that pays a cost and one announced while a spell or activated ability is being
+put on the stack have `allowCancel=Abort`; cancelling backs out.
 
 A card choice whose prompt family cannot hold every option Forge offers, such
 as a reveal choice with a candidate outside the reveal and the public zones,

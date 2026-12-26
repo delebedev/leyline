@@ -1023,6 +1023,8 @@ data class PromptRequest(
     val minSelectionWeight: Int? = null,
     /** Exact stack object used by a grounded tap-payment prompt's CardId parameter. */
     val payCostsPromptSource: PayCostsPromptSourceInput? = null,
+    /** The cards answer a cost, so a short answer declines it. */
+    val isCostSelection: Boolean = false,
     /** Forge ID of the stack ability an optional mana payment pays for; null names the source card. */
     val manaPaymentStackAbilityId: Int? = null,
     /** Source card entity ID for targeting prompts (spell or ability source). */

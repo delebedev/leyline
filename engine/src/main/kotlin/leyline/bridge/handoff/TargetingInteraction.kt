@@ -55,8 +55,9 @@ data class TargetingWindowValue(
     val castAlternateCostGrpId: Int = 0,
     val castAbilityGrpId: Int = castAlternateCostGrpId,
     /**
-     * Whether this window may abandon its parent action. Triggered-ability targets are mandatory;
-     * an optional trigger is declined through its resolution-time optional action instead.
+     * Whether this window may be cancelled. Triggered-ability targets are mandatory (an optional
+     * trigger is declined through its resolution-time optional action), and so is a mandatory
+     * entity choice Forge cannot back out of, such as one made during resolution.
      */
     val allowCancel: Boolean = true,
 ) {
