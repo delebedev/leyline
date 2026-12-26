@@ -1052,6 +1052,7 @@ class ForgeCardRepository private constructor(
         keyword: String,
     ): Int? {
         val id = catalogIdentityIds["granted-keyword:$keyword"] ?: return null
+        if (rows.findAbilityLocalization(id) != null) return id
         val localization = localizeGrantedKeyword(keyword) ?: return null
         val base = keywordBase(keyword)
         rows.registerAbilityInfo(id, AbilityInfo(base, localization.manaCost, if (base == 0) 0 else 8, 0))

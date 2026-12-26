@@ -325,9 +325,11 @@ class ForgeCardRepositoryTest :
                 val cardId = requireNotNull(repository.findGrpIdByName(name)) { name }
                 val card = requireNotNull(repository.findByGrpId(cardId))
                 val abilityId = card.grantedKeywordAbilityIds.getValue(keyword)
+                val localization = requireNotNull(repository.findAbilityLocalization(abilityId))
                 assertSoftly {
                     repository.findGrantedKeywordAbilityGrpId(cardId, keyword) shouldBe abilityId
-                    repository.findAbilityLocalization(abilityId)?.keyword shouldBe Keyword.getInstance(keyword).title
+                    localization.keyword shouldBe Keyword.getInstance(keyword).title
+                    (repository.findAbilityLocalization(abilityId) === localization) shouldBe true
                 }
             }
         }

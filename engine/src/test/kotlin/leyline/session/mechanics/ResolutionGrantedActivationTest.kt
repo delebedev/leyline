@@ -13,14 +13,26 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 private const val EVERFLAME = "Everflame, Heroes' Legacy"
 private const val ISAMARU = "Isamaru, Hound of Konda"
 
-private fun irencragPuzzle(kiliOnOpponentSide: Boolean = false) =
-    """
+private fun catalogWithoutEverflameEquip(): CardRepository {
+    val catalog = ForgeCardRepository.open()
+    return object : CardRepository by catalog {
+        override fun findGrantedKeywordAbilityGrpId(
+            sourceGrpId: Int,
+            keyword: String,
+        ): Int? = if (keyword == "Equip:3") null else catalog.findGrantedKeywordAbilityGrpId(sourceGrpId, keyword)
+    }
+}
+
+private fun irencragPuzzle(
+    kiliOnOpponentSide: Boolean = false,
+    plains: Int = 4,
+) = """
     [state]
     ActivePlayer=Human
     ActivePhase=Main1
     HumanLife=20
     AILife=20
-    humanbattlefield=The Irencrag;Plains;Plains;Plains;Plains${if (kiliOnOpponentSide) "" else ";Kíli the Resourceful"}
+    humanbattlefield=The Irencrag;${List(plains) { "Plains" }.joinToString(";")}${if (kiliOnOpponentSide) "" else ";Kíli the Resourceful"}
     ${if (kiliOnOpponentSide) "aibattlefield=Kíli the Resourceful;Sol Ring;Mox Amber" else ""}
     humanhand=$ISAMARU
     humanlibrary=Plains;Plains;Plains
@@ -61,15 +73,7 @@ class ResolutionGrantedActivationTest :
         session(
             "Everflame without a catalog row still offers printed equip when the opponent has Kíli",
             puzzle = irencragPuzzle(kiliOnOpponentSide = true),
-            cardRepository = {
-                val catalog = ForgeCardRepository.open()
-                object : CardRepository by catalog {
-                    override fun findGrantedKeywordAbilityGrpId(
-                        sourceGrpId: Int,
-                        keyword: String,
-                    ): Int? = if (keyword == "Equip:3") null else catalog.findGrantedKeywordAbilityGrpId(sourceGrpId, keyword)
-                }
-            },
+            cardRepository = ::catalogWithoutEverflameEquip,
         ) {
             castSpellByName(ISAMARU).shouldBeTrue()
             passUntilResolved()
@@ -79,6 +83,34 @@ class ResolutionGrantedActivationTest :
                 offer.manaCostList.sumOf { it.count } shouldBe 3
                 offer.abilityGrpId shouldBe 0
                 offer.uniqueAbilityId shouldBe 0
+            }
+        }
+
+        for ((plains, quotedCost) in listOf(4 to 3, 1 to 0)) {
+            session(
+                "Everflame without a catalog row offers only equip {$quotedCost} with $plains Plains and Kíli",
+                puzzle = irencragPuzzle(plains = plains),
+                cardRepository = ::catalogWithoutEverflameEquip,
+            ) {
+                castSpellByName(ISAMARU).shouldBeTrue()
+                passUntilResolved()
+
+                val equips = activationOffers(EVERFLAME)
+                val quoted = equips.single { action -> action.manaCostList.sumOf { it.count } == quotedCost }
+                submitAction(
+                    quoted
+                        .toBuilder()
+                        .clearManaCost()
+                        .clearAutoTapSolution()
+                        .build(),
+                )
+                selectTargets(listOf(human.battlefield.iid(ISAMARU)))
+                passUntilResolved()
+                assertSoftly {
+                    human.battlefield.card(EVERFLAME).equipping shouldBe human.battlefield.card(ISAMARU)
+                    human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped } shouldBe 1 + quotedCost
+                    equips.size shouldBe 1
+                }
             }
         }
 

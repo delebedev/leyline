@@ -21,6 +21,7 @@ import leyline.bridge.perTurnActivationLimit
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.snapshot.ActivatedAbilityOccurrence
+import leyline.game.state.AbilityIdentityLedger
 import leyline.game.state.AbilityRegistry
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.Action
@@ -62,6 +63,7 @@ internal object ActivatedActionEmitter {
         grpId: (Card) -> Int,
         cardData: (Int) -> CardData?,
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
+        missingRowLedger: AbilityIdentityLedger? = null,
         autoTapSolution: (SpellAbility, ManaCost) -> AutoTapSolution? = { _, _ -> null },
         skipSpecialTurnFaceUp: Boolean = false,
         onActive: (Action, Int, SpellAbility, Int) -> Unit,
@@ -91,19 +93,12 @@ internal object ActivatedActionEmitter {
                         ability,
                         { cardData(grpId(it)) },
                         abilityRegistryLookup,
+                        missingRowLedger = missingRowLedger,
                     )
                 } else {
                     null
                 }
             val abilityGrpId = occurrence?.abilityGrpId ?: checkNotNull(identity).abilityGrpId
-            if (identity != null && abilityGrpId == 0) {
-                log.warn(
-                    "No catalog row for activation definition {} on object {} (grpId={})",
-                    identity.definition.definitionId,
-                    actionInstanceId,
-                    actionGrpId,
-                )
-            }
             val action =
                 buildActivatedAbilityAction(
                     instanceId = actionInstanceId,

@@ -656,9 +656,11 @@ grouped by family, then by entity.
 - **`compat`** — alternative costs for [Activate](actions/Activate.md)
   - Leyline: distinct ways to activate the same catalog ability use distinct
     `uniqueAbilityId` handles on the source. If no catalog row names the
-    ability, Leyline logs the miss and leaves the offer without a handle;
-    indistinguishable offers collapse to one.
-  - Owner: `ObjectMapper.planActivationOccurrences`, `ActivatedActionEmitter`
+    ability, Leyline logs the miss once per ability in the match and leaves
+    the offer without a handle. It keeps only the first payable offer with
+    no ability selectors per source, so omitting payment details from a reply
+    cannot select a different price.
+  - Owner: `ObjectMapper.planActivationOccurrences`, `ActivatedActionEmitter`, `ActionMapper`, `AbilityIdentityLedger`
 
 #### Activate_Mana
 

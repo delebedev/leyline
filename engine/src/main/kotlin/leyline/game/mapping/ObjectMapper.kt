@@ -47,21 +47,12 @@ object ObjectMapper {
                 var nextId = (occupied.maxOrNull() ?: 0) + 1
                 val builder = source.toBuilder()
                 val origins = source.abilityOriginalCardGrpIdsList
-                val unnamedDefinitions = mutableSetOf<Int>()
                 val plan =
                     snapshot.activationOccurrences.toSortedMap(compareBy { it.value }).mapValues { (_, occurrences) ->
                         val variantDefinitions = occurrences.filter { it.isAlternative }.map { it.definitionId to it.abilityGrpId }.toSet()
                         occurrences.map occurrence@{ occurrence ->
                             if (occurrence.abilityGrpId == 0) {
                                 // The object cannot list an occurrence of an ability no row names.
-                                if (unnamedDefinitions.add(occurrence.definitionId)) {
-                                    log.warn(
-                                        "No catalog row for activation definition {} on object {} (grpId={})",
-                                        occurrence.definitionId,
-                                        source.instanceId,
-                                        source.grpId,
-                                    )
-                                }
                                 return@occurrence occurrence.copy(uniqueAbilityId = null)
                             }
                             if (!occurrence.isAlternative &&

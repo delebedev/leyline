@@ -1,8 +1,5 @@
 package leyline.game.mapping
 
-import ch.qos.logback.classic.Logger
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.read.ListAppender
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -11,7 +8,6 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.game.snapshot.ActivatedAbilityOccurrence
 import leyline.game.snapshot.CardSnapshot
-import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.UniqueAbilityInfo
 
@@ -68,32 +64,20 @@ class ObjectMapperActivationOccurrenceTest :
             }
         }
 
-        test("an ability with no catalog row logs one miss and gets no handle at any cost") {
+        test("an ability with no catalog row gets no handle at any cost") {
             val unnamed = ActivatedAbilityOccurrence(0, 12, 0, null, false)
             val snapshot =
                 card.copy(
                     activationOccurrences =
                         mapOf(SeatId(1) to listOf(unnamed) + (1..2).map { unnamed.copy(abilityIndex = it, isAlternative = true) }),
                 )
-            val logger = LoggerFactory.getLogger(ObjectMapper::class.java) as Logger
-            val appender = ListAppender<ILoggingEvent>().apply { start() }
-            logger.addAppender(appender)
-            val result =
-                try {
-                    ObjectMapper.planActivationOccurrences(listOf(source), mapOf(101 to snapshot))
-                } finally {
-                    logger.detachAppender(appender)
-                }
+            val result = ObjectMapper.planActivationOccurrences(listOf(source), mapOf(101 to snapshot))
             assertSoftly {
                 result.objects shouldBe listOf(source)
                 result.occurrences
                     .getValue(card.forgeCardId)
                     .getValue(SeatId(1))
                     .map { it.uniqueAbilityId } shouldBe listOf(null, null, null)
-                appender.list.map { it.formattedMessage } shouldBe
-                    listOf(
-                        "No catalog row for activation definition 12 on object 101 (grpId=200)",
-                    )
             }
         }
 
