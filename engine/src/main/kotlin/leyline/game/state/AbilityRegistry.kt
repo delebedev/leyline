@@ -247,6 +247,7 @@ class AbilityRegistry private constructor(
             cardDataLookup: (Card) -> CardData?,
             registryLookup: (Card, CardData?) -> AbilityRegistry?,
             fallbackAbilityGrpId: Int = 0,
+            missingRowLedger: AbilityIdentityLedger? = null,
         ): ActivatedIdentity {
             val resolved = resolveSpellAbility(ability, cardDataLookup, registryLookup)
             val abilityGrpId = resolved?.abilityGrpId ?: fallbackAbilityGrpId
@@ -266,6 +267,7 @@ class AbilityRegistry private constructor(
                 }
             recipientRegistry?.grantedIds?.retain(grantKeys.toSet())
             val original = generateSequence(ability) { it.originalAbility }.last()
+            if (abilityGrpId == 0) missingRowLedger?.recordMissingActivationRow(ForgeCardId(card.id), original.definitionId, card.name)
             val occurrence =
                 if (abilityGrpId != 0 && cardData != null && grantIndex != null) {
                     recipientRegistry?.grantedIds?.idFor(grantKeys[grantIndex])?.let {

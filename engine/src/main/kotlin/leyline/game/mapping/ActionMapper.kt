@@ -291,6 +291,7 @@ object ActionMapper {
         val player = bridge.getPlayer(SeatId(seatId))
         val candidates = priorityCandidates ?: bridge.getGame()?.let { game -> player?.let { PriorityActionCandidates.query(game, it) } }
         val accounting = OfferAccounting(player)
+        val anonymousActivationSources = mutableSetOf<Int>()
 
         fun addOffer(
             action: Action,
@@ -299,6 +300,17 @@ object ActionMapper {
             forgeAbilityId: Int? = null,
             spellGrpId: Int? = null,
         ) {
+            // Payment fields may be omitted in a reply. Keep the first payable anonymous activation (Forge
+            // lists each base cost before its alternatives), so the reply can only execute the price offered.
+            val anonymous = action.abilityGrpId == 0 && action.uniqueAbilityId == 0 && action.alternativeGrpId == 0
+            if (command is PlayerAction.ActivateAbility &&
+                action.actionType == ActionType.Activate_add3 &&
+                anonymous &&
+                !anonymousActivationSources.add(action.instanceId)
+            ) {
+                command.ability?.let { accounting.suppress(it, OfferSuppression.MissingActivationIdentity) }
+                return
+            }
             val castCandidates =
                 (command as? PlayerAction.CastSpell)
                     ?.ability
@@ -415,6 +427,7 @@ object ActionMapper {
                     grpId = { c -> if (c === forgeCard) grpId else bridge.resolveGrpId(c, bridge.instanceId(c)) },
                     cardData = { id -> bridge.cardRepository.findByGrpId(id) },
                     abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
+                    missingRowLedger = bridge.abilityIdentities.ledger,
                     autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                     skipSpecialTurnFaceUp = true,
                     forbiddenBy = { if (card.isFaceDown) null else forbiddenBy(it) },
@@ -755,6 +768,7 @@ object ActionMapper {
                 grpId = { c -> if (c === forgeCard) cardSnap.grpId else bridge.resolveGrpId(c, bridge.instanceId(c)) },
                 cardData = { id -> bridge.cardRepository.findByGrpId(id) },
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
+                missingRowLedger = bridge.abilityIdentities.ledger,
                 autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                 abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
                 occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
@@ -1358,6 +1372,7 @@ object ActionMapper {
                 grpId = { c -> if (c === forgeCard) cardSnap.grpId else bridge.resolveGrpId(c, bridge.instanceId(c)) },
                 cardData = { id -> bridge.cardRepository.findByGrpId(id) },
                 abilityRegistryLookup = { c, d -> bridge.abilityRegistryFor(c, d) },
+                missingRowLedger = bridge.abilityIdentities.ledger,
                 autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                 abilities = activations,
                 occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),

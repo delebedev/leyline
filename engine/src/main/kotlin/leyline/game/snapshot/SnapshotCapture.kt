@@ -564,7 +564,14 @@ object SnapshotCapture {
                     val seen = mutableSetOf<Pair<Int, Int?>>()
                     val occurrences =
                         abilities.mapIndexed { index, ability ->
-                            val identity = AbilityRegistry.resolveActivated(card, ability, dataLookup, registryLookup)
+                            val identity =
+                                AbilityRegistry.resolveActivated(
+                                    card,
+                                    ability,
+                                    dataLookup,
+                                    registryLookup,
+                                    missingRowLedger = bridge.abilityIdentities.ledger,
+                                )
                             val first =
                                 seen.add(
                                     AbilityRegistry.activationOfferGrpId(ability, identity.abilityGrpId) to identity.uniqueAbilityId,

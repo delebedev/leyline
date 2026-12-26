@@ -16,3 +16,15 @@ fun resolutionGrantedAbilityVariables(params: Map<String, String>): List<String>
     } else {
         emptyList()
     }
+
+/** Keyword declarations added by the same resolution effects. */
+internal fun resolutionGrantedKeywords(params: Map<String, String>): List<String> =
+    if ((params["DB"] ?: params["AB"] ?: params["SP"]) in RESOLUTION_GRANT_APIS) {
+        params["Keywords"]
+            ?.split(" & ")
+            ?.map(String::trim)
+            ?.filter(String::isNotEmpty)
+            .orEmpty()
+    } else {
+        emptyList()
+    }

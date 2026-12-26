@@ -20,6 +20,28 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 class AbilityIdentityLedgerTest :
     BoardTest({
 
+        test("missing activation rows warn once per ability and source in each match") {
+            val ledger = AbilityIdentityLedger()
+            val log = LoggerFactory.getLogger(AbilityIdentityLedger::class.java) as Logger
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            log.addAppender(appender)
+            try {
+                repeat(3) { ledger.recordMissingActivationRow(ForgeCardId(100), 200, "Source") }
+                ledger.recordMissingActivationRow(ForgeCardId(100), 201, "Source")
+                ledger.recordMissingActivationRow(ForgeCardId(101), 200, "Source")
+                AbilityIdentityLedger().recordMissingActivationRow(ForgeCardId(100), 200, "Source")
+            } finally {
+                log.detachAppender(appender)
+            }
+            appender.list.map { it.formattedMessage } shouldBe
+                listOf(
+                    "No catalog row for activation definition 200 on Source (cardId=100)",
+                    "No catalog row for activation definition 201 on Source (cardId=100)",
+                    "No catalog row for activation definition 200 on Source (cardId=101)",
+                    "No catalog row for activation definition 200 on Source (cardId=100)",
+                )
+        }
+
         test("a dropped offer whose ability differs from the kept one logs at error") {
             lateinit var cheap: forge.game.spellability.SpellAbility
             lateinit var costly: forge.game.spellability.SpellAbility

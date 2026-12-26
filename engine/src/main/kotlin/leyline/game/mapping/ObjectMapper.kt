@@ -13,6 +13,7 @@ import leyline.game.snapshot.LinkedFaceDescriptor
 import leyline.game.snapshot.ParentLinkage
 import leyline.game.snapshot.PreparedRole
 import leyline.game.state.EffectTracker
+import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.*
 import forge.card.CardType.CoreType as ForgeCoreType
 
@@ -24,6 +25,8 @@ import forge.card.CardType.CoreType as ForgeCoreType
  * sickness, damage, loyalty, combat state, and attachment info.
  */
 object ObjectMapper {
+    private val log = LoggerFactory.getLogger(ObjectMapper::class.java)
+
     data class ActivationProjection(
         val objects: List<GameObjectInfo>,
         val occurrences: Map<ForgeCardId, Map<SeatId, List<ActivatedAbilityOccurrence>>>,
@@ -48,6 +51,10 @@ object ObjectMapper {
                     snapshot.activationOccurrences.toSortedMap(compareBy { it.value }).mapValues { (_, occurrences) ->
                         val variantDefinitions = occurrences.filter { it.isAlternative }.map { it.definitionId to it.abilityGrpId }.toSet()
                         occurrences.map occurrence@{ occurrence ->
+                            if (occurrence.abilityGrpId == 0) {
+                                // The object cannot list an occurrence of an ability no row names.
+                                return@occurrence occurrence.copy(uniqueAbilityId = null)
+                            }
                             if (!occurrence.isAlternative &&
                                 (
                                     occurrence.uniqueAbilityId != null ||
@@ -56,12 +63,18 @@ object ObjectMapper {
                             ) {
                                 return@occurrence occurrence
                             }
-                            require(occurrence.abilityGrpId != 0) { "Activation occurrence requires a resolved ability definition" }
                             val original =
                                 rows.withIndex().singleOrNull { (_, row) ->
                                     row.id == occurrence.uniqueAbilityId && row.grpId == occurrence.abilityGrpId
                                 }
-                            if (occurrence.uniqueAbilityId != null) requireNotNull(original)
+                            if (occurrence.uniqueAbilityId != null && original == null) {
+                                log.warn(
+                                    "object {} does not list occurrence {} of ability {}",
+                                    source.instanceId,
+                                    occurrence.uniqueAbilityId,
+                                    occurrence.abilityGrpId,
+                                )
+                            }
                             while (nextId in occupied) nextId++
                             val id = nextId++
                             occupied.add(id)
