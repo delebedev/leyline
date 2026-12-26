@@ -1147,10 +1147,18 @@ object AnnotationBuilder {
         removedAbilityGrpIds: List<Int>? = null,
         affectorId: InstanceId? = null,
         sourceAbilityGrpId: GrpId? = null,
+        lockedDoor: Boolean = false,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
-            .addType(AnnotationType.RemoveAbility)
+            .apply {
+                // protocol: ModifiedCost.combined-row
+                if (lockedDoor) {
+                    addType(AnnotationType.ModifiedCost)
+                    addType(AnnotationType.TextChange)
+                    addType(AnnotationType.ModifiedName)
+                }
+            }.addType(AnnotationType.RemoveAbility)
             .addType(AnnotationType.LayeredEffect)
             .addAffectedIds(instanceId.value)
             .setOptionalAffector(affectorId)

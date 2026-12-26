@@ -171,7 +171,7 @@ activation and the emblem's own abilities.
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | `SnapshotCapture`, `HandLimitEffects`, `AnnotationBuilder.handLimit` | `partial` |
-| [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
+| [ModifiedCost](annotations/ModifiedCost.md) | `RoomState`, `EffectTracker`, `AnnotationBuilder.removeAbility`, `ObjectMapper` | `partial` |
 | [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (life cost payer), `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
 | [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
@@ -221,7 +221,7 @@ the table above when its page is written.
 | `LossOfGame` | `AnnotationBuilder.lossOfGame` | emitted |
 | `ManaDetails` | `AnnotationBuilder.manaDetails` | emitted |
 | `ModifiedColor` | — | `absent` |
-| `ModifiedName` | — | `absent` |
+| `ModifiedName` | `AnnotationBuilder.removeAbility` | emitted on locked Room doors |
 | `MultistepEffectComplete` | `AnnotationPipeline` | `partial` |
 | [MultistepEffectStarted](annotations/MultistepEffectStarted.md) | `BundleBuilder.prepareGroupingWindow`, `StateProjectionCompiler` | `partial` |
 | `NewTurnStarted` | `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline` | emitted |
@@ -238,7 +238,7 @@ the table above when its page is written.
 | `SelectNdecoration` | `AnnotationBuilder.selectNDecoration` | emitted |
 | `SupplementalText` | — | `absent` |
 | `SuppressedPowerAndToughness` | `AnnotationBuilder.suppressedPowerAndToughness` | emitted |
-| `TextChange` | — | `absent` |
+| `TextChange` | `AnnotationBuilder.removeAbility` | emitted on locked Room doors |
 | `TokenCreated` | `AnnotationBuilder.tokenCreated` | emitted |
 | `TokenDeleted` | `AnnotationBuilder.tokenDeleted` | emitted |
 | `TurnPermanent` | — | `absent` |
@@ -2233,9 +2233,13 @@ Accepted, not decisions Leyline makes for the player:
 
 #### ModifiedCost
 
-- **`absent`** — [ModifiedCost](annotations/ModifiedCost.md), the entity
-  - Leyline: publishes no `ModifiedCost` row. Its `RemoveAbility` rows are
-    typed `RemoveAbility` and `LayeredEffect` only.
+- **`partial`** - [ModifiedCost.combined-row](annotations/ModifiedCost.md#ModifiedCost.combined-row)
+  - Leyline: each locked door has its own combined row and layer identity.
+    Unlocking drops only that row, without a destroy event. Relocking
+    introduces a fresh effect. The parent keeps its definition and shows
+    the unlocked name, colors and abilities. This requires both linked face
+    definitions. Companion objects are a separate projection.
+  - Owner: `RoomState`, `EffectTracker`, `MechanicAnnotations`, `ObjectMapper`
 
 #### ModifiedLife
 

@@ -767,6 +767,7 @@ object SnapshotCapture {
             isAdventureCard = isAdventureCard,
             isOmenCard = isOmenCard,
             isRoom = isRoom,
+            roomState = if (onBf && isRoom && !card.isFaceDown) RoomState.capture(card, grpId, bridge.cardRepository) else null,
             isSaga = card.isSaga,
             hasManaAbilities = hasManaAbilities,
             manaProductionColors = manaProductionColors,
@@ -797,7 +798,7 @@ object SnapshotCapture {
             changedType = changedType,
             changedColors =
                 if (onBf &&
-                    card.hasChangedCardColors()
+                    (card.hasChangedCardColors() || (isRoom && !card.isFaceDown))
                 ) {
                     WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt())
                 } else {

@@ -543,12 +543,15 @@ object MechanicAnnotations {
                     instanceId = InstanceId(removal.cardInstanceId),
                     effectId = effectId,
                     removedAbilityGrpIds = removal.removedAbilityGrpIds,
+                    lockedDoor = removal.fingerprint.door != null,
                     affectorId = affectorId,
                     sourceAbilityGrpId = sourceAbilityGrpId,
                 ),
             )
         }
         for (removal in diff.destroyed) {
+            // Unlocking retires the combined row without a destroy event.
+            if (removal.fingerprint.door != null) continue
             transient.add(AnnotationBuilder.layeredEffectDestroyed(EffectId(removal.syntheticId)))
         }
         return transient to persistent

@@ -287,9 +287,6 @@ Mobilize.ability-ids
 Mobilize.cleanup-rows
 Mobilize.sacrifice
 Mobilize.token-rows
-ModifiedCost.combined-row
-ModifiedCost.removed-absent
-ModifiedCost.self-envelope
 ModifiedType.effect-introduced
 ModifiedType.expiry-destroys
 ModifiedType.perpetual-affected
