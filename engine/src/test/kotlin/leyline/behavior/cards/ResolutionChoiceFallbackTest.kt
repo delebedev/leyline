@@ -350,5 +350,31 @@ class ResolutionChoiceFallbackTest :
             check(activateMana("Spectral Searchlight"))
             passUntil(maxPasses = 10) { allMessages.any { it.hasSelectTargetsReq() } }.shouldBeTrue()
             allMessages.last { it.hasSelectTargetsReq() }.allowCancel shouldBe AllowCancel.No_a526
+
+            // A refused cancel publishes nothing, so send it without waiting for a reply.
+            send(submitWithGsId(cancelActionReq()))
+            bridge.cutCoordinator.targeting
+                .current()
+                ?.kind shouldBe TargetingInteractionKind.CompatibilityCostSelection
+
+            selectTargets(listOf(2))
+            passUntil(maxPasses = 10) { ai.manaPool.totalMana() == 1 }.shouldBeTrue()
+        }
+
+        session(
+            "cancelling the choice of who picks Misfortune's mode withdraws the cast",
+            puzzle = tablePuzzle("Misfortune", "Swamp;Swamp;Mountain;Forest"),
+            fullControl = true,
+        ) {
+            castSpellUntilSelectTargetsReq("Misfortune")
+            allMessages.last { it.hasSelectTargetsReq() }.allowCancel shouldBe AllowCancel.Abort
+
+            cancelAction()
+            assertSoftly {
+                human.hand.card("Misfortune").name shouldBe "Misfortune"
+                game().stackZone.size() shouldBe 0
+                human.getZone(ZoneType.Battlefield).cards.count { it.isTapped } shouldBe 0
+                game().isGameOver shouldBe false
+            }
         }
     })
