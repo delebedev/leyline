@@ -141,7 +141,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
-| [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
+| [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordValueRecognizers`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
 | [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `StateMapper` (layered keyword grant visibility), `KeywordGrpIds` (a keyword's shared row) | `partial` |
 | [BoonInfo](annotations/BoonInfo.md) | — | `absent` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
@@ -1955,10 +1955,16 @@ Accepted, not decisions Leyline makes for the player:
 
 #### AbilityWordActive
 
+- **`partial`** - [AbilityWordActive.permanent-count](annotations/AbilityWordActive.md#AbilityWordActive.permanent-count)
+  - Leyline: intrinsic battlefield abilities with controller-turn life and
+    descent counts, or counts of Halflings, legendary enchantments and
+    colorless permanents. Stack and off-battlefield counts remain separate.
+  - Owner: `AbilityWordValueRecognizers`
+
 - **`diverges`** — [AbilityWordActive.update-in-place](annotations/AbilityWordActive.md#AbilityWordActive.update-in-place)
   - Contract: a change of `value` republishes the row under the same `id`.
   - Leyline: deletes the row and creates a new one when the value changes,
-    for example for `Threshold`, `Delirium` and `LifeGainedThisTurn`.
+    for example for `Threshold` and `Delirium`. Permanent counts update in place.
   - Owner: `AbilityWordActiveKind`
 
 #### AddAbility

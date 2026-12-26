@@ -197,6 +197,20 @@ data object CounterKind : PersistentAnnotationKind {
 }
 
 data object AbilityWordActiveKind : PersistentAnnotationKind {
+    // protocol: AbilityWordActive.update-in-place
+    private val stableNames =
+        setOf(
+            "Opus",
+            "Void",
+            "ToSolveCondition",
+            "LifeGainedThisTurn",
+            "LifeLostThisTurn",
+            "TimesDescendedThisTurn",
+            "NumberOfColorlessPermanents",
+            "NumberOfHalflingsYouControl",
+            "NumberOfLegendaryEnchantmentsYouControl",
+        )
+
     override val name = "AbilityWordActive"
     override val pruneStale = true
     override val collisionStrategy = CollisionStrategy.REPLACE_IF_CHANGED
@@ -219,7 +233,7 @@ data object AbilityWordActiveKind : PersistentAnnotationKind {
 
     override fun preserveIdOnChange(ann: AnnotationInfo): Boolean =
         stringDetail(ann, DetailKeys.ABILITY_WORD_NAME).let {
-            it in setOf("Opus", "Void", "ToSolveCondition") || it in SeatDesignation.abilityWordNames
+            it in stableNames || it in SeatDesignation.abilityWordNames
         }
 }
 
