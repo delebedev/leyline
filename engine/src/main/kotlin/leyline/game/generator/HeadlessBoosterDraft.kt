@@ -40,7 +40,10 @@ class HeadlessBoosterDraft(
     fun currentPackPaperCards(): List<PaperCard> = nextChoice()?.toFlatList() ?: emptyList()
 
     // Every pod supplies its own basic-land edition to deck construction.
-    override fun getComputerDecks(): Array<Deck> = opposingPlayers.map { (it as LimitedPlayerAI).buildDeck(packSets.first()) }.toTypedArray()
+    override fun getComputerDecks(): Array<Deck> =
+        opposingPlayers
+            .map { (it as LimitedPlayerAI).buildDeck(packSets.first()) }
+            .toTypedArray()
 
     /** Final 7 bot decks (seat 1..7). Computer-built once at draft completion. */
     fun computerDeckMains(): List<Deck> = getComputerDecks().toList()
