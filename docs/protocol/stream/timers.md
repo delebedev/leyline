@@ -59,10 +59,22 @@ Match policy travels in `gameInfo`, and each seat's savings in `players[]`:
 | `elapsedSec`, `elapsedMs` | Time used when the message was built. Absent when zero. |
 | `running` | True while the timer advances. Absent when it is stopped. |
 | `behavior` | What happens when the timer runs out. |
-| `warningThresholdSec` | Seconds remaining at which the clock counts as low. |
+| `warningThresholdSec` | Where the clock counts as low. How to read it depends on the timer, see below. |
 
 The remaining time is `durationSec` minus elapsed. A receiver advances a
 running timer from the moment the message arrives.
+
+`warningThresholdSec` is not measured the same way in every timer:
+
+| Timer | Value | Meaning |
+|---|---|---|
+| `ActivePlayer` | 30 | Seconds **remaining**. Below it, the turn earns no pip. |
+| `Inactivity` of 1020 seconds | 990 | Seconds **elapsed**. The last 30 seconds are low. |
+| `Prologue`, `Epilogue`, `NonActivePlayer`, `MatchClock`, `Inactivity` of 150 seconds | 30 | Unconfirmed. |
+
+No message marks the threshold. The client warns from the timer it already
+has: in the last 30 seconds of the 1020, the player who is asked sees a text and
+a rope, and the other player a small hourglass beside that player's avatar.
 
 ## Timer sets
 
@@ -85,20 +97,25 @@ Its policy is `maxTimeoutCount=4`, `maxPipCount=3` and
 The **inactivity-only set** serves bot matches, direct challenges and the
 tutorial-style Color Challenge. Each seat has one `Inactivity` timer of 1020
 with behavior `Timeout` and warning threshold 990. No policy values are sent,
-so there are no turn clocks, pips, timeouts or forced answers.
+so there are no turn clocks, pips, timeouts or forced answers. A best-of-three
+direct challenge uses the same set in every game.
 
 `Epilogue` is listed but does not run. `TimerType` `Decision` is not in any
 set above.
 
 ## When clocks run
 
-Only a seat with an open request has a running clock.
+During a game only a seat with an open request has a running clock. Between
+games of a best-of-three direct challenge both inactivity timers can run.
 
 1. **Before the first turn.** `Prologue` and `Inactivity` run while a seat
    chooses the starting player, decides on its hand or puts cards back.
    `Prologue` is one budget for all of these.
 2. **First request of a stretch.** The state that carries the request starts
-   the seat's `Delay`. No turn clock runs yet.
+   the seat's `Delay`. No turn clock runs yet. For a request without a state,
+   such as `AssignDamageReq`, Leyline follows the request with a
+   `TimerStateMessage` for both viewers. The delivery order for a standalone
+   request is unconfirmed.
 3. **The delay runs out.** The server sends `TimerStateMessage`: `Delay`
    stopped at zero, `Inactivity` running, and the turn clock running. The turn
    clock is `ActivePlayer` on the seat's own turn, otherwise
@@ -118,7 +135,12 @@ targets, costs, selections, ordering, searches and damage assignment.
 server gives does not reset it, so it adds up across forced answers.
 
 In the inactivity-only set there is no `Delay`: `Inactivity` runs from the
-request itself and returns to zero at the answer.
+request itself and returns to zero at the answer. Nothing carries over to the
+next request or the next game.
+
+Between the games of a best-of-three direct challenge, both seats' `Inactivity`
+timers run before sideboarding and start again from zero with the
+`SubmitDeckReq`. That request carries no other limit.
 
 ## Added time
 
@@ -210,15 +232,22 @@ The result has reason `Timeout` for the game and the match. It uses the
 ordinary end of game: the final state, the match result state and
 `IntermissionReq`. A loss on time has no `LossOfGame` annotation.
 
+A loss on time ends the match, also in the first game of a best-of-three: the
+results name `Timeout` for the game and the match, and no `SubmitDeckReq`
+follows. A concession ends only the game.
+
 After a loss on time or a game decided by the rules, the first final state
 shows every clock stopped. After a concession an `Inactivity` that was running
 still runs in the first final state, and the second one stops it. Turn clocks
 return to their start values. A stopped `Inactivity` keeps its elapsed time,
 which is its full duration after a loss on time in the inactivity-only set.
+These final states describe the game that ended. If a direct challenge
+continues, the between-games interval has its own inactivity timing.
 
 A disconnected seat is treated like a silent one. Its clocks run and the
 server answers for it. On return it receives a `Full` state with the current
-elapsed times and counts, and the open request again.
+elapsed times and counts, and the open request again. The other seat is sent
+nothing about the disconnect or the return.
 
 ## Contract
 
@@ -226,7 +255,8 @@ elapsed times and counts, and the open request again.
   in the `timerIds` of at most one seat.
 - <a id="Timers.open-request"></a>**Timers.open-request.** A seat's clock `MUST`
   run only while that seat has an open request. That includes the choice of the
-  starting player.
+  starting player. The exception is `Inactivity` between games of a
+  best-of-three direct challenge, before `SubmitDeckReq`.
 - <a id="Timers.state-message-seat"></a>**Timers.state-message-seat.** Every
   timer in a `TimerStateMessage` `MUST` be listed in the `timerIds` of the
   seat named by its `seatId`.
@@ -271,15 +301,21 @@ elapsed times and counts, and the open request again.
 
 ## Open points
 
-- Do best-of-three matches use the turn-clock set, and what happens to pips,
-  timeouts and any `MatchClock` between games and during sideboarding?
+- Exactly when do the two inactivity timers restart between games of a
+  best-of-three direct challenge?
+- Do best-of-three matches in a queue use the turn-clock set, and what happens
+  to pips, timeouts and any `MatchClock` between games and during sideboarding?
+- What happens when time runs out during sideboarding, in a later game of a
+  best-of-three, or while the seat is disconnected from one?
+- How do the clocks run while both seats change their decks?
 - When does `MatchClock` run, and does running out end the game or the match?
 - Does an answer save the seat when `Inactivity` is used up but its turn clock
   is still running?
 - Which turns still earn a pip after `ActivePlayer` fell below the warning
   threshold?
-- Does the client show a rope for the 1020-second `Inactivity` timer with
-  threshold 990, and when?
+- Does the client's warning go away when the player answers in the last 30
+  seconds of the 1020?
+- Is the threshold of 30 on the other timers remaining or elapsed time?
 - What is the forced answer to `OrderReq`, `AssignDamageReq`,
   `OptionalActionMessage`, `DistributionReq` and `NumericInputReq`?
 - When a seat has already chosen a target and can still cancel, what decides

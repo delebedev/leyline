@@ -470,6 +470,7 @@ internal class MatchCutCoordinator(
         val request =
             synchronized(feedLock) {
                 ensureOpen()
+                if (boundary == PlaybackCutBoundary.AttackersDeclared) clocks.attackersDeclared()
                 val feed = feed(seatId)
                 val request = feed.requestedCut ?: return
                 if (request.boundary != boundary) return

@@ -64,8 +64,9 @@
 # where the opening-hand dialog would obscure the scenario under test.
 # skip_mulligan = true
 
-# Clocks that limit thinking time: "off" (default) or "inactivity", one 1020-second
-# clock per seat. With a clock on, bridge_timeout_ms and prompt_failsafe_ms do not apply.
+# Clocks that limit thinking time: "off" (default), "inactivity", one 1020-second
+# clock per seat, or "turn_clocks", shown but without effect when they run out.
+# With a clock on, bridge_timeout_ms and prompt_failsafe_ms do not apply.
 # timer = "inactivity"
 
 # AI opponent deck (name from player.db). Use "random" for a random

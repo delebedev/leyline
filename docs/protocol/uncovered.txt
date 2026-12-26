@@ -487,15 +487,9 @@ Teamwork.payment-card-id
 Teamwork.payment-prompt
 Teamwork.tap-affector
 TemporaryPermanent.reissue-deletes-old
-Timers.delay-expiry
-Timers.delay-first
 Timers.forced-answer
 Timers.pip-turn-end
-Timers.server-behaviors
-Timers.set-turn-clock
-Timers.state-message-seat
 Timers.timeout-spend
-Timers.turn-reset
 Timers.used-up-immediate
 Token.keeps-id
 Training.condition-before-commit

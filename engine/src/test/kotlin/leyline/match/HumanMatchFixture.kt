@@ -2,6 +2,7 @@ package leyline.match
 
 import com.google.protobuf.ByteString
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.config.MatchTimers
 import leyline.config.RuntimeMatchConfig
@@ -425,6 +426,20 @@ internal class HumanMatchFixture(
                 message.matchGameRoomStateChangedEvent.gameRoomInfo.finalMatchResult.resultListList
                     .first { it.scope == MatchScope.Game_a146 }
             }
+
+    /**
+     * Runs [action] while nothing new is committed. Takes the locks in the order a message from [seat] does,
+     * so that [action] can send one.
+     */
+    fun <T> whileNothingIsCommitted(
+        seat: Int,
+        action: () -> T,
+    ): T {
+        val session = checkNotNull(registry.getConnection(matchId, SeatId(seat))).session as MatchSession
+        return synchronized(session.connection.sessionLock) {
+            synchronized(bridge.cutCoordinator.feedLock) { action() }
+        }
+    }
 
     /** [seat] leaves; whoever was asked something is asked again or no longer has to answer. */
     fun concede(seat: Int) {
