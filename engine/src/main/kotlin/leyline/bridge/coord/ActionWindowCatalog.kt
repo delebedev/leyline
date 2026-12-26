@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.card.MagicColor
 import leyline.bridge.handoff.ActionResponseKey
 import leyline.bridge.handoff.CastChoices
 import leyline.bridge.handoff.DeferredCastCostPlan
@@ -179,7 +180,7 @@ internal fun selectedManaColor(action: Action): Byte? {
             .filter { it != ManaColor.None_afc9 }
             .distinct()
             .toList()
-    paymentColors.singleOrNull()?.let(WubrgColorMapping::magicMaskForManaColor)?.let { return it }
+    paymentColors.singleOrNull()?.let(::forgeManaColor)?.let { return it }
     return action.manaSelectionsList
         .asSequence()
         .filter { it.instanceId == 0 || it.instanceId == action.instanceId }
@@ -188,5 +189,9 @@ internal fun selectedManaColor(action: Action): Byte? {
         .filter { it != ManaColor.None_afc9 }
         .distinct()
         .singleOrNull()
-        ?.let(WubrgColorMapping::magicMaskForManaColor)
+        ?.let(::forgeManaColor)
 }
+
+/** Forge's color byte for a published mana choice, which may be colorless. */
+private fun forgeManaColor(color: ManaColor): Byte? =
+    if (color == ManaColor.Colorless_afc9) MagicColor.COLORLESS else WubrgColorMapping.magicMaskForManaColor(color)

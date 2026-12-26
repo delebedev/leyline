@@ -1,5 +1,7 @@
 package leyline.session.costs
 
+import forge.card.MagicColor
+import forge.card.mana.ManaAtom
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -111,6 +113,31 @@ class OptionalTriggerPaymentTest :
             castForPayment("Raging Goblin")
                 .payCostsReq.paymentActions.actionsList
                 .map { it.instanceId } shouldBe listOf(human.battlefield.iid("Swamp"))
+        }
+
+        // Flooded Grove makes colorless, so Forge asks the Druid's mana type through its color-or-colorless question.
+        // Unfixed, the question waits out the harness bridge deadline; in a live game nothing ends that wait.
+        for (type in listOf(ManaColor.Blue_afc9, ManaColor.Colorless_afc9)) {
+            session(
+                "a payment tap of Incubation Druid makes the chosen $type without asking again",
+                puzzle = board("Mentor of the Meek;Incubation Druid|Counters:P1P1=3;Flooded Grove", "Memnite"),
+            ) {
+                val druid = human.battlefield.iid("Incubation Druid")
+                val offer =
+                    castForPayment("Memnite")
+                        .payCostsReq.paymentActions.actionsList
+                        .single { it.instanceId == druid }
+                respondToActivateMana(offer, selectedColor = type)
+                passUntilResolved()
+                val made = if (type == ManaColor.Blue_afc9) MagicColor.BLUE else ManaAtom.COLORLESS.toByte()
+                assertSoftly {
+                    tapped() shouldContainExactly listOf("Incubation Druid")
+                    // Three made, one spent on Mentor of the Meek.
+                    human.manaPool.getAmountOfColor(made) shouldBe 2
+                    human.manaPool.totalMana() shouldBe 2
+                    allMessages.none { it.hasSelectNReq() }.shouldBeTrue()
+                }
+            }
         }
 
         session(

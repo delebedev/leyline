@@ -5,6 +5,7 @@ import forge.LobbyPlayer
 import forge.card.ColorSet
 import forge.card.GamePieceType
 import forge.card.ICardFace
+import forge.card.MagicColor
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
 import forge.game.Game
@@ -1254,11 +1255,16 @@ class PlayerController(
             if (sa?.rootAbility !== activation.ability) {
                 return staticChoiceCoordinator.chooseColor(message, sa, colors, askForManaAbility = true)
             }
-            val selectedColor = activation.selectedColor
-            activation.selectedColor = null
-            if (selectedColor != null && colors.orderedColors.any { it.colorMask == selectedColor }) return selectedColor
+            activation.takeColor(colors.orderedColors.map { it.colorMask })?.let { return it }
         }
         return staticChoiceCoordinator.chooseColor(message, sa, colors)
+    }
+
+    /** The published color, on the first color choice only, and only when [offered] holds it. */
+    private fun ManaActivation.takeColor(offered: List<Byte>): Byte? {
+        val color = selectedColor
+        selectedColor = null
+        return color?.takeIf { it in offered }
     }
 
     private fun pregameColor(colors: ColorSet): Byte {
@@ -1268,14 +1274,23 @@ class PlayerController(
     }
 
     /**
-     * PCHuman routes this callback through desktop input. The engine thread blocks on
-     * the match static-choice runtime and receives the selected Forge mana mask.
+     * PCHuman routes this callback through desktop input. A published mana activation answers
+     * for its own source; otherwise the engine thread blocks on the match static-choice runtime
+     * and receives the selected Forge mana mask.
      */
     override fun chooseColorAllowColorless(
         message: String,
         card: Card,
         colors: ColorSet,
-    ): Byte = staticChoiceCoordinator.chooseColorAllowColorless(message, card, colors)
+    ): Byte {
+        // Forge takes this path when the source can also make colorless, as reflected mana can.
+        // Asking while a payment activates the source would never reach the client.
+        manaActivation
+            ?.takeIf { it.ability.hostCard == card }
+            ?.takeColor(colors.orderedColors.map { it.colorMask } + MagicColor.COLORLESS)
+            ?.let { return it }
+        return staticChoiceCoordinator.chooseColorAllowColorless(message, card, colors)
+    }
 
     /**
      * Inherited protection choices silently default through GUI input. The engine thread
