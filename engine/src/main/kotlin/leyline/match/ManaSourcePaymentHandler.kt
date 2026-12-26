@@ -23,16 +23,16 @@ internal class ManaSourcePaymentHandler(
                 .manaSourcePayments
         actions.singleOrNull()?.takeIf { it.actionType == ActionType.ActivateMana }?.let { action ->
             val pending = runtime.current() ?: return HandlerResult.NotHandled
-            return deliverOrWait(
+            val admitted =
                 runtime.activateMana(
                     pending.interactionId,
                     greMsg.gameStateId,
                     action.instanceId,
                     action.abilityGrpId,
                     selectedManaColor(action),
-                ),
-                "mana ability",
-            )
+                )
+            // The horizon wait delivers what the activation publishes: its question, or the payment again.
+            return if (admitted) HandlerResult.Resume else unmatched("mana ability")
         }
         if (actions.none { it.actionType == ActionType.MakePayment || it.actionType == ActionType.Pass }) {
             return HandlerResult.NotHandled
@@ -69,12 +69,14 @@ internal class ManaSourcePaymentHandler(
         receipt: ManaSourcePaymentCommandReceipt?,
         what: String,
     ): HandlerResult {
-        if (receipt == null) {
-            log.warn("Mana-source payment {} did not match the current interaction", what)
-            DevCheck.failOnAutoPass { "Mana-source payment $what did not match the current interaction" }
-            return HandlerResult.Waiting
-        }
+        if (receipt == null) return unmatched(what)
         return if (deliver(receipt)) HandlerResult.Resume else HandlerResult.Waiting
+    }
+
+    private fun unmatched(what: String): HandlerResult {
+        log.warn("Mana-source payment {} did not match the current interaction", what)
+        DevCheck.failOnAutoPass { "Mana-source payment $what did not match the current interaction" }
+        return HandlerResult.Waiting
     }
 
     fun tryHandleCancel(greMsg: ClientToGREMessage): HandlerResult {
