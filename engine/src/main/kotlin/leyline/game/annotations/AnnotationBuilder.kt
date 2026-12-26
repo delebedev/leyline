@@ -1527,6 +1527,23 @@ object AnnotationBuilder {
             .setOptionalAffector(affectorId)
             .build()
 
+    // protocol: MiscContinuousEffect.hand-size-layered, MiscContinuousEffect.persistent
+    fun handLimit(
+        source: InstanceId,
+        seat: SeatId,
+        maximum: Int,
+        effect: EffectId,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(AnnotationType.MiscContinuousEffect)
+            .addType(AnnotationType.LayeredEffect)
+            .setAffectorId(source.value)
+            .addAffectedIds(seat.value)
+            .addDetails(int32Detail(DetailKeys.MAX_HAND_SIZE, maximum))
+            .addDetails(int32Detail(DetailKeys.EFFECT_ID, effect.value))
+            .build()
+
     fun redundantActivation(
         instanceId: InstanceId,
         abilityGrpId: GrpId,

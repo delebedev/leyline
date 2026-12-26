@@ -1160,6 +1160,8 @@ object AnnotationPipeline {
         annotations.addAll(effectTransient)
         val (removalTransient, removalPersistent) = abilityRemovalAnnotations(removalDiff, events, frameIds, resolution)
         annotations.addAll(removalTransient)
+        val handLimits = HandLimitEffects.diff(ctx, persistSnapshot.values)
+        annotations.addAll(handLimits.transient)
 
         // TargetSpec pAnn for each targeted spell/ability on the stack
         val pendingTargetSpecs = ctx.promptFacts.targetSpecs
@@ -1211,12 +1213,12 @@ object AnnotationPipeline {
                 currentActive = persistSnapshot,
                 startPersistentId = startPersistentId,
                 frame = frameContext,
-                effectPersistent = effectPersistent + removalPersistent + earthbend.effectPersistent,
+                effectPersistent = effectPersistent + removalPersistent + handLimits.persistent + earthbend.effectPersistent,
                 effectDiff = storeEffectDiff,
                 destroyedEffectIds =
                     keywordDiff.destroyed.map { it.syntheticId } +
                         grantedAbilityDiff.destroyed.map { it.syntheticId } +
-                        removalDiff.destroyed.map { it.syntheticId },
+                        removalDiff.destroyed.map { it.syntheticId } + handLimits.destroyed,
                 transferPersistent = transferPersistent,
                 mechanicResult = enrichedMechanicResult,
                 combatResult = combatResult,
