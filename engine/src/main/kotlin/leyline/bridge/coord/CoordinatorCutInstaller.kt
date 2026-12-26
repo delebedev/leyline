@@ -237,6 +237,7 @@ internal class CoordinatorCutInstaller(
             hooks.afterInstall?.invoke()
             playbackOwnerSeatId?.let(owner.bridge::acknowledgePlaybackFrame)
             onInstalled?.invoke()
+            clocks?.restate?.forEach(owner.clocks::restate)
             owner.signalDelivery()
         } catch (ex: Exception) {
             if (!installed) {

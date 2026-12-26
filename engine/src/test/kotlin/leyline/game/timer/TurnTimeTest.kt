@@ -174,6 +174,26 @@ class TurnTimeTest :
             turns.added() shouldBe (0 to 0)
         }
 
+        for (step in listOf(Step.FirstStrikeDamage_a2cb, Step.CombatDamage_a2cb)) {
+            test("lethal damage in $step adds time even when the last attacker dies in the same state") {
+                val turns = Turns()
+                turns.state(1, Phase.Combat_a549, Step.DeclareAttack_a2cb, attacking = true)
+                turns.state(1, Phase.Combat_a549, Step.DeclareBlock_a2cb)
+                turns.state(
+                    1,
+                    Phase.Combat_a549,
+                    step,
+                    AnnotationInfo
+                        .newBuilder()
+                        .addType(AnnotationType.DamageDealt_af5a)
+                        .setAffectorId(101)
+                        .build(),
+                    removed = true,
+                )
+                turns.added() shouldBe (22 to 17)
+            }
+        }
+
         test("regular damage alongside both phase rows adds time once and refills at most the missing seconds") {
             for (begin in listOf(false, true)) {
                 val turns = Turns()

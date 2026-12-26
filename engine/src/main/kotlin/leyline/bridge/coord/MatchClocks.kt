@@ -10,7 +10,6 @@ import leyline.game.timer.TurnTime
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
-import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -27,6 +26,8 @@ internal data class ClockReading(
     /** The timers at each state of the cut but the last, by state ID. */
     val atStates: Map<Int, List<SeatTimer>> = emptyMap(),
     val turnClocks: Boolean = false,
+    /** Requests that started a clock between states need a separate reading once the request is committed. */
+    val restate: List<SeatId> = emptyList(),
 )
 
 /**
@@ -56,6 +57,7 @@ internal class MatchClocks(
     private val beforeAnswer = mutableMapOf<SeatId, BeforeAnswer>()
 
     private var turnTime = TurnTime()
+    private var declaringAttackers: SeatId? = null
 
     private var deadline: CompletableFuture<Unit>? = null
 
@@ -80,17 +82,29 @@ internal class MatchClocks(
         if (!ready()) return null
         if (owner.gameOver.committed() != null) return reading()
         val atStates = if (turnClocks) followStates(outputs) else emptyMap()
+        val restate = mutableListOf<SeatId>()
         outputs.forEach { output ->
             val seatId = output.seatId
             val questions = output.batches.flatten().filter { it.asks(seatId) }
             if (owner.bridge.isInteractiveSeat(seatId) && questions.isNotEmpty()) {
                 beforeAnswer -= seatId
-                if (turnClocks) questions.forEach { question -> update(seatId) { countCombat(question, it) } }
+                if (turnClocks) {
+                    if (questions.any { it.hasDeclareAttackersReq() }) declaringAttackers = seatId
+                    questions.forEach { question -> update(seatId) { countCombat(question, it) } }
+                    if (atStates.isEmpty() && seatId !in asked) restate += seatId
+                }
                 requested(seatId)
             }
         }
         // The last state shows the clocks after the question that comes with it.
-        return reading()?.copy(atStates = atStates - setOfNotNull(atStates.keys.maxOrNull()))
+        return reading()?.copy(atStates = atStates - setOfNotNull(atStates.keys.maxOrNull()), restate = restate)
+    }
+
+    /** Forge can reject a submission and ask again before reaching its declaration completion hook. */
+    fun attackersDeclared() {
+        val seat = declaringAttackers ?: return
+        declaringAttackers = null
+        update(seat) { it.extended(TimerType.ActivePlayer, TurnTime.ACTION_SEC) }
     }
 
     private fun followStates(outputs: List<PreparedViewerOutput>): Map<Int, List<SeatTimer>> =
@@ -172,7 +186,6 @@ internal class MatchClocks(
     private fun SeatClock.after(answer: ClientToGREMessage): SeatClock {
         val answered = answered(now())
         return when {
-            answer.type == ClientMessageType.SubmitAttackersReq -> answered.extended(TimerType.ActivePlayer, TurnTime.ACTION_SEC)
             // Done in a mana-source payment is also Pass. The player is still casting.
             turnClocks &&
                 answer.performActionResp.actionsList.any { it.actionType == ActionType.Pass } &&
@@ -245,6 +258,12 @@ internal class MatchClocks(
 
     private fun delayOver(seatId: SeatId) {
         update(seatId) { it.at(now()) }
+        restate(seatId)
+    }
+
+    /** Publish after the request so its response ID remains the prompt horizon. */
+    fun restate(seatId: SeatId) {
+        check(Thread.holdsLock(owner.feedLock))
         val prior = owner.bridge.projectionStateSnapshot()
         val planner = LogicalSequencePlanner(prior.sequence)
         val viewers = owner.viewerRoutes().map { it.viewer.seatId }
@@ -300,6 +319,7 @@ internal class MatchClocks(
     /** Nothing runs out any more. */
     fun stop() {
         asked.clear()
+        declaringAttackers = null
         beforeAnswer.clear()
         watchDeadline()
     }

@@ -54,7 +54,7 @@ internal class TurnTime {
         }
         if (active == 0) return result
         updateAttackers(copies)
-        val firstStrike = info?.step == Step.FirstStrikeDamage_a2cb && annotations.any { AnnotationType.DamageDealt_af5a in it.typeList }
+        val damageStep = info?.step?.takeIf { annotations.any { AnnotationType.DamageDealt_af5a in it.typeList } }
         val steps =
             annotations.filter { AnnotationType.PhaseOrStepModified in it.typeList }.map {
                 it.detailInt(DetailKeys.PHASE) to it.detailInt(DetailKeys.STEP)
@@ -64,7 +64,7 @@ internal class TurnTime {
             if (next != step) {
                 step = next
                 combatCounted.clear()
-                if (happens(next, firstStrike)) result = result.map { entered(next, it, nowMs) }
+                if (happens(next, damageStep)) result = result.map { entered(next, it, nowMs) }
                 if (next == END_COMBAT) attackers.clear()
             }
         }
@@ -99,14 +99,16 @@ internal class TurnTime {
 
     /**
      * The states also name the steps that Forge passes over: all after an attack without attackers, and one for
-     * first strike in every combat.
+     * first strike in every combat. Damage can arrive with the deletion of the last attacker after
+     * state-based actions. Only the state's own step owns that damage, even with several phase rows.
      */
     private fun happens(
         step: Pair<Int, Int>,
-        firstStrike: Boolean,
+        damageStep: Step?,
     ) = when (step) {
-        DECLARE_BLOCK, COMBAT_DAMAGE -> attackers.isNotEmpty()
-        FIRST_STRIKE_DAMAGE -> attackers.isNotEmpty() && firstStrike
+        DECLARE_BLOCK -> attackers.isNotEmpty()
+        COMBAT_DAMAGE -> damageStep == Step.CombatDamage_a2cb || attackers.isNotEmpty()
+        FIRST_STRIKE_DAMAGE -> damageStep == Step.FirstStrikeDamage_a2cb
         else -> true
     }
 

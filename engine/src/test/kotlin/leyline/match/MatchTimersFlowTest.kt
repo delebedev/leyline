@@ -37,29 +37,6 @@ class MatchTimersFlowTest :
             TestCardRegistry.ensureRegistered()
         }
 
-        fun match(
-            timer: MatchTimers,
-            people: Set<Int> = setOf(1, 2),
-            deck: String = "24 Mountain\n18 Raging Goblin\n18 Shock",
-        ) = HumanMatchFixture(deck, deck, people = people, timer = timer)
-
-        /** Two people and a computer. */
-        fun threeSeats(people: Set<Int> = setOf(1, 2)) =
-            HumanMatchFixture(
-                "1 Ghalta, Primal Hunger\n99 Forest",
-                "1 Etali, Primal Storm\n99 Mountain",
-                variant = "commander",
-                moreDecks = listOf("1 Isamaru, Hound of Konda\n99 Plains"),
-                people = people,
-                timer = MatchTimers.Inactivity,
-            )
-
-        /** The running timers [seat] knows when it receives [prompt], with the time they show. */
-        fun HumanMatchFixture.running(
-            seat: Int,
-            prompt: GREToClientMessage,
-        ) = timersAt(seat, prompt).values.filter { it.running }.map { it.timerId to it.elapsedMs }
-
         test("each request runs the timer of the seat it asks, and the answer returns it to zero") {
             match(MatchTimers.Inactivity).use { match ->
                 val time = match.stopTime()
@@ -563,17 +540,36 @@ class MatchTimersFlowTest :
             }
         }
 
-        test("turn clocks: both players are told when the delay ends, while nobody answers") {
+        test("turn clocks: reconnect keeps the deadline, tells both players once and preserves the request") {
             match(MatchTimers.TurnClocks).use { match ->
                 val time = match.stopTime()
                 match.keepAll()
                 val (asked, _) = match.awaitGre { it.hasActionsAvailableReq() }
-                time.addAndGet(2_000)
-                match.bridge.cutCoordinator.clocks
-                    .checkDeadline()
+                val clocks = match.bridge.cutCoordinator.clocks
+
+                fun reconnect(): GREToClientMessage {
+                    match.connect(asked)
+                    return match.awaitGre(asked) { it.hasActionsAvailableReq() }.second
+                }
+                time.addAndGet(1_000)
+                match.running(asked, reconnect()) shouldBe listOf((asked - 1) * 6 + 5 to 1_000)
+                time.addAndGet(999)
+                clocks.checkDeadline()
+                match.greHistory(asked).filter { it.hasTimerStateMessage() }.shouldBeEmpty()
+                time.addAndGet(1)
+                clocks.checkDeadline()
                 val told = List(2) { match.awaitGre { it.hasTimerStateMessage() } }
-                told.map { (viewer, _) -> viewer }.toSet() shouldBe setOf(1, 2)
-                told.map { (_, message) -> message.timerStateMessage.seatId }.toSet() shouldBe setOf(asked)
+                time.addAndGet(1_000)
+                val rebound = reconnect()
+                clocks.checkDeadline()
+                assertSoftly {
+                    told.map { (viewer, _) -> viewer }.toSet() shouldBe setOf(1, 2)
+                    told.map { (_, message) -> message.timerStateMessage.seatId }.toSet() shouldBe setOf(asked)
+                    match.running(asked, rebound) shouldBe listOf((asked - 1) * 6 + 3 to 1_000, (asked - 1) * 6 + 6 to 1_000)
+                    (1..2).map { seat -> match.greHistory(seat).count { it.hasTimerStateMessage() } } shouldBe listOf(1, 1)
+                }
+                match.reply(asked, rebound, performAction { actionType = ActionType.Pass })
+                match.awaitGre { isTableQuestion(it) }.second.msgId shouldBeGreaterThan rebound.msgId
             }
         }
 
@@ -662,6 +658,28 @@ class MatchTimersFlowTest :
             }
         }
     })
+
+private fun match(
+    timer: MatchTimers,
+    people: Set<Int> = setOf(1, 2),
+    deck: String = "24 Mountain\n18 Raging Goblin\n18 Shock",
+) = HumanMatchFixture(deck, deck, people = people, timer = timer)
+
+private fun threeSeats(people: Set<Int> = setOf(1, 2)) =
+    HumanMatchFixture(
+        "1 Ghalta, Primal Hunger\n99 Forest",
+        "1 Etali, Primal Storm\n99 Mountain",
+        variant = "commander",
+        moreDecks = listOf("1 Isamaru, Hound of Konda\n99 Plains"),
+        people = people,
+        timer = MatchTimers.Inactivity,
+    )
+
+/** The running timers [seat] knows when it receives [prompt], with the time they show. */
+private fun HumanMatchFixture.running(
+    seat: Int,
+    prompt: GREToClientMessage,
+) = timersAt(seat, prompt).values.filter { it.running }.map { it.timerId to it.elapsedMs }
 
 /** Stops the match clocks; the returned milliseconds move them. */
 private fun HumanMatchFixture.stopTime(): AtomicLong {

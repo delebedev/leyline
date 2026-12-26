@@ -112,7 +112,10 @@ games of a best-of-three direct challenge both inactivity timers can run.
    chooses the starting player, decides on its hand or puts cards back.
    `Prologue` is one budget for all of these.
 2. **First request of a stretch.** The state that carries the request starts
-   the seat's `Delay`. No turn clock runs yet.
+   the seat's `Delay`. No turn clock runs yet. For a request without a state,
+   such as `AssignDamageReq`, Leyline follows the request with a
+   `TimerStateMessage` for both viewers. The delivery order for a standalone
+   request is unconfirmed.
 3. **The delay runs out.** The server sends `TimerStateMessage`: `Delay`
    stopped at zero, `Inactivity` running, and the turn clock running. The turn
    clock is `ActivePlayer` on the seat's own turn, otherwise

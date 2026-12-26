@@ -473,6 +473,12 @@ grouped by family, then by entity.
   - Leyline: the turn clocks run and are shown, but running out has no effect.
     `pipCount` and `timeoutCount` stay zero and no `TimeoutMessage` is sent.
   - Owner: `SeatClock`, `MatchClocks`
+- **`compat`** — [Timers.delay-first](stream/timers.md#Timers.delay-first), requests without a state, with `engine.timer = "turn_clocks"`
+  - Contract: a fresh stretch starts with `Delay`. The message order for a
+    request without a state is unconfirmed.
+  - Leyline: follows the request with a `TimerStateMessage` for all viewers
+    when the request starts a clock between states.
+  - Owner: `MatchClocks`
 - **`diverges`** — [Timers.delay-first](stream/timers.md#Timers.delay-first), the computer, with `engine.timer = "turn_clocks"`
   - Contract: every seat that has to decide uses its own turn clock.
   - Leyline: a computer seat has the six timers, but none of them runs.
