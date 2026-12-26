@@ -102,8 +102,8 @@ class MdfcActionTest :
                     addCard("Silundi Vision", human, ZoneType.Hand)
                 }
             val human = game.humanPlayer
-            val esika = human.getZone(ZoneType.Hand).cards.first { it.name == "Esika, God of the Tree" }
-            val silundi = human.getZone(ZoneType.Hand).cards.first { it.name == "Silundi Vision" }
+            val esika = human.hand.card("Esika, God of the Tree")
+            val silundi = human.hand.card("Silundi Vision")
 
             val castable = getAllCastableAbilities(esika, human)
             val backSpell = castable.firstOrNull { it.cardStateName == CardStateName.Backside && it.isSpell && !it.isLandAbility }

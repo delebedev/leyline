@@ -43,7 +43,7 @@ class SneakActionTest :
                     addCard("Splinter's Technique", human, ZoneType.Hand)
                 }
             val human = game.humanPlayer
-            val card = human.getZone(ZoneType.Hand).cards.first { it.name == "Splinter's Technique" }
+            val card = human.hand.card("Splinter's Technique")
 
             val sneakSa =
                 getAllCastableAbilities(card, human)
