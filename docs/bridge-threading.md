@@ -186,6 +186,16 @@ prompt policy, not permission to continue after failed publication.
 A synchronous default path publishes no window and therefore emits no signal.
 Priority `Skip` likewise closes no journal and allocates no protocol state.
 
+## A response whose Forge code can ask
+
+A session thread never waits for a command's reply while the game thread runs
+Forge code that can ask the player something: the question is delivered under the
+`sessionLock` that the waiting thread holds. Activating a mana source during a
+cost payment is such a command. It is admitted and returns at once; the session
+then waits for the next horizon, which is the question or the payment published
+again. Until then the command stays in flight, so the payment accepts no other
+response.
+
 ## Delivery limits
 
 Projection and delivery have separate timelines:
