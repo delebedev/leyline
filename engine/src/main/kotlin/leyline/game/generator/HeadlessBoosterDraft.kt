@@ -13,18 +13,26 @@ import forge.item.generation.UnOpenedProduct
  * BoosterDraft variant that constructs without going through Forge's GUI-coupled
  * `createDraft(...)` factories (which call `SGuiChoose` for set/block selection).
  *
- * Builds three identical packs from the booster template registered for [setCode]
- * and retains that set's edition for bot basic-land selection.
+ * Builds a pod using one booster template per round in [packSets] order.
  */
 class HeadlessBoosterDraft(
-    private val setCode: String,
+    private val packSets: List<String>,
 ) : BoosterDraft(LimitedPoolType.Full, POD_SIZE) {
+    constructor(setCode: String) : this(List(PACK_COUNT) { setCode })
+
     init {
-        val booster =
-            StaticData.instance().getBoosters().get(setCode)
-                ?: error("No booster template for set: $setCode")
-        val supplier = UnOpenedProduct(booster)
-        repeat(PACK_COUNT) { product.add(supplier) }
+        require(packSets.size == PACK_COUNT) { "A draft needs $PACK_COUNT booster rounds" }
+        val suppliers = mutableMapOf<String, UnOpenedProduct>()
+        for (code in packSets) {
+            val supplier =
+                suppliers.getOrPut(code) {
+                    val booster =
+                        StaticData.instance().getBoosters().get(code)
+                            ?: error("No booster template for set: $code")
+                    UnOpenedProduct(booster)
+                }
+            product.add(supplier)
+        }
         initializeBoosters()
     }
 
@@ -32,7 +40,7 @@ class HeadlessBoosterDraft(
     fun currentPackPaperCards(): List<PaperCard> = nextChoice()?.toFlatList() ?: emptyList()
 
     // Every pod supplies its own basic-land edition to deck construction.
-    override fun getComputerDecks(): Array<Deck> = opposingPlayers.map { (it as LimitedPlayerAI).buildDeck(setCode) }.toTypedArray()
+    override fun getComputerDecks(): Array<Deck> = opposingPlayers.map { (it as LimitedPlayerAI).buildDeck(packSets.first()) }.toTypedArray()
 
     /** Final 7 bot decks (seat 1..7). Computer-built once at draft completion. */
     fun computerDeckMains(): List<Deck> = getComputerDecks().toList()
