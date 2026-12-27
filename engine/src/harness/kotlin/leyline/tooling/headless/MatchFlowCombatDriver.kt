@@ -65,8 +65,14 @@ internal class MatchFlowCombatDriver(
     }
 
     fun declareNoAttackers(completeWhen: () -> Boolean = { false }) {
-        val selected = messagesSince(0).lastOrNull { it.hasDeclareAttackersReq() }?.declareAttackersReq?.attackersList
-            .orEmpty().filter { it.hasSelectedDamageRecipient() }.map { it.attackerInstanceId }
+        val selected =
+            messagesSince(0)
+                .lastOrNull { it.hasDeclareAttackersReq() }
+                ?.declareAttackersReq
+                ?.attackersList
+                .orEmpty()
+                .filter { it.hasSelectedDamageRecipient() }
+                .map { it.attackerInstanceId }
         if (selected.isNotEmpty()) deselectAttackers(selected)
         declareAttackers(emptyList(), completeWhen)
     }

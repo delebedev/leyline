@@ -4,6 +4,8 @@ import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.SeatId
+import leyline.copilot.CopilotProposalService
 import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.SessionTest
 import leyline.testkit.battlefield
@@ -91,6 +93,10 @@ class AttackManaTaxTest :
                     forestCards.count { it.isTapped } shouldBe total
                     human.hasTappedLandForManaThisTurn() shouldBe true
                 } else {
+                    val paymentPrompt = allMessages.last { it.hasPayCostsReq() }
+                    val proposal = CopilotProposalService(bridge, SeatId(1)).propose(paymentPrompt)
+                    proposal.intent shouldBe "unrealizable"
+                    proposal.reason?.contains("No attack payment plan was offered") shouldBe true
                     respondToPaymentDone()
                     forestCards.count { it.isTapped } shouldBe 0
                     game().phaseHandler.combat.attackers.isEmpty() shouldBe true
