@@ -3,7 +3,6 @@ package leyline.bridge.forge
 import com.google.common.collect.ListMultimap
 import forge.LobbyPlayer
 import forge.card.ColorSet
-import forge.card.GamePieceType
 import forge.card.ICardFace
 import forge.card.MagicColor
 import forge.card.mana.ManaCost
@@ -354,9 +353,7 @@ class PlayerController(
         setGui(
             ClientGuiGame(
                 bridge,
-                currentStackSourceId = {
-                    targeting?.stackAbility?.let(::targetingSourceCardId)
-                },
+                currentStackSourceId = { targeting?.stackAbility?.hostCard?.id },
                 stackTargetingActive = { targeting?.stackAbility != null },
                 currentStackTargetingAbility = { targeting?.stackAbility },
                 currentStackTargetIndex = {
@@ -1658,11 +1655,6 @@ class PlayerController(
             isTrigger = stackEntry.isTrigger,
             abilityIdentity = bridge.resolveAbilityIdentity(ability),
         )
-    }
-
-    private fun targetingSourceCardId(ability: SpellAbility): Int? {
-        val host = ability.hostCard ?: return null
-        return if (ability.isSpell && host.gamePieceType == GamePieceType.COPIED_SPELL) host.copiedPermanent?.id ?: host.id else host.id
     }
 
     override fun chooseNewTargetsFor(

@@ -1795,8 +1795,12 @@ that is not free. An unanswered request declines every optional cost.
 #### SelectTargetsReq
 
 `PlayerController.withTargeting` keeps the current ability available to
-Forge callbacks until the choice returns. When a copy changes targets,
-`chooseNewTargetsFor` also holds the original division so a retained
+Forge callbacks until the choice returns. For a spell copy targeting the stack,
+the callback names the copy's host card ([SelectTargetsReq.copy-source](prompts/SelectTargetsReq.md#SelectTargetsReq.copy-source)).
+`TargetingWindowCapture` can then stage the copy before Forge admits it,
+so the request and submission name the same stack object.
+
+When a copy changes targets, `chooseNewTargetsFor` holds the original division so a retained
 target keeps its share without a second allocation prompt. When the carried
 amounts left for the new targets differ, each new target but the last is asked
 which amount it takes through a `SelectNReq` over the amounts, the choice
