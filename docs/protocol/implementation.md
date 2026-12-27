@@ -2100,8 +2100,10 @@ Accepted, not decisions Leyline makes for the player:
 #### DynamicAbility
 
 For granted flashback, `DynamicAbilities` names the live Forge keyword on
-each graveyard recipient. The generated definition and `AddAbility` retire
-with the grant. A selected cast retains its ID through targeting and payment.
+each graveyard recipient. On a split card, each half has its own generated
+definition and Forge cost, and the `Cast` offer uses that half's `grpId`.
+The generated definitions and `AddAbility` rows retire with the grant.
+A selected cast retains its ID through targeting and payment.
 Leyline offers printed and granted flashback separately when both apply
 (`GrantedFlashbackTest`). The native client's presentation of both choices
 is an open point.

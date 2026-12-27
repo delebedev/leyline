@@ -19,7 +19,10 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 private fun puzzle(
     islands: Int,
-    grant: String = "Snapcaster Mage",
+    grant: String? = "Snapcaster Mage",
+    permanent: String? = null,
+    graveyard: String = "Think Twice;Unsummon",
+    otherLands: List<String> = emptyList(),
 ) = """
     [metadata]
     Name:Graveyard grants
@@ -32,10 +35,10 @@ private fun puzzle(
     ActivePhase=Main1
     HumanLife=20
     AILife=20
-    humanhand=$grant;Ornithopter
-    humangraveyard=Think Twice;Unsummon
+    humanhand=${listOfNotNull(grant, "Ornithopter").joinToString(";")}
+    humangraveyard=$graveyard
     aibattlefield=Grizzly Bears
-    humanbattlefield=${List(islands) { "Island" }.joinToString(";")}${if (grant == "Past in Flames") ";Mountain" else ""}
+    humanbattlefield=${(List(islands) { "Island" } + otherLands + listOfNotNull(permanent)).joinToString(";")}
     humanlibrary=Plains;Plains;Plains;Plains
     ailibrary=Forest;Forest;Forest;Forest
     """.trimIndent()
@@ -46,11 +49,11 @@ private fun MatchFlowHarness.snapcaster(): Int {
     passUntil(maxPasses = 6) { allMessages.last().hasSelectTargetsReq() } shouldBe true
     selectTargets(listOf(iid))
     passUntilResolved()
-    tappedIslands() shouldBe 2
+    tappedLands() shouldBe 2
     return iid
 }
 
-private fun MatchFlowHarness.tappedIslands() = human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped }
+private fun MatchFlowHarness.tappedLands() = human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped }
 
 private fun MatchFlowHarness.offers() = allMessages.single { it.msgId == latestPromptMsgId() }.actionsAvailableReq
 
@@ -79,7 +82,7 @@ private fun MatchFlowHarness.grant(
 ): Int {
     val frames = allMessages.gameStateMessages()
     val rows = frames.flatMap { it.persistentAnnotationsList }.filter { it.affectedIdsList == listOf(iid) }
-    val dynamic = rows.first { AnnotationType.DynamicAbility in it.typeList }
+    val dynamic = rows.first { AnnotationType.DynamicAbility in it.typeList && it.detailString("cost") == cost }
     val id = dynamic.detailInt("grpid")
     val add = rows.first { AnnotationType.AddAbility_af5a in it.typeList && it.detailInt("grpid") == id }
     val card = frames.flatMap { it.gameObjectsList }.last { it.instanceId == iid }
@@ -142,7 +145,7 @@ class GrantedFlashbackTest :
                     marker.detailInt("type") shouldBe 13
                     marker.detailInt("alternateCostGrpId") shouldBe selected
                     marker.detailInt("castAbilityGrpId") shouldBe selected
-                    tappedIslands() shouldBe 2 + spend
+                    tappedLands() shouldBe 2 + spend
                     human.getCardsIn(ZoneType.Hand).size shouldBe 2
                     human.exile.iid("Think Twice") shouldNotBe iid
                 }
@@ -166,9 +169,81 @@ class GrantedFlashbackTest :
             human.exile.iid("Think Twice") shouldNotBe iid
         }
 
-        session("Past in Flames gives each graveyard card its own cost and identity", puzzle = puzzle(8, "Past in Flames")) {
+        val lier = "Lier, Disciple of the Drowned"
+        for (face in listOf("Alive", "Well")) {
+            session(
+                "Lier can flash back $face but not fuse Alive // Well from the graveyard",
+                puzzle =
+                    puzzle(
+                        0,
+                        grant = null,
+                        permanent = lier,
+                        graveyard = "Alive // Well",
+                        otherLands = List(4) { "Forest" } + "Plains",
+                    ),
+            ) {
+                val iid = human.graveyard.iid("Alive // Well")
+                val casts = offers().actionsList.filter { it.actionType == ActionType.Cast && it.instanceId == iid }
+                val byFace = casts.associateBy { bridge.cardRepository.findNameByGrpId(it.grpId) }
+                byFace.mapValues { (_, action) -> action.manaCostList.sumOf { it.count } } shouldBe mapOf("Alive" to 4, "Well" to 1)
+                casts.size shouldBe 2
+                val source = human.battlefield.iid(lier)
+                val alive = grant(iid, "{o3oG}", source)
+                val well = grant(iid, "{oW}", source)
+                assertSoftly {
+                    alive shouldNotBe well
+                    byFace.getValue("Alive").alternativeGrpId shouldBe alive
+                    byFace.getValue("Well").alternativeGrpId shouldBe well
+                }
+
+                val selected = byFace.getValue(face)
+                val start = messageSnapshot()
+                submitAction(selected.reply())
+                passUntilResolved()
+                val marker =
+                    messagesSince(start)
+                        .gameStateMessages()
+                        .flatMap { it.persistentAnnotationsList }
+                        .first { AnnotationType.CastingTimeOption in it.typeList }
+                assertSoftly {
+                    marker.detailInt("alternateCostGrpId") shouldBe selected.alternativeGrpId
+                    human.getCardsIn(ZoneType.Battlefield).count { it.isToken } shouldBe if (face == "Alive") 1 else 0
+                    human.life shouldBe if (face == "Alive") 20 else 22
+                    tappedLands() shouldBe if (face == "Alive") 4 else 1
+                    human.exile.iid("Alive // Well") shouldNotBe iid
+                }
+            }
+        }
+
+        session("Lier's static flashback lets two Islands cast Think Twice", puzzle = puzzle(2, grant = null, permanent = lier)) {
+            val iid = human.graveyard.iid("Think Twice")
+            val source = human.battlefield.iid(lier)
+            val actions = offers()
+            val active = actions.actionsList.single { it.actionType == ActionType.Cast && it.instanceId == iid }
+            val inactive = actions.inactiveActionsList.single { it.actionType == ActionType.Cast && it.instanceId == iid }
+            assertSoftly {
+                active.manaCostList.sumOf { it.count } shouldBe 2
+                inactive.manaCostList.sumOf { it.count } shouldBe 3
+                active.alternativeGrpId shouldNotBe inactive.alternativeGrpId
+                active.alternativeGrpId shouldBe grant(iid, "{o1oU}", source)
+            }
+            val cardsInHand = human.getCardsIn(ZoneType.Hand).size
+            submitAction(active.reply())
+            passUntilResolved()
+            assertSoftly {
+                tappedLands() shouldBe 2
+                human.getCardsIn(ZoneType.Hand).size shouldBe cardsInHand + 1
+                human.exile.iid("Think Twice") shouldNotBe iid
+            }
+        }
+
+        session(
+            "Past in Flames gives each graveyard card its own cost and identity",
+            puzzle = puzzle(8, "Past in Flames", otherLands = listOf("Mountain")),
+        ) {
             castSpellByName("Past in Flames") shouldBe true
             passUntilResolved()
+            val tapped = tappedLands()
             val think = human.graveyard.iid("Think Twice")
             val bounce = human.graveyard.iid("Unsummon")
             val first = grant(think, "{o1oU}")
@@ -178,12 +253,18 @@ class GrantedFlashbackTest :
                 offers().actionsList.single { it.instanceId == iid && it.alternativeGrpId == id }.abilityGrpId shouldBe id
             }
             val start = messageSnapshot()
-            submitAction(offers().actionsList.single { it.instanceId == bounce }.reply())
+            val unsummon = offers().actionsList.single { it.instanceId == bounce }
+            unsummon.manaCostList.sumOf { it.count } shouldBe 1
+            submitAction(unsummon.reply())
             val targeting = messagesSince(start).gameStateMessages().flatMap { it.persistentAnnotationsList }
             targeting.first { AnnotationType.CastingTimeOption in it.typeList }.detailInt("alternateCostGrpId") shouldBe second
             selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
             passUntilResolved()
-            human.exile.iid("Unsummon") shouldNotBe bounce
-            offers().actionsList.single { it.alternativeGrpId == first }.instanceId shouldBe think
+            assertSoftly {
+                tappedLands() shouldBe tapped + 1
+                ai.hand.card("Grizzly Bears").name shouldBe "Grizzly Bears"
+                human.exile.iid("Unsummon") shouldNotBe bounce
+                offers().actionsList.single { it.alternativeGrpId == first }.instanceId shouldBe think
+            }
         }
     })
