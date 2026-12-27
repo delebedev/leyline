@@ -142,7 +142,13 @@ private fun chooseExecutionIdentity(
     offers: List<Pair<Long, GameActionBridge.ActionOffer>>,
     response: Action,
 ): Pair<Long, GameActionBridge.ActionOffer>? {
-    val identities = offers.distinctBy { it.second.executionIdentity() }
+    val eligible =
+        if (response.actionType == ActionType.Activate_add3 && response.uniqueAbilityId != 0) {
+            offers.filter { it.second.action.uniqueAbilityId == response.uniqueAbilityId }
+        } else {
+            offers
+        }
+    val identities = eligible.distinctBy { it.second.executionIdentity() }
     val exact = identities.filter { it.second.action == response }
     if (exact.size == 1) return exact.single()
     if (identities.size == 1) return identities.first()
