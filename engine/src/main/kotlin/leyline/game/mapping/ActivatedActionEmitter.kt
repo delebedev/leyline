@@ -214,10 +214,12 @@ internal object ActivatedActionEmitter {
                     .setInstanceId(instanceId)
                     .setGrpId(grpId)
                     .setFacetId(instanceId)
-                    .setIsBatchable(isBatchable(card, sa, predictsMana = colors.isNotEmpty()))
             if (abilityGrpId != 0) actionBuilder.setAbilityGrpId(abilityGrpId)
             identity.uniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
             sa.perTurnActivationLimit()?.takeIf { it > 0 }?.let(actionBuilder::setMaxActivations)
+            actionBuilder.addManaActivationFee(sa)
+            // Only a battlefield activation whose output is known and whose adjusted fee is empty can be batched.
+            actionBuilder.isBatchable = actionBuilder.manaCostCount == 0 && colors.isNotEmpty() && card.isInZone(ZoneType.Battlefield)
 
             val fixedMana = if (colors.isEmpty()) emptyList() else fixedManaProduced(sa)
             if (fixedMana.size > 1) {
@@ -349,27 +351,15 @@ internal object ActivatedActionEmitter {
                 if (abilityGrpId != 0) setAbilityGrpId(abilityGrpId)
                 identity.uniqueAbilityId?.let(::setUniqueAbilityId)
             }
-        sa.payCosts
-            ?.totalMana
-            ?.takeIf { !it.isNoCost }
-            ?.let { ActionManaCosts.addManaCostFromForge(it, actionBuilder, abilityGrpId) }
+        actionBuilder.addManaActivationFee(sa)
         onInactive(sa)
         return actionBuilder.build()
     }
 
-    /**
-     * A mana ability is batchable when its mana can be predicted, unless its cost includes mana
-     * (protocol: Activate_Mana, Offer), or its source is not on the battlefield, such as a card
-     * that exiles itself from a hand or graveyard. Tap, sacrifice and life costs stay batchable.
-     */
-    private fun isBatchable(
-        card: Card,
-        sa: SpellAbility,
-        predictsMana: Boolean,
-    ): Boolean {
-        val manaCost = sa.payCosts?.totalMana
-        val costsMana = manaCost != null && !manaCost.isNoCost && !manaCost.isZero
-        return predictsMana && !costsMana && card.isInZone(ZoneType.Battlefield)
+    private fun Action.Builder.addManaActivationFee(sa: SpellAbility) {
+        val player = sa.activatingPlayer ?: sa.hostCard.controller
+        val fee = ActionManaCosts.computeEffectiveCost(sa, player) ?: return
+        ActionManaCosts.addManaCostFromForge(fee, this, abilityGrpId)
     }
 
     /** A granted mana ability is never the recipient's basic-land ability, whatever subtypes the recipient has. */
