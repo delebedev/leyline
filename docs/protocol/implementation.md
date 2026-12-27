@@ -2563,6 +2563,14 @@ is an open point.
 
 #### Discover
 
+Leyline keeps the random order of a multi-card [residue](mechanics/Discover.md#Discover.residue)
+private (CR 401.2, CR 701.57a). This is a local projection choice. `ZoneMoveLedger`
+identifies the random return by Forge ability and destination. `ZoneTransferDetector`
+retires the exile IDs in sorted order. `TransferAnnotations` emits each `Put`
+without pairing a source with a library position, and `LinkedFaceCompanionProjector`
+requires a visible library parent. The rest of the library keeps its IDs.
+A singleton return keeps the ordinary identity handoff.
+
 - **`diverges`** — [Declined lifecycle](mechanics/Discover.md#declined-lifecycle)
   - Contract: a declined card moves Exile to Hand with `category` `Put`.
   - Leyline: tags that transfer `Return`.

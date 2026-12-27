@@ -5,6 +5,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.bridge.types.SeatId
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
@@ -295,6 +296,74 @@ class CascadeDiscoverProjectionTest :
             }
         }
 
+        // protocol: Discover.residue, Adventure.remap, ZoneTransfer.library-put
+        for ((residue, accept) in listOf("Forest;Island;Plains" to true, "Forest;Virtue of Persistence;Island" to false)) {
+            session(
+                "Discover returns $residue without disclosing the bottom order to either player",
+                puzzle =
+                    DISCOVER_PUZZLE
+                        .replace("humanlibrary=Forest;", "humanlibrary=$residue;")
+                        .replace("humanbattlefield=", "humanbattlefield=Glarb, Calamity's Augur;"),
+            ) {
+                val other = SeatId(2)
+                bridge.cutCoordinator.registerViewer(other)
+                holdNextOptionalAction()
+                castSpellByName("Geological Appraiser") shouldBe true
+                val offer = allMessages.last { it.prompt.promptId == PromptIds.FREE_CAST_FROM_REVEAL }.actionsAvailableReq
+                val old = offer.inactiveActionsList.map { it.instanceId }.toSet()
+                old.size shouldBe 3
+                val before =
+                    listOf(
+                        allMessages.gameStateMessages(),
+                        bridge.cutCoordinator
+                            .drain(other)
+                            .flatten()
+                            .gameStateMessages(),
+                    )
+                val cut = messageSnapshot()
+                respondToOptionalAction(accept)
+                val after =
+                    listOf(
+                        messagesSince(cut).gameStateMessages(),
+                        bridge.cutCoordinator
+                            .drain(other)
+                            .flatten()
+                            .gameStateMessages(),
+                    )
+                for ((index, frames) in before.zip(after).withIndex()) {
+                    val (shown, returned) = frames
+                    val public = shown.flatMap { it.gameObjectsList }.filter { it.zoneId == ZoneIds.EXILE }
+                    public.map { it.instanceId }.toSet().containsAll(old) shouldBe true
+                    if (!accept) public.any { it.type == GameObjectType.Adventure_a4aa && it.parentId in old } shouldBe true
+                    val prefix = shown.flatMap { it.zonesList }.last { it.zoneId == ZoneIds.P1_LIBRARY }.objectInstanceIdsList
+                    shown.flatMap { it.gameObjectsList }.any { it.instanceId == prefix.first() && it.grpId != 0 } shouldBe (index == 0)
+                    val zones = returned.flatMap { it.zonesList }
+                    val library = zones.first { it.zoneId == ZoneIds.P1_LIBRARY }.objectInstanceIdsList
+                    val bottom = library.drop(prefix.size)
+                    val rows = returned.flatMap { it.annotationsList }
+                    val moves = rows.filter { AnnotationType.ZoneTransfer_af5a in it.typeList && it.detailInt("zone_src") == ZoneIds.EXILE }
+                    val puts = moves.filter { it.detailInt("zone_dest") == ZoneIds.P1_LIBRARY }
+                    assertSoftly {
+                        library.take(prefix.size) shouldBe prefix
+                        bottom.size shouldBe 3
+                        bottom.none { it in old } shouldBe true
+                        rows.none { AnnotationType.Shuffle in it.typeList } shouldBe true
+                        puts.map { it.affectedIdsList.single() } shouldBe bottom
+                        val source = offer.actionsList.single { it.actionType == ActionType.Cast }.sourceId
+                        puts.all { it.detailString("category") == "Put" && it.affectorId == source } shouldBe true
+                        moves.single { it !in puts }.detailInt("zone_dest") shouldBe if (accept) ZoneIds.STACK else ZoneIds.P1_HAND
+                        rows.filter { AnnotationType.ObjectIdChanged in it.typeList }.none {
+                            it.detailInt("orig_id") in old || it.detailInt("new_id") in bottom
+                        } shouldBe true
+                        val retirements = zones.filter { it.zoneId == ZoneIds.LIMBO }.map { it.objectInstanceIdsList.filter(old::contains) }
+                        retirements.last() shouldBe old.sorted()
+                        retirements.all { it == it.sorted() } shouldBe true
+                        returned.flatMap { it.gameObjectsList }.none { it.instanceId in bottom || it.parentId in bottom } shouldBe true
+                    }
+                }
+            }
+        }
+
         // protocol: Discover.window, Discover.offer, Discover.inactive-reveals
         session(
             "Discover accepted free cast carries its per-card ability identity",
@@ -355,6 +424,17 @@ class CascadeDiscoverProjectionTest :
             val beforeCast = messageSnapshot()
             respondToOptionalAction(accept = true)
             val castStates = messagesSince(beforeCast).gameStateMessages()
+            val bottom =
+                castStates
+                    .flatMap { it.zonesList }
+                    .first { it.zoneId == ZoneIds.P1_LIBRARY }
+                    .objectInstanceIdsList
+                    .last()
+            castStates.flatMap { it.annotationsList }.any {
+                AnnotationType.ObjectIdChanged in it.typeList &&
+                    it.detailInt("orig_id") == skippedCard.instanceId &&
+                    it.detailInt("new_id") == bottom
+            } shouldBe true
             val castingTimeOption =
                 castStates
                     .flatMap { it.persistentAnnotationsList }

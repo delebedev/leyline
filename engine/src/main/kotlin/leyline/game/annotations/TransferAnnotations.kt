@@ -126,7 +126,7 @@ object TransferAnnotations {
                 TransferCategory.SbaLegendRule, TransferCategory.SbaUnattachedAura,
                 TransferCategory.ZoneTransfer,
                 -> {
-                    if (origId != newId) {
+                    if (origId != newId && !transfer.randomizedReturn) {
                         annotations.add(AnnotationBuilder.objectIdChanged(origId, newId, affectorId))
                     }
                     if (category == TransferCategory.Return &&

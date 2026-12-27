@@ -56,6 +56,7 @@ data class AppliedTransfer(
     val openingHandAbilityGrpId: Int = 0,
     val openingHandSeatId: Int = 0,
     internal val moveOrder: Int? = null,
+    internal val randomizedReturn: Boolean = false,
 )
 
 /** A triggered or activated ability that just appeared on the stack (no previousZone entry).
@@ -566,8 +567,17 @@ object ZoneTransferDetector {
             } else {
                 withChainAffectors(moveOrdered, chainIntents, events, context)
             }
+        val randomized = ZoneMoveLedger.randomizedReturns(context.zoneMoves)
+        val projectedTransfers =
+            if (randomized.isEmpty()) {
+                orderedTransfers
+            } else {
+                val retired = orderedTransfers.filter { it.moveOrder in randomized }.mapTo(mutableSetOf()) { it.origId }
+                projection.unpairRetirements(retired)
+                orderedTransfers.map { if (it.origId in retired) it.copy(randomizedReturn = true) else it }
+            }
         return TransferResult(
-            orderedTransfers,
+            projectedTransfers,
             patchedObjects,
             patchedZones,
             projection.lifecycle(),
