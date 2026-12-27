@@ -125,6 +125,37 @@ class SplitGrantedPaymentTest :
                 }
             }
         }
+
+        for (source in listOf(null, "Access Maze", HALLS)) {
+            session(
+                "Fuse pays only the ${source ?: "printed"} cost with Access Maze and Dream Halls",
+                puzzle = board("$MAZE;$HALLS", discard = "$RED;$WHITE;Lightning Helix"),
+                fullControl = true,
+            ) {
+                val maze = grantRow("Access Maze")
+                val halls = grantRow(HALLS)
+                faces.forEach { checkPrices(it, listOf(0, maze, halls)) }
+                val fuse = faces.last()
+                val chosen = source?.let { grantRow(it) } ?: 0
+                castSplit(faceOffers(fuse).single { it.alternativeGrpId == chosen }, fuse) {
+                    if (chosen == halls) {
+                        payDiscard(fuse.discards + "Lightning Helix")
+                    } else {
+                        val prompt = allMessages.lastOrNull { bridge.responseAcceptance.hasOutstandingPrompt(it.msgId) }
+                        (prompt?.hasSelectNReq() == true || prompt?.hasPayCostsReq() == true) shouldBe false
+                    }
+                }
+                val following = casts("Lightning Helix").map { it.alternativeGrpId }
+                assertSoftly {
+                    human.life shouldBe if (chosen == maze) 17 else 20
+                    spentMana() shouldBe if (chosen == 0) fuse.price else 0
+                    human.getCardsIn(ZoneType.Graveyard).map { it.name }.filter { it != SPLIT } shouldBe
+                        if (chosen == halls) listOf(RED) else emptyList()
+                    (maze in following) shouldBe (chosen != maze)
+                    (halls in following) shouldBe true
+                }
+            }
+        }
     })
 
 private data class SplitFace(
