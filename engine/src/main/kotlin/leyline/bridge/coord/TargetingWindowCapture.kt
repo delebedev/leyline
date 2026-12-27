@@ -122,6 +122,12 @@ internal class TargetingWindowCapture(
             ?.name
             ?.let(KeywordAbilityIds::fromForgeAltCostName)
             ?.let { keywordId ->
+                if (keywordId == KeywordAbilityIds.FLASHBACK) {
+                    owner.bridge
+                        .promptBridge(runtimeSeat)
+                        .journal.activeCast.flashbackGrpId
+                        ?.let { return it }
+                }
                 val ownRow = { owner.bridge.cardRepository.findKeywordAbilityGrpId(sourceGrpId, keywordId) }
                 CastRails
                     .lookupGrantableKeywordRow(

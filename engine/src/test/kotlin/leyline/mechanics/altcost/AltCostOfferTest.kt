@@ -292,7 +292,7 @@ class AltCostOfferTest :
                             flashbackOffer!!.grpId shouldBe sourceGrpId
                             flashbackOffer.facetId shouldBe sourceIid
                             flashbackOffer.alternativeGrpId shouldBe keywordAbilityGrpId
-                            flashbackOffer.abilityGrpId shouldBe 0
+                            flashbackOffer.abilityGrpId shouldBe keywordAbilityGrpId
                             flashbackOffer.alternativeSourceZcid shouldBe sourceIid
                             flashbackOffer should haveManaCost(generic = 2, blue = 1)
                         }

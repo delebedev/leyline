@@ -41,7 +41,7 @@ class RetraceLifecycleTest :
         ) {
             val wavesGrpId = bridge.cardRepository.findGrpIdByName("Waves of Aggression")!!
             val retraceAbilityGrpId = bridge.cardRepository.findKeywordAbilityGrpId(wavesGrpId, KeywordAbilityIds.RETRACE)!!
-            val waves = human.getZone(ZoneType.Graveyard).cards.first { it.name == "Waves of Aggression" }
+            val waves = human.graveyard.card("Waves of Aggression")
 
             getAllCastableAbilities(waves, human)
                 .firstOrNull { it.isOptionalCostPaid(OptionalCost.Retrace) }

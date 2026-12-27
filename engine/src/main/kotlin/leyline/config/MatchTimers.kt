@@ -13,4 +13,8 @@ enum class MatchTimers {
     /** One 1020-second inactivity clock per seat, as in a bot match or a direct challenge. */
     @SerialName("inactivity")
     Inactivity,
+
+    /** A clock per turn for each seat, as in a ranked or play queue. Running out has no effect yet. */
+    @SerialName("turn_clocks")
+    TurnClocks,
 }

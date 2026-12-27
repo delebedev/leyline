@@ -23,6 +23,26 @@ class FuseActionTest :
 
         fun Action.costByColor() = manaCostList.associate { it.colorList.single() to it.count }
 
+        for (target in listOf(true, false)) {
+            test("Dead and Gone under Omniscience require a legal target for either cost (target present: $target)") {
+                val board =
+                    startWithBoard { _, human, ai ->
+                        addCard("Omniscience", human)
+                        repeat(3) { addCard("Mountain", human) }
+                        if (target) addCard("Grizzly Bears", ai)
+                        addCard("Dead // Gone", human, ZoneType.Hand)
+                    }
+                val iid = board.human.hand.iid("Dead // Gone")
+                val casts = board.actions().actionsList.filter { it.actionType == ActionType.Cast && it.instanceId == iid }
+                val costs = casts.map { board.bridge.cardRepository.findNameByGrpId(it.grpId) to it.manaCostList.sumOf { m -> m.count } }
+                if (target) {
+                    costs shouldContainExactlyInAnyOrder listOf("Dead" to 1, "Dead" to 0, "Gone" to 3, "Gone" to 0)
+                } else {
+                    costs.shouldBeEmpty()
+                }
+            }
+        }
+
         test("a fused split card offers each half and the fused cast, and Forge's plays are all offered") {
             val board =
                 startWithBoard { _, human, _ ->

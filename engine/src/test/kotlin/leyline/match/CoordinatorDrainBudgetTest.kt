@@ -5,6 +5,7 @@ import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
+import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.longs.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
@@ -95,31 +96,47 @@ class CoordinatorDrainBudgetTest :
             val bridge = board.bridge
             bridge.cutCoordinator.registerViewer(SeatId(1))
             bridge.priorityWaitMs = 200
+            val actions = bridge.actionBridge(SeatId(1))
+            val clock = AtomicLong()
+            val engineFailure = AtomicReference<Throwable>()
+            val stepNanos = TimeUnit.MILLISECONDS.toNanos(75)
             val engine =
                 Thread {
                     runCatching {
-                        repeat(4) {
-                            bridge.actionBridge(SeatId(1)).awaitAction(syncState())
-                            CountDownLatch(1).await(75, TimeUnit.MILLISECONDS)
+                        for (stackSize in 4 downTo 1) {
+                            actions.awaitAction(syncState(stackSize))
+                            clock.addAndGet(stepNanos)
                         }
-                        bridge.actionBridge(SeatId(1)).awaitAction(syncState().copy(kind = PendingActionKind.PRIORITY))
+                        actions.awaitAction(syncState().copy(kind = PendingActionKind.PRIORITY))
+                    }.onFailure {
+                        engineFailure.set(it)
+                        bridge.prioritySignal.signal()
                     }
                 }.also { it.start() }
-            try {
-                bridge.awaitPriorityWithTimeout(1_000) shouldBe true
-                val sink = DrainBudgetSink()
-                val started = System.nanoTime()
-                assertSoftly {
-                    drainCoordinatorBarrier(sink, bridge, SeatId(1), drainTimeoutMs = 2_000).sent shouldBe true
-                    System.nanoTime() - started shouldBeGreaterThanOrEqual TimeUnit.MILLISECONDS.toNanos(bridge.priorityWaitMs)
-                    bridge
-                        .actionBridge(SeatId(1))
-                        .getPending()
-                        ?.state
-                        ?.kind shouldBe PendingActionKind.PRIORITY
-                    bridge.cutCoordinator.failure() shouldBe null
-                    sink.gameStateIds.shouldNotBeEmpty()
+
+            // Read time at published horizons, rather than spending the 200 ms on thread scheduling.
+            fun horizonTime(): Long {
+                while (true) {
+                    engineFailure.get()?.let { throw it }
+                    if (actions.getPending() != null) return clock.get()
+                    check(bridge.prioritySignal.awaitSignal(5_000)) { "Engine did not publish the next horizon" }
                 }
+            }
+
+            try {
+                val sink = DrainBudgetSink()
+                assertSoftly {
+                    drainCoordinatorBarrier(sink, bridge, SeatId(1), nowNanos = ::horizonTime).sent shouldBe true
+                    clock.get() shouldBe 4 * stepNanos
+                    clock.get() shouldBeGreaterThan TimeUnit.MILLISECONDS.toNanos(bridge.priorityWaitMs)
+                    actions.getPending()?.state?.kind shouldBe PendingActionKind.PRIORITY
+                    bridge.cutCoordinator.failure() shouldBe null
+                    sink.messages.count { it.hasActionsAvailableReq() } shouldBe 1
+                }
+                actions.recheckPriority()
+                engine.join(5_000)
+                engineFailure.get()?.let { throw it }
+                engine.isAlive shouldBe false
             } finally {
                 runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
                 engine.join(1_000)

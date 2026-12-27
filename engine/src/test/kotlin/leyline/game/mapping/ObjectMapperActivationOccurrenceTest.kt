@@ -64,6 +64,23 @@ class ObjectMapperActivationOccurrenceTest :
             }
         }
 
+        test("an ability with no catalog row gets no handle at any cost") {
+            val unnamed = ActivatedAbilityOccurrence(0, 12, 0, null, false)
+            val snapshot =
+                card.copy(
+                    activationOccurrences =
+                        mapOf(SeatId(1) to listOf(unnamed) + (1..2).map { unnamed.copy(abilityIndex = it, isAlternative = true) }),
+                )
+            val result = ObjectMapper.planActivationOccurrences(listOf(source), mapOf(101 to snapshot))
+            assertSoftly {
+                result.objects shouldBe listOf(source)
+                result.occurrences
+                    .getValue(card.forgeCardId)
+                    .getValue(SeatId(1))
+                    .map { it.uniqueAbilityId } shouldBe listOf(null, null, null)
+            }
+        }
+
         test("late granted rows reserve their actual ids before alternatives are assigned") {
             val granted =
                 source

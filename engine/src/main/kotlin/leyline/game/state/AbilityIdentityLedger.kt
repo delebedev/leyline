@@ -7,6 +7,7 @@ import leyline.bridge.offerShape
 import leyline.bridge.types.AbilityIdentitySource
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
+import leyline.bridge.types.ForgeCardId
 import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -73,6 +74,17 @@ class AbilityIdentityLedger(
     private val absent = ConcurrentHashMap<String, AtomicInteger>()
     private val mismatches = ConcurrentHashMap<String, AtomicInteger>()
     private val ambiguousCatalogs = ConcurrentHashMap<String, AtomicInteger>()
+    private val missingActivationRows = ConcurrentHashMap.newKeySet<Pair<ForgeCardId, Int>>()
+
+    internal fun recordMissingActivationRow(
+        source: ForgeCardId,
+        definitionId: Int,
+        name: String,
+    ) {
+        if (missingActivationRows.add(source to definitionId)) {
+            log.warn("No catalog row for activation definition {} on {} (cardId={})", definitionId, name, source.value)
+        }
+    }
 
     fun <T> record(
         site: Site,

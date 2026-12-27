@@ -151,14 +151,16 @@ private fun PriorityActionCandidates.CardCandidates.abilities(): List<SpellAbili
     casts + activations + manaAbilities + listOfNotNull(landAbility, mdfcLandAbility)
 
 /**
- * Why a projection publishes no action for a candidate the player could see. Each rule describes a play the
- * player does not lose: Forge rejects it now, or another action of the window makes the same play.
+ * Why a projection intentionally publishes no action for a candidate the player could see.
  */
 enum class OfferSuppression(
     val reason: String,
 ) {
     NotPlayableNow("Forge's own restrictions reject the ability in this window, such as timing, zone or an activation limit"),
     SameAction("another offer of the window makes the same play through the same action"),
+    MissingActivationIdentity("the client cannot address this activation separately from an earlier offer on the source"),
+    DedicatedFacePayment("the dedicated face action has no reply selector for a second payment"),
+    ParallelFacePermission("selecting between simultaneous permissions for the same dedicated face is unconfirmed"),
     AdditionalCostChoice(
         "the card's additional-cost options share one Cast; the player chooses the option after submitting it",
     ),

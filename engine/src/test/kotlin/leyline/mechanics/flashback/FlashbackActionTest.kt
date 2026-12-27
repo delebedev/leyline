@@ -60,7 +60,7 @@ class FlashbackActionTest :
             val thinkTwiceGrpId = b.cardRepository.findGrpIdByName("Think Twice")!!
             val flashbackAbilityGrpId =
                 b.cardRepository.findKeywordAbilityGrpId(thinkTwiceGrpId, KeywordAbilityIds.FLASHBACK)!!
-            val card = human.getZone(ZoneType.Hand).cards.first { it.name == "Think Twice" }
+            val card = human.hand.card("Think Twice")
 
             val handFlashbackSa =
                 getAllCastableAbilities(card, human)

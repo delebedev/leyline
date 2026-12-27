@@ -21,7 +21,9 @@ import leyline.bridge.perTurnActivationLimit
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.snapshot.ActivatedAbilityOccurrence
+import leyline.game.state.AbilityIdentityLedger
 import leyline.game.state.AbilityRegistry
+import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AutoTapSolution
@@ -44,6 +46,7 @@ import wotc.mtgo.gre.external.messaging.Messages.SelectionValidationType
  */
 internal object ActivatedActionEmitter {
     private const val INITIAL_MANA_ID = 10
+    private val log = LoggerFactory.getLogger(ActivatedActionEmitter::class.java)
 
     data class ManaAction(
         val action: Action,
@@ -60,6 +63,7 @@ internal object ActivatedActionEmitter {
         grpId: (Card) -> Int,
         cardData: (Int) -> CardData?,
         abilityRegistryLookup: (Card, CardData?) -> AbilityRegistry?,
+        missingRowLedger: AbilityIdentityLedger? = null,
         autoTapSolution: (SpellAbility, ManaCost) -> AutoTapSolution? = { _, _ -> null },
         skipSpecialTurnFaceUp: Boolean = false,
         onActive: (Action, Int, SpellAbility, Int) -> Unit,
@@ -81,13 +85,7 @@ internal object ActivatedActionEmitter {
                 }
             val actionInstanceId = instanceId()
             val actionGrpId = grpId(card)
-            val occurrence = occurrences.getOrNull(abilityIndex)
-            if (occurrence != null) {
-                require(
-                    occurrence.abilityIndex == abilityIndex &&
-                        occurrence.definitionId == generateSequence(ability) { it.originalAbility }.last().definitionId,
-                )
-            }
+            val occurrence = occurrences.getOrNull(abilityIndex)?.takeIf { matches(it, abilityIndex, ability) }
             val identity =
                 if (occurrence == null) {
                     AbilityRegistry.resolveActivated(
@@ -95,6 +93,7 @@ internal object ActivatedActionEmitter {
                         ability,
                         { cardData(grpId(it)) },
                         abilityRegistryLookup,
+                        missingRowLedger = missingRowLedger,
                     )
                 } else {
                     null
@@ -118,6 +117,18 @@ internal object ActivatedActionEmitter {
                 onInactive(ability)
             }
         }
+    }
+
+    /** A planned handle names this offer only when it was planned for the same ability; otherwise resolve afresh. */
+    private fun matches(
+        occurrence: ActivatedAbilityOccurrence,
+        abilityIndex: Int,
+        ability: SpellAbility,
+    ): Boolean {
+        val definitionId = generateSequence(ability) { it.originalAbility }.last().definitionId
+        val same = occurrence.abilityIndex == abilityIndex && occurrence.definitionId == definitionId
+        if (!same) log.warn("planned occurrence for activation definition {} does not match offer {}", definitionId, abilityIndex)
+        return same
     }
 
     @Suppress("LongParameterList")

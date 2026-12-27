@@ -394,6 +394,7 @@ class CopilotProposalService(
                 result.reason !in setOf(PromptUnavailableReason.NoForgeChoice, PromptUnavailableReason.RejectedAttempt) -> null
                 prompt.type == GREMessageType.ActionsAvailableReq_695e -> SimDecision.PassPriority
                 prompt.type == GREMessageType.PayCostsReq_695e &&
+                    !prompt.isAttackManaPayment() &&
                     prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount == 0 -> SimDecision.CancelAction
                 else -> null
             }

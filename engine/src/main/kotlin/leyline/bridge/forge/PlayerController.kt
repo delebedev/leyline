@@ -3,7 +3,6 @@ package leyline.bridge.forge
 import com.google.common.collect.ListMultimap
 import forge.LobbyPlayer
 import forge.card.ColorSet
-import forge.card.GamePieceType
 import forge.card.ICardFace
 import forge.card.MagicColor
 import forge.card.mana.ManaCost
@@ -48,6 +47,7 @@ import forge.game.player.DelayedReveal
 import forge.game.player.PlaySpellAbility
 import forge.game.player.Player
 import forge.game.player.PlayerActionConfirmMode
+import forge.game.player.PlayerController.AttackCostResult
 import forge.game.player.PlayerView
 import forge.game.replacement.ReplacementEffect
 import forge.game.replacement.ReplacementType
@@ -67,6 +67,7 @@ import forge.util.collect.FCollection
 import forge.util.collect.FCollectionView
 import leyline.bridge.ActionAvailability
 import leyline.bridge.AffordabilityDiagnostics
+import leyline.bridge.AttackManaTax
 import leyline.bridge.AutomaticPayer
 import leyline.bridge.CompanionAction
 import leyline.bridge.NonInteractiveScope
@@ -354,9 +355,7 @@ class PlayerController(
         setGui(
             ClientGuiGame(
                 bridge,
-                currentStackSourceId = {
-                    targeting?.stackAbility?.let(::targetingSourceCardId)
-                },
+                currentStackSourceId = { targeting?.stackAbility?.hostCard?.id },
                 stackTargetingActive = { targeting?.stackAbility != null },
                 currentStackTargetingAbility = { targeting?.stackAbility },
                 currentStackTargetIndex = {
@@ -1660,11 +1659,6 @@ class PlayerController(
         )
     }
 
-    private fun targetingSourceCardId(ability: SpellAbility): Int? {
-        val host = ability.hostCard ?: return null
-        return if (ability.isSpell && host.gamePieceType == GamePieceType.COPIED_SPELL) host.copiedPermanent?.id ?: host.id else host.id
-    }
-
     override fun chooseNewTargetsFor(
         ability: SpellAbility,
         filter: Predicate<GameObject>?,
@@ -1753,6 +1747,36 @@ class PlayerController(
         }
     }
 
+    /** Route a plain mana declaration through Forge's normal, refundable mana payment. */
+    override fun payAttackCosts(
+        attacker: Player,
+        costs: Map<Card, Cost>,
+    ): AttackCostResult {
+        val loop = priorityLoopCoordinator ?: return AttackCostResult.NOT_HANDLED
+        if (attacker != player || game.phaseHandler.activePlayers.size != 1 || !bridge.publishesPrompts()) {
+            return AttackCostResult.NOT_HANDLED
+        }
+        val total = AttackManaTax.total(costs.values) ?: return AttackCostResult.NOT_HANDLED
+        val combat = game.phaseHandler.combat
+        val declaration = combat.attackers.associateWith { combat.getDefenderByAttacker(it) }
+        val source = AttackManaTax.quote(attacker, declaration, emptyList()).keys.singleOrNull()
+        val card = costs.keys.first()
+        val ability =
+            SpellAbility.EmptySa(card, attacker).apply {
+                setCardState(card.currentState)
+                payCosts = total
+                setSVar("X", "0")
+            }
+        if (costPaymentCoordinator.withAttackManaPayment(ability, source) {
+                payCombatCost(card, total, ability, "Pay attack cost")
+            }
+        ) {
+            return AttackCostResult.PAID
+        }
+        loop.retryAttackDeclaration()
+        return AttackCostResult.DECLINED
+    }
+
     // -- Mana Payment ------------------------------------------------------
     override fun payManaCost(
         toPay: ManaCost,
@@ -1761,10 +1785,10 @@ class PlayerController(
         prompt: String?,
         matrix: ManaConversionMatrix?,
         effect: Boolean,
-    ): Boolean =
-        costPaymentCoordinator.withManaPayment {
-            PlaySpellAbility.payManaCost(this, toPay, costPartMana, sa, player, prompt, matrix, effect)
-        }
+    ): Boolean {
+        fun pay(mana: ManaCost): Boolean = PlaySpellAbility.payManaCost(this, mana, costPartMana, sa, player, prompt, matrix, effect)
+        return if (costPaymentCoordinator.isAttackManaPayment(sa)) pay(toPay) else costPaymentCoordinator.withManaPayment(toPay, sa, ::pay)
+    }
 
     override fun applyManaToCost(
         toPay: ManaCostBeingPaid,
@@ -2196,7 +2220,7 @@ class PlayerController(
             val chosen = chooseOptionalCosts(sa, optionalCosts)
             sa = GameActionUtil.addOptionalCosts(sa, chosen)
         } else {
-            // Keyword-only rows (casualty, offspring, conspire) stash no index; end the stash with its cast.
+            // Keyword-only rows carry their answers on the cast and leave an empty optional-cost index list.
             CostPaymentCoordinator.consumeStashFor(bridge)
         }
 

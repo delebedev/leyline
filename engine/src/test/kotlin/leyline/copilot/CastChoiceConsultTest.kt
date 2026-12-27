@@ -1,6 +1,7 @@
 package leyline.copilot
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import leyline.testkit.MatchFlowHarness
@@ -28,6 +29,18 @@ class CastChoiceConsultTest :
             """.trimIndent()
 
         fun lands(count: Int) = List(count) { "Mountain" }.joinToString(";")
+
+        session("a rebuilt board gives the same kicker answer as the live game", puzzle = board("Burst Lightning", lands(5))) {
+            castSpellByName("Burst Lightning") shouldBe true
+            val prompt = allMessages.last { it.hasCastingTimeOptionsReq() }
+            val live = consult("live", prompt)
+            val snapshot = consult("snapshot", prompt)
+            assertSoftly {
+                live.intent shouldBe "optional_cost"
+                live.responses.shouldNotBeEmpty()
+                snapshot.responses shouldBe live.responses
+            }
+        }
 
         fun MatchFlowHarness.snapshotX(prompt: GREToClientMessage): PromptDecisionResult.Chosen =
             SnapshotProposalSource(this).decide(prompt).result.shouldBeInstanceOf<PromptDecisionResult.Chosen>()

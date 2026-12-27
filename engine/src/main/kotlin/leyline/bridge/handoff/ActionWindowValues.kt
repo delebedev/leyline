@@ -52,6 +52,8 @@ data class PendingActionState(
     val synchronizationPresentation: SynchronizationPresentation = SynchronizationPresentation.StateOnly,
     /** Objects on the stack when the engine opened this window; drain budgets read it as their progress signal. */
     val stackSize: Int = 0,
+    /** The editable declaration restored after an unpaid attack. */
+    val retryAttack: PlayerAction.DeclareAttackers? = null,
 )
 
 enum class SynchronizationContinuation { Reevaluate, RequireVisible, AllowSyncOnly }

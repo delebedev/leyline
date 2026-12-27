@@ -32,8 +32,10 @@ parent card.
 On `ActionsAvailableReq` the offer also carries `grpId` naming the Adventure
 face and `facetId` naming the parent. The GSM rail carries neither. A hand
 offer has no `abilityGrpId`, `sourceId`, `alternativeGrpId` or
-`alternativeSourceZcid`; an offer to cast the Adventure from exile through
-another card's permission adds `sourceId` and `abilityGrpId`. The Adventure
+`alternativeSourceZcid`. An offer to cast the Adventure from exile or a
+graveyard through another object's permission can carry `sourceId` and
+`abilityGrpId`. These name the permission's source object and ability,
+respectively, not the Adventure face or its payment. The ordinary Adventure
 identity travels as the action type plus the parent `instanceId`; the
 companion's own instance ID is never offered.
 
@@ -82,10 +84,16 @@ affected object is the stack instance produced by the cast.
 - <a id="CastAdventure.accepted"></a>**CastAdventure.accepted.** An accepted
   `CastAdventure` from the hand `MUST` be recorded by `UserActionTaken` with
   `actionType` `16` and `abilityGrpId` `0`.
+- <a id="CastAdventure.permission-pair"></a>**CastAdventure.permission-pair.**
+  When an offer uses a source and ability to identify a permission to cast
+  from exile or a graveyard, it `MUST` carry `sourceId` and `abilityGrpId` together.
 
 ## Open points
 
-- Which non-hand permissions besides exile offer `CastAdventure`, and what do
-  their `sourceId` and `abilityGrpId` name?
+- Which non-hand permissions offer `CastAdventure` without a source and ability?
+- How does a reply distinguish two simultaneous zone permissions for the same
+  Adventure face?
+- How does a reply distinguish two payments for the same Adventure face? The
+  displayed `manaCost` is not an established reply selector.
 - Where does the card go when the Adventure spell's effect sends it somewhere
   other than the graveyard?

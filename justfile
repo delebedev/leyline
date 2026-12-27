@@ -397,8 +397,8 @@ offer-diff-pool *args:
 # no longer reproduces. engine/build/offer-diff-pool/gaps.txt holds every gap
 # the run found, in the known-gaps line format.
 [group('simclient')]
-offer-diff-gate:
-    just offer-diff-pool --cards-file data/offer-diff-pool/cards.txt --card-catalog forge --known-gaps data/offer-diff-pool/known-gaps.txt
+offer-diff-gate cards='data/offer-diff-pool/cards.txt':
+    just offer-diff-pool --cards-file "{{cards}}" --card-catalog forge --known-gaps data/offer-diff-pool/known-gaps.txt
 
 # Compare the mana payment estimate with the automatic payment for each play of each state of the
 # card pool, on mana bases made by tapping parts of the board. The pool is cards.txt plus
@@ -407,8 +407,8 @@ offer-diff-gate:
 # longer reproduces. A play the estimate pays and the payment fails is offered and does nothing.
 # Output: engine/build/affordability-pool/results.jsonl + summary.json + gaps.txt.
 [group('simclient')]
-affordability-gate:
-    just offer-diff-pool --affordability --cards-file data/offer-diff-pool/cards.txt --cards-file data/offer-diff-pool/payment-cards.txt --card-catalog forge --known-gaps data/offer-diff-pool/affordability-known-gaps.txt
+affordability-gate cards='data/offer-diff-pool/cards.txt':
+    just offer-diff-pool --affordability --cards-file "{{cards}}" --cards-file data/offer-diff-pool/payment-cards.txt --card-catalog forge --known-gaps data/offer-diff-pool/affordability-known-gaps.txt
 
 # Compare each offered play's auto-tap solution with the sources the automatic payment taps on
 # the same state, for every card-pool state on several mana bases, and report the rows per verdict.
@@ -445,8 +445,8 @@ play-probe *args:
 # finding data/offer-diff-pool/play-known-gaps.txt does not list, and on a listed
 # finding that no longer reproduces.
 [group('simclient')]
-play-probe-gate:
-    just play-probe --cards-file data/offer-diff-pool/cards.txt --states-file data/offer-diff-pool/play-states.txt --card-catalog forge --known-gaps data/offer-diff-pool/play-known-gaps.txt
+play-probe-gate cards='data/offer-diff-pool/cards.txt':
+    just play-probe --cards-file "{{cards}}" --states-file data/offer-diff-pool/play-states.txt --card-catalog forge --known-gaps data/offer-diff-pool/play-known-gaps.txt
 
 # Output: engine/build/catalog-parity/. Each load runs in its own JVM.
 # Same fixed-seed frames after the FModel catalog load and the core-only load

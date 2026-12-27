@@ -11,7 +11,7 @@ import wotc.mtgo.gre.external.messaging.Messages.*
  * [MessageSink] decorator that wraps [ListMessageSink] and runs invariant checks
  * on every [send] call automatically.
  *
- * Delegates to [InvariantChecker] for all invariant logic.
+ * Delegates to [InvariantChecker] for the default checks.
  *
  * Swap in for any test that uses [ListMessageSink] to get free invariant coverage
  * without changing assertions. Access captured messages via [inner].
@@ -19,14 +19,17 @@ import wotc.mtgo.gre.external.messaging.Messages.*
  * @param inner   the underlying [ListMessageSink] (delegates storage)
  * @param strict  when true, throws [AssertionError] on first violation;
  *                when false, logs violations into [violations] for later inspection
+ * @param stackTargets optional cross-message check for interactive stack targets
  */
 class ValidatingMessageSink(
     val inner: ListMessageSink = ListMessageSink(),
     private val strict: Boolean = true,
     selection: InvariantSelection = InvariantSelection.protocolFacts(),
     cardRepository: CardRepository? = null,
+    private val stackTargets: StackTargetSubmissionCheck? = null,
 ) : MessageSink {
     private val checker = InvariantChecker(selection, cardRepository)
+    private var checkedViolations = 0
 
     /** Accumulated violation descriptions (useful when [strict] = false). */
     val violations = mutableListOf<String>()
@@ -48,6 +51,7 @@ class ValidatingMessageSink(
         for (msg in messages) {
             checker.process(msg)
             recordNew()
+            stackTargets?.process(msg) { gsId, violation -> record(gsId, "stack_target_submission", violation) }
         }
         checker.endBatch()
         recordNew()
@@ -94,11 +98,12 @@ class ValidatingMessageSink(
         seatIds: List<Int> = emptyList(),
     ) {
         checker.seedFull(gsm, seatIds)
+        stackTargets?.seed(gsm, seatIds)
     }
 
     private fun recordNew() {
-        while (checker.violations.size > violations.size) {
-            val v = checker.violations[violations.size]
+        while (checker.violations.size > checkedViolations) {
+            val v = checker.violations[checkedViolations++]
             record(v.gsId, v.check, v.message)
         }
     }

@@ -18,7 +18,6 @@ import wotc.mtgo.gre.external.messaging.Messages.Attacker
 import wotc.mtgo.gre.external.messaging.Messages.Blocker
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
-import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.CounterType
 import wotc.mtgo.gre.external.messaging.Messages.DamageAssigner
@@ -412,16 +411,12 @@ class SnapshotConsultBlindTest :
         test("a required attack goes at the player the request offers") {
             val prompt = attackPrompt(attackRow(requiredAttacker, mustAttack = true, recipient = seat3Recipient))
             val response = SnapshotConsult.consult(unbuildableBoard(), prompt, 1, repo)
-            val bytes =
+            decodeSingle(
                 response.blind
                     .shouldNotBeNull()
                     .responses
-                    .single()
-                    .chunked(2) { it.toString().toInt(16).toByte() }
-                    .toByteArray()
-            ClientToGREMessage
-                .parseFrom(bytes)
-                .declareAttackersResp.selectedAttackersList
+                    .single(),
+            ).declareAttackersResp.selectedAttackersList
                 .map { it.selectedDamageRecipient.playerSystemSeatId } shouldBe listOf(3)
         }
 
@@ -442,10 +437,7 @@ class SnapshotConsultBlindTest :
                         family.responseIds?.let { blind.responseIds shouldBe it }
                         blind.promptKey shouldBe "$gsId:$respId"
                         blind.reason.shouldNotBeNull().shouldStartWith("blind: answered from the request alone; $reasonPrefix")
-                        blind.responses.map { hex ->
-                            val bytes = ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
-                            ClientToGREMessage.parseFrom(bytes).type
-                        } shouldBe listOf(family.responseType)
+                        blind.responses.map { decodeSingle(it).type } shouldBe listOf(family.responseType)
                     }
                 }
             }

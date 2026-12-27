@@ -210,9 +210,8 @@ class DeferredCastWindowRuntimeTest :
                     plan.instanceId,
                     plan.grpId,
                     board.bridge.seating.humanSeat.value,
-                    admission.plan.promptColors,
+                    admission.plan.rows,
                     admission.plan.manaCost,
-                    alternatives = admission.plan.alternatives,
                 )
             runtime.publishHybrid(admission.receipt, manaRequest, admission.plan) shouldBe true
             runtime.close(claim.actionId)
@@ -226,7 +225,7 @@ class DeferredCastWindowRuntimeTest :
                 journal.consumeHybridManaStash() shouldBe null
                 board.human.life shouldBe 20
                 board.human.getCardsIn(forge.game.zone.ZoneType.Battlefield).count { it.isTapped } shouldBe 0
-                admission.plan.alternatives shouldBe listOf(ManaColor.Phyrexian_afc9, ManaColor.Phyrexian_afc9)
+                admission.plan.rows shouldBe List(2) { listOf(ManaColor.Phyrexian_afc9, ManaColor.Black_afc9) }
             }
         }
 

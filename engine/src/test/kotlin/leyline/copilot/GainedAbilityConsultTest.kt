@@ -22,6 +22,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
+import wotc.mtgo.gre.external.messaging.Messages.SubType
 
 /** Abilities Urza's Saga gives itself are there on a rebuilt board, as they are in the running game. */
 class GainedAbilityConsultTest :
@@ -170,17 +171,24 @@ class GainedAbilityConsultTest :
         }
 
         session(
-            "A rebuilt Urza's Saga keeps what its chapters gave it under Blood Moon",
+            "A rebuilt Urza's Saga gets Mountain mana and keeps its chapter grants under Blood Moon",
             puzzle = board("Raging Goblin", "Urza's Saga|Counters:LORE=2;Blood Moon;Mountain"),
         ) {
-            rebuilt(state()) { hydrated ->
-                val saga =
-                    checkNotNull(hydrated.bridge.getPlayer(SeatId(1))).getZone(ZoneType.Battlefield).cards.single {
-                        it.name ==
-                            "Urza's Saga"
-                    }
-                activated(hydrated) to saga.hasChapter()
-            } shouldBe (listOf(manaAbility, constructAbility) to false)
+            val live = human.battlefield.card("Urza's Saga")
+            val sagaId = human.battlefield.iid("Urza's Saga")
+            val redMana = "{T}: Add {R}."
+            val gsm = state()
+            assertSoftly {
+                live.manaAbilities.any { it.toString() == redMana } shouldBe true
+                gsm.gameObjectsList.single { it.instanceId == sagaId }.subtypesList shouldBe listOf(SubType.Saga, SubType.Mountain)
+                rebuilt(gsm) { hydrated ->
+                    val saga =
+                        checkNotNull(hydrated.bridge.getPlayer(SeatId(1))).getZone(ZoneType.Battlefield).cards.single {
+                            it.name == "Urza's Saga"
+                        }
+                    activated(hydrated) to saga.hasChapter()
+                } shouldBe (listOf(redMana, manaAbility, constructAbility) to false)
+            }
         }
 
         for ((spoiler, saga) in listOf("Barbara Wright" to "Urza's Saga", "Dress Down" to "Summon: Primal Odin")) {

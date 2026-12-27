@@ -13,6 +13,7 @@ import leyline.game.snapshot.LinkedFaceDescriptor
 import leyline.game.snapshot.ParentLinkage
 import leyline.game.snapshot.PreparedRole
 import leyline.game.state.EffectTracker
+import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.*
 import forge.card.CardType.CoreType as ForgeCoreType
 
@@ -24,6 +25,8 @@ import forge.card.CardType.CoreType as ForgeCoreType
  * sickness, damage, loyalty, combat state, and attachment info.
  */
 object ObjectMapper {
+    private val log = LoggerFactory.getLogger(ObjectMapper::class.java)
+
     data class ActivationProjection(
         val objects: List<GameObjectInfo>,
         val occurrences: Map<ForgeCardId, Map<SeatId, List<ActivatedAbilityOccurrence>>>,
@@ -48,6 +51,10 @@ object ObjectMapper {
                     snapshot.activationOccurrences.toSortedMap(compareBy { it.value }).mapValues { (_, occurrences) ->
                         val variantDefinitions = occurrences.filter { it.isAlternative }.map { it.definitionId to it.abilityGrpId }.toSet()
                         occurrences.map occurrence@{ occurrence ->
+                            if (occurrence.abilityGrpId == 0) {
+                                // The object cannot list an occurrence of an ability no row names.
+                                return@occurrence occurrence.copy(uniqueAbilityId = null)
+                            }
                             if (!occurrence.isAlternative &&
                                 (
                                     occurrence.uniqueAbilityId != null ||
@@ -56,12 +63,18 @@ object ObjectMapper {
                             ) {
                                 return@occurrence occurrence
                             }
-                            require(occurrence.abilityGrpId != 0) { "Activation occurrence requires a resolved ability definition" }
                             val original =
                                 rows.withIndex().singleOrNull { (_, row) ->
                                     row.id == occurrence.uniqueAbilityId && row.grpId == occurrence.abilityGrpId
                                 }
-                            if (occurrence.uniqueAbilityId != null) requireNotNull(original)
+                            if (occurrence.uniqueAbilityId != null && original == null) {
+                                log.warn(
+                                    "object {} does not list occurrence {} of ability {}",
+                                    source.instanceId,
+                                    occurrence.uniqueAbilityId,
+                                    occurrence.abilityGrpId,
+                                )
+                            }
                             while (nextId in occupied) nextId++
                             val id = nextId++
                             occupied.add(id)
@@ -417,9 +430,8 @@ object ObjectMapper {
         }
     }
 
-    /** Keyword grants not hidden by a later ability-removing effect (CR 613.7) or a can't-have effect. */
     private fun CardSnapshot.survivingKeywordGrants(grants: List<EffectTracker.KeywordEntry>): List<EffectTracker.KeywordEntry> =
-        grants.filterNot { grant -> abilityRemovals.any { it.suppressesGrant(grant.timestamp, grant.keyword) } }
+        grants.filterNot { grant -> suppressesKeywordGrant(grant.timestamp, grant.keyword) }
 
     /** Granted activated abilities not hidden by a later ability-removing effect. */
     private fun CardSnapshot.survivingGrantedAbilities(
@@ -534,7 +546,6 @@ object ObjectMapper {
     ): GameObjectInfo.Builder {
         // Live card types — overlay when they differ from DB (same logic as overlayCardTypes)
         overlayCardTypesFromSnapshot(cardSnap)
-        overlaySubtypesFromSnapshot(cardSnap)
 
         // Live P/T — set for all creatures regardless of zone
         val isCreature = cardSnap.liveCardTypeNumbers.contains(CardType.Creature.number)
@@ -556,11 +567,7 @@ object ObjectMapper {
             }
         }
 
-        // A token's catalog row carries no colors; its colors are engine state.
-        if (cardSnap.isToken || cardSnap.changedColors != null) {
-            clearColor()
-            (cardSnap.changedColors ?: cardSnap.tokenColorNumbers).forEach { number -> CardColor.forNumber(number)?.let { addColor(it) } }
-        }
+        overlayColors(cardSnap)
 
         // Copy token identity
         if (cardSnap.isCopyToken) {
@@ -621,7 +628,7 @@ object ObjectMapper {
 
     private fun GameObjectInfo.Builder.applyFaceDownCharacteristics(cardSnap: CardSnapshot) {
         overlayCardTypesFromSnapshot(cardSnap)
-        overlaySubtypesFromSnapshot(cardSnap)
+        overlayColors(cardSnap)
         clearPower()
         clearToughness()
         cardSnap.netPower?.let { setPower(Int32Value.newBuilder().setValue(it)) }
@@ -631,26 +638,26 @@ object ObjectMapper {
         }
     }
 
-    /**
-     * Overlay live card types from [CardSnapshot.liveCardTypeNumbers].
-     * Rebuilds only when the live set differs from the DB-provided set.
-     */
+    private fun GameObjectInfo.Builder.overlayColors(cardSnap: CardSnapshot) {
+        val colors = cardSnap.liveColorNumbers ?: return
+        if (colorValueList == colors) return
+        clearColor()
+        colors.forEach { number -> CardColor.forNumber(number)?.let { addColor(it) } }
+    }
+
+    /** A type-changing effect can change any part of the type line independently. */
     private fun GameObjectInfo.Builder.overlayCardTypesFromSnapshot(cardSnap: CardSnapshot) {
         val liveNums = cardSnap.liveCardTypeNumbers.toSortedSet()
         val dbNums = cardTypesList.map { it.number }.toSortedSet()
-        if (liveNums == dbNums) return
-        clearCardTypes()
-        for (num in liveNums) {
-            CardType.forNumber(num)?.let { addCardTypes(it) }
+        if (liveNums != dbNums) {
+            clearCardTypes()
+            for (num in liveNums) {
+                CardType.forNumber(num)?.let { addCardTypes(it) }
+            }
         }
-    }
-
-    /**
-     * Overlay live subtypes from [CardSnapshot.liveSubtypeNumbers] when the snapshot carries them
-     * (type changes, face-down cards, bestowed cards and clones) and they differ from the DB-provided set.
-     */
-    private fun GameObjectInfo.Builder.overlaySubtypesFromSnapshot(cardSnap: CardSnapshot) {
-        if (!cardSnap.changedType && cardSnap.liveSubtypeNumbers.isEmpty()) return
+        if (!cardSnap.hasLiveTypeLine) return
+        clearSuperTypes()
+        cardSnap.liveSupertypeNumbers.forEach { number -> SuperType.forNumber(number)?.let { addSuperTypes(it) } }
         if (cardSnap.liveSubtypeNumbers.toSet() == subtypesList.map { it.number }.toSet()) return
         clearSubtypes()
         cardSnap.liveSubtypeNumbers.forEach { number -> CardProtoBuilder.subtypesByNumber[number]?.let { addSubtypes(it) } }

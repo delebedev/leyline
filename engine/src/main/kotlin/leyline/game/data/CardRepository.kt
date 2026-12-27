@@ -414,17 +414,32 @@ object KeywordAbilityIds {
 internal fun CardRepository.grantedKeywordAbilityGrpId(sa: SpellAbility): Int? = lookupGrantedKeywordAbility(sa)?.valueOrNull()
 
 /**
- * The granting card's row for a keyword a static or a copy effect's exception granted to [sa]'s host; null when
- * [sa] carries no granted keyword.
+ * The catalog row for a keyword granted by a static, a copy exception, or a resolved effect;
+ * null when no granted keyword lookup applies.
  */
 internal fun CardRepository.lookupGrantedKeywordAbility(sa: SpellAbility): AbilityLookup<Int>? {
     val keyword = sa.keyword ?: sa.trigger?.keyword ?: return null
-    if (keyword.static == null) return lookupCopyExceptionKeyword(keyword)
+    if (keyword.static == null) return lookupCopyExceptionKeyword(keyword) ?: lookupResolutionGrantedKeyword(sa, keyword)
     if (keyword.isIntrinsic) return null
     val sourceGrpId = findGrpIdByName(keyword.static.hostCard.name) ?: return AbilityLookup.Missing(AbilityLookupMiss.NoCardData)
     return findGrantedKeywordAbilityGrpId(sourceGrpId, grantedKeywordDefinition(keyword))
         ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
         ?: AbilityLookup.Missing(AbilityLookupMiss.NoRow)
+}
+
+/**
+ * The row for an activated keyword a resolved effect added, such as equip on an animated artifact. Forge keeps no
+ * grantor for it, so the recipient asks for the keyword's own row. Null when no row names it, so other lookups answer.
+ */
+private fun CardRepository.lookupResolutionGrantedKeyword(
+    sa: SpellAbility,
+    keyword: KeywordInterface,
+): AbilityLookup<Int>? {
+    if (keyword.isIntrinsic || !sa.isActivatedAbility) return null
+    // The state still has the face's catalog name even if the effect renamed the permanent.
+    val recipientGrpId = findGrpIdByName(sa.hostCard.currentState.name) ?: return null
+    return findGrantedKeywordAbilityGrpId(recipientGrpId, keyword.original)
+        ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.GrantedKeyword) }
 }
 
 /**

@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.game.spellability.AlternativeCost
 import leyline.bridge.handoff.DeclarationAnswer
 import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.PendingActionKind
@@ -73,12 +74,15 @@ internal class MatchActionWindowRuntime(
         childToken: Long?,
     ): Boolean = complete(claim, childToken)
 
-    override fun chooseAdditionalCost(
+    override fun recordOptionalCostChoices(
         claim: ActionClaim,
-        abilityGrpId: Int?,
+        additionalCostGrpId: Int?,
+        keywordCostAnswers: Map<String, Boolean>,
     ) {
         actionWindows[claim.actionId]?.selections?.computeIfPresent(claim.token) { _, selection ->
-            selection.copy(choices = selection.choices.copy(additionalCostGrpId = abilityGrpId))
+            selection.copy(
+                choices = selection.choices.copy(additionalCostGrpId = additionalCostGrpId, keywordCostAnswers = keywordCostAnswers),
+            )
         }
     }
 
@@ -568,6 +572,7 @@ internal class MatchActionWindowRuntime(
                         priorityCandidates = pending.priorityCandidates,
                         intent = intent,
                         combatant = pending.state.combatant,
+                        retryAttack = pending.state.retryAttack,
                     )
                 } catch (ex: Exception) {
                     owner.fail(ex)
@@ -694,7 +699,11 @@ internal class MatchActionWindowRuntime(
             val selection = actionWindows[pending.actionId]?.selections?.remove(submission.token) ?: return null
             val command = selection.offer.command
             if (command is PlayerAction.CastSpell) {
-                return command.copy(choices = selection.choices.copy(spellGrpId = selection.offer.spellGrpId))
+                val flashback =
+                    selection.offer.action.alternativeGrpId.takeIf {
+                        it != 0 && command.ability?.alternativeCost == AlternativeCost.Flashback
+                    }
+                return command.copy(choices = selection.choices.copy(spellGrpId = selection.offer.spellGrpId, flashbackGrpId = flashback))
             }
             if (command is PlayerAction.ActivateMana) command.copy(selectedColor = selectedManaColor(selection.response)) else command
         }

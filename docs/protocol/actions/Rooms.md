@@ -137,6 +137,7 @@ ability rows remain on the parent alongside the two door abilities.
 
 ## Open points
 
+- How does a reply distinguish two payments for the same door?
 - What closes a door, and is a locked door's state carried by the absence of the
   unlocked designation alone?
 - What do the parent's shared door-state ability rows mean before either door
