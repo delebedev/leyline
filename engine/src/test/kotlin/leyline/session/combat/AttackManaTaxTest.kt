@@ -99,9 +99,13 @@ class AttackManaTaxTest :
                     .getManaCost(0)
                     .count shouldBe total
                 if (forests >= total) {
-                    repeat(total) {
-                        val window = allMessages.last { it.hasPayCostsReq() }.payCostsReq
-                        respondToActivateMana(window.paymentActions.actionsList.first { it.actionType == ActionType.ActivateMana })
+                    if (forests == 4) {
+                        respondToAutoTap()
+                    } else {
+                        repeat(total) {
+                            val window = allMessages.last { it.hasPayCostsReq() }.payCostsReq
+                            respondToActivateMana(window.paymentActions.actionsList.first { it.actionType == ActionType.ActivateMana })
+                        }
                     }
                     assertSoftly {
                         game()
@@ -130,6 +134,51 @@ class AttackManaTaxTest :
                             .toSet() shouldBe selected
                     }
                 }
+            }
+        }
+        session(
+            "a source whose own tap enables a mana trigger is not reversible",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Raging Goblin;Grizzly Bears;Ashaya, Soul of the Wild;Barbflare Gremlin;Forest;Mountain
+                humanlibrary=Forest;Forest;Forest
+                aibattlefield=Ghostly Prison
+                ailibrary=Plains;Plains;Plains
+                """.trimIndent(),
+        ) {
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            val attackers = listOf(human.battlefield.iid("Raging Goblin"), human.battlefield.iid("Grizzly Bears"))
+            val gremlin = human.battlefield.card("Barbflare Gremlin")
+            val gremlinId = human.battlefield.iid("Barbflare Gremlin")
+            val forest = human.battlefield.card("Forest")
+            val forestId = human.battlefield.iid("Forest")
+            val safeSources = setOf(forestId, human.battlefield.iid("Mountain"), human.battlefield.iid("Ashaya, Soul of the Wild"))
+            declareAttackers(attackers)
+            val payment = allMessages.last { it.hasPayCostsReq() }.payCostsReq
+            val gremlinOffer = payment.paymentActions.actionsList.singleOrNull { it.instanceId == gremlinId }
+            val forestOffer = payment.paymentActions.actionsList.single { it.instanceId == forestId }
+            assertSoftly {
+                gremlin.isLand shouldBe true
+                payment.getManaCost(0).count shouldBe 4
+                gremlinOffer shouldBe null
+                payment.paymentActions.actionsList
+                    .map { it.instanceId }
+                    .toSet() shouldBe safeSources
+                payment.autoTapActionsReq.autoTapSolutionsCount shouldBe 0
+            }
+            respondToActivateMana(forestOffer)
+            cancelAction()
+            assertSoftly {
+                human.life shouldBe 20
+                gremlin.isTapped shouldBe false
+                forest.isTapped shouldBe false
+                human.manaPool.totalMana() shouldBe 0
+                human.hasTappedLandForManaThisTurn() shouldBe false
             }
         }
         session(

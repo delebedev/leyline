@@ -378,6 +378,17 @@ internal class ManaSourcePaymentWindowCapture(
     ): Boolean {
         val cost = ability.payCosts ?: return false
         if (!ability.isUndoable || ability.subAbility != null || !cost.totalMana.isZero) return false
+        val game = payer.game
+        val source = ability.hostCard
+        // A post-tap trigger on the source can become runnable because it is now tapped.
+        // Use Forge's trigger, zone and phase metadata without posing a live tap.
+        if (cost.hasTapCost() &&
+            source.triggers.any {
+                it.mode in POST_TAP_TRIGGERS && !it.isSuppressed && it.phasesCheck(game) && it.zonesCheck(game.getZoneOf(source))
+            }
+        ) {
+            return false
+        }
         // Forge's mana prediction can mark dynamic production non-undoable. Probe a copy.
         val reversible =
             ActionManaCosts.affordabilityProbe(
@@ -401,15 +412,8 @@ internal class ManaSourcePaymentWindowCapture(
                 put(AbilityKey.Attacker, false)
                 put(AbilityKey.FirstTime, true)
             }
-        val handler = payer.game.triggerHandler
-        return listOf(
-            TriggerType.Taps,
-            TriggerType.TapAll,
-            TriggerType.TapsForMana,
-            TriggerType.ManaAdded,
-            TriggerType.AbilityCast,
-            TriggerType.AbilityResolves,
-        ).none { handler.getActiveTrigger(it, parameters).isNotEmpty() }
+        val handler = game.triggerHandler
+        return MANA_ACTIVATION_TRIGGERS.none { handler.getActiveTrigger(it, parameters).isNotEmpty() }
     }
 
     /**
@@ -450,3 +454,7 @@ internal class ManaSourcePaymentWindowCapture(
     private fun shardCounts(cost: List<Pair<List<ManaColor>, Int>>): List<Pair<ManaCostShard, Int>> =
         cost.mapNotNull { (colors, count) -> ManaColorMapping.shardForRequirement(colors)?.let { it to count } }
 }
+
+private val POST_TAP_TRIGGERS =
+    listOf(TriggerType.TapAll, TriggerType.TapsForMana, TriggerType.ManaAdded, TriggerType.AbilityCast, TriggerType.AbilityResolves)
+private val MANA_ACTIVATION_TRIGGERS = listOf(TriggerType.Taps) + POST_TAP_TRIGGERS

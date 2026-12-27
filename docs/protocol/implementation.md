@@ -1530,8 +1530,9 @@ An unanswered confirmation declines the cost.
   mana window asks for a plain attack tax after submission, then returns to
   declaration if the full payment cannot be made or the player aborts.
   The window offers only mana activations it can take back. If a source may
-  fire a tap or mana trigger, has production Forge marks as non-undoable, or
-  would open its own mana payment, it is not offered here. Existing mana in
+  fire a tap or mana trigger, including a trigger its own tap could enable,
+  has production Forge marks as non-undoable, or would open its own mana
+  payment, it is not offered here. Existing mana in
   the pool remains usable; cancelling does not refund sources activated
   outside the window. Without an auto-pay
   offer, a player can still try the mana abilities listed in the request.

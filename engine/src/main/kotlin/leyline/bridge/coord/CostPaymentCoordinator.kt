@@ -67,9 +67,16 @@ class CostPaymentCoordinator(
     private var manaPaymentFailed = false
     private var combatManaPayment: SpellAbility? = null
     private var manaOnlyPayment: SpellAbility? = null
-    private var attackManaPayment: Pair<SpellAbility, StaticAbility?>? = null
 
-    fun isAttackManaPayment(ability: SpellAbility): Boolean = attackManaPayment?.first === ability
+    private class AttackManaPayment(
+        val ability: SpellAbility,
+        val source: StaticAbility?,
+        var refundTaps: List<Card> = emptyList(),
+    )
+
+    private var attackManaPayment: AttackManaPayment? = null
+
+    fun isAttackManaPayment(ability: SpellAbility): Boolean = attackManaPayment?.ability === ability
 
     fun withAttackManaPayment(
         ability: SpellAbility,
@@ -77,9 +84,20 @@ class CostPaymentCoordinator(
         pay: () -> Boolean,
     ): Boolean {
         val previous = attackManaPayment
-        attackManaPayment = ability to source
+        val payment = AttackManaPayment(ability, source)
+        val tappedLandBefore = player.hasTappedLandForManaThisTurn()
+        attackManaPayment = payment
         return try {
-            pay()
+            val paid = pay()
+            // Forge has finished attempting the refund. Preserve turn history if any tap still stands.
+            if (!paid &&
+                !tappedLandBefore &&
+                payment.refundTaps.isNotEmpty() &&
+                payment.refundTaps.all { it.isInPlay && !it.isTapped }
+            ) {
+                player.setTappedLandForManaThisTurn(false)
+            }
+            paid
         } finally {
             attackManaPayment = previous
         }
@@ -263,8 +281,8 @@ class CostPaymentCoordinator(
         matrix: ManaConversionMatrix?,
         effect: Boolean,
     ): Boolean {
-        attackManaPayment?.takeIf { it.first === ability }?.let { (_, source) ->
-            return payAttackMana(toPay, ability, matrix, source)
+        attackManaPayment?.takeIf { it.ability === ability }?.let { payment ->
+            return payAttackMana(toPay, matrix, payment)
         }
         if (cancelledManaPayment) return false
         log.debug("applyManaToCost [AI]: {} for {}", toPay, ability.hostCard?.name)
@@ -274,10 +292,11 @@ class CostPaymentCoordinator(
 
     private fun payAttackMana(
         toPay: ManaCostBeingPaid,
-        ability: SpellAbility,
         matrix: ManaConversionMatrix?,
-        source: StaticAbility?,
+        payment: AttackManaPayment,
     ): Boolean {
+        val ability = payment.ability
+        val source = payment.source
         val shards = ManaColorMapping.paymentShardCounts(toPay.toManaCost())
         val request =
             PromptRequest(
@@ -292,21 +311,22 @@ class CostPaymentCoordinator(
                 waterbendManaCost = shards,
                 waterbendCostString = ManaCostText.clientText(shards),
             )
-        val tappedLandBefore = player.hasTappedLandForManaThisTurn()
-        var paid = false
-        try {
-            if (bridge.requestManaSourcePayment(request, emptyList(), ability, player).cancelled) return false
-            paid =
+        val cancelled = bridge.requestManaSourcePayment(request, emptyList(), ability, player).cancelled
+        val paid =
+            !cancelled &&
                 AutomaticPayer.converting(player, matrix) {
-                    // Never auto-pay a suffix: the window already ran the chosen mana abilities.
-                    // Forge refunds the spent units and reversible activations on failure.
+                    // The window already ran the chosen abilities; commit from the pool only.
                     player.manaPool.payManaCostFromPool(toPay, ability, false, ability.payingMana)
                 }
-            return paid
-        } finally {
-            // Forge's mana refund does not restore the turn-history flag (e.g. Desolation).
-            if (!paid) player.setTappedLandForManaThisTurn(tappedLandBefore)
+        if (!paid) {
+            val activations = ability.payingManaAbilities
+            if (activations.any { it.hostCard.isLand } &&
+                activations.all { it.isUndoable && it.payCosts.hasTapCost() && it.hostCard.isTapped }
+            ) {
+                payment.refundTaps = activations.map { it.hostCard }
+            }
         }
+        return paid
     }
 
     private fun payAutomaticMana(
