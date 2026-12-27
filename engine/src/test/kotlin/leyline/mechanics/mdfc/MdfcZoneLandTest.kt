@@ -53,7 +53,7 @@ class MdfcZoneLandTest :
                     val offers = landOffers(source)
                     offers.map { it.actionType }.shouldContainExactlyInAnyOrder(ActionType.Play_add3, ActionType.PlayMdfc)
                     val back = offers.single { it.actionType == ActionType.PlayMdfc }
-                    // protocol: MDFC.play-fields, MDFC.request-face, MDFC.play-accepted
+                    // protocol: MDFC.play-fields, MDFC.request-face
                     assertSoftly {
                         back.grpId shouldBe bridge.cardRepository.findGrpIdByNameAnyFace("Slitherbore Pathway")
                         back.facetId shouldBe back.instanceId
