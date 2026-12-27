@@ -17,6 +17,7 @@ object OpponentKnowledgeTracker {
         snap: GsmSnapshot,
         frameIds: FrameIdResolver,
         events: List<GameEvent>,
+        randomizedLibraryArrivals: Set<InstanceId>,
     ): Pair<List<InstanceId>, State> {
         val shuffledSeats = events.filterIsInstance<GameEvent.LibraryShuffled>().mapTo(mutableSetOf()) { it.seatId.value }
         val shuffledLibraryZoneIds = shuffledSeats.map(ZoneIds::libraryOf).toSet()
@@ -25,7 +26,9 @@ object OpponentKnowledgeTracker {
                 .asSequence()
                 .filter { it.id in hiddenZoneIds && it.id !in shuffledLibraryZoneIds }
                 .flatMap { it.contents.asSequence() }
-                .associateWith(frameIds::cardIid)
+                .associateWithTo(mutableMapOf(), frameIds::cardIid)
+        // A reveal before a random return does not identify the new library position.
+        if (randomizedLibraryArrivals.isNotEmpty()) hiddenCards.values.removeAll(randomizedLibraryArrivals)
         val next = prior.known.toMutableMap()
         next.entries.removeIf { (cardId, iid) -> hiddenCards[cardId] != iid }
         events.filterIsInstance<GameEvent.CardsRevealed>().filter { it.viewerSeatId != it.ownerSeatId && !it.lookOnly }.forEach { reveal ->

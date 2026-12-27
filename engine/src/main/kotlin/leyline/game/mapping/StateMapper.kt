@@ -553,7 +553,16 @@ object StateMapper {
                 )
         }
         val (opponentKnowledge, nextOpponentKnowledge) =
-            OpponentKnowledgeTracker.plan(editor.opponentKnowledge, snap, frameIds, eventsMutable)
+            OpponentKnowledgeTracker.plan(
+                editor.opponentKnowledge,
+                snap,
+                frameIds,
+                eventsMutable,
+                randomizedLibraryArrivals =
+                    transferResult.transfers
+                        .filter { it.randomizedReturn }
+                        .mapTo(mutableSetOf()) { InstanceId(it.newId) },
+            )
         editor.opponentKnowledge = nextOpponentKnowledge
         val resolvedStackAbilityIids =
             eventsMutable

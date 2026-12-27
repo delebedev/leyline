@@ -219,7 +219,6 @@ Impending.tick
 Increment.ability-id
 Increment.counter
 Increment.triggering-spell
-InstanceRevealedToOpponent.not-library
 InstanceRevealedToOpponent.retired-on-rename
 Intensity.gain
 Intensity.persistent

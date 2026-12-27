@@ -134,14 +134,13 @@ class CascadeDiscoverProjectionTest :
                 val other = SeatId(2)
                 bridge.cutCoordinator.registerViewer(other)
                 castSpellByName(spell) shouldBe true
-                val before =
-                    listOf(
-                        allMessages.gameStateMessages(),
-                        bridge.cutCoordinator
-                            .drain(other)
-                            .flatten()
-                            .gameStateMessages(),
-                    )
+
+                fun observerStates() =
+                    bridge.cutCoordinator
+                        .drain(other)
+                        .flatten()
+                        .gameStateMessages()
+                val before = listOf(allMessages.gameStateMessages(), observerStates())
                 val cut = messageSnapshot()
                 val sourceGrpId = bridge.cardRepository.findGrpIdByName(spell)
                 passUntil(maxPasses = 8) {
@@ -157,14 +156,7 @@ class CascadeDiscoverProjectionTest :
                         state.annotationsList.any { AnnotationType.ResolutionComplete in it.typeList && it.affectorId in triggerIds }
                     }
                 } shouldBe true
-                val after =
-                    listOf(
-                        messagesSince(cut).gameStateMessages(),
-                        bridge.cutCoordinator
-                            .drain(other)
-                            .flatten()
-                            .gameStateMessages(),
-                    )
+                val after = listOf(messagesSince(cut).gameStateMessages(), observerStates())
                 val settledCards = human.getZone(forge.game.zone.ZoneType.Library).cards.map { it.name }
                 assertSoftly {
                     settledCards.sorted() shouldBe listOf("Forest", "Island", "Swamp")
@@ -202,7 +194,16 @@ class CascadeDiscoverProjectionTest :
                         rows.none {
                             AnnotationType.ObjectIdChanged in it.typeList && it.detailInt("new_id") in settled
                         } shouldBe true
+                        // protocol: InstanceRevealedToOpponent.not-library
+                        returned
+                            .flatMap { it.persistentAnnotationsList }
+                            .filter { AnnotationType.InstanceRevealedToOpponent in it.typeList }
+                            .map { it.affectorId }
+                            .intersect(settled.toSet()) shouldBe emptySet()
                         objects.none { it.instanceId in hidden || it.parentId in hidden } shouldBe true
+                        val revealed = objects.filter { it.type == GameObjectType.RevealedCard }.distinctBy { it.instanceId }
+                        revealed.map { it.grpId }.toSet() shouldBe settledCards.map { bridge.cardRepository.findGrpIdByName(it) }.toSet()
+                        revealed.map { it.instanceId }.intersect(settled.toSet()) shouldBe emptySet()
                     }
                 }
             }
