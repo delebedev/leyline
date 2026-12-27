@@ -150,7 +150,7 @@ activation and the emblem's own abilities.
 | [ClassLevel](annotations/ClassLevel.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `AnnotationBuilder.classLevel`, `ClassLevelKind` | `implemented` |
 | [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
-| [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `MechanicAnnotations` | `partial` |
+| [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `CounterKind` (expiry on zone handoff or token deletion), `MechanicAnnotations` | `partial` |
 | [CounterAdded](annotations/Counter.md) | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded` | `partial` |
 | [CounterRemoved](annotations/Counter.md) | `AnnotationBuilder.counterRemoved`, `AnnotationBuilder.playerCounterRemoved`, `CombatAnnotations` (damage source of a loyalty or defense loss) | `partial` |
 | [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector`. Each hit can name a battlefield identity that arrived earlier in the same frame. Damage to a planeswalker or battle has its row too, and the loyalty or defense counter removal it causes names the same source. | `implemented` |

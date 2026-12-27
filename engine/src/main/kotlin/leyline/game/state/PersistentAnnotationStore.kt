@@ -225,6 +225,8 @@ object PersistentAnnotationStore {
                 continue
             }
             if (CounterKind.matches(ann)) {
+                // A counter update in the departure frame must not recreate an expired row.
+                if (CounterKind.shouldExpire(ann, frame)) continue
                 nextId = counterRows.upsert(ann, nextId)
                 continue
             }

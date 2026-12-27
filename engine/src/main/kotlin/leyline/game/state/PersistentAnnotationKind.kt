@@ -47,7 +47,7 @@ data class FrameContext(
     val delayedTriggerAffectorReplacements: Map<Int, Int> = emptyMap(),
     /** A new turn replaces registrations scoped to the previous turn. */
     val turnChanged: Boolean = false,
-    /** Old object identities retired by this frame's zone handoffs. */
+    /** Object identities retired by zone handoffs or token deletions in this frame. */
     val retiredInstanceIds: List<Int> = emptyList(),
 ) {
     companion object {

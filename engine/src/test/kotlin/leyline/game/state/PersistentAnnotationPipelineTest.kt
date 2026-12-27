@@ -423,7 +423,9 @@ class PersistentAnnotationPipelineTest :
             counters: List<wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo>,
             grants: List<wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo> = emptyList(),
             startCounterIdentity: Int = PersistentAnnotationStore.INITIAL_COUNTER_IDENTITY,
+            frame: FrameContext = FrameContext.INERT,
         ) = PersistentAnnotationStore.computeBatch(
+            frame = frame,
             currentActive = active,
             startPersistentId = startId,
             effectPersistent = grants,
@@ -433,6 +435,21 @@ class PersistentAnnotationPipelineTest :
             resolveInstanceId = ::testResolver,
             startCounterIdentity = startCounterIdentity,
         )
+
+        test("a counter change in a departure frame cannot restore a retired token's row") {
+            val initial = counterBatch(emptyMap(), 1, listOf(AnnotationBuilder.counter(200.iid, 1, 1)))
+            val departure =
+                counterBatch(
+                    initial.allAnnotations.associateBy { it.id },
+                    initial.nextPersistentId,
+                    listOf(AnnotationBuilder.counter(200.iid, 1, 2)),
+                    frame = FrameContext.INERT.copy(retiredInstanceIds = listOf(200)),
+                )
+            assertSoftly {
+                departure.deletedIds shouldBe listOf(1)
+                departure.allAnnotations.shouldBeEmpty()
+            }
+        }
 
         fun int32(
             ann: wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo,

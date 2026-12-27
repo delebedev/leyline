@@ -12,6 +12,9 @@ import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
+import leyline.testkit.gameStateMessages
+import leyline.testkit.persistentAnnotationsOfType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.SubType
 import leyline.testkit.StateMapperShell as StateMapper
@@ -79,6 +82,39 @@ class TokenDiffStabilityTest :
                     .firstOrNull { it.isToken }
                     .shouldNotBeNull()
             return human.battlefield.iid(clue)
+        }
+
+        // protocol: Counter.lifecycle
+        session(
+            "a Soldier token loses its persistent counter in the Diff that deletes the token",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Raise the Alarm;Battlegrowth;Shock
+                humanbattlefield=Plains;Plains;Forest;Mountain
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Island;Island;Island
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Raise the Alarm").shouldBeTrue()
+            passUntilResolved()
+            val soldier = human.battlefield.iid(human.getZone(ZoneType.Battlefield).cards.first { it.isToken })
+            castSpellByName("Battlegrowth").shouldBeTrue()
+            selectTargets(listOf(soldier))
+            passUntilResolved()
+            val counter = allMessages.persistentAnnotationsOfType(AnnotationType.Counter_803b).single { soldier in it.affectedIdsList }
+            castSpellByName("Shock").shouldBeTrue()
+            selectTargets(listOf(soldier))
+            passUntilResolved()
+            val departure =
+                allMessages.gameStateMessages().single { state ->
+                    state.annotationsList.any { AnnotationType.TokenDeleted in it.typeList && soldier in it.affectedIdsList }
+                }
+            departure.diffDeletedPersistentAnnotationIdsList shouldContain counter.id
         }
 
         session("Clue token has Artifact type and Clue subtype in GSM", puzzle = puzzleText) {
