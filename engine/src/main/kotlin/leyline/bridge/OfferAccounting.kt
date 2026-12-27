@@ -159,6 +159,8 @@ enum class OfferSuppression(
     NotPlayableNow("Forge's own restrictions reject the ability in this window, such as timing, zone or an activation limit"),
     SameAction("another offer of the window makes the same play through the same action"),
     MissingActivationIdentity("the client cannot address this activation separately from an earlier offer on the source"),
+    DedicatedFacePayment("the dedicated face action has no reply selector for a second payment"),
+    ParallelFacePermission("selecting between simultaneous permissions for the same dedicated face is unconfirmed"),
     AdditionalCostChoice(
         "the card's additional-cost options share one Cast; the player chooses the option after submitting it",
     ),

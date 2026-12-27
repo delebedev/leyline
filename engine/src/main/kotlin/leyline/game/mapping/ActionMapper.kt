@@ -5,10 +5,10 @@ import forge.card.mana.ManaCost
 import forge.game.card.Card
 import forge.game.player.Player
 import forge.game.spellability.LandAbility
-import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbilityCantBeCast
 import forge.game.staticability.StaticAbilityMode
+import forge.game.zone.ZoneType
 import leyline.bridge.ActionAvailability
 import leyline.bridge.ActionManaCosts
 import leyline.bridge.AdditionalCostChoices
@@ -26,7 +26,6 @@ import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.handoff.disambiguateActionCatalog
 import leyline.bridge.handoff.forgeAbility
 import leyline.bridge.hasAdditionalCostChoice
-import leyline.bridge.isSuspendHandAction
 import leyline.bridge.offerShape
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
@@ -174,7 +173,7 @@ object ActionMapper {
                 builder.addActions(
                     buildNaiveCastAction(
                         card = forgeCard,
-                        sa = choosePrimaryHandCastAbility(forgeCard, castable, bridge.cardRepository),
+                        sa = ordinaryHandCast(forgeCard, classifyHandCasts(castable, player, bridge.cardRepository)),
                         instanceId = instanceId,
                         grpId = grpId,
                         player = player,
@@ -464,7 +463,7 @@ object ActionMapper {
                 instanceId,
                 inactiveActions,
                 castable = castable,
-                onInactive = accounting::inactive,
+                accounting = accounting,
             ) { action, abilityIndex, ability ->
                 addOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = ability))
             }
@@ -544,7 +543,7 @@ object ActionMapper {
                     instanceId,
                     inactiveActions,
                     castable = candidates?.forCard(forgeCard)?.casts ?: emptyList(),
-                    onInactive = accounting::inactive,
+                    accounting = accounting,
                 ) { action, abilityIndex, ability ->
                     addOffer(action, PlayerAction.CastSpell(fid, abilityIndex, ability = ability))
                 }
@@ -571,7 +570,8 @@ object ActionMapper {
                 continue
             }
             // A land is played, never cast as itself: its casts are an Adventure half or a face-down cast.
-            val sa = if (cardSnap.isLand) null else choosePrimaryHandCastAbility(forgeCard, castable, bridge.cardRepository)
+            val classified = classifyHandCasts(castable, player, bridge.cardRepository)
+            val sa = if (cardSnap.isLand) null else ordinaryHandCast(forgeCard, classified)
             val instanceId = bridge.getOrAllocInstanceId(fid).value
             // Adventure and Omen faces are offered whether or not the card itself can be cast or paid for.
             val addLinkedFaceCasts = {
@@ -596,9 +596,8 @@ object ActionMapper {
             choices.foldedInHand.filterNot { isUnsupportedGrantedFaceCast(it, bridge.cardRepository) }.forEach {
                 accounting.suppress(it, OfferSuppression.AdditionalCostChoice)
             }
-            if (sa == null) {
-                // Hand special actions remain available when the card itself
-                // cannot be cast, such as suspend on a card without a mana cost.
+
+            fun addAlternatives() {
                 addHandAltCostCastActions(
                     bridge = bridge,
                     card = forgeCard,
@@ -608,111 +607,37 @@ object ActionMapper {
                     altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
                     inactiveActions = inactiveActions,
                     castable = castable,
-                    primary = null,
+                    classified = classified,
                     choices = choices,
                     accounting = accounting,
                     onActive = { action, index, ability ->
                         addOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                     },
                 )
-                // Outside the card's own timing, such as an instant Adventure on the opponent's turn.
-                addLinkedFaceCasts()
-                continue
             }
-            // The offer shows the printed option and submits one the player can pay; see AdditionalCostChoices.
-            val submitted = choices.wayOf(sa)?.submitted ?: sa
-            val abilityIndex = castable.indexOfFirst { it === submitted }
-            val canPay = canExecute(submitted, player)
-            val grpId = cardSnap.grpId
+            // Keep the face-down choice first for clients that default to the first Cast.
             val preferAltCostFirst = castable.any { it.isCastFaceDown }
-            val displayedManaCost = displayedHandCastCost(forgeCard, sa, player, snap.boundCards[fid]?.data)
-
-            if (preferAltCostFirst) {
-                // The face-cast modal defaults to the first Cast offer even
-                // when the visual click lands on the second card. Put Disguise's
-                // face-down option first so the modal commit submits the
-                // `alternativeGrpId=307` action instead of the printed spell.
-                addHandAltCostCastActions(
-                    bridge = bridge,
-                    card = forgeCard,
-                    player = player,
-                    instanceId = instanceId,
-                    grpId = grpId,
-                    altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
-                    inactiveActions = inactiveActions,
-                    castable = castable,
-                    primary = sa,
-                    choices = choices,
-                    accounting = accounting,
-                    onActive = { action, index, ability ->
-                        addOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
-                    },
-                )
-            }
-
-            if (!canPay) {
-                val inactiveBuilder =
+            if (preferAltCostFirst) addAlternatives()
+            if (sa != null) {
+                // Show the printed way and bind the option Forge can pay; the prompt chooses any additional cost.
+                val submitted = choices.wayOf(sa)?.submitted ?: sa
+                val abilityIndex = castable.indexOfFirst { it === submitted }
+                val action =
                     Action
                         .newBuilder()
                         .setActionType(ActionType.Cast)
                         .setInstanceId(instanceId)
-                        .setGrpId(grpId)
+                        .setGrpId(cardSnap.grpId)
                         .setFacetId(instanceId)
-                        .addAllManaCost(displayedManaCost)
-                emitInactiveCast(inactiveActions, inactiveBuilder.build(), sa, accounting)
-                if (!preferAltCostFirst) {
-                    addHandAltCostCastActions(
-                        bridge = bridge,
-                        card = forgeCard,
-                        player = player,
-                        instanceId = instanceId,
-                        grpId = grpId,
-                        altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
-                        inactiveActions = inactiveActions,
-                        castable = castable,
-                        primary = sa,
-                        choices = choices,
-                        accounting = accounting,
-                        onActive = { action, index, ability ->
-                            addOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
-                        },
-                    )
+                        .addAllManaCost(displayedHandCastCost(forgeCard, sa, player, snap.boundCards[fid]?.data))
+                if (canExecute(submitted, player)) {
+                    action.setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Cast))
+                    addOffer(action.build(), PlayerAction.CastSpell(fid, abilityIndex, ability = submitted))
+                } else {
+                    emitInactiveCast(inactiveActions, action.build(), submitted, accounting)
                 }
-                addLinkedFaceCasts()
-                continue
             }
-
-            val actionBuilder =
-                Action
-                    .newBuilder()
-                    .setActionType(ActionType.Cast)
-                    .setInstanceId(instanceId)
-                    .setGrpId(grpId)
-                    .setFacetId(instanceId)
-                    .setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Cast))
-
-            actionBuilder.addAllManaCost(displayedManaCost)
-            addOffer(actionBuilder.build(), PlayerAction.CastSpell(fid, abilityIndex, ability = submitted))
-
-            if (!preferAltCostFirst) {
-                addHandAltCostCastActions(
-                    bridge = bridge,
-                    card = forgeCard,
-                    player = player,
-                    instanceId = instanceId,
-                    grpId = grpId,
-                    altCosts = snap.boundCards[fid]?.altCosts ?: emptyList(),
-                    inactiveActions = inactiveActions,
-                    castable = castable,
-                    primary = sa,
-                    choices = choices,
-                    accounting = accounting,
-                    onActive = { action, index, ability ->
-                        addOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
-                    },
-                )
-            }
-
+            if (!preferAltCostFirst) addAlternatives()
             addLinkedFaceCasts()
         }
 
@@ -868,43 +793,50 @@ object ActionMapper {
         return CollectedActions(offers, inactiveActions, candidates, accounting)
     }
 
-    /**
-     * Choose the primary hand-cast ability when Forge surfaces several
-     * castable variants for one card. Shared by the snapshot projection and
-     * the naive opponent-turn list so both emit the same Cast offer.
-     *
-     * Prefers the WithoutManaCost face (face-down disguise casts), then — for
-     * an AlternateAdditionalCost card, which expands into one castable variant
-     * per additional-cost option — the variant with the lowest mana cost: the
-     * one whose additional cost is non-mana, i.e. the printed cost. The offer
-     * is a single Cast at the base cost; the option choice rides a
-     * ChooseOrCost CastingTimeOptionsReq after the cast is submitted.
-     */
-    private fun choosePrimaryHandCastAbility(
-        card: Card,
-        allCastable: List<SpellAbility>,
+    internal data class HandCastCandidate(
+        val ability: SpellAbility,
+        val kind: HandCastKind,
+        val rail: HandWithAltCost?,
+    )
+
+    internal enum class HandCastKind { Ordinary, Marked, OnlySelfPrice, LinkedFace, Other }
+
+    /** Classify before selecting a printed cast; an allowed alternate must never stand in for a forbidden printed spell. */
+    private fun classifyHandCasts(
+        casts: List<SpellAbility>,
+        player: Player,
         cards: CardRepository,
-    ): SpellAbility? {
-        // Hand special actions (suspend) are not casts of the card, and a linked face has its own action.
-        val castable =
-            allCastable.filterNot {
-                isSuspendHandAction(it) || isLinkedFaceCast(it) || GrantedAlternativeCosts.paymentGrant(it, cards) != null
-            }
-        castable.firstOrNull { it.hasParam("WithoutManaCost") }?.let { return it }
-        if (!hasAdditionalCostChoice(card)) {
-            val first = castable.firstOrNull()
-            // Forge may put the spell's own cheaper cost first. It has a GENERIC offer;
-            // keep the same face's basic spell as the ordinary cast even when it is unaffordable.
-            return if (first != null && first.isOptionalCostPaid(OptionalCost.AltCost)) {
-                castable.firstOrNull { it.isBasicSpell && it.cardStateName == first.cardStateName } ?: first
-            } else {
-                first
-            }
+    ): List<HandCastCandidate> =
+        casts.map { ability ->
+            val rail = CastRails.handWithAltCost.firstOrNull { it.saPredicate(ability) }
+            val kind =
+                when {
+                    isLinkedFaceCast(ability) -> HandCastKind.LinkedFace
+                    rail?.kind == AltCostKind.GENERIC &&
+                        ability.mayPlay == null &&
+                        ability.cardState?.manaCost?.isNoCost == true -> HandCastKind.OnlySelfPrice
+                    rail != null ||
+                        ability.isSpell &&
+                        (ability.alternativeCost != null || ability.keyword != null) ||
+                        GrantedAlternativeCosts.paymentGrant(ability, cards) != null ||
+                        GrantedAlternativeCosts.grantingStatic(ability, player) != null -> HandCastKind.Marked
+                    ability.isSpell -> HandCastKind.Ordinary
+                    else -> HandCastKind.Other
+                }
+            HandCastCandidate(ability, kind, rail)
         }
-        return castable
-            .filter { it.isSpell && it.alternativeCost == null && it.mayPlay == null }
-            .minByOrNull { it.payCosts?.totalMana?.cmc ?: Int.MAX_VALUE }
-            ?: castable.firstOrNull()
+
+    private fun ordinaryHandCast(
+        card: Card,
+        classified: List<HandCastCandidate>,
+    ): SpellAbility? {
+        val ordinary = classified.filter { it.kind == HandCastKind.Ordinary }.map { it.ability }
+        ordinary.firstOrNull { it.hasParam("WithoutManaCost") }?.let { return it }
+        if (!hasAdditionalCostChoice(card)) {
+            // A spell without a printed cost may already have an unmarked alias for its sole conditional price.
+            return ordinary.firstOrNull() ?: classified.singleOrNull { it.kind == HandCastKind.OnlySelfPrice }?.ability
+        }
+        return ordinary.filter { it.mayPlay == null }.minByOrNull { it.payCosts?.totalMana?.cmc ?: Int.MAX_VALUE } ?: ordinary.firstOrNull()
     }
 
     /**
@@ -1011,7 +943,7 @@ object ActionMapper {
                             PlayerAction.CastSpell(fid, abilityIndex, ability = sa),
                             null,
                             null,
-                            actionBuilder.grpId.takeIf { splitFlashbackFace(shown) != null },
+                            actionBuilder.grpId.takeIf { it != 0 && splitSpellFace(shown) != null },
                         )
                     } else {
                         emitInactiveCast(inactiveActions, actionBuilder.build(), sa, accounting)
@@ -1057,9 +989,8 @@ object ActionMapper {
     }
 
     /**
-     * Every Adventure option of a card projects to one `CastAdventure`. Several
-     * permissions can each list one; a payable option wins over an unpayable
-     * one, otherwise the first Forge lists. The others are the same action.
+     * Publish one Adventure option per card, preferring a payable one. Do not
+     * conflate other payments or permissions with the play that was retained.
      */
     @Suppress("LongParameterList") // source identity, legality inputs, and offer binding stay coupled.
     private fun addZoneAdventureOptions(
@@ -1082,7 +1013,7 @@ object ActionMapper {
         for ((abilityIndex, sa, executable) in options) {
             val emitted = kept
             if (emitted != null) {
-                accountSameAction(accounting, emitted, sa)
+                accountOtherDedicatedCast(accounting, emitted, sa, zonePermission = true)
             } else if (addZoneAdventureCast(fid, sa, abilityIndex, executable, snap, inactive, bridge, player, accounting, addOffer)) {
                 kept = sa
             }
@@ -1113,7 +1044,9 @@ object ActionMapper {
         val instanceId = bridge.getOrAllocInstanceId(fid).value
         val parentGrpId = snap.objects[fid]?.grpId ?: bridge.resolveGrpId(sa.hostCard, instanceId)
         sa.setActivatingPlayer(player)
-        val action = buildAdventureAction(sa, player, instanceId, parentGrpId, checkLegality = false) ?: return false
+        val action =
+            buildAdventureAction(sa, player, instanceId, parentGrpId, checkLegality = false)
+                ?.let { withAdventurePermission(it, sa, bridge) } ?: return false
         when {
             executable ->
                 addOffer(
@@ -1130,6 +1063,22 @@ object ActionMapper {
             else -> return false
         }
         return true
+    }
+
+    private fun withAdventurePermission(
+        action: Action,
+        sa: SpellAbility,
+        bridge: GameBridge,
+    ): Action {
+        val zone = sa.hostCard?.zone?.zoneType
+        if (zone != ZoneType.Exile && zone != ZoneType.Graveyard) return action
+        val permission = sa.mayPlayOption?.takeIf { it.grantsZonePermissions() }?.ability ?: return action
+        val abilityGrpId = GrantedAlternativeCosts.grantAbilityGrpId(permission, bridge.cardRepository) ?: return action
+        return action
+            .toBuilder()
+            .setSourceId(bridge.instanceId(permission.hostCard))
+            .setAbilityGrpId(abilityGrpId)
+            .build()
     }
 
     /**
@@ -1177,14 +1126,16 @@ object ActionMapper {
         val bound = snap.boundCards[fid]
         val rail = rails.firstOrNull { it.saPredicate(sa) }
         val omit = rail?.omitGrpIdAndFacetId == true
+        val splitFaceGrpId =
+            splitSpellFace(sa)?.let { state ->
+                forgeCard.getState(state)?.name?.let { bridge.cardRepository.findLinkedFaceByName(sourceGrpId, it) }
+            }
+        if (splitFaceGrpId == null && splitFlashbackFace(sa) != null) return null
         val actionGrpId =
             if (rail?.grpIdMode == ZoneCastGrpIdMode.OtherSide) {
                 cardSnap?.othersideGrpId?.takeIf { it > 0 } ?: sourceGrpId
             } else {
-                splitFlashbackFace(sa)?.let { face ->
-                    val faceName = forgeCard.getState(face)?.name ?: return null
-                    bridge.cardRepository.findLinkedFaceByName(sourceGrpId, faceName) ?: return null
-                } ?: sourceGrpId
+                splitFaceGrpId ?: sourceGrpId
             }
         val actionFacetId =
             when {
@@ -1211,6 +1162,14 @@ object ActionMapper {
 
         return configureZoneCastCost(actionBuilder, sa, rail, bound, player, bridge)
     }
+
+    private fun splitSpellFace(sa: SpellAbility): CardStateName? =
+        splitFlashbackFace(sa) ?: sa.cardStateName?.takeIf { state ->
+            sa.hostCard?.let { it.isSplitCard && !it.isRoom } == true &&
+                sa.alternativeCost == null &&
+                sa.mayPlayOption?.grantsZonePermissions() == true &&
+                (state == CardStateName.LeftSplit || state == CardStateName.RightSplit)
+        }
 
     private fun configureZoneCastCost(
         actionBuilder: Action.Builder,
@@ -1549,14 +1508,13 @@ object ActionMapper {
     ) {
         if (!card.isModal || !card.hasState(CardStateName.Backside)) return
 
-        val backSpell = castable.firstOrNull { isMdfcBackSpell(it) && GrantedAlternativeCosts.resourceCostGrant(it) == null }
-        if (backSpell != null) {
+        val backCast = chooseDedicatedCast(castable.withIndex().filter { isMdfcBackSpell(it.value) }, accounting)
+        if (backCast != null) {
+            val (index, backSpell) = backCast
             val action = buildMdfcSpellAction(backSpell, player, instanceId, parentGrpId, cardRepository)
             if (action != null) {
                 if (!checkLegality || canExecute(backSpell, player)) {
-                    val index = castable.indexOfFirst { it === backSpell }
-                    check(!checkLegality || index >= 0) { "MDFC spell ability is absent from its candidate set" }
-                    onCast(action, index.coerceAtLeast(0), backSpell)
+                    onCast(action, index, backSpell)
                 } else if (canPlay(backSpell)) {
                     onInactive(action)
                     accounting?.inactive(backSpell)
@@ -1637,7 +1595,7 @@ object ActionMapper {
      * Naive single Cast action: instanceId + grpId + facetId + shouldStop +
      * displayed mana cost. No autoTap, no legality gate — naive frames embed
      * the human's potential casts during the AI's turn. The cast ability and
-     * displayed cost come from the shared [choosePrimaryHandCastAbility] /
+     * displayed cost come from the shared [ordinaryHandCast] /
      * [displayedHandCastCost] so the naive list and the snapshot projection
      * agree on the same offer.
      */
@@ -1682,11 +1640,13 @@ object ActionMapper {
         accounting: OfferAccounting? = null,
         onActive: (Action, Int, SpellAbility) -> Unit,
     ) {
+        val indexed = castable.withIndex()
         if (cardSnap.isAdventureCard) {
-            val adventureSa = castable.firstOrNull { it.isAdventure && GrantedAlternativeCosts.resourceCostGrant(it) == null }
+            val selected = chooseDedicatedCast(indexed.filter { it.value.isAdventure }, accounting)
+            val adventureSa = selected?.value
             val advAction = adventureSa?.let { buildAdventureAction(it, player, instanceId, grpId, checkLegality = true) }
             if (advAction != null) {
-                onActive(advAction, castable.indexOfFirst { it === adventureSa }, adventureSa)
+                onActive(advAction, selected.index, selected.value)
             } else {
                 buildInactiveAdventureAction(card, player, instanceId, grpId)?.let {
                     inactiveActions.add(it)
@@ -1695,10 +1655,11 @@ object ActionMapper {
             }
         }
         if (cardSnap.isOmenCard) {
-            val omenSa = castable.firstOrNull { it.isOmen && GrantedAlternativeCosts.resourceCostGrant(it) == null }
+            val selected = chooseDedicatedCast(indexed.filter { it.value.isOmen }, accounting)
+            val omenSa = selected?.value
             val omenAction = omenSa?.let { buildOmenAction(it, player, instanceId, checkLegality = true) }
             if (omenAction != null) {
-                onActive(omenAction, castable.indexOfFirst { it === omenSa }, omenSa)
+                onActive(omenAction, selected.index, selected.value)
             } else {
                 buildInactiveOmenAction(card, player, instanceId)?.let {
                     inactiveActions.add(it)
@@ -1706,6 +1667,40 @@ object ActionMapper {
                 }
             }
         }
+    }
+
+    /** A dedicated face action has one supported hand payment: keep the existing choice in Forge order. */
+    private fun chooseDedicatedCast(
+        options: List<IndexedValue<SpellAbility>>,
+        accounting: OfferAccounting?,
+        includeResourceCosts: Boolean = false,
+    ): IndexedValue<SpellAbility>? {
+        val kept = options.firstOrNull { includeResourceCosts || GrantedAlternativeCosts.resourceCostGrant(it.value) == null }
+        if (accounting != null) {
+            for (option in options) {
+                if (option !== kept) accountOtherDedicatedCast(accounting, kept?.value, option.value)
+            }
+        }
+        return kept
+    }
+
+    private fun accountOtherDedicatedCast(
+        accounting: OfferAccounting,
+        kept: SpellAbility?,
+        omitted: SpellAbility,
+        zonePermission: Boolean = false,
+    ) {
+        val rule =
+            when {
+                kept != null &&
+                    kept.definitionId == omitted.definitionId &&
+                    kept.mayPlayOption == omitted.mayPlayOption &&
+                    kept.offerShape() == omitted.offerShape() ->
+                    OfferSuppression.SameAction
+                zonePermission && kept?.mayPlayOption != omitted.mayPlayOption -> OfferSuppression.ParallelFacePermission
+                else -> OfferSuppression.DedicatedFacePayment
+            }
+        accounting.suppress(omitted, rule)
     }
 
     private fun linkedFaceGrpId(
@@ -1759,15 +1754,19 @@ object ActionMapper {
         instanceId: Int,
         inactiveActions: MutableList<Action>,
         castable: List<SpellAbility>,
-        onInactive: (SpellAbility) -> Unit = {},
+        accounting: OfferAccounting,
         onActive: (Action, Int, SpellAbility) -> Unit,
     ) {
+        val byDoor =
+            castable
+                .withIndex()
+                .filter { if (card.isInPlay) it.value.isUnlock else it.value.isSpell }
+                .groupBy { it.value.cardStateName }
         for (descriptor in RoomDoorCastDescriptors.all) {
-            val abilityIndex =
-                castable.indexOfFirst {
-                    it.cardStateName == descriptor.state && if (card.isInPlay) it.isUnlock else it.isSpell
-                }
-            val sa = castable.getOrNull(abilityIndex) ?: continue
+            val options = byDoor[descriptor.state].orEmpty()
+            val (abilityIndex, sa) =
+                (if (card.isInPlay) options.firstOrNull() else chooseDedicatedCast(options, accounting, includeResourceCosts = true))
+                    ?: continue
             val canPay = canExecute(sa, player)
             val actionBuilder =
                 Action
@@ -1780,7 +1779,7 @@ object ActionMapper {
                 onActive(actionBuilder.build(), abilityIndex, sa)
             } else {
                 inactiveActions.add(actionBuilder.build())
-                onInactive(sa)
+                accounting.inactive(sa)
             }
         }
     }
@@ -1925,10 +1924,8 @@ object ActionMapper {
     }
 
     /**
-     * Hand-zone alternative casts: one [Action] per castable ability of the card
-     * that is not [primary] and that no other hand family owns (an Adventure or
-     * Omen face, a modal double-faced back face, an additional-cost option of
-     * [primary]). A rail of [CastRails.handWithAltCost] matches when its
+     * Hand-zone marked casts and special actions that no other hand family owns.
+     * A rail of [CastRails.handWithAltCost] matches when its
      * [HandWithAltCost.saPredicate] holds for the ability. Each action carries:
      *
      *  - `instanceId` = hand card iid, `grpId` = card grpId, `facetId` = iid
@@ -1956,7 +1953,7 @@ object ActionMapper {
         altCosts: List<AltCostBinding>,
         inactiveActions: MutableList<Action>,
         castable: List<SpellAbility> = getAllCastableAbilities(card, player),
-        primary: SpellAbility? = null,
+        classified: List<HandCastCandidate> = classifyHandCasts(castable, player, bridge.cardRepository),
         choices: AdditionalCostChoices = AdditionalCostChoices.of(card, castable, player),
         accounting: OfferAccounting? = null,
         onActive: (Action, Int, SpellAbility) -> Unit,
@@ -1964,22 +1961,22 @@ object ActionMapper {
         val emitted = mutableMapOf<Pair<Int, List<ManaRequirement>>, SpellAbility>()
         val folded = choices.folded
         // Payable casts claim an action identity before unpayable ones, so an unpayable twin cannot shadow them.
-        val ordered = castable.withIndex().map { (index, sa) -> Triple(index, sa, canExecute(sa, player)) }.sortedBy { !it.third }
-        for ((abilityIndex, sa, canPay) in ordered) {
-            if (isUnsupportedGrantedFaceCast(sa, bridge.cardRepository)) {
-                accounting?.unaccounted(sa, "no cast rail represents a granted payment on a linked face")
-                continue
-            }
+        val ordered =
+            classified
+                .withIndex()
+                .filter { it.value.kind == HandCastKind.Marked || it.value.kind == HandCastKind.OnlySelfPrice }
+                .map { (index, candidate) -> Triple(index, candidate, canExecute(candidate.ability, player)) }
+                .sortedBy { !it.third }
+        for ((abilityIndex, candidate, canPay) in ordered) {
+            val (sa, _, rail) = candidate
             // Another option of an additional-cost choice; its way's Cast asks for it after submission.
             if (folded.any { it === sa }) continue
-            val rail = CastRails.handWithAltCost.firstOrNull { it.saPredicate(sa) }
             // A cost granted by another object's static has no hand rail.
             val grantedAlternativeGrpId = if (rail == null) GrantedAlternativeCosts.abilityGrpId(sa, player, bridge) else null
             if (grantedAlternativeGrpId == null && GrantedAlternativeCosts.paymentGrant(sa, bridge.cardRepository) != null) {
                 accounting?.unaccounted(sa, "no catalog row identifies the granted payment")
                 continue
             }
-            if (rail == null && grantedAlternativeGrpId == null && !isUnrailedAlternativeCast(sa, primary)) continue
             val (payCost, railAlternativeGrpId) =
                 when {
                     rail != null -> computeEffectiveCostForOffer(rail, sa, player, altCosts, bridge.abilityIdentities.ledger)
@@ -2042,19 +2039,6 @@ object ActionMapper {
                 bridge::abilityRegistryFor,
             )?.abilityGrpId ?: 0
     }
-
-    /**
-     * A keyword cast of the card, such as bestow, prototype or More Than Meets the Eye, that no rail describes and
-     * no other hand family offers: not [primary], an Adventure or Omen face, or a modal double-faced back face.
-     */
-    private fun isUnrailedAlternativeCast(
-        sa: SpellAbility,
-        primary: SpellAbility?,
-    ): Boolean =
-        sa !== primary &&
-            sa.isSpell &&
-            (sa.alternativeCost != null || sa.keyword != null) &&
-            !isLinkedFaceCast(sa)
 
     /** A cast of an Adventure or Omen face or a modal double-faced back face, each offered by its own action. */
     private fun isLinkedFaceCast(sa: SpellAbility): Boolean = sa.isAdventure || sa.isOmen || isMdfcBackSpell(sa)

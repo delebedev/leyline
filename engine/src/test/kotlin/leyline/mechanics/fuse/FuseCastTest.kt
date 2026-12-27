@@ -148,8 +148,11 @@ class FuseCastTest :
             ) {
                 val splitId = human.graveyard.iid("Alive // Well")
                 val shockId = human.graveyard.iid("Shock")
+
                 fun currentCasts() =
-                    allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList
+                    allMessages
+                        .last { it.hasActionsAvailableReq() }
+                        .actionsAvailableReq.actionsList
                         .filter { it.actionType == ActionType.Cast }
 
                 currentCasts().any { it.instanceId == shockId } shouldBe true

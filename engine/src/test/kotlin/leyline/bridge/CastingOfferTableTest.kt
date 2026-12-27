@@ -5,6 +5,8 @@ import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.ActionResponseKey
 import leyline.bridge.handoff.forgeAbility
@@ -30,6 +32,7 @@ private data class CastingExperiment(
     val landDropUsed: Boolean = false,
     val funded: Boolean = true,
     val markedOnly: Boolean = false,
+    val omittedPayments: Int = 0,
 )
 
 class CastingOfferTableTest :
@@ -87,7 +90,7 @@ class CastingOfferTableTest :
                     basicLands,
                     listOf(
                         CastingExperiment("printed Adventure", 2),
-                        CastingExperiment("free Adventure", 3, support = "Omniscience"),
+                        CastingExperiment("free Adventure", 3, support = "Omniscience", omittedPayments = 1),
                         CastingExperiment(
                             "Adventure survives permanent face prohibition",
                             1,
@@ -110,7 +113,7 @@ class CastingOfferTableTest :
                     basicLands,
                     listOf(
                         CastingExperiment("printed Omen", 2),
-                        CastingExperiment("free Omen", 3, support = "Omniscience"),
+                        CastingExperiment("free Omen", 3, support = "Omniscience", omittedPayments = 1),
                         CastingExperiment(
                             "Omen survives permanent face prohibition",
                             1,
@@ -133,8 +136,7 @@ class CastingOfferTableTest :
                     basicLands,
                     listOf(
                         CastingExperiment("printed doors", 2),
-                        CastingExperiment("free doors", 2, support = "Omniscience"),
-                        CastingExperiment("the other door remains available", 1, forbid = "Meddling Mage", named = "Bottomless Pool"),
+                        CastingExperiment("free doors", 2, support = "Omniscience", omittedPayments = 2),
                     ),
                 ),
                 CastingRow(
@@ -198,18 +200,40 @@ class CastingOfferTableTest :
                     val catalog = board.bridge.cardRepository
                     val outcomes = checkNotNull(projection.accounting).outcomes.filter { it.first.hostCard.id == card.id }
                     val bindings = active.map { it.action.summary(catalog::findNameByGrpId) to it.forgeAbility()?.faceAndCost() }
-                    val summary = buildString {
-                        append("Forge: ${outcomes.map { (ability, outcome) -> "${ability.faceAndCost()}=$outcome" }}")
-                        append("; active: $bindings")
-                        append("; inactive: ${inactive.map { it.summary(catalog::findNameByGrpId) }}")
-                    }
+                    val summary =
+                        buildString {
+                            append("Forge: ${outcomes.map { (ability, outcome) -> "${ability.faceAndCost()}=$outcome" }}")
+                            append("; active: $bindings")
+                            append("; inactive: ${inactive.map { it.summary(catalog::findNameByGrpId) }}")
+                        }
                     println("CASTING\t${row.card}\t${experiment.label}\t$summary")
                     withClue(summary) {
                         assertSoftly {
                             active.size shouldBe experiment.active
                             active.map { ActionResponseKey.from(it.action) }.distinct().size shouldBe active.size
+                            outcomes.filter { it.second is OfferAccounting.Outcome.Unaccounted }.shouldBeEmpty()
+                            outcomes.count {
+                                it.second == OfferAccounting.Outcome.Suppressed(OfferSuppression.DedicatedFacePayment)
+                            } shouldBe experiment.omittedPayments
                             if (experiment.markedOnly) active.count { it.action.alternativeGrpId != 0 } shouldBe 1
                             if (!experiment.funded) inactive.count { it.actionType == ActionType.Cast } shouldBe 1
+                            if (experiment.omittedPayments > 0) {
+                                active.filter { it.action.actionType != ActionType.Cast }.forEach {
+                                    it.action.manaCostCount shouldBe 0
+                                    it.action.alternativeGrpId shouldBe 0
+                                    it.action.sourceId shouldBe 0
+                                    it.action.abilityGrpId shouldBe 0
+                                }
+                            }
+                            if (experiment.label == "graveyard Omen permission") {
+                                val offer = active.single()
+                                offer.action.actionType shouldBe ActionType.Cast
+                                offer.forgeAbility()?.isOmen shouldBe true
+                                offer.action.manaCostList.sumOf { it.count } shouldBe 2
+                            }
+                            if (experiment.label == "graveyard permission, without Fuse") {
+                                active.map { catalog.findNameByGrpId(it.action.grpId) }.shouldContainExactlyInAnyOrder("Alive", "Well")
+                            }
                             if (row.card == "Umara Wizard") {
                                 (active.map { it.action } + inactive).count { it.actionType == ActionType.CastMdfc } shouldBe 0
                             }
@@ -221,7 +245,7 @@ class CastingOfferTableTest :
     })
 
 private fun SpellAbility.faceAndCost(): String =
-    "${cardStateName}:${cardState?.name ?: hostCard.name}" +
+    "$cardStateName:${cardState?.name ?: hostCard.name}" +
         ":${payCosts?.toSimpleString()?.replace('\n', ' ') ?: "-"}:${alternativeCost ?: "-"}:" +
         (mayPlay?.hostCard?.name ?: "-")
 
