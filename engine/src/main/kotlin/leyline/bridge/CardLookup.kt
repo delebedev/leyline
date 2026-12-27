@@ -389,6 +389,10 @@ private fun isReconfigureUnattach(ability: SpellAbility): Boolean =
 internal fun SpellAbility.canActivate(): Boolean =
     canPlay() && (!isActivatedAbility || checkRestrictions(activatingPlayer ?: hostCard.controller))
 
+/** Forge reads the cards paid as `Sacrificed` only after it has paid the cost. */
+internal fun SpellAbility.reflectsSacrificedMana(): Boolean =
+    api == ApiType.ManaReflected && getParam("Valid") == "Defined.Sacrificed" && getParam("ReflectProperty") == "Produce"
+
 fun getPlayableManaAbilities(
     card: Card,
     player: Player,

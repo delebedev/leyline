@@ -690,7 +690,11 @@ grouped by family, then by entity.
     colors, Leyline offers the activation with no payment options or
     selections and sets `isBatchable` to false. The player can still tap the
     source and the activation reports its ability without a mana payment.
-  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`
+    When mana depends on a permanent sacrificed as a cost, the payable
+    offer likewise has no payment options or selections and is not
+    batchable. Forge determines the actual mana types after the sacrifice;
+    Leyline asks for a color then if there is a choice.
+  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`, `StaticChoiceCoordinator.chooseColor`
 - **`diverges`** — [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), mana floated before it pays
   - Contract: when an activation's mana pays for a spell being cast,
     `ManaPaid` comes before the activation's `AbilityInstanceDeleted`. The
