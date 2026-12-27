@@ -103,8 +103,6 @@ Decayed.holder
 Decayed.sacrifice
 Decayed.trigger
 DeclareAttackersReq.alternative-rows
-DeclareAttackersReq.cost-declined
-DeclareAttackersReq.cost-once
 DeclareAttackersReq.empty-mana-cost
 DeclareAttackersReq.follows-state
 DeclareAttackersReq.must-attack-rows
@@ -113,7 +111,6 @@ DeclareAttackersReq.prompt
 DeclareAttackersReq.recipients
 DeclareAttackersReq.selected-single-row
 DeclareAttackersReq.submit-commits
-DeclareAttackersReq.total-mana-cost
 DeclareBlockersReq.empty-mana-cost
 DeclareBlockersReq.max-attackers
 DeclareBlockersReq.must-block-submit
