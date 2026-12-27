@@ -10,6 +10,7 @@ import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.battlefield
 import leyline.testkit.hand
+import leyline.testkit.performAction
 import leyline.testkit.shouldHaveNoLostPlays
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -91,6 +92,75 @@ class SplitGrantedPaymentTest :
             }
             castSplit(faceOffers(tear).single(), tear)
             spentMana() shouldBe 1
+        }
+
+        // protocol: Cast.accepted
+        session(
+            "an unavailable Wear discard leaves the printed cast and an eligible discard usable",
+            puzzle = board(HALLS, discard = "$WHITE;Disenchant"),
+            fullControl = true,
+        ) {
+            val wear = faces.first()
+            val halls = grantRow(HALLS)
+            val inactive = faceOffers(wear, inactive = true).single { it.alternativeGrpId == halls }
+            refuseCast(inactive)
+            castSplit(faceOffers(wear).single(), wear)
+            spentMana() shouldBe 2
+            human.hand.card(WHITE).name shouldBe WHITE
+
+            val disenchant = casts("Disenchant").single { it.alternativeGrpId == halls }
+            val compactReply =
+                disenchant
+                    .castReply()
+                    .toBuilder()
+                    .clearGrpId()
+                    .build()
+            submitAction(compactReply)
+            selectTargets(listOf(ai.battlefield.iid(ENCHANTMENT)))
+            payDiscard(listOf(WHITE))
+            passUntilResolved()
+            assertSoftly {
+                spentMana() shouldBe 2
+                human.getCardsIn(ZoneType.Graveyard).map { it.name } shouldContainExactlyInAnyOrder listOf(SPLIT, WHITE, "Disenchant")
+                ai.getCardsIn(ZoneType.Graveyard).map { it.name } shouldContainExactlyInAnyOrder listOf(ARTIFACT, ENCHANTMENT)
+            }
+        }
+
+        // protocol: Cast.accepted
+        session(
+            "an unavailable Toil discard does not select either its printed or free cast",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Toil // Trouble;$RED;Plains
+                humanbattlefield=$HALLS;$OMNI;Swamp;Swamp;Swamp
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val spell = "Toil // Trouble"
+            val parent = checkNotNull(bridge.cardRepository.findGrpIdByName(spell))
+            val toil = checkNotNull(bridge.cardRepository.findLinkedFaceByName(parent, "Toil"))
+            val inactive = casts(spell, inactive = true).single { it.grpId == toil && it.alternativeGrpId == grantRow(HALLS) }
+            refuseCast(inactive)
+
+            val printed = casts(spell).single { it.grpId == toil && it.alternativeGrpId == 0 }
+            val opponent = checkNotNull(bridge.seatOf(ai))
+            val handSize = ai.getCardsIn(ZoneType.Hand).size
+            submitAction(printed.castReply())
+            selectTargets(listOf(opponent.value))
+            passUntilResolved()
+            assertSoftly {
+                spentMana() shouldBe 3
+                human.hand.card(RED).name shouldBe RED
+                human.getCardsIn(ZoneType.Graveyard).map { it.name } shouldContainExactlyInAnyOrder listOf(spell)
+                ai.getCardsIn(ZoneType.Hand).size shouldBe handSize + 2
+                ai.life shouldBe 18
+            }
         }
 
         session(
@@ -214,6 +284,34 @@ private fun MatchFlowHarness.checkPrices(
 
 private fun MatchFlowHarness.spentMana(): Int = human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped }
 
+private fun MatchFlowHarness.refuseCast(inactive: Action) {
+    val actionBridge = bridge.actionBridge(seatId)
+    val pending = checkNotNull(actionBridge.getPending())
+    val prompt = latestPromptMsgId()
+    val hand = human.getCardsIn(ZoneType.Hand).map { it.id }
+    send(submitWithGsId(performAction(inactive.castReply())))
+    drainSink()
+    assertSoftly {
+        actionBridge.getPending()?.actionId shouldBe pending.actionId
+        latestPromptMsgId() shouldBe prompt
+        bridge.hasPendingNonActionInteraction() shouldBe false
+        game().stack.isEmpty shouldBe true
+        human.getCardsIn(ZoneType.Hand).map { it.id } shouldBe hand
+        human.life shouldBe 20
+        spentMana() shouldBe 0
+        human.manaPool.totalMana() shouldBe 0
+    }
+}
+
+private fun Action.castReply(): Action =
+    Action
+        .newBuilder()
+        .setActionType(actionType)
+        .setInstanceId(instanceId)
+        .setGrpId(grpId)
+        .setAlternativeGrpId(alternativeGrpId)
+        .build()
+
 private fun MatchFlowHarness.checkOfferDiff() {
     val diff = bridge.offerDiffDiagnostics.snapshot()
     diff.shouldHaveNoLostPlays()
@@ -225,15 +323,7 @@ private fun MatchFlowHarness.castSplit(
     face: SplitFace,
     pay: () -> Unit = {},
 ) {
-    submitAction(
-        Action
-            .newBuilder()
-            .setActionType(offer.actionType)
-            .setInstanceId(offer.instanceId)
-            .setGrpId(offer.grpId)
-            .setAlternativeGrpId(offer.alternativeGrpId)
-            .build(),
-    )
+    submitAction(offer.castReply())
     val targets = face.targets.map { ai.battlefield.iid(it) }.toMutableSet()
     while (targets.isNotEmpty()) {
         val prompt = allMessages.last { it.hasSelectTargetsReq() && bridge.responseAcceptance.hasOutstandingPrompt(it.msgId) }
