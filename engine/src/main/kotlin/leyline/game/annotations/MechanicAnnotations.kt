@@ -705,7 +705,11 @@ object MechanicAnnotations {
         for ((effect, extraGrpIds) in effectsWithExtras) {
             val effectId = EffectId(effect.syntheticId)
             val creatureIid = InstanceId(effect.cardInstanceId)
-            val grpIds = listOf(grpId) + extraGrpIds
+            val grantedId = effect.abilityGrpId?.let(::GrpId) ?: grpId
+            val grpIds = listOf(grantedId) + extraGrpIds
+            effect.dynamic?.let {
+                persistent.add(AnnotationBuilder.dynamicAbility(creatureIid, grantedId, GrpId(it.baseGrpId), it.cost))
+            }
             transient.add(
                 AnnotationBuilder.layeredEffectCreated(
                     effectId,

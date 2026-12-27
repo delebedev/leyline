@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.game.spellability.AlternativeCost
 import leyline.bridge.handoff.DeclarationAnswer
 import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.PendingActionKind
@@ -694,7 +695,11 @@ internal class MatchActionWindowRuntime(
             val selection = actionWindows[pending.actionId]?.selections?.remove(submission.token) ?: return null
             val command = selection.offer.command
             if (command is PlayerAction.CastSpell) {
-                return command.copy(choices = selection.choices.copy(spellGrpId = selection.offer.spellGrpId))
+                val flashback =
+                    selection.offer.action.alternativeGrpId.takeIf {
+                        it != 0 && command.ability?.alternativeCost == AlternativeCost.Flashback
+                    }
+                return command.copy(choices = selection.choices.copy(spellGrpId = selection.offer.spellGrpId, flashbackGrpId = flashback))
             }
             if (command is PlayerAction.ActivateMana) command.copy(selectedColor = selectedManaColor(selection.response)) else command
         }

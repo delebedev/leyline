@@ -192,7 +192,7 @@ class CastRailsTest :
 
             assertSoftly {
                 flashback.emitAlternativeSourceZcid shouldBe true
-                flashback.abilityGrpIdMode shouldBe AbilityGrpIdMode.None
+                flashback.abilityGrpIdMode shouldBe AbilityGrpIdMode.EchoAlternative
                 flashback.omitGrpIdAndFacetId shouldBe false
                 flashback.grpIdMode shouldBe ZoneCastGrpIdMode.Source
 

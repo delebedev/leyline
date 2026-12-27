@@ -1210,7 +1210,10 @@ object AnnotationPipeline {
             PersistentAnnotationStore.computeBatch(
                 currentActive = persistSnapshot,
                 startPersistentId = startPersistentId,
-                frame = frameContext,
+                frame =
+                    frameContext.copy(
+                        retiredDynamicAbilities = keywordDiff.destroyed.mapNotNullTo(mutableSetOf()) { it.fingerprint.dynamicId },
+                    ),
                 effectPersistent = effectPersistent + removalPersistent + earthbend.effectPersistent,
                 effectDiff = storeEffectDiff,
                 destroyedEffectIds =

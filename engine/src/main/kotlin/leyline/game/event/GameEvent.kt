@@ -155,6 +155,7 @@ sealed interface GameEvent {
         val altCostAbilityGrpId: Int = 0,
         /** Cast-through ability identity when it differs from [altCostAbilityGrpId]. */
         val castAbilityGrpId: Int = altCostAbilityGrpId,
+        val isFlashback: Boolean = false,
         /** Shared action identity when an activation has a distinct stack definition. */
         val activationActionGrpId: Int = 0,
         /** Explicit stack iid for collapsed copy-cast flows that may resolve before the next snapshot. */

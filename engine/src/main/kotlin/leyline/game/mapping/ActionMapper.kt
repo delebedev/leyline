@@ -1202,6 +1202,9 @@ object ActionMapper {
         // A rail that binds granted keywords takes the shared lookup order.
         val grantedAlternativeGrpId =
             when {
+                // protocol: DynamicAbility.offer, Flashback.offer
+                rail?.kind == AltCostKind.FLASHBACK && sa.keyword?.isIntrinsic == false ->
+                    bridge.dynamicAbilities.flashbackId(sa) ?: return null
                 rail == null ->
                     GrantedAlternativeCosts.abilityGrpId(sa, player, bridge)
                         ?: bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa)?.takeIf { it > 0 }
@@ -1221,6 +1224,7 @@ object ActionMapper {
                 configureZoneCastRailShape(actionBuilder, sa, rail, bound, player, bridge.abilityIdentities.ledger)
             grantedAlternativeGrpId != null -> {
                 actionBuilder.setAlternativeGrpId(grantedAlternativeGrpId)
+                if (rail?.abilityGrpIdMode == AbilityGrpIdMode.EchoAlternative) actionBuilder.setAbilityGrpId(grantedAlternativeGrpId)
                 emitAltCostManaCost(actionBuilder, sa, player, abilityGrpIdEcho = grantedAlternativeGrpId)
             }
             else -> if (!configureZoneCastFallback(actionBuilder, sa, bound, player, bridge)) return null
