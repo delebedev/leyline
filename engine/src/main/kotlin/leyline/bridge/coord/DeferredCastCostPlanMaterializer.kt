@@ -25,6 +25,7 @@ import leyline.bridge.handoff.CastChoices
 import leyline.bridge.handoff.DeferredCastCostPlan
 import leyline.bridge.handoff.DeferredCastCostPlan.AdditionalCostKind
 import leyline.bridge.handoff.GameActionBridge
+import leyline.bridge.handoff.HybridManaAnswer
 import leyline.bridge.handoff.ManaRequirementSpec
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.hasAdditionalCostChoice
@@ -188,24 +189,19 @@ internal object DeferredCastCostPlanMaterializer {
         val keepPrintedOrder = printedShards?.groupingBy { it }?.eachCount() == paymentShards.groupingBy { it }.eachCount()
         val promptShards = if (keepPrintedOrder) checkNotNull(printedShards) else paymentShards
         val rows = promptShards.map { checkNotNull(HybridManaChoices.options(it, lifeForBlack)) }
-        // The same first color (or the same options under K'rrik) need not be the same Forge shard.
-        val remaining = promptShards.withIndex().toMutableList()
-        val paymentOrder =
-            paymentShards.map { shard ->
-                remaining.removeAt(remaining.indexOfFirst { it.value == shard }).index
-            }
+        val shardKeys = promptShards.map { it.name }
         val promptCost =
             if (keepPrintedOrder && rows.none { ManaColor.Phyrexian_afc9 in it }) checkNotNull(baseCost) else effectiveCost
         return DeferredCastCostPlan.HybridManaPlan.frozen(
             rows,
-            paymentOrder,
+            shardKeys,
             promptCost.toManaRequirementSpecs(lifeForBlack),
-            payableChoices(ability, player, effectiveCost, rows, paymentOrder, lifeForBlack),
+            payableChoices(ability, player, effectiveCost, rows, shardKeys, lifeForBlack),
         )
     }
 
     /**
-     * Every answer to the rows, in payment order, whose cost Forge can pay now: the life it pays and the mana left over.
+     * Every answer to the rows, in prompt order, whose cost Forge can pay now: the life it pays and the mana left over.
      * One symbol's answer can decide whether another's is payable, so whole combinations are checked, each distinct
      * leftover cost once. Null, so no answer is refused before payment, past [MAX_CHECKED_ROWS] rows and when the
      * spell may be reduced at payment by sources a mana-only check does not count. Runs for each offer a window
@@ -216,7 +212,7 @@ internal object DeferredCastCostPlanMaterializer {
         player: forge.game.player.Player,
         cost: ManaCost,
         rows: List<List<ManaColor>>,
-        paymentOrder: List<Int>,
+        shardKeys: List<String>,
         lifeForBlack: Boolean,
     ): Set<List<ManaColor>>? {
         if (rows.size > MAX_CHECKED_ROWS || mayReduceAtPayment(ability, player)) return null
@@ -225,16 +221,16 @@ internal object DeferredCastCostPlanMaterializer {
                 partial.flatMap { prefix -> row.map { prefix + it } }
             }
         val payable = mutableMapOf<Pair<String, Int>, Boolean>()
-        return answers
-            .map { choices -> paymentOrder.map(choices::get) }
-            .filterTo(linkedSetOf()) { choices ->
-                val toPay = ManaCostBeingPaid(cost)
-                val life = HybridManaChoices.apply(toPay, choices, lifeForBlack).amount
-                payable.getOrPut(toPay.toManaCost().toString() to life) {
-                    (life == 0 || player.canPayLife(life, false, ability)) &&
-                        (toPay.isPaid || ActionManaCosts.canPayWithManaOnly(toPay, ability, player))
-                }
+        return answers.filterTo(linkedSetOf()) { choices ->
+            val toPay = ManaCostBeingPaid(cost)
+            val life =
+                HybridManaChoices.apply(toPay, shardKeys.zip(choices, ::HybridManaAnswer), lifeForBlack)?.amount
+                    ?: return@filterTo false
+            payable.getOrPut(toPay.toManaCost().toString() to life) {
+                (life == 0 || player.canPayLife(life, false, ability)) &&
+                    (toPay.isPaid || ActionManaCosts.canPayWithManaOnly(toPay, ability, player))
             }
+        }
     }
 
     private const val MAX_CHECKED_ROWS = 6

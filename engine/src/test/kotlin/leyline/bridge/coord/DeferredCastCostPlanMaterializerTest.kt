@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.card.mana.ManaCostShard
 import forge.game.cost.Cost
 import forge.game.keyword.Keyword
 import forge.game.mana.ManaCostBeingPaid
@@ -435,10 +436,10 @@ class DeferredCastCostPlanMaterializerTest :
                 command.ability shouldBeSameInstanceAs offer.castCandidates[command.abilityId!!]
                 result.plan.hybrid
                     .shouldNotBeNull()
-                    .paymentOrder
+                    .shardKeys
                     .shouldNotBeEmpty()
                 shouldThrow<UnsupportedOperationException> {
-                    (result.plan.hybrid.paymentOrder as MutableList<Int>).add(0)
+                    (result.plan.hybrid.shardKeys as MutableList<String>).add(ManaCostShard.BLACK.name)
                 }
                 shouldThrow<UnsupportedOperationException> {
                     (
@@ -487,14 +488,16 @@ class DeferredCastCostPlanMaterializerTest :
             val white = ManaColor.White_afc9
             val blue = ManaColor.Blue_afc9
             val life = ManaColor.Phyrexian_afc9
-            val answers = plan.inPaymentOrder(listOf(white, life, blue, green))
+            val choices = listOf(white, life, blue, green)
+            val answers = plan.answers(choices)
             val toPay = ManaCostBeingPaid(ability.payCosts.totalMana)
             val amount = HybridManaChoices.apply(toPay, answers, lifeForBlack = false)
             assertSoftly {
                 plan.rows shouldBe
                     listOf(listOf(green, white, life), listOf(life, green), listOf(green, blue, life), listOf(green, white, life))
-                answers shouldBe listOf(life, blue, white, green)
-                plan.pays(answers) shouldBe true
+                answers.map { it.shardKey } shouldBe
+                    listOf(ManaCostShard.GWP, ManaCostShard.GP, ManaCostShard.GUP, ManaCostShard.GWP).map { it.name }
+                plan.pays(choices) shouldBe true
                 toPay.toManaCost().toString() shouldBe "{W}{U}{G}"
                 amount shouldBe HybridManaChoices.LifePayment(2, 1, explicit = true)
             }

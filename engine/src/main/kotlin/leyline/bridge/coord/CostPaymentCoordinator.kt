@@ -19,6 +19,7 @@ import forge.game.spellability.SpellAbility
 import leyline.bridge.AutomaticPayer
 import leyline.bridge.handoff.FinalManaSourcePaymentEntryValue
 import leyline.bridge.handoff.FinalManaSourcePaymentValue
+import leyline.bridge.handoff.HybridManaAnswer
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.ModalCastCancelledException
 import leyline.bridge.handoff.OptionalActionGate
@@ -36,7 +37,6 @@ import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.ManaCostText
 import leyline.bridge.types.toCandidateRefs
 import org.slf4j.LoggerFactory
-import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /**
  * Owns the cost-payment override surface that routes user decisions through
@@ -104,11 +104,11 @@ class CostPaymentCoordinator(
     private fun payChosenMana(
         manaCost: ManaCost,
         ability: SpellAbility,
-        choices: List<ManaColor>,
+        choices: List<HybridManaAnswer>,
         pay: (ManaCost) -> Boolean,
     ): Boolean {
         val chosenCost = ManaCostBeingPaid(manaCost)
-        val life = HybridManaChoices.apply(chosenCost, choices, player.hasKeyword("PayLifeInsteadOf:B"))
+        val life = HybridManaChoices.apply(chosenCost, choices, player.hasKeyword("PayLifeInsteadOf:B")) ?: return false
         if (life.amount > 0 && !player.canPayLife(life.amount, false, ability)) return false
         if (life.explicit) manaOnlyPayment = ability
         val chosenMana = chosenCost.toManaCost()

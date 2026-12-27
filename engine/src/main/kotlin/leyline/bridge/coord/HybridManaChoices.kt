@@ -2,6 +2,7 @@ package leyline.bridge.coord
 
 import forge.card.mana.ManaCostShard
 import forge.game.mana.ManaCostBeingPaid
+import leyline.bridge.handoff.HybridManaAnswer
 import leyline.bridge.types.ManaColorMapping
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
@@ -27,33 +28,32 @@ internal object HybridManaChoices {
         return if (lifeForBlack && shard == ManaCostShard.BLACK) listOf(ManaColor.Phyrexian_afc9, ManaColor.Black_afc9) else null
     }
 
-    /** Rewrites [toPay]'s choice symbols by [choices], in payment order, and returns the life the choices pay. */
+    /** Rewrites only answered symbols. A missing occurrence never falls back to a different symbol. */
     fun apply(
         toPay: ManaCostBeingPaid,
-        choices: List<ManaColor>,
+        choices: List<HybridManaAnswer>,
         lifeForBlack: Boolean,
-    ): LifePayment {
-        val shards =
-            toPay.getUnpaidShards().mapNotNull { shard ->
-                options(shard, lifeForBlack)?.let { shard to it }
-            }
+    ): LifePayment? {
+        val answers = choices.map { (key, choice) -> ManaCostShard.valueOf(key) to choice }
+        val symbols = answers.groupingBy { it.first }.eachCount()
+        if (symbols.any { (shard, count) -> toPay.getUnpaidShards(shard) < count }) return null
+        if (answers.any { (shard, choice) -> choice !in options(shard, lifeForBlack).orEmpty() }) return null
+
+        // Remove all matched occurrences before putting any replacements into the same cost.
+        for ((shard, count) in symbols) toPay.decreaseShard(shard, count)
+
         var life = 0
         var phyrexianCount = 0
-        for ((index, entry) in shards.withIndex()) {
-            val (shard, options) = entry
-            val choice =
-                choices.getOrNull(index)?.takeIf { it in options }
-                    ?: options.first { ManaColorMapping.monoColorShard(it) != null }
-            toPay.decreaseShard(shard, 1)
+        for ((shard, choice) in answers) {
             when {
-                choice == ManaColor.Phyrexian_afc9 && (shard.isPhyrexian || lifeForBlack && shard == ManaCostShard.BLACK) -> {
+                choice == ManaColor.Phyrexian_afc9 -> {
                     life += 2
                     if (shard.isPhyrexian) phyrexianCount++
                 }
-                choice == ManaColor.TwoGeneric && shard.isOr2Generic -> toPay.increaseGenericMana(2)
+                choice == ManaColor.TwoGeneric -> toPay.increaseGenericMana(2)
                 else -> ManaColorMapping.monoColorShard(choice)?.let { toPay.increaseShard(it, 1) }
             }
         }
-        return LifePayment(life, phyrexianCount, shards.any { ManaColor.Phyrexian_afc9 in it.second })
+        return LifePayment(life, phyrexianCount, symbols.keys.any { it.isPhyrexian || it == ManaCostShard.BLACK })
     }
 }

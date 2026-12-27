@@ -4,6 +4,12 @@ import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import java.util.Collections
 
+/** One answer to a mana symbol occurrence, identified by Forge's immutable enum name. */
+data class HybridManaAnswer(
+    val shardKey: String,
+    val choice: ManaColor,
+)
+
 /** Immutable client-prompt facts and opaque runtime choices for one offered cast. */
 @ConsistentCopyVisibility
 internal data class DeferredCastCostPlan private constructor(
@@ -22,31 +28,30 @@ internal data class DeferredCastCostPlan private constructor(
     @ConsistentCopyVisibility
     data class HybridManaPlan private constructor(
         val rows: List<List<ManaColor>>,
-        /** Prompt row indexes in Forge's unpaid shard order. */
-        val paymentOrder: List<Int>,
+        val shardKeys: List<String>,
         val manaCost: List<ManaRequirementSpec>,
         /**
-         * The answers, in payment order, whose cost Forge can pay on the board the cast was offered on; null when not
+         * The answers, in prompt order, whose cost Forge can pay on the board the cast was offered on; null when not
          * worked out, and then every answer goes on to payment.
          */
         val payableChoices: Set<List<ManaColor>>?,
     ) {
         val hasLifeChoice: Boolean get() = rows.any { ManaColor.Phyrexian_afc9 in it }
 
-        fun inPaymentOrder(choices: List<ManaColor>): List<ManaColor> = paymentOrder.map(choices::get)
+        fun answers(choices: List<ManaColor>): List<HybridManaAnswer> = shardKeys.zip(choices, ::HybridManaAnswer)
 
-        /** Whether [choices], in payment order, leave a cost Forge can pay. */
+        /** Whether [choices], in prompt order, leave a cost Forge can pay. */
         fun pays(choices: List<ManaColor>): Boolean = payableChoices?.contains(choices) ?: true
 
         companion object {
             fun frozen(
                 rows: List<List<ManaColor>>,
-                paymentOrder: List<Int>,
+                shardKeys: List<String>,
                 manaCost: List<ManaRequirementSpec>,
                 payableChoices: Set<List<ManaColor>>?,
             ) = HybridManaPlan(
                 frozenList(rows.map(::frozenList)),
-                frozenList(paymentOrder),
+                frozenList(shardKeys),
                 frozenList(manaCost.map { ManaRequirementSpec.frozen(it.colors, it.count) }),
                 payableChoices?.let { choices -> Collections.unmodifiableSet(choices.mapTo(linkedSetOf()) { frozenList(it) }) },
             )

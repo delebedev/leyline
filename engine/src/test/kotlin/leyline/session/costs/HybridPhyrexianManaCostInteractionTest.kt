@@ -93,6 +93,25 @@ class HybridPhyrexianManaCostInteractionTest :
             }
         }
 
+        val vraska = "Vraska, Betrayal's Sting"
+        session(
+            "K'rrik does not take Vraska's Phyrexian life choice after Aang reduces the ordinary black symbol",
+            puzzle = puzzle(hand = vraska, battlefield = "K'rrik, Son of Yawgmoth;Avatar Aang|Transformed"),
+        ) {
+            val row =
+                after { castSpellByName(vraska).shouldBeTrue() }
+                    .expectOneCastingTimeOptionsReq()
+                    .castingTimeOptionReqList
+                    .single()
+            row.selectManaTypeReq.manaColorsList shouldBe listOf(lifePayment, ManaColor.Black_afc9)
+            respondToManaTypeChoices(listOf(row.ctoId to lifePayment))
+            passUntilResolved()
+            assertSoftly {
+                human.life shouldBe 18
+                human.battlefield.card(vraska).getCounters(CounterEnumType.LOYALTY) shouldBe 4
+            }
+        }
+
         session("unpayable colored Ajani answer is refused and a life retry resolves", puzzle = puzzle()) {
             val request = after { castSpellByName(ajani).shouldBeTrue() }.expectOneCastingTimeOptionsReq()
             val row = request.castingTimeOptionReqList.single()

@@ -366,16 +366,15 @@ internal class DeferredCastWindowRuntime(
         if (promptChoices.withIndex().any { (index, choice) -> choice !in pending.plan.rows[index] }) {
             return DeferredCastAdmission.Rejected(DeferredCastRejection.WrongOption)
         }
-        val choices = pending.plan.inPaymentOrder(promptChoices)
         pending.adopted = true
         // Asked once more only: answers refused again go on to payment, which rolls the cast back.
-        if (!pending.reasked && !pending.plan.pays(choices)) {
+        if (!pending.reasked && !pending.plan.pays(promptChoices)) {
             return DeferredCastAdmission.UnpayableMana(receipt, pending.plan, pending.optionalSelected)
         }
         owner.bridge
             .seat(actions.seatFor(pending.actionClaim.actionId))
             .prompt.journal
-            .record(PromptSideEffect.HybridManaStash(choices))
+            .record(PromptSideEffect.HybridManaStash(pending.plan.answers(promptChoices)))
         return DeferredCastAdmission.Hybrid(receipt, pending.optionalSelected)
     }
 

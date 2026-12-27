@@ -1,7 +1,6 @@
 package leyline.bridge.handoff
 
 import leyline.bridge.types.ForgeCardId
-import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -74,7 +73,7 @@ class PromptJournal {
     private var currentStash: List<Int>? = null
 
     @Volatile
-    private var currentHybridManaStash: List<ManaColor>? = null
+    private var currentHybridManaStash: List<HybridManaAnswer>? = null
 
     @Volatile
     private var currentCollectEvidenceCost: CollectEvidenceEntry? = null
@@ -208,7 +207,7 @@ class PromptJournal {
         return out
     }
 
-    fun consumeHybridManaStash(): List<ManaColor>? {
+    fun consumeHybridManaStash(): List<HybridManaAnswer>? {
         val out = currentHybridManaStash
         currentHybridManaStash = null
         return out
