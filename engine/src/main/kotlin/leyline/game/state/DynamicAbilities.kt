@@ -82,13 +82,21 @@ internal class DynamicAbilities {
     ): LiveGrant? {
         if (sa.alternativeCost != AlternativeCost.Flashback) return null
         val keyword = sa.keyword?.takeUnless { it.isIntrinsic } ?: return null
-        return grants.firstOrNull { it.keyword === keyword }
-            // Forge's alternate face host copies the keyword, preserving its grant provenance.
-            ?: grants.singleOrNull {
+        grants.firstOrNull { it.keyword === keyword }?.let { return it }
+
+        // The alternate face host copies both the keyword and its grant table.
+        // The copied cell's timestamp distinguishes identical temporary grants.
+        val origin =
+            keyword.hostCard
+                ?.takeUnless { it === sa.hostCard }
+                ?.let(::flashbackGrants)
+                ?.singleOrNull { it.keyword === keyword }
+        return grants.singleOrNull {
+            (origin == null || it.timestamp == origin.timestamp && it.staticId == origin.staticId) &&
                 it.keyword.idx == keyword.idx &&
-                    it.keyword.static?.id == keyword.static?.id &&
-                    it.keyword.original == keyword.original
-            }
+                it.keyword.static?.id == keyword.static?.id &&
+                it.keyword.original == keyword.original
+        }
     }
 }
 

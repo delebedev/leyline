@@ -2102,6 +2102,8 @@ Accepted, not decisions Leyline makes for the player:
 For granted flashback, `DynamicAbilities` names the live Forge keyword on
 each graveyard recipient. On a split card, each half has its own generated
 definition and Forge cost, and the `Cast` offer uses that half's `grpId`.
+Overlapping temporary grants keep their original timestamps through Forge's
+copy of each split face.
 The generated definitions and `AddAbility` rows retire with the grant.
 A selected cast retains its ID through targeting and payment.
 Leyline offers printed and granted flashback separately when both apply

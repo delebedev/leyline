@@ -1,5 +1,6 @@
 package leyline.mechanics.flashback
 
+import forge.game.keyword.Keyword
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainAll
@@ -212,6 +213,43 @@ class GrantedFlashbackTest :
                     tappedLands() shouldBe if (face == "Alive") 4 else 1
                     human.exile.iid("Alive // Well") shouldNotBe iid
                 }
+            }
+        }
+
+        session(
+            "overlapping temporary flashback grants still offer both split halves",
+            puzzle =
+                puzzle(
+                    5,
+                    grant = "Past in Flames;Snapcaster Mage",
+                    graveyard = "Alive // Well",
+                    otherLands = List(7) { "Forest" } + listOf("Mountain", "Plains", "Plains"),
+                ),
+        ) {
+            val iid = human.graveyard.iid("Alive // Well")
+            castSpellByName("Past in Flames") shouldBe true
+            passUntilResolved()
+            castSpellByName("Snapcaster Mage") shouldBe true
+            passUntil(maxPasses = 6) { allMessages.last().hasSelectTargetsReq() } shouldBe true
+            selectTargets(listOf(iid))
+            passUntilResolved()
+
+            val card = human.graveyard.card("Alive // Well")
+            card.changedCardKeywords.cellSet().count { grant -> grant.value.keywords.any { it.keyword == Keyword.FLASHBACK } } shouldBe 2
+            val casts = offers().actionsList.filter { it.actionType == ActionType.Cast && it.instanceId == iid }
+            val byFace = casts.groupBy { bridge.cardRepository.findNameByGrpId(it.grpId) }
+            assertSoftly {
+                byFace.mapValues { (_, actions) -> actions.map { it.manaCostList.sumOf { part -> part.count } }.toSet() } shouldBe
+                    mapOf("Alive" to setOf(4), "Well" to setOf(1))
+                casts.map { it.alternativeGrpId }.toSet().size shouldBe 4
+            }
+            val tapped = tappedLands()
+            submitAction(byFace.getValue("Well").first().reply())
+            passUntilResolved()
+            assertSoftly {
+                human.life shouldBe 22
+                tappedLands() shouldBe tapped + 1
+                human.exile.iid("Alive // Well") shouldNotBe iid
             }
         }
 
