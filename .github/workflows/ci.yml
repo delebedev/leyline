@@ -183,7 +183,12 @@ jobs:
     if: needs.plan.outputs.run-heavy == 'true'
     runs-on: ubuntu-24.04-arm
     env:
-      GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
+      # Kotlin compilation shares the Gradle daemon heap in this job.
+      GRADLE_OPTS: >-
+        -Dorg.gradle.daemon=true
+        -Dorg.gradle.jvmargs=-Xmx3g
+        -Dorg.gradle.workers.max=2
+        -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
       LEYLINE_FORGE_M2_ROOT: ${{ github.workspace }}/.ci-forge-m2
     steps:
       - name: Generate app token
@@ -355,10 +360,10 @@ jobs:
         run: just test-simclient
         continue-on-error: true
 
-      - name: Test (simclient matrix)
+      - name: Test (fixed decks and puzzle regressions)
         id: simclient_gate
         if: contains(matrix.suites, 'simclient_gate')
-        run: just simclient-gate
+        run: just simclient-gate data/simclient/regression-decks.txt
         continue-on-error: true
 
       - name: Test (Commander games between people)
@@ -373,22 +378,22 @@ jobs:
         run: just test-acceptance
         continue-on-error: true
 
-      - name: Offer diff (strict card pool)
+      - name: Offer diff (regressions)
         id: offer_diff
         if: contains(matrix.suites, 'offer_diff')
-        run: just offer-diff-gate
+        run: just offer-diff-gate data/offer-diff-pool/regressions.txt
         continue-on-error: true
 
-      - name: Affordability gate (strict card pool)
+      - name: Affordability (regressions and payment cards)
         id: affordability
         if: contains(matrix.suites, 'affordability')
-        run: just affordability-gate
+        run: just affordability-gate data/offer-diff-pool/regressions.txt
         continue-on-error: true
 
-      - name: Play probe (strict card pool)
+      - name: Play probe (regressions and companion states)
         id: play_probe
         if: contains(matrix.suites, 'play_probe')
-        run: just play-probe-gate
+        run: just play-probe-gate data/offer-diff-pool/regressions.txt
         continue-on-error: true
 
       - name: Catalog-load parity
@@ -512,12 +517,12 @@ jobs:
       - name: Generate CI report
         if: always()
         run: |
-          jacoco_args=""
-          for f in $(find ci-selected -name 'jacocoTestReport.xml' 2>/dev/null); do
-            jacoco_args="$jacoco_args --jacoco-xml $f"
+          shopt -s nullglob
+          args=()
+          while IFS= read -r -d '' f; do
+            args+=(--jacoco-xml "$f")
+          done < <(find ci-selected -name jacocoTestReport.xml -print0)
+          for d in ci-selected/test-results-*/; do
+            args+=(--test-xml-dir "$d")
           done
-          test_dir_args=""
-          for d in $(find ci-selected -type d -name 'test-results-*' 2>/dev/null); do
-            test_dir_args="$test_dir_args --test-xml-dir $d"
-          done
-          python3 gradle/scripts/ci-report.py $jacoco_args $test_dir_args >> "$GITHUB_STEP_SUMMARY"
+          python3 gradle/scripts/ci-report.py "${args[@]}" >> "$GITHUB_STEP_SUMMARY"

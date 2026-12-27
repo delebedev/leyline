@@ -4,6 +4,7 @@ import forge.card.CardStateName
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.bridge.buildMdfcBackLandAbility
@@ -25,25 +26,25 @@ class MdfcActionTest :
             actionType: ActionType,
         ): List<Action> = actions.filter { it.actionType == actionType && it.instanceId == iid }
 
-        test("spell-front land-back MDFC offers normal Cast and PlayMdfc") {
+        test("spell-front land-back MDFC offers exactly one land play and no back-face cast") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
-                    repeat(3) { addCard("Island", human, ZoneType.Battlefield) }
-                    addCard("Silundi Vision", human, ZoneType.Hand)
+                    repeat(5) { addCard("Island", human, ZoneType.Battlefield) }
+                    addCard("Umara Wizard", human, ZoneType.Hand)
                 }
             val human = game.humanPlayer
-            val iid = human.hand.iid("Silundi Vision")
+            val iid = human.hand.iid("Umara Wizard")
 
             val actions = ActionMapper.buildFromSnapshot(1, SnapshotCapture.run(game, b, "test", 0), b)
 
-            val mainCast = actions.actionsList.firstOrNull { it.actionType == ActionType.Cast && it.instanceId == iid }
-            val landFace = actionsFor(actions.actionsList, iid, ActionType.PlayMdfc).firstOrNull()
-            // protocol: MDFC.play-fields
+            val offers = actions.actionsList.filter { it.instanceId == iid }
+            offers.map { it.actionType }.shouldContainExactlyInAnyOrder(ActionType.Cast, ActionType.PlayMdfc)
+            actionsFor(actions.inactiveActionsList, iid, ActionType.CastMdfc).shouldBeEmpty()
+            val landFace = offers.single { it.actionType == ActionType.PlayMdfc }
+            // protocol: MDFC.play-fields, MDFC.request-face
             assertSoftly {
-                mainCast shouldNotBe null
-                landFace shouldNotBe null
-                landFace!!.grpId shouldBe 0
-                landFace.facetId shouldBe 0
+                landFace.grpId shouldBe b.cardRepository.findGrpIdByNameAnyFace("Umara Skyfalls")
+                landFace.facetId shouldBe iid
                 landFace.abilityGrpId shouldBe 0
                 landFace.sourceId shouldBe 0
                 landFace.manaCostCount shouldBe 0
@@ -76,7 +77,7 @@ class MdfcActionTest :
             }
         }
 
-        test("MDFC actions are hand-only") {
+        test("MDFC back land in the graveyard is not offered without permission") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
                     repeat(3) { addCard("Island", human, ZoneType.Battlefield) }
@@ -102,8 +103,8 @@ class MdfcActionTest :
                     addCard("Silundi Vision", human, ZoneType.Hand)
                 }
             val human = game.humanPlayer
-            val esika = human.getZone(ZoneType.Hand).cards.first { it.name == "Esika, God of the Tree" }
-            val silundi = human.getZone(ZoneType.Hand).cards.first { it.name == "Silundi Vision" }
+            val esika = human.hand.card("Esika, God of the Tree")
+            val silundi = human.hand.card("Silundi Vision")
 
             val castable = getAllCastableAbilities(esika, human)
             val backSpell = castable.firstOrNull { it.cardStateName == CardStateName.Backside && it.isSpell && !it.isLandAbility }

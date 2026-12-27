@@ -262,7 +262,7 @@ object CastRails {
             FromGraveyard(
                 kind = AltCostKind.FLASHBACK,
                 saPredicate = { it.alternativeCost == AlternativeCost.Flashback },
-                abilityGrpIdMode = AbilityGrpIdMode.None,
+                abilityGrpIdMode = AbilityGrpIdMode.EchoAlternative,
                 echoAlternativeOnMana = true,
                 emitAlternativeSourceZcid = true,
                 omitGrpIdAndFacetId = false,

@@ -126,7 +126,7 @@ object TransferAnnotations {
                 TransferCategory.SbaLegendRule, TransferCategory.SbaUnattachedAura,
                 TransferCategory.ZoneTransfer,
                 -> {
-                    if (origId != newId) {
+                    if (origId != newId && !transfer.randomizedReturn) {
                         annotations.add(AnnotationBuilder.objectIdChanged(origId, newId, affectorId))
                     }
                     if (category == TransferCategory.Return &&
@@ -486,7 +486,7 @@ object TransferAnnotations {
         val altCostGrpId = GrpId(ev.altCostAbilityGrpId)
         val castAbilityGrpId = GrpId(ev.castAbilityGrpId)
         val actionAbilityGrpId =
-            castAbilityGrpId.takeUnless { altCostGrpId.value != 0 && it == altCostGrpId } ?: GrpId(0)
+            castAbilityGrpId.takeUnless { !ev.isFlashback && altCostGrpId.value != 0 && it == altCostGrpId } ?: GrpId(0)
         annotations.add(
             AnnotationBuilder.userActionTaken(
                 instanceId = spellIid,

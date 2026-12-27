@@ -82,13 +82,13 @@ activation and the emblem's own abilities.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper` | `partial` |
+| [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper`, `RuntimeActionWindow.resolveOfferedSelection` (reply binding) | `partial` |
 | [Activate_Mana](actions/Activate_Mana.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
-| [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder` | `partial` |
+| [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
-| [MDFC](actions/MDFC.md) | `ActionMapper.addMdfcFaceActions`, `ActionMapper.addZoneMdfcBackCast`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
+| [MDFC](actions/MDFC.md) | `PriorityActionCandidates` (separate spell and land candidates), `ActionMapper.addMdfcFaceActions`, `ActionMapper.addZoneMdfcBackCast`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [Rooms](actions/Rooms.md) | `ActionMapper.addRoomCastActions`, `CardStateDesignations` | `partial` |
 | [Special](actions/Special.md) | `ActionMapper`, `CardStateDesignations`, `ActionPerformer` | `partial` |
 | [Special_TurnFaceUp](actions/Special_TurnFaceUp.md) | `ActionMapper.addSpecialTurnFaceUpActions` | `partial` |
@@ -142,7 +142,7 @@ activation and the emblem's own abilities.
 | [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
-| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `KeywordGrpIds` (a keyword's shared row) | `partial` |
+| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `StateMapper` (layered keyword grant visibility), `KeywordGrpIds` (a keyword's shared row) | `partial` |
 | [BoonInfo](annotations/BoonInfo.md) | — | `absent` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
@@ -150,20 +150,20 @@ activation and the emblem's own abilities.
 | [ClassLevel](annotations/ClassLevel.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `AnnotationBuilder.classLevel`, `ClassLevelKind` | `implemented` |
 | [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
-| [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `MechanicAnnotations` | `partial` |
-| [CounterAdded](annotations/Counter.md) | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded` | `partial` |
-| [CounterRemoved](annotations/Counter.md) | `AnnotationBuilder.counterRemoved`, `AnnotationBuilder.playerCounterRemoved`, `CombatAnnotations` (damage source of a loyalty or defense loss) | `partial` |
+| [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `CounterKind` (expiry on zone handoff or token deletion), `MechanicAnnotations`; `AnnotationPipeline` resolves the target's identity at the counter event | `partial` |
+| [CounterAdded](annotations/Counter.md) | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded`; same event-time target identity as the persistent counter row | `partial` |
+| [CounterRemoved](annotations/Counter.md) | `AnnotationBuilder.counterRemoved`, `AnnotationBuilder.playerCounterRemoved`; same event-time target identity as the persistent counter row, or `CombatAnnotations` for loyalty or defense loss caused by damage | `partial` |
 | [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector`. Each hit can name a battlefield identity that arrived earlier in the same frame. Damage to a planeswalker or battle has its row too, and the loyalty or defense counter removal it causes names the same source. | `implemented` |
 | [DamagedThisTurn](annotations/DamagedThisTurn.md) | `AnnotationBuilder.damagedThisTurn`, `CombatAnnotations`, `PersistentAnnotationStore` | `partial` |
 | [DelayedTriggerAffectees](annotations/DelayedTriggerAffectees.md) | `AnnotationBuilder.delayedTriggerAffectees`, `PersistentTemporaryFeedBuilder` | `partial` |
 | [DieRoll](annotations/DieRoll.md) | `AnnotationBuilder.dieRoll`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
 | [DisplayCardUnderCard](annotations/DisplayCardUnderCard.md) | `MechanicAnnotations`, `PersistentFeedFactsCapture`, `PersistentFeedBuilder`, `PersistentAnnotationStore`, `AnnotationBuilder.displayCardUnderCard` | `implemented` (temporary exile includes registered delayed battlefield returns with remembered cards even without a trigger holder) |
 | [DungeonStatus](annotations/DungeonStatus.md) | `AnnotationBuilder.dungeonStatus`, `PersistentFeedBuilder` | `partial` |
-| [DynamicAbility](annotations/DynamicAbility.md) | — | `absent` |
+| [DynamicAbility](annotations/DynamicAbility.md) | `DynamicAbilities`, `EffectTracker`, `MechanicAnnotations`, `DynamicAbilityKind`, `ActionMapper` | `partial` |
 | [EnteredZoneThisTurn](annotations/EnteredZoneThisTurn.md) | `AnnotationBuilder.enteredZoneThisTurn`, `TransferAnnotations.annotationsForTransfer`, `EnteredZoneThisTurnKind` | `partial` |
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
 | [GroupedIds](annotations/GroupedIds.md) | — | `absent` |
-| [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
+| [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `OpponentKnowledgeTracker`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
 | [LayeredEffect](annotations/LayeredEffect.md) | `AnnotationPipeline.computeRemainingAnnotations` (resolving pump spells), `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked`, `MechanicAnnotations.effectAnnotations` (source ability from the frame's resolving ability) | `partial` |
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet) | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `ProjectionCardReferences.titleId` (single named choice), `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `CardRepository.findChoiceAbilityGrpId`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
@@ -262,14 +262,14 @@ Leyline cannot play at all is `absent`.
 | Blight | `DeferredCastCostPlanMaterializer`, `DeferredCastCostPlan` | `implemented` |
 | Blitz | `CastRails`, `BoundCard` | `implemented` |
 | [Boast](mechanics/Boast.md) | `AnnotationBuilder.abilityExhausted`, `ActivatedActionEmitter` | `implemented` |
-| [Cascade](mechanics/Cascade.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver` | `partial` |
+| [Cascade](mechanics/Cascade.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver`, `GameEventCollector`, `ZoneMoveLedger` | `partial` |
 | [Casualty](mechanics/Casualty.md) | `DeferredCastCostPlanMaterializer`, `TransferCategoryResolver` | `partial` |
 | [Cleave](mechanics/Cleave.md) | `CastRails`, `BoundCard`, `AnnotationBuilder.castingTimeOption` | `implemented` |
 | [CollectEvidence](mechanics/CollectEvidence.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedFactsCapture`, `TransferCategoryResolver` | `implemented` |
 | [Companion](mechanics/Companion.md) | `CompanionAction`, `ActionMapper`, `PersistentFeedBuilder`, `GameEventCollector`, `TransferAnnotations` | `implemented` |
 | [Convoke](mechanics/Convoke.md) | `ManaSourcePaymentMaterializer`, `TransferAnnotations`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `implemented` |
 | CraftWith | `ActivatedActionEmitter`, `PlayerController` | `implemented` |
-| [Crew](mechanics/Crew.md) | `VehicleAttachContributor`, `AnnotationBuilder.crewedThisTurn`, `OneShotPayCostsMaterializer` | `implemented` |
+| [Crew](mechanics/Crew.md) | `TapPaymentDescriptor`, `VehicleAttachContributor`, `AnnotationBuilder.crewedThisTurn`, `OneShotPayCostsMaterializer` | `partial` |
 | [Cycling](mechanics/Cycling.md) | `ActivatedActionEmitter`, `TransferCategoryResolver`, `ZoneMoveLedger` | `implemented` |
 | Dash | `CastRails`, `BoundCard` | `implemented` |
 | [Decayed](mechanics/Decayed.md) | `PersistentTemporaryFeedBuilder`, `ProjectionCardReferences`, `StateMapper` | `implemented` |
@@ -290,7 +290,7 @@ Leyline cannot play at all is `absent`.
 | [Exploit](mechanics/Exploit.md) | `CardSelectWindowMaterializer`, `SelectNEnvelope` | `partial` |
 | [Extort](mechanics/Extort.md) | `CostPaymentCoordinator.requestOwnManaCost` | `implemented` |
 | [Firebending](mechanics/Firebending.md) | `ManaSnapshotCapture`, `ManaDetailsContributor` | `implemented` |
-| [Flashback](mechanics/Flashback.md) | `CastRails`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
+| [Flashback](mechanics/Flashback.md) | `CastRails`, `DynamicAbilities`, `CastChoices`, `TargetingWindowCapture`, `GameEventCollector`, `TransferAnnotations.castSpellEventAnnotations` | `implemented` |
 | Flurry | `AbilityWordScanner`, `AbilityWordTriggerRecognizers` | `implemented` |
 | [Foretell](mechanics/Foretell.md) | `CastRails`, `PersistentFeedBuilder` | `partial` |
 | [Gift](mechanics/Gift.md) | `DeferredCastCostPlanMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
@@ -669,11 +669,21 @@ grouped by family, then by entity.
     ability, Leyline logs the miss once per ability in the match and leaves
     the offer without a handle. It keeps only the first payable offer with
     no ability selectors per source, so omitting payment details from a reply
-    cannot select a different price.
-  - Owner: `ObjectMapper.planActivationOccurrences`, `ActivatedActionEmitter`, `ActionMapper`, `AbilityIdentityLedger`
+    cannot select a different price. A reply with a nonzero handle must match
+    an active offer with that handle in the current priority window. A reply
+    that omits the handle can still select an unambiguous offer.
+  - Owner: `ObjectMapper.planActivationOccurrences`, `ActivatedActionEmitter`, `ActionMapper`, `AbilityIdentityLedger`, `RuntimeActionWindow.resolveOfferedSelection`
 
 #### Activate_Mana
 
+- **`compat`** — [Offer](actions/Activate_Mana.md#offer) and
+  [Activate_Mana.batchable-mana-cost](actions/Activate_Mana.md#Activate_Mana.batchable-mana-cost)
+  - Leyline: states the mana fee after Forge's cost adjustments on active
+    and inactive offers. The fee does not decide whether the offer is active
+    and is separate from the mana the ability is predicted to make. An active
+    battlefield offer with predicted output is batchable only if the adjusted
+    fee is empty; inactive offers are not batchable.
+  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.computeEffectiveCost`
 - **`compat`** — [Open points](actions/Activate_Mana.md#open-points), `isBatchable` and single-color `manaSelections`
   - Contract: whether an offer from a source outside the battlefield is
     batchable, and whether a fixed-color ability carries `manaSelections`, is
@@ -688,7 +698,11 @@ grouped by family, then by entity.
     colors, Leyline offers the activation with no payment options or
     selections and sets `isBatchable` to false. The player can still tap the
     source and the activation reports its ability without a mana payment.
-  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`
+    When mana depends on a permanent sacrificed as a cost, the payable
+    offer likewise has no payment options or selections and is not
+    batchable. Forge determines the actual mana types after the sacrifice;
+    Leyline asks for a color then if there is a choice.
+  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`, `StaticChoiceCoordinator.chooseColor`
 - **`diverges`** — [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), mana floated before it pays
   - Contract: when an activation's mana pays for a spell being cast,
     `ManaPaid` comes before the activation's `AbilityInstanceDeleted`. The
@@ -728,6 +742,23 @@ grouped by family, then by entity.
 
 #### Cast
 
+- **`compat`** — [Offer](actions/Cast.md#offer), selecting an alternative cost
+  - Contract: `alternativeGrpId` identifies the alternative cost.
+  - Leyline: a `Cast` reply naming a nonzero `alternativeGrpId` must match an
+    active offer with that cost. An unavailable cost leaves the priority
+    window open. A compact reply may still omit other selectors when the
+    remaining fields identify the offer.
+  - Owner: `MatchActionWindowRuntime.claimPriority`
+- **`compat`** — [Offer](actions/Cast.md#offer), a spell's own conditional cost
+  - Contract: `alternativeGrpId` identifies the alternative cost.
+  - Leyline: when the spell's own static ability supplies an alternative
+    cost, its row identifies a separate `Cast`. The ordinary hand offer
+     keeps the same face's legal basic spell, inactive if unaffordable.
+     A marked variant cannot stand in for a forbidden ordinary spell.
+     A spell with no printed mana cost keeps its unmarked alias for its
+     sole conditional price, when Forge offers that way to cast it.
+     Additional-cost choices still follow submission.
+   - Owner: `ActionMapper.classifyHandCasts`, `CastRails`
 - **`compat`** — [Open points](actions/Cast.md#open-points), Mayhem spell casts
   - Contract: the Mayhem-specific offer fields are open.
   - Leyline: intrinsic Mayhem uses the card's own Mayhem ability row as
@@ -760,15 +791,16 @@ grouped by family, then by entity.
   - Leyline: when Forge supplies a play option that pays life or energy
     instead of mana without granting a new casting zone, the offer uses the granting face's
     exact ability row. A targeting spell carries that row in its first stack
-    frame. A grant with no matching row has no separate offer. Linked faces
-    keep their dedicated actions for printed costs, and such options on
-    those faces remain unaccounted until a cast shape represents both the
-    face and the cost. Nissa, Worldsoul Speaker's eight-energy cast takes this
-    shape; how the client presents it is unconfirmed. Forge applies
+    frame. A grant with no matching row has no separate offer. Each split
+    half and the fused cast use their own `grpId` beside the grant row.
+    Adventure, Omen and modal back faces keep their supported payments;
+    other payments are recorded as dedicated-face omissions. Nissa,
+    Worldsoul Speaker's eight-energy cast takes this shape; how the client
+    presents it is unconfirmed. Forge applies
     the payment and controls the grant's scope and uses. For [additional-cost choices](actions/Cast.md#Cast.choose-or-cost),
     the life or energy offer leaves additional mana out of `manaCost`. The cast
     retains the payable Forge option and pays its additional cost.
-  - Owner: `GrantedAlternativeCosts`, `AdditionalCostChoices`, `ActionMapper.addHandAltCostCastActions`
+  - Owner: `GrantedAlternativeCosts`, `AdditionalCostChoices`, `ActionMapper.addHandAltCostCastActions`, `SplitCastActions`
 - **`compat`** — [Offer](actions/Cast.md#offer), another object's free cast from hand
   - Contract: an alternative-cost cast carries its cost's ability definition
     in `alternativeGrpId`.
@@ -778,10 +810,14 @@ grouped by family, then by entity.
     `alternativeGrpId` is the granting face's exact ability row; the player
     picks one (CR 118.9). The cast's `UserActionTaken` and stack frame carry
     the same row. A grant with no matching row stays the card's single cast,
-    as before. A free cast of an Adventure, Omen or modal double-faced back
-    face has no separate offer, as for life and energy grants. Forge controls the
-    grant's scope and uses.
-  - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`
+    as before. Each split half and the fused spell use their own `grpId`
+    with the same choice of costs. Without a grant row, each keeps its
+    first Forge candidate as a single unmarked offer.
+    An Adventure, Omen, spell back or Room door keeps a single dedicated
+    action and its supported payment. A second payment is recorded as a
+    named omission rather than emitted as a second action with the same reply
+    identity. Forge controls the grant's scope and uses.
+  - Owner: `GrantedAlternativeCosts`, `ActionMapper.chooseDedicatedCast`, `ActionMapper.addHandAltCostCastActions`, `SplitCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;
     `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.
@@ -802,30 +838,30 @@ grouped by family, then by entity.
     Adventure face and `facetId` naming the parent.
   - Leyline: sets `grpId` to the permanent face and sends no `facetId`.
   - Owner: `ActionMapper.buildAdventureAction`
-- **`absent`** — [Offer](actions/CastAdventure.md#offer), cast through another card's permission
-  - Contract: an offer to cast the Adventure from exile through another
-    card's permission adds `sourceId` and `abilityGrpId`; what they name is
-    an open point.
-  - Leyline: offers `CastAdventure` from exile, a graveyard, the library and
-    the command zone with the hand's fields only; no offer carries
-    `sourceId` or `abilityGrpId`. An Adventure cast under a granted or
-    keyword alternative cost, such as Airbend, shows that cost but carries
-    no `alternativeGrpId`, while the creature's `Cast` beside it does.
-  - Owner: `ActionMapper.addZoneAdventureCast`
+- **`compat`** — [CastAdventure.permission-pair](actions/CastAdventure.md#CastAdventure.permission-pair)
+  - Leyline: an exile or graveyard permission with a resolvable source
+    ability carries both ids, for example Kess's graveyard permission.
+    When no exact ability row can be resolved, the existing single offer
+    omits both fields. The library and command-zone offers keep their
+    existing shape.
+  - Owner: `ActionMapper.withAdventurePermission`
 
 #### CastOmen
 
 - **`absent`** — [CastOmen.request-face](actions/CastOmen.md#CastOmen.request-face)
   - Contract: the `ActionsAvailableReq` offer carries `grpId` naming the Omen
     face and `facetId` naming the parent.
-  - Leyline: sends neither field on `CastOmen`.
+  - Leyline: supplies both fields for a non-hand `CastOmen` when the face
+    has a catalog identity. The hand offer still carries neither field.
   - Owner: `ActionMapper.buildOmenAction`
 - **`absent`** — [CastOmen.permission-pair](actions/CastOmen.md#CastOmen.permission-pair) *(provisional statement)*
   - Contract: a cast through a non-hand permission carries `sourceId` and
     `abilityGrpId` together, identifying the permission.
-  - Leyline: offers `CastOmen` only from the hand, with `instanceId` and
-    `manaCost`; no `CastOmen` offer carries `sourceId` or `abilityGrpId`.
-  - Owner: `ActionMapper.buildOmenAction`
+  - Leyline: emits `CastOmen` from hand or an eligible non-hand zone and
+    binds the selected Forge spell and its cost. Non-hand `CastOmen` does
+    not send `sourceId` or `abilityGrpId`; the source fields for these
+    zone permissions are unconfirmed.
+  - Owner: `ActionMapper.addZoneRoomAndOmenCasts`, `ActionMapper.buildOmenAction`
 
 #### CastRight
 
@@ -835,25 +871,35 @@ grouped by family, then by entity.
     parent card's `grpId` and the half companion in `facetId`, and the accepted
     action is recorded with `actionType` `11` or `10`.
   - Leyline: never emits `CastRight` or `CastLeft`. Both halves are offered as
-    `Cast` carrying the face `grpId`, and the accepted rows use `actionType`
-    `1`.
-  - Owner: `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations`
+    `Cast` carrying the face `grpId`, including through a zone permission,
+    and the accepted rows use `actionType` `1`. Fuse is not offered outside
+    the hand.
+  - Owner: `SplitCastActions`, `ActionMapper.buildZoneCastAction`, `TransferAnnotations.castSpellEventAnnotations`
 - **`compat`** — [Open points](actions/CastRight.md#open-points), fused split casts
   - Contract: how a fused cast of both halves (CR 702.102) is offered is not
     yet known.
-  - Leyline: a split card with Fuse in hand adds a third `Cast` beside its
-    halves, carrying the whole card's `grpId` and the combined mana cost of
-    both halves. The spell on the Stack carries the whole card's `grpId`.
+  - Leyline: a split card with Fuse in hand adds a `Cast` for the whole
+    card's `grpId` at the combined mana cost of both halves. A granted free
+    cast or alternative payment uses the selected half's or fused spell's
+    `grpId` and the grant's `alternativeGrpId`. For a discard grant, Forge
+    checks the colors of the spell as cast.
+    The spell on the Stack carries the whole card's `grpId`.
     Forge supplies the fused ability, its legality and its payment.
   - Owner: `SplitCastActions`
 
 #### MDFC
 
 - **`absent`** — [MDFC.request-face](actions/MDFC.md#MDFC.request-face)
-  - Contract: `CastMdfc` and `PlayMdfc` offers on `ActionsAvailableReq` carry
-    `grpId` naming the selected face and `facetId` naming the parent.
-  - Leyline: sends neither field on either offer.
+  - Contract: `CastMdfc` offers on `ActionsAvailableReq` carry `grpId`
+    naming the selected face and `facetId` naming the parent.
+  - Leyline: sends neither field on `CastMdfc`. `PlayMdfc` supplies both
+    in the request and neither on the GSM rail.
   - Owner: `ActionMapper.addMdfcFaceActions`
+
+`PlayMdfc` is also offered from a non-hand zone when Forge supplies a
+legal land ability for that face. The offer carries no grant fields;
+the retained Forge ability selects the face and preserves the permission
+when the action is played. A playable front land remains a separate `Play`.
 - **`diverges`** — [MDFC.cast-source-pair](actions/MDFC.md#MDFC.cast-source-pair) *(provisional statement)*
   - Contract: a `CastMdfc` offer that carries `sourceId` also carries
     `abilityGrpId`.
@@ -876,7 +922,9 @@ grouped by family, then by entity.
 - **`absent`** — [Rooms.request-face](actions/Rooms.md#Rooms.request-face)
   - Contract: a door offer on `ActionsAvailableReq` carries `grpId` naming the
     selected door's face and `facetId` naming the parent.
-  - Leyline: sends neither field on door offers.
+  - Leyline: supplies both fields for a non-hand door cast when the face
+    has a catalog identity, but does not add permission source fields.
+    The hand and battlefield offers still carry neither face field.
   - Owner: `ActionMapper.addRoomCastActions`
 - **`diverges`** — [Rooms.unlock-offer](actions/Rooms.md#Rooms.unlock-offer),
   [Rooms.unlock-applied](actions/Rooms.md#Rooms.unlock-applied)
@@ -996,9 +1044,11 @@ non-mana actions.
     madness, is an `ActionsAvailableReq` with a permission-specific prompt,
     a `CardId` parameter, `allowCancel=No`, and the permitted `Cast` beside
     `Pass`.
-  - Leyline: sends the window as a priority request for every cast a
-    resolving effect grants without paying its mana cost, such as cascade,
-    discover, suspend, Kari Zev's Expertise or Dreadhorde Arcanist. The
+  - Leyline: sends the window as a priority request for a cast a resolving
+    effect grants without paying its mana cost, such as cascade, discover,
+    suspend, Kari Zev's Expertise or Dreadhorde Arcanist. If Forge's
+    cast-start restrictions forbid the spell, Leyline skips the window
+    and lets the resolving effect handle the card. The
     prompt is `1134`, except Dreadhorde Arcanist (`7445`), Daring Waverider
     (`13194`) and Mad Wizard's Lair (`8369`), keyed by the granting ability.
     When the granting effect is the resolving spell itself, the `Cast`'s
@@ -1100,12 +1150,18 @@ use the IDs in prompt order. ChooseOrCost uses the nested SelectN IDs,
 since all its branches share one outer row.
 
 A spell cast while another spell or ability resolves (cascade, discover,
-"you may cast" from a reveal) asks for its optional costs through
+"you may cast" from a reveal) asks for optional costs such as kicker through
 `MatchResolutionCastCostRuntime`, with the same rows, prompt `23`,
 `allowCancel=Abort` and `allowUndo=true`. The request asks only for the
 optional costs: a chosen one is paid on top of what the effect charges, which
 is nothing for a free cast (cascade, discover) and the mana cost for a cast
 that is not free. An unanswered request declines every optional cost.
+
+Binary keyword costs such as casualty and offspring use the answer attached
+to the current cast. If the cast has no deferred answer for that keyword,
+including a cast offered during resolution, `CostPaymentCoordinator.chooseKeywordCostBinary`
+asks through a named [SelectNReq](prompts/SelectNReq.md) with Yes and No.
+An unanswered confirmation declines the cost.
 
 - **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), a spell cast during resolution
   - Contract: the spell is published on the stack before the request.
@@ -1151,13 +1207,16 @@ that is not free. An unanswered request declines every optional cost.
     or without the weighted fields, and to accept them unchanged, so what
     `maxSel` means on a weighted request is unconfirmed either way.
   - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `MatchModalChoiceRuntime.admitLocked`, `ModalChoicePromptAdapter`, `ModeBudget`
-- **`diverges`** — [CastingTimeOptionsReq.mana-type-rows](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.mana-type-rows), hybrid Phyrexian symbols
-  - Contract: a hybrid Phyrexian symbol such as `{G/W/P}` gets a `ManaType`
-    row listing both colors, then `ManaColor_Phyrexian`.
-  - Leyline: sends no row for it. Automatic payment pays the symbol with mana
-    while the rest of the cost stays payable with mana, and otherwise with 2
-    life.
-  - Owner: `DeferredCastCostPlanMaterializer`, `HybridManaChoices`, `CostPaymentCoordinator.applyManaToCost`
+- **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), deferred mana choices
+  - Contract: the spell is published on the stack before the request.
+  - Leyline: asks before starting the cast in Forge. Each hybrid Phyrexian
+    symbol gets a required `ManaType` row with both colors in printed order
+    followed by `ManaColor_Phyrexian`. Replies keep the exact Forge symbol
+    for each row, even when the printed cost has other symbols that the
+    offered cost has lost to reductions. Payment applies those answers
+    before reducers such as convoke run. Chosen life is committed only after
+    the remaining cost is paid.
+  - Owner: `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `HybridManaChoices`, `CostPaymentCoordinator.withManaPayment`
 - **`compat`** — [CastingTimeOptionsReq.resp-mana-types](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.resp-mana-types), an unpayable hybrid payment answer
   - Contract: the server must accept a hybrid payment answer with one entry
     per `ManaType` row, each naming one of that row's `manaColors`; what it
@@ -1203,13 +1262,11 @@ that is not free. An unanswered request declines every optional cost.
     Enlist or Exert, so the request shows the selected row beside the
     creature's other rows.
   - Owner: `RequestBuilder.buildDeclareAttackersReq`
-- **`diverges`** — [DeclareAttackersReq.total-mana-cost](prompts/DeclareAttackersReq.md#DeclareAttackersReq.total-mana-cost), [DeclareAttackersReq.cost-once](prompts/DeclareAttackersReq.md#DeclareAttackersReq.cost-once), [DeclareAttackersReq.cost-declined](prompts/DeclareAttackersReq.md#DeclareAttackersReq.cost-declined)
-  - Contract: the request shows the total attack cost, one `PayCostsReq` asks
-    for it, and cancelling returns to the declaration.
-  - Leyline: always sends one empty `manaCost` entry, pays a mana tax by
-    itself for each creature, and leaves out of the attack a creature it
-    cannot pay for.
-  - Owner: `RequestBuilder.buildDeclareAttackersReq`, `PlayerController.payCombatCost`
+- **`compat`** — [Attack costs](prompts/DeclareAttackersReq.md#attack-costs) outside the plain mana case
+  - Leyline quotes and pays the whole declaration for generic-mana taxes
+    with one active player. Mixed and shared-turn costs retain Forge's
+    per-attacker payment.
+  - Owner: `RequestBuilder.buildDeclareAttackersReq`, `PlayerController.payAttackCosts`
 - **`compat`** — [Open points](prompts/DeclareAttackersReq.md#open-points), attack alternatives other than Enlist
   - Contract: unknown which `alternativeGrpId` other alternatives use.
   - Leyline: offers Exert as an extra attacker row whose `alternativeGrpId` is
@@ -1386,6 +1443,11 @@ that is not free. An unanswered request declines every optional cost.
 
 #### OptionalActionMessage
 
+- **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), optional life payment
+  - Leyline: asks only if Forge allows the player to pay. Declining or a
+    refused payment takes the unpaid branch. An entering land gets its
+    replacement preview only when the payment question is asked.
+  - Owner: `CostPaymentCoordinator.payOptionalLife`, `OptionalActionGate`
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), an entering land the card catalog has no row for
   - Leyline: asks the same pay-life prompt without the `ReplacementEffect`
     row and the preview of the entering land, and records a `MissingLabel`
@@ -1495,12 +1557,21 @@ that is not free. An unanswered request declines every optional cost.
 
 #### PayCostsReq
 
-- **`absent`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost)
-  - Contract: a mana tax on attacking is asked for as one payment for the
-    whole attack.
-  - Leyline: sends no request and pays the tax by itself; see
-    [DeclareAttackersReq](#declareattackersreq).
-  - Owner: `PlayerController.payCombatCost`
+- **`compat`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost): the shared
+  mana window asks for a plain attack tax after submission, then returns to
+  declaration if the full payment cannot be made or the player aborts.
+  The window offers only mana activations it can take back. If a source may
+  fire a tap or mana trigger, including a trigger its own tap could enable,
+  has production Forge marks as non-undoable, or would open its own mana
+  payment, it is not offered here. Existing mana in
+  the pool remains usable; cancelling does not refund sources activated
+  outside the window. Without an auto-pay
+  offer, a player can still try the mana abilities listed in the request.
+  If none are offered, the player can cancel, change the recipients or
+  attackers, or submit no attack when legal. Mana normally empties before
+  this step (CR 500.4); earlier mana is only useful if it actually remains.
+  Non-reversible mana sources are tracked in #1875.
+  - Owner: `PlayerController.payAttackCosts`, `MatchManaSourcePaymentRuntime`
 - **`compat`** — [Mana payment](prompts/PayCostsReq.md#mana-payment) for ordinary mana costs
   - Contract: a mana payment can be a `PayCostsReq` offering mana abilities
     as `Activate_Mana` steps, pool mana and `autoTapActionsReq` solutions,
@@ -1578,9 +1649,17 @@ that is not free. An unanswered request declines every optional cost.
     `maxSel` to `2147483647`, and leaves `minWeight` at the signed 32-bit
     minimum.
   - Leyline: sends collect evidence with the threshold in `minWeight` and
-    the selection-count range in `minSel` and `maxSel`. Total-power tap costs
-    already use the contract's shape.
+    the selection-count range in `minSel` and `maxSel`.
   - Owner: `OneShotPayCostsMaterializer.payCostsRequest`
+- **`partial`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), total-power tap costs
+  - Contract: the payment selection carries the required total power and each
+    candidate's contribution.
+  - Leyline: uses weighted `PayCostsReq` for totals 1 through 6. Totals 5
+    and 6 use prompts `9082` and `9034`; native runtime selection of those
+    IDs is unconfirmed. Unmapped totals, including Crew 8, use an unweighted
+    compatibility selection (or take the sole candidate); Forge still checks
+    whether the chosen creatures can pay.
+  - Owner: `TapPaymentDescriptor`, `OneShotPayCostsMaterializer`
 - **`diverges`** — [PayCostsReq.effect-prompt](prompts/PayCostsReq.md#PayCostsReq.effect-prompt), costs of activated abilities other than tap payments
   - Contract: the `CardId` parameter names the spell or ability being paid
     for, which for an activated ability is the ability on the stack.
@@ -1795,8 +1874,12 @@ that is not free. An unanswered request declines every optional cost.
 #### SelectTargetsReq
 
 `PlayerController.withTargeting` keeps the current ability available to
-Forge callbacks until the choice returns. When a copy changes targets,
-`chooseNewTargetsFor` also holds the original division so a retained
+Forge callbacks until the choice returns. For a spell copy targeting the stack,
+the callback names the copy's host card ([SelectTargetsReq.copy-source](prompts/SelectTargetsReq.md#SelectTargetsReq.copy-source)).
+`TargetingWindowCapture` can then stage the copy before Forge admits it,
+so the request and submission name the same stack object.
+
+When a copy changes targets, `chooseNewTargetsFor` holds the original division so a retained
 target keeps its share without a second allocation prompt. When the carried
 amounts left for the new targets differ, each new target but the last is asked
 which amount it takes through a `SelectNReq` over the amounts, the choice
@@ -1918,6 +2001,11 @@ Accepted, not decisions Leyline makes for the player:
 
 #### AddAbility
 
+For layered keyword grants, `StateMapper` hides the grant row when the same
+ability removal hides its slot on the recipient
+([slot linkage](annotations/AddAbility.md#AddAbility.unique-ability-slot)).
+Suppression changes the public row without ending the installed effect.
+
 - **`absent`** — [Fields](annotations/AddAbility.md#fields), `grpid` of a granted keyword outside the common set
   - Contract: the grant uses the shared row of a card that prints the
     keyword.
@@ -2020,13 +2108,6 @@ Accepted, not decisions Leyline makes for the player:
 
 #### Counter
 
-- **`diverges`** — [Counter.lifecycle](annotations/Counter.md#Counter.lifecycle), an object leaving
-  - Contract: an object's `Counter` rows are deleted when it leaves the
-    battlefield with counters on it.
-  - Leyline: deletes a `Counter` row only when a counter event brings its
-    count to zero; Forge fires none when the object changes zones, so the
-    row stays on the retired instance ID.
-  - Owner: `PersistentAnnotationStore`
 - **`diverges`** — [Counter.keyword-grant](annotations/Counter.md#Counter.keyword-grant), a further keyword counter
   - Contract: not established for a keyword counter row whose count grows.
   - Leyline: Forge restarts the keyword effect on each added counter, so the
@@ -2095,17 +2176,17 @@ Accepted, not decisions Leyline makes for the player:
 
 #### DynamicAbility
 
-- **`absent`** — [DynamicAbility](annotations/DynamicAbility.md), the entity
-  - Leyline: publishes no `DynamicAbility` row. A card given flashback or beam
-    me up is offered at the right cost.
-- **`absent`** — [DynamicAbility.offer](annotations/DynamicAbility.md#DynamicAbility.offer),
-  given flashback
-  - Contract: the offer names the generated ability in `abilityGrpId` and
-    `alternativeGrpId`.
-  - Leyline: a flashback given by another card is offered with neither field.
-    When the card also has its own flashback, only one of the two is offered
-    (#1730).
-  - Owner: `ActionMapper`, `CastRails`
+For granted flashback, `DynamicAbilities` names the live Forge keyword on
+each graveyard recipient. On a split card, each half has its own generated
+definition and Forge cost, and the `Cast` offer uses that half's `grpId`.
+Overlapping temporary grants keep their original timestamps through Forge's
+copy of each split face.
+The generated definitions and `AddAbility` rows retire with the grant.
+A selected cast retains its ID through targeting and payment.
+Leyline offers printed and granted flashback separately when both apply
+(`GrantedFlashbackTest`). The native client's presentation of both choices
+is an open point.
+
 - **`diverges`** — [DynamicAbility.offer](annotations/DynamicAbility.md#DynamicAbility.offer),
   given beam me up
   - Contract: each card's own generated ability is named in `abilityGrpId` and
@@ -2170,8 +2251,10 @@ Accepted, not decisions Leyline makes for the player:
 - **`diverges`** — [InstanceRevealedToOpponent.not-library](annotations/InstanceRevealedToOpponent.md#InstanceRevealedToOpponent.not-library) *(provisional statement)*
   - Contract: no row names a card in a library.
   - Leyline: records opponent knowledge for a card revealed from a library
-    as well, until the card moves or the library is shuffled.
-  - Owner: `RevealStateContributor`, `InstanceRevealedToOpponentKind`
+    as well, until the card moves or the library is shuffled. When a card
+    returns at a randomized library position, its earlier reveal is still
+    public but does not mark the new library ID as known.
+  - Owner: `OpponentKnowledgeTracker`, `RevealStateContributor`, `InstanceRevealedToOpponentKind`
 - **`diverges`** — [InstanceRevealedToOpponent.retired-on-rename](annotations/InstanceRevealedToOpponent.md#InstanceRevealedToOpponent.retired-on-rename) *(provisional statement)*
   - Contract: the row is deleted in the GSM whose `ObjectIdChanged` renames
     its card.
@@ -2493,6 +2576,15 @@ Accepted, not decisions Leyline makes for the player:
 
 #### Cascade
 
+For a multi-card [residue](mechanics/Cascade.md#Cascade.residue), Leyline
+deliberately omits `ObjectIdChanged` pairs to keep the random bottom order
+private. `GameEventCollector` checks the moving `ChangeZoneAll` ability for
+`RandomOrder` and bottom placement. `ZoneMoveLedger` uses the same handling
+as [Discover](#discover): each `Put` survives, with no link to its public
+source card. A no-hit Cascade that returns all cards within one frame also
+retires their old library IDs. Ordered moves and singleton returns keep their
+handoffs.
+
 - **`diverges`** — [Cascade.no-resolution-start](mechanics/Cascade.md#Cascade.no-resolution-start) *(provisional statement)*
   - Contract: the Cascade ability's resolution carries no `ResolutionStart`
     row for the ability.
@@ -2528,6 +2620,16 @@ Accepted, not decisions Leyline makes for the player:
   - Owner: `TransferAnnotations.castSpellEventAnnotations`
 
 #### Discover
+
+Leyline keeps the random order of a multi-card [residue](mechanics/Discover.md#Discover.residue)
+private (CR 401.2, CR 701.57a). This is a local projection choice. `ZoneMoveLedger`
+identifies the random return by Forge ability and destination. `ZoneTransferDetector`
+retires the exile IDs in sorted order. When the cards leave and return within
+one frame with no published exile IDs, it retires their pre-return library IDs
+instead. `TransferAnnotations` emits each `Put`
+without pairing a source with a library position, and `LinkedFaceCompanionProjector`
+requires a visible library parent. The rest of the library keeps its IDs.
+A singleton return keeps the ordinary identity handoff.
 
 - **`diverges`** — [Declined lifecycle](mechanics/Discover.md#declined-lifecycle)
   - Contract: a declined card moves Exile to Hand with `category` `Put`.
@@ -2638,21 +2740,6 @@ Accepted, not decisions Leyline makes for the player:
     `allowCancel` `No`, the shape it uses for every sacrifice effect.
   - Owner: `CardSelectWindowMaterializer`, `SelectNEnvelope`
   - Pinned by: `MatchCardSelectInteractionRuntimeTest`
-
-#### Flashback
-
-- **`absent`** — [Flashback.offer](mechanics/Flashback.md#Flashback.offer) *(provisional statement)*
-  - Contract: a flashback offer from the graveyard carries the flashback
-    ability in both `abilityGrpId` and `alternativeGrpId`.
-  - Leyline: sets only `alternativeGrpId` on the flashback offer.
-  - Owner: `CastRails`
-- **`diverges`** — [Flashback.accepted](mechanics/Flashback.md#Flashback.accepted) *(provisional statement)*
-  - Contract: an accepted flashback cast is recorded with the flashback
-    ability in both `alternativeGrpId` and `abilityGrpId`.
-  - Leyline: writes `abilityGrpId` `0` whenever the cast ability equals the
-    alternative cost, so the accepted row names the flashback ability only in
-    `alternativeGrpId`.
-  - Owner: `TransferAnnotations.castSpellEventAnnotations`
 
 #### Foretell
 

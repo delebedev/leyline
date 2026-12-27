@@ -46,14 +46,14 @@ internal object GrantedAlternativeCosts {
      * 0 when cast this way (CR 107.3b). Forge moves the spell to the stack before targets, so a spell
      * cast from the hand still counts. A grant with no row stays the card's primary cast, as before.
      */
-    private fun freeHandCastGrant(
+    private fun freeHandCastRow(
         option: CardPlayOption,
         card: Card,
         cards: CardRepository,
-    ): StaticAbility? {
+    ): Int? {
         val fromHand = card.isInZone(ZoneType.Hand) || card.castFrom?.zoneType == ZoneType.Hand
         if (option.payManaCost != CardPlayOption.PayManaCost.NO || option.host == card || !fromHand) return null
-        return option.ability.takeIf { grantAbilityGrpId(it, cards) != null }
+        return grantAbilityGrpId(option.ability, cards)
     }
 
     private fun resourceCostGrant(option: CardPlayOption): StaticAbility? {
@@ -75,7 +75,7 @@ internal object GrantedAlternativeCosts {
         option: CardPlayOption,
         card: Card,
         cards: CardRepository,
-    ): StaticAbility? = resourceCostGrant(option) ?: freeHandCastGrant(option, card, cards)
+    ): StaticAbility? = resourceCostGrant(option) ?: option.ability.takeIf { freeHandCastRow(option, card, cards) != null }
 
     /** Rows for the life- or energy-payment and free-cast permissions that Forge currently grants this card. */
     fun paymentGrantOfferRows(
@@ -111,8 +111,9 @@ internal object GrantedAlternativeCosts {
         }
         val card = sa.hostCard ?: return null
         val paid = sa.payCosts?.toSimpleString() ?: return null
-        val basicSpells = card.spells.filter { it.isBasicSpell }
+        val basicSpells = card.spells.filter { it.isBasicSpell && (!card.isSplitCard || it.cardStateName == sa.cardStateName) }
         if (basicSpells.isEmpty()) return null
+        val source = if (card.isSplitCard) sa.getAlternateHost(card) ?: card else card
         return card.game
             .getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)
             .asSequence()
@@ -120,7 +121,7 @@ internal object GrantedAlternativeCosts {
             .flatMap { it.staticAbilities.orEmpty().asSequence() }
             .filter { it.checkMode(StaticAbilityMode.AlternativeCost) }
             .firstOrNull { static ->
-                basicSpells.any { basic -> applies(static, basic, card, player) && substitutedCost(static, basic, card) == paid }
+                basicSpells.any { basic -> applies(static, basic, source, player) && substitutedCost(static, basic, source) == paid }
             }
     }
 

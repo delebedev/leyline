@@ -36,6 +36,21 @@ class ZoneMoveLedgerTest :
 
         val cardId = ForgeCardId(42)
         val seat = SeatId(1)
+        test("only cards randomized by the same operation into the same library lose their handoffs") {
+            val first = move(cardId, Zone.Exile, Zone.Library, "Discover").copy(toSeat = seat)
+            val second = first.copy(order = 1, cardId = ForgeCardId(43))
+            val cause = checkNotNull(first.cause)
+            assertSoftly {
+                ZoneMoveLedger.randomizedReturns(listOf(first, second)) shouldBe setOf(0, 1)
+                ZoneMoveLedger.randomizedReturns(listOf(first, second.copy(toSeat = SeatId(2)))).shouldBeEmpty()
+                ZoneMoveLedger.randomizedReturns(listOf(first, second.copy(cause = cause.copy(abilityForgeId = 92)))).shouldBeEmpty()
+                for (api in listOf("ChangeZone", "ChangeZoneAll")) {
+                    val ordered = listOf(first, second).map { it.copy(cause = cause.copy(api = api)) }
+                    ZoneMoveLedger.randomizedReturns(ordered).shouldBeEmpty()
+                }
+            }
+        }
+
         val cases =
             listOf(
                 Case("cast", Zone.Hand, Zone.Stack, TransferCategory.CastSpell, events = listOf(GameEvent.SpellCast(cardId, seat))),

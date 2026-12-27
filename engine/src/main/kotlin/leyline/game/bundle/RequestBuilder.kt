@@ -7,6 +7,9 @@ import forge.game.combat.AttackConstraints
 import forge.game.combat.CombatUtil
 import forge.game.cost.CostExert
 import forge.game.player.Player
+import leyline.bridge.AttackManaTax
+import leyline.bridge.handoff.PlayerAction
+import leyline.bridge.resolveAttackDefender
 import leyline.bridge.types.SeatId
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.PromptIds
@@ -170,6 +173,30 @@ object RequestBuilder {
      * A creature that must attack has `mustAttack` on its row, and that row offers only the
      * recipients that meet its requirement; `qualifiedAttackers` keeps every legal one.
      */
+    internal fun buildDeclareAttackersReq(
+        attacker: Player,
+        bridge: GameBridge,
+        retry: PlayerAction.DeclareAttackers?,
+    ): DeclareAttackersReq {
+        if (retry == null) return buildDeclareAttackersReq(attacker, bridge)
+        val selected = retry.attackerIds.mapNotNull { id -> bridge.findCard(id)?.let { id to bridge.instanceId(it) } }.toMap()
+        return buildDeclareAttackersReq(
+            attacker,
+            bridge,
+            committedAttackerIds = selected.values.toSet(),
+            committedAttackAlternatives = selected.entries.associate { (id, iid) -> iid to (retry.attackAlternativeByAttacker[id] ?: 0) },
+            committedDamageRecipients =
+                selected
+                    .mapNotNull { (id, iid) ->
+                        when (val target = resolveAttackDefender(attacker.game, attacker, retry.defenderByAttacker[id] ?: retry.defender)) {
+                            is Player -> bridge.seatOf(target)?.let { iid to playerDamageRecipient(it) }
+                            is Card -> iid to planeswalkerDamageRecipient(target, bridge)
+                            else -> null
+                        }
+                    }.toMap(),
+        )
+    }
+
     fun buildDeclareAttackersReq(
         attacker: Player,
         bridge: GameBridge,
@@ -248,8 +275,7 @@ object RequestBuilder {
                 }
             }
         }
-        // Conformance: client expects an empty manaCost entry entry.
-        builder.addManaCost(ManaRequirement.getDefaultInstance())
+        builder.addAllManaCost(attackManaRequirements(attacker, bridge, selection, committedAttackAlternatives))
 
         log.info(
             "buildDeclareAttackersReq: attacker={} attackers={} committed={}",
@@ -258,6 +284,41 @@ object RequestBuilder {
             committedAttackerIds.size,
         )
         return builder.build()
+    }
+
+    private fun attackManaRequirements(
+        attacker: Player,
+        bridge: GameBridge,
+        selection: Map<Card, GameEntity>,
+        alternatives: Map<Int, Int>,
+    ): List<ManaRequirement> {
+        val unquoted = listOf(ManaRequirement.getDefaultInstance())
+        if (attacker.game.phaseHandler.activePlayers.size != 1 ||
+            attacker.declaresAttackers?.let { it != attacker } == true
+        ) {
+            return unquoted
+        }
+        val optional =
+            selection.keys.filter {
+                when (alternatives[bridge.instanceId(it)]) {
+                    KeywordAbilityIds.EXERT, KeywordAbilityIds.ENLIST -> true
+                    else -> false
+                }
+            }
+        return AttackManaTax
+            .quote(attacker, selection, optional)
+            .map { (ability, cost) ->
+                val card = ability.hostCard
+                val data = bridge.cardRepository.findByGrpId(bridge.resolveGrpId(card))
+                val abilityGrpId = data?.let { bridge.abilityRegistryFor(card, it)?.forStaticAbility(ability.definitionId) }
+                ManaRequirement
+                    .newBuilder()
+                    .addColor(ManaColor.Generic)
+                    .setCount(cost.totalMana.genericCost)
+                    .setObjectId(bridge.instanceId(card))
+                    .setAbilityGrpId(abilityGrpId ?: 0)
+                    .build()
+            }.ifEmpty { unquoted }
     }
 
     /**

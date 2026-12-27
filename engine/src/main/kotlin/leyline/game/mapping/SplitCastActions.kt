@@ -7,14 +7,13 @@ import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import leyline.bridge.ActionAvailability
 import leyline.bridge.OfferAccounting
-import leyline.game.data.CardRepository
+import leyline.game.state.GameBridge
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 /**
- * Hand casts of a split card: one `Cast` per half, carrying that half's grpId, and for a card with Fuse
- * (CR 702.102) one `Cast` of both halves, carrying the whole card's grpId. Each offer is active when Forge
- * can cast its ability and inactive otherwise.
+ * The half's grpId selects a split spell, the whole card's grpId selects Fuse (CR 702.102).
+ * Each has a primary `Cast` and a separate `Cast` per identifiable granted payment.
  */
 internal object SplitCastActions {
     fun add(
@@ -23,21 +22,40 @@ internal object SplitCastActions {
         instanceId: Int,
         inactiveActions: MutableList<Action>,
         castable: List<SpellAbility>,
-        cardRepository: CardRepository,
+        bridge: GameBridge,
         accounting: OfferAccounting,
         onActive: (Action, Int, SpellAbility, Int) -> Unit,
     ) {
+        val cardRepository = bridge.cardRepository
         val parentName = card.getOriginalState(CardStateName.Original)?.name ?: return
         val parentGrpId = cardRepository.findGrpIdByName(parentName) ?: return
+
+        fun offer(
+            grpId: Int,
+            matches: (SpellAbility) -> Boolean,
+        ) {
+            // Keep Forge's first candidate for each reply key, including the unmarked fallback.
+            val seen = mutableSetOf<Int?>()
+            for ((index, sa) in castable.withIndex()) {
+                if (!matches(sa)) continue
+                val row = GrantedAlternativeCosts.abilityGrpId(sa, player, bridge)
+                if (row == null &&
+                    (GrantedAlternativeCosts.resourceCostGrant(sa) != null || GrantedAlternativeCosts.grantingStatic(sa, player) != null)
+                ) {
+                    accounting.unaccounted(sa, "no catalog row identifies the granted payment")
+                    continue
+                }
+                if (!seen.add(row)) continue
+                emit(sa, index, grpId, row, player, instanceId, inactiveActions, accounting, onActive)
+            }
+        }
+
         for (state in listOf(CardStateName.LeftSplit, CardStateName.RightSplit)) {
-            val abilityIndex = castable.indexOfFirst { it.cardStateName == state && it.alternativeCost == null }
-            val sa = castable.getOrNull(abilityIndex) ?: continue
             val faceName = card.getState(state)?.name ?: continue
             val faceGrpId = cardRepository.findLinkedFaceByName(parentGrpId, faceName) ?: continue
-            emit(sa, abilityIndex, faceGrpId, player, instanceId, inactiveActions, accounting, onActive)
+            offer(faceGrpId) { it.cardStateName == state && it.alternativeCost == null }
         }
-        val fusedIndex = castable.indexOfFirst { it.isKeyword(Keyword.FUSE) }
-        castable.getOrNull(fusedIndex)?.let { emit(it, fusedIndex, parentGrpId, player, instanceId, inactiveActions, accounting, onActive) }
+        offer(parentGrpId) { it.isKeyword(Keyword.FUSE) }
     }
 
     @Suppress("LongParameterList") // one offer's identity, its Forge ability and where it is published.
@@ -45,6 +63,7 @@ internal object SplitCastActions {
         sa: SpellAbility,
         abilityIndex: Int,
         grpId: Int,
+        row: Int?,
         player: Player,
         instanceId: Int,
         inactiveActions: MutableList<Action>,
@@ -60,7 +79,8 @@ internal object SplitCastActions {
                 .setGrpId(grpId)
                 .setFacetId(instanceId)
                 .setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.Cast))
-                .addAllManaCost(CastDisplayCost.requirements(sa, player, null))
+                .apply { if (row != null) setAlternativeGrpId(row) }
+                .addAllManaCost(CastDisplayCost.requirements(sa, player, null, row))
                 .build()
         if (ActionAvailability.canExecute(sa, player)) {
             onActive(action, abilityIndex, sa, grpId)

@@ -4,6 +4,12 @@ import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import java.util.Collections
 
+/** One answer to a mana symbol occurrence, identified by Forge's immutable enum name. */
+data class HybridManaAnswer(
+    val shardKey: String,
+    val choice: ManaColor,
+)
+
 /** Immutable client-prompt facts and opaque runtime choices for one offered cast. */
 @ConsistentCopyVisibility
 internal data class DeferredCastCostPlan private constructor(
@@ -16,36 +22,37 @@ internal data class DeferredCastCostPlan private constructor(
     val manaAfterOptional: Boolean
         get() =
             optional?.entries.orEmpty().any { entry ->
-                entry.manaPlan?.alternatives?.contains(ManaColor.Phyrexian_afc9) == true && entry.manaPlan != hybrid
+                entry.manaPlan?.hasLifeChoice == true && entry.manaPlan != hybrid
             }
 
     @ConsistentCopyVisibility
     data class HybridManaPlan private constructor(
-        val promptColors: List<ManaColor>,
-        val paymentColors: List<ManaColor>,
+        val rows: List<List<ManaColor>>,
+        val shardKeys: List<String>,
         val manaCost: List<ManaRequirementSpec>,
-        val alternatives: List<ManaColor>,
         /**
-         * The answers, in payment order, whose cost Forge can pay on the board the cast was offered on; null when not
+         * The answers, in prompt order, whose cost Forge can pay on the board the cast was offered on; null when not
          * worked out, and then every answer goes on to payment.
          */
         val payableChoices: Set<List<ManaColor>>?,
     ) {
-        /** Whether [choices], in payment order, leave a cost Forge can pay. */
+        val hasLifeChoice: Boolean get() = rows.any { ManaColor.Phyrexian_afc9 in it }
+
+        fun answers(choices: List<ManaColor>): List<HybridManaAnswer> = shardKeys.zip(choices, ::HybridManaAnswer)
+
+        /** Whether [choices], in prompt order, leave a cost Forge can pay. */
         fun pays(choices: List<ManaColor>): Boolean = payableChoices?.contains(choices) ?: true
 
         companion object {
             fun frozen(
-                promptColors: List<ManaColor>,
-                paymentColors: List<ManaColor>,
+                rows: List<List<ManaColor>>,
+                shardKeys: List<String>,
                 manaCost: List<ManaRequirementSpec>,
-                alternatives: List<ManaColor> = List(promptColors.size) { ManaColor.TwoGeneric },
-                payableChoices: Set<List<ManaColor>>? = null,
+                payableChoices: Set<List<ManaColor>>?,
             ) = HybridManaPlan(
-                frozenList(promptColors),
-                frozenList(paymentColors),
+                frozenList(rows.map(::frozenList)),
+                frozenList(shardKeys),
                 frozenList(manaCost.map { ManaRequirementSpec.frozen(it.colors, it.count) }),
-                frozenList(alternatives),
                 payableChoices?.let { choices -> Collections.unmodifiableSet(choices.mapTo(linkedSetOf()) { frozenList(it) }) },
             )
         }
@@ -119,26 +126,10 @@ internal data class DeferredCastCostPlan private constructor(
             DeferredCastCostPlan(
                 instanceId,
                 grpId,
-                hybrid?.let {
-                    HybridManaPlan.frozen(
-                        frozenList(it.promptColors),
-                        frozenList(it.paymentColors),
-                        frozenList(it.manaCost.map { requirement -> ManaRequirementSpec.frozen(requirement.colors, requirement.count) }),
-                        it.alternatives,
-                        it.payableChoices,
-                    )
-                },
+                hybrid,
                 optional?.let { OptionalCostPlan.frozen(it.entries, it.baseManaCost) },
                 alternate?.let { AlternateCostPlan.frozen(it.choices) },
             )
-
-        fun hybrid(
-            promptColors: List<ManaColor>,
-            paymentColors: List<ManaColor>,
-            manaCost: List<ManaRequirementSpec>,
-            alternatives: List<ManaColor> = List(promptColors.size) { ManaColor.TwoGeneric },
-            payableChoices: Set<List<ManaColor>>? = null,
-        ): HybridManaPlan = HybridManaPlan.frozen(promptColors, paymentColors, manaCost, alternatives, payableChoices)
 
         fun optional(
             entries: List<OptionalCostEntry>,

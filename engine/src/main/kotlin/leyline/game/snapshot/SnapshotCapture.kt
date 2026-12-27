@@ -28,6 +28,7 @@ import leyline.game.state.GameBridge
 import leyline.game.state.PlayerSpeedTrigger
 import org.jetbrains.annotations.VisibleForTesting
 import wotc.mtgo.gre.external.messaging.Messages.SubType
+import wotc.mtgo.gre.external.messaging.Messages.SuperType
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import forge.game.zone.ZoneType as ForgeZoneType
@@ -46,7 +47,17 @@ object SnapshotCapture {
         SubType
             .values()
             .filter { it != SubType.UNRECOGNIZED }
-            .associate { it.name.filter(Char::isLetterOrDigit).lowercase() to it.number }
+            .associate {
+                it.name
+                    .substringBefore('_')
+                    .filter(Char::isLetterOrDigit)
+                    .lowercase() to it.number
+            }
+    private val supertypeNumbers =
+        SuperType
+            .values()
+            .filter { it != SuperType.UNRECOGNIZED }
+            .associate { it.name.substringBefore('_') to it.number }
 
     fun run(
         game: Game,
@@ -631,8 +642,13 @@ object SnapshotCapture {
         val type = originalState?.type ?: card.type
         val resolvedName = originalState?.name?.takeIf { it.isNotEmpty() } ?: card.name
 
-        // Live card types as proto CardType ordinal ints (mirrors overlayCardTypes logic)
-        val changedType = onBf && card.changedCardTypes.iterator().hasNext()
+        // Copy tokens can have exceptions to the copied type line without a clone effect.
+        val copyToken = card.isToken && card.copiedPermanent != null
+        val hasLiveTypeLine =
+            card.isFaceDown ||
+                card.isCloned ||
+                card.isBestowed ||
+                (onBf && (copyToken || card.changedCardTypes.iterator().hasNext()))
         val liveTypeNumbers =
             type.coreTypes
                 .mapNotNull { coreTypeToProto[it] }
@@ -793,29 +809,24 @@ object SnapshotCapture {
                 (onBf || card.isInZone(ForgeZoneType.Stack)) &&
                     card.castSA?.isEvoke == true,
             isToken = card.isToken,
-            isCopyToken = card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL || (card.isToken && card.copiedPermanent != null),
-            changedType = changedType,
-            changedColors =
-                if (onBf &&
-                    card.hasChangedCardColors()
-                ) {
+            isCopyToken = card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL || copyToken,
+            // Copy effects and unlocked doors can change colors without a color-changing layer.
+            liveColorNumbers =
+                if (onBf || card.isToken) {
                     WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt())
                 } else {
                     null
                 },
-            tokenColorNumbers =
-                if (card.isToken) WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt()) else emptyList(),
             tokenSourceCardGrpId = tokenSourceCardGrpId,
             tokenParentAbilityInstanceId = tokenParentAbilityInstanceId,
             attachedToInstanceId = attachedToInstanceId,
             preparedCopySourceInstanceId = preparedCopySourceInstanceId,
             awaitingCastParentInstanceId = awaitingCastParentInstanceId,
             liveCardTypeNumbers = liveTypeNumbers,
-            // A copy effect's changes (embalm's Zombie, Phantasmal Image's Illusion) are not on the
-            // copied card's catalog row, so a clone carries its live subtypes too. A bestowed card is an
-            // Aura and has lost its creature subtypes.
+            hasLiveTypeLine = hasLiveTypeLine,
+            liveSupertypeNumbers = if (hasLiveTypeLine) type.supertypes.mapNotNull { supertypeNumbers[it.name] } else emptyList(),
             liveSubtypeNumbers =
-                if (changedType || card.isFaceDown || card.isCloned || card.isBestowed) {
+                if (hasLiveTypeLine) {
                     type.subtypes.mapNotNull {
                         subtypeNumbers[it.filter(Char::isLetterOrDigit).lowercase()]
                     }
