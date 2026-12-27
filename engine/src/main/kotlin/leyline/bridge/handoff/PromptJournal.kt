@@ -25,13 +25,6 @@ import java.util.concurrent.atomic.AtomicReference
  * - `currentStash` — ambient singleton: last-writer-wins for the
  *   [PromptSideEffect.OptionalCostStash] decision. [consumeOptionalCostStash]
  *   drains.
- * - `currentKeywordStash` — ambient singleton: last-writer-wins for the
- *   [PromptSideEffect.KeywordCostStash] decision (per-keyword pay/decline map
- *   recorded after the player answers the combined CTO modal). Read with [peekKeywordCostDecision]
- *   (peek-only — Forge may call `chooseNumberForKeywordCost` more than once
- *   during cost-prep retries). Cleared at the start of every
- *   `checkOptionalCosts` so a previous cast's stash never leaks into the
- *   next, and on [resetForPuzzle].
  * - `currentCollectEvidenceCost` — active payment context, recorded when Forge
  *   asks for the graveyard-card payment and cleared after the matching cast
  *   frame emits its helper annotation.
@@ -81,9 +74,6 @@ class PromptJournal {
     private var currentStash: List<Int>? = null
 
     @Volatile
-    private var currentKeywordStash: Map<String, Boolean>? = null
-
-    @Volatile
     private var currentHybridManaStash: List<ManaColor>? = null
 
     @Volatile
@@ -105,7 +95,6 @@ class PromptJournal {
             is PromptSideEffect.RevealStarted ->
                 currentReveal.set(RevealEntry(version, effect.copy(allHandCardIds = effect.allHandCardIds.toList())))
             is PromptSideEffect.OptionalCostStash -> currentStash = effect.indices
-            is PromptSideEffect.KeywordCostStash -> currentKeywordStash = effect.decisionsByKeyword
             is PromptSideEffect.HybridManaStash -> currentHybridManaStash = effect.choices
             is PromptSideEffect.CollectEvidenceCost -> currentCollectEvidenceCost = CollectEvidenceEntry(version, effect)
             is PromptSideEffect.ConvokePayments -> {
@@ -219,18 +208,6 @@ class PromptJournal {
         return out
     }
 
-    /**
-     * Peek the keyword-cost decision for [keywordName] without removing it.
-     * Returns null if no decision is stashed (no CTO was emitted for this
-     * keyword, or it was already consumed).
-     */
-    fun peekKeywordCostDecision(keywordName: String): Boolean? = currentKeywordStash?.get(keywordName)
-
-    /** Drop the entire keyword-cost stash (e.g. on cancel / reset). */
-    fun clearKeywordCostStash() {
-        currentKeywordStash = null
-    }
-
     fun consumeHybridManaStash(): List<ManaColor>? {
         val out = currentHybridManaStash
         currentHybridManaStash = null
@@ -290,7 +267,6 @@ class PromptJournal {
         currentReveal.set(null)
         latestRevealedCards = emptyList()
         currentStash = null
-        currentKeywordStash = null
         currentHybridManaStash = null
         currentCollectEvidenceCost = null
         currentConvokePayments = emptyMap()

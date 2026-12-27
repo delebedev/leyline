@@ -1104,12 +1104,17 @@ use the IDs in prompt order. ChooseOrCost uses the nested SelectN IDs,
 since all its branches share one outer row.
 
 A spell cast while another spell or ability resolves (cascade, discover,
-"you may cast" from a reveal) asks for its optional costs through
+"you may cast" from a reveal) asks for optional costs such as kicker through
 `MatchResolutionCastCostRuntime`, with the same rows, prompt `23`,
 `allowCancel=Abort` and `allowUndo=true`. The request asks only for the
 optional costs: a chosen one is paid on top of what the effect charges, which
 is nothing for a free cast (cascade, discover) and the mana cost for a cast
 that is not free. An unanswered request declines every optional cost.
+
+Binary keyword costs such as casualty and offspring use the answer attached
+to the current cast. If the cast has no deferred answer for that keyword,
+including a cast offered during resolution, `CostPaymentCoordinator.chooseKeywordCostBinary`
+asks through a named [SelectNReq](prompts/SelectNReq.md) with Yes and No.
 
 - **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), a spell cast during resolution
   - Contract: the spell is published on the stack before the request.

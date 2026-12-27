@@ -69,10 +69,11 @@ internal interface DeferredCastActionOwner {
 
     fun isDeferredClaim(claim: MatchActionWindowRuntime.ActionClaim): Boolean
 
-    /** The cast [claim] submits pays the optional cost named by [abilityGrpId], or none. */
-    fun chooseAdditionalCost(
+    /** Keeps the admitted optional-cost choices on the cast submitted by [claim]. */
+    fun recordOptionalCostChoices(
         claim: MatchActionWindowRuntime.ActionClaim,
-        abilityGrpId: Int?,
+        additionalCostGrpId: Int?,
+        keywordCostAnswers: Map<String, Boolean>,
     )
 
     fun reopenDeferredClaim(claim: MatchActionWindowRuntime.ActionClaim): Boolean
@@ -305,7 +306,6 @@ internal class DeferredCastWindowRuntime(
                 .prompt.journal
         journal.clearHybridManaStash()
         journal.consumeOptionalCostStash()
-        journal.clearKeywordCostStash()
     }
 
     private fun admitOptional(
@@ -319,18 +319,18 @@ internal class DeferredCastWindowRuntime(
         pending.adopted = true
         val cost = selected?.value
         val acceptedIndices = if (selected != null && selected.value.keywordName == null) listOf(selected.index) else emptyList()
-        val decisions =
+        val keywordCostAnswers =
             pending.costs.values
                 .mapNotNull { it.value.keywordName }
                 .associateWith { it == cost?.keywordName }
         val seatBridge = owner.bridge.seat(actions.seatFor(pending.actionClaim.actionId))
         seatBridge.prompt.journal.record(PromptSideEffect.OptionalCostStash(acceptedIndices))
         val plan = pending.actionClaim.deferredCostPlan
-        actions.chooseAdditionalCost(
+        actions.recordOptionalCostChoices(
             pending.actionClaim,
             cost?.abilityGrpId?.takeIf { cost.type == CastingTimeOptionType.AdditionalCost },
+            keywordCostAnswers,
         )
-        if (decisions.isNotEmpty()) seatBridge.prompt.journal.record(PromptSideEffect.KeywordCostStash(decisions))
         if (plan?.manaAfterOptional == true) {
             val selectedMana = if (cost == null) plan.hybrid else cost.manaPlan
             if (selectedMana != null) {
@@ -522,7 +522,6 @@ internal class DeferredCastWindowRuntime(
             owner.bridge
                 .seat(actions.seatFor(claim.actionId))
                 .prompt.journal
-        journal.clearKeywordCostStash()
         if (clearHybrid) journal.clearHybridManaStash()
         journal.clearCollectEvidenceCost()
     }

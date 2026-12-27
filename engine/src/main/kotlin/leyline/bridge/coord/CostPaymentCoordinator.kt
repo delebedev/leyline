@@ -43,8 +43,7 @@ import org.slf4j.LoggerFactory
  * [InteractivePromptBridge] rather than Forge's desktop UI.
  *
  * The cost overrides share a common concern (the user resolving a cost) and
- * distinct wiring: stashed decisions from
- * [TargetingHandler][leyline.match.TargetingHandler], shock-land prompts via
+ * distinct wiring: choices from deferred cast responses, shock-land prompts via
  * [OptionalActionGate], convoke/improvise shard resolution.
  *
  * Three overrides stay on `PlayerController` because they must hand
@@ -305,25 +304,13 @@ class CostPaymentCoordinator(
         return maximum
     }
 
-    /**
-     * Binary keyword-cost prompt (max == 1, e.g. Offspring's "pay the
-     * additional cost?"). When [keywordName] is supplied and a CTO-side
-     * decision is already stashed by the deferred cast-cost interaction handler
-     * when the player picked from the cost modal, use it — that's the path
-     * that lets the client render a proper CastingTimeOptionsReq instead of a bare
-     * confirm prompt. Fall back to the confirm prompt only when no CTO was
-     * sent for this keyword (legacy / dev-harness paths).
-     */
-
+    /** Reuse this cast's answered keyword row, or ask when Forge reaches the cost without one. */
     fun chooseKeywordCostBinary(
         prompt: String,
         keywordName: String? = null,
     ): Int {
-        val stashedAnswer = resolveKeywordCostFromStash(bridge, keywordName)
-        if (stashedAnswer != null) {
-            log.info("chooseKeywordCostBinary: using stashed decision for keyword={} → {}", keywordName, stashedAnswer == 1)
-            return stashedAnswer
-        }
+        val answer = keywordName?.let(bridge.journal.activeCast::keywordCostAnswer)
+        if (answer != null) return if (answer) 1 else 0
         val request =
             PromptRequest(
                 promptType = "confirm",
@@ -493,21 +480,5 @@ class CostPaymentCoordinator(
     companion object {
         /** Drain the optional cost stash from [bridge]'s journal, or null if none recorded. */
         fun consumeStashFor(bridge: InteractivePromptBridge): List<Int>? = bridge.journal.consumeOptionalCostStash()
-
-        /**
-         * Resolve a binary keyword-cost decision from [bridge]'s journal stash.
-         * Returns 1 (pay) or 0 (decline) when a decision is stashed for
-         * [keywordName]. Returns null when [keywordName] is null OR no
-         * decision is stashed for it — caller should fall back to a confirm
-         * prompt. Pure function, no side effects.
-         */
-        fun resolveKeywordCostFromStash(
-            bridge: InteractivePromptBridge,
-            keywordName: String?,
-        ): Int? {
-            if (keywordName == null) return null
-            val cached = bridge.journal.peekKeywordCostDecision(keywordName) ?: return null
-            return if (cached) 1 else 0
-        }
     }
 }

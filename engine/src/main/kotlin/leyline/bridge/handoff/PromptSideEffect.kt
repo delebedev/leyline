@@ -41,17 +41,6 @@ sealed interface PromptSideEffect {
         val indices: List<Int>,
     ) : PromptSideEffect
 
-    /**
-     * Stashed keyword-cost decisions (Offspring, Replicate, etc.) keyed by
-     * canonical keyword name (`KeywordInterface.getKeyword().toString()`).
-     * `true` = pay it, `false` = decline. Consumed by
-     * `CostPaymentCoordinator.chooseKeywordCostBinary` when Forge calls
-     * `addKeywordCost` post-action-submit.
-     */
-    data class KeywordCostStash(
-        val decisionsByKeyword: Map<String, Boolean>,
-    ) : PromptSideEffect
-
     /** Per-pip choices for `{2/X}` hybrid mana, in prompt order. */
     data class HybridManaStash(
         val choices: List<ManaColor>,
