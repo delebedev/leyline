@@ -790,11 +790,11 @@ class BundleBuilderTest :
                     instanceId = 236,
                     grpId = 95755,
                     playerIdToPrompt = 2,
-                    hybridColors =
+                    rows =
                         listOf(
-                            Messages.ManaColor.Green_afc9,
-                            Messages.ManaColor.Blue_afc9,
-                            Messages.ManaColor.Red_afc9,
+                            listOf(Messages.ManaColor.TwoGeneric, Messages.ManaColor.Green_afc9),
+                            listOf(Messages.ManaColor.TwoGeneric, Messages.ManaColor.Blue_afc9),
+                            listOf(Messages.ManaColor.TwoGeneric, Messages.ManaColor.Red_afc9),
                         ),
                     manaCost =
                         listOf(

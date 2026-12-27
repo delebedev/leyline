@@ -2,7 +2,6 @@ package leyline.bridge.handoff
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
-import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /**
  * A typed side-effect produced while resolving an interactive prompt.
@@ -43,7 +42,7 @@ sealed interface PromptSideEffect {
 
     /** Per-pip choices for `{2/X}` hybrid mana, in prompt order. */
     data class HybridManaStash(
-        val choices: List<ManaColor>,
+        val choices: List<HybridManaAnswer>,
     ) : PromptSideEffect
 
     /** Active Collect Evidence cost-payment context for AbilityWordActive emission. */

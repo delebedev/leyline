@@ -56,7 +56,6 @@ CastRight.half
 CastRight.parent-instance
 CastRight.permission-pair
 CastingTimeOptionsReq.cost-type
-CastingTimeOptionsReq.mana-type-rows
 CastingTimeOptionsReq.optional-done
 CastingTimeOptionsReq.prompt
 CastingTimeOptionsReq.repeated-cost

@@ -149,9 +149,8 @@ internal class DeferredCastCostInteractionHandler(
             instanceId = plan.instanceId,
             grpId = plan.grpId,
             playerIdToPrompt = counters.seatId.value,
-            hybridColors = hybrid.promptColors,
+            rows = hybrid.rows,
             manaCost = hybrid.manaCost,
-            alternatives = hybrid.alternatives,
         )
 
     fun checkOptionalCosts(
