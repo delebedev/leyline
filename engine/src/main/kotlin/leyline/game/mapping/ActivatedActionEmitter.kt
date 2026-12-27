@@ -211,6 +211,7 @@ internal object ActivatedActionEmitter {
             if (abilityGrpId != 0) actionBuilder.setAbilityGrpId(abilityGrpId)
             identity.uniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
             sa.perTurnActivationLimit()?.takeIf { it > 0 }?.let(actionBuilder::setMaxActivations)
+            actionBuilder.addManaActivationFee(sa)
 
             val fixedMana = if (colors.isEmpty()) emptyList() else fixedManaProduced(sa)
             if (fixedMana.size > 1) {
@@ -342,12 +343,15 @@ internal object ActivatedActionEmitter {
                 if (abilityGrpId != 0) setAbilityGrpId(abilityGrpId)
                 identity.uniqueAbilityId?.let(::setUniqueAbilityId)
             }
-        sa.payCosts
-            ?.totalMana
-            ?.takeIf { !it.isNoCost }
-            ?.let { ActionManaCosts.addManaCostFromForge(it, actionBuilder, abilityGrpId) }
+        actionBuilder.addManaActivationFee(sa)
         onInactive(sa)
         return actionBuilder.build()
+    }
+
+    private fun Action.Builder.addManaActivationFee(sa: SpellAbility) {
+        val player = sa.activatingPlayer ?: sa.hostCard.controller
+        val fee = ActionManaCosts.computeEffectiveCost(sa, player) ?: return
+        ActionManaCosts.addManaCostFromForge(fee, this, abilityGrpId)
     }
 
     /**
