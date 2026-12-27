@@ -84,7 +84,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper` | `partial` |
 | [Activate_Mana](actions/Activate_Mana.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
-| [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder` | `partial` |
+| [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `SplitCastActions` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
@@ -778,10 +778,13 @@ grouped by family, then by entity.
     `alternativeGrpId` is the granting face's exact ability row; the player
     picks one (CR 118.9). The cast's `UserActionTaken` and stack frame carry
     the same row. A grant with no matching row stays the card's single cast,
-    as before. A free cast of an Adventure, Omen or modal double-faced back
+    as before. Each split half and the fused spell use their own `grpId`
+    with the same choice of costs. Without a grant row, each keeps its
+    first Forge candidate as a single unmarked offer.
+    A free cast of an Adventure, Omen or modal double-faced back
     face has no separate offer, as for life and energy grants. Forge controls the
     grant's scope and uses.
-  - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`
+  - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`, `SplitCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;
     `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.
@@ -841,9 +844,10 @@ grouped by family, then by entity.
 - **`compat`** — [Open points](actions/CastRight.md#open-points), fused split casts
   - Contract: how a fused cast of both halves (CR 702.102) is offered is not
     yet known.
-  - Leyline: a split card with Fuse in hand adds a third `Cast` beside its
-    halves, carrying the whole card's `grpId` and the combined mana cost of
-    both halves. The spell on the Stack carries the whole card's `grpId`.
+  - Leyline: a split card with Fuse in hand adds a `Cast` for the whole
+    card's `grpId` at the combined mana cost of both halves. A granted free
+    cast uses the same `grpId` and the grant's `alternativeGrpId`.
+    The spell on the Stack carries the whole card's `grpId`.
     Forge supplies the fused ability, its legality and its payment.
   - Owner: `SplitCastActions`
 

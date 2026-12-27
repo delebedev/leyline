@@ -2,7 +2,10 @@ package leyline.mechanics.fuse
 
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import leyline.game.data.CardRepository
+import leyline.game.data.ForgeCardRepository
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
@@ -14,32 +17,90 @@ import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 /** Casting a split card with Fuse through the offer the player picks: both halves, or one (CR 702.102). */
 class FuseCastTest :
     SessionTest({
-        val board =
+        fun board(grant: String? = null) =
             """
             ActivePlayer=Human
             ActivePhase=Main1
             HumanLife=20
             AILife=20
 
-            humanhand=Alive // Well
-            humanbattlefield=Forest;Forest;Forest;Forest;Plains
+            humanhand=Alive // Well${if (grant == null) "" else ";Shock"}
+            humanbattlefield=Forest;Forest;Forest;Forest;Plains${if (grant == null) "" else ";$grant;Grizzly Bears;Mountain"}
             humanlibrary=Forest;Forest
             ailibrary=Forest;Forest
             """.trimIndent()
 
-        fun MatchFlowHarness.castOffer(faceName: String): Action {
-            val iid = human.hand.iid("Alive // Well")
+        fun MatchFlowHarness.casts(name: String): List<Action> {
+            val iid = human.hand.iid(name)
             return allMessages
                 .last { it.hasActionsAvailableReq() }
                 .actionsAvailableReq.actionsList
-                .single {
-                    it.actionType == ActionType.Cast && it.instanceId == iid && bridge.cardRepository.findNameByGrpId(it.grpId) == faceName
-                }
+                .filter { it.actionType == ActionType.Cast && it.instanceId == iid }
         }
+
+        fun MatchFlowHarness.castOffer(faceName: String): Action =
+            casts("Alive // Well").single { bridge.cardRepository.findNameByGrpId(it.grpId) == faceName }
 
         fun MatchFlowHarness.centaurs() = human.getCardsIn(ZoneType.Battlefield).count { it.isToken && it.isCreature }
 
-        session("the fused cast resolves both halves in order", puzzle = board) {
+        session(
+            "without a grant row each split spell keeps its single unmarked free cast",
+            puzzle = board("Omniscience"),
+            cardRepository = {
+                object : CardRepository by ForgeCardRepository.open() {
+                    override fun findAbilityLocalization(abilityGrpId: Int) = null
+                }
+            },
+        ) {
+            val offers = casts("Alive // Well")
+            offers.map { it.alternativeGrpId to it.manaCostCount } shouldBe List(3) { 0 to 0 }
+            submitAction(castOffer("Alive // Well"))
+            passUntilResolved()
+            centaurs() shouldBe 1
+            human.life shouldBe 24
+        }
+
+        val zaffai = "Zaffai and the Tempests"
+        for (grant in listOf(zaffai, "Omniscience")) {
+            for ((face, mana) in mapOf("Alive" to 4, "Well" to 1, "Alive // Well" to 5)) {
+                for (free in listOf(false, true)) {
+                    val cost = if (free) 0 else mana
+                    session("$face under $grant for $cost mana", puzzle = board(grant), fullControl = true) {
+                        val cards = bridge.cardRepository
+                        val row =
+                            cards
+                                .findByGrpId(cards.findGrpIdByName(grant)!!)!!
+                                .abilityIds
+                                .single()
+                                .first
+                        val offers = casts("Alive // Well").filter { cards.findNameByGrpId(it.grpId) == face }
+                        offers.map { it.alternativeGrpId } shouldContainExactlyInAnyOrder listOf(0, row)
+                        val offer = offers.single { it.alternativeGrpId == if (free) row else 0 }
+                        offer.abilityGrpId shouldBe 0
+                        offer.manaCostList.sumOf { it.count } shouldBe cost
+                        val creatures = human.getCardsIn(ZoneType.Battlefield).count { it.isCreature }
+                        submitAction(
+                            offer
+                                .toBuilder()
+                                .clearManaCost()
+                                .clearShouldStop()
+                                .clearFacetId()
+                                .build(),
+                        )
+                        passUntilResolved()
+                        val tokens = if (face == "Well") 0 else 1
+                        assertSoftly {
+                            centaurs() shouldBe tokens
+                            human.life shouldBe if (face == "Alive") 20 else 20 + 2 * (creatures + tokens)
+                            human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped } shouldBe cost
+                            casts("Shock").any { it.alternativeGrpId == row } shouldBe (grant != zaffai || !free)
+                        }
+                    }
+                }
+            }
+        }
+
+        session("the fused cast resolves both halves in order", puzzle = board()) {
             val cast = messageSnapshot()
             submitAction(castOffer("Alive // Well"))
             val stackSpell =
@@ -57,7 +118,7 @@ class FuseCastTest :
             }
         }
 
-        session("casting one half resolves only that half", puzzle = board) {
+        session("casting one half resolves only that half", puzzle = board()) {
             submitAction(castOffer("Alive"))
             passUntilResolved()
             assertSoftly {
