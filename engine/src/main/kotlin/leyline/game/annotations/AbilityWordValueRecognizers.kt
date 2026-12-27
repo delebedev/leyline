@@ -4,6 +4,8 @@ import forge.game.CardTraitBase
 import forge.game.ability.AbilityUtils
 import forge.game.card.Card
 import forge.game.card.CardLists
+import forge.game.spellability.SpellAbility
+import forge.game.trigger.Trigger
 import forge.game.zone.ZoneType
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
@@ -104,7 +106,20 @@ object AbilityWordValueRecognizers {
                     ),
                 )
             }
+            for (ability in card.spellAbilities) {
+                if (!ability.isActivatedAbility || !ability.isIntrinsic) continue
+                val count = activationCount(card, ability) ?: continue
+                val id = registry?.forSpellAbility(ability) ?: continue
+                results.add(count.toEntry(iid, id, ForgeCardId(card.id)))
+            }
             for (trigger in card.triggers.orEmpty()) {
+                if (trigger.isIntrinsic) {
+                    triggerCounts(card, trigger) { count ->
+                        registry?.forTrigger(trigger.definitionId)?.let { id ->
+                            results.add(count.toEntry(iid, id, ForgeCardId(card.id)))
+                        }
+                    }
+                }
                 val projection = projection(card, trigger, TraitKind.TRIGGER) ?: continue
                 results.add(
                     projection.toEntry(
@@ -118,10 +133,75 @@ object AbilityWordValueRecognizers {
         return results
     }
 
+    // protocol: AbilityWordActive.permanent-count
+    // Match the operand of the live ability. A card can define unrelated X and Y values.
+    private fun activationCount(
+        card: Card,
+        ability: SpellAbility,
+    ): Projection? {
+        val (operand, name) =
+            when {
+                ability.isManaAbility() && ability.amountExpression("Amount") == "Count\$Valid Halfling.YouCtrl" ->
+                    "Amount" to "NumberOfHalflingsYouControl"
+                ability.amountExpression("TokenAmount") == "Count\$Valid Enchantment.Legendary+YouCtrl" ->
+                    "TokenAmount" to "NumberOfLegendaryEnchantmentsYouControl"
+                else -> return null
+            }
+        return Projection(name, ability.countForController(card, operand))
+    }
+
+    private fun SpellAbility.countForController(
+        card: Card,
+        key: String,
+    ): Int {
+        // Offer enumeration can leave an old activator on the live trait. Forge otherwise falls
+        // back to the host's controller. Copy only a stale context, preserving text changes and IDs.
+        val controller = card.controller
+        val context = if (activatingPlayer == null || activatingPlayer === controller) this else copy(card, controller, true)
+        return AbilityUtils.calculateAmount(card, getParam(key), context)
+    }
+
+    private fun SpellAbility.amountExpression(key: String): String? {
+        val operand = getParam(key) ?: return null
+        return if (operand.startsWith("Count\$")) operand else getSVar(operand)
+    }
+
+    private inline fun triggerCounts(
+        card: Card,
+        trigger: Trigger,
+        emit: (Projection) -> Unit,
+    ) {
+        val effect = trigger.overridingAbility ?: return
+        if (trigger.getParam("Mode") == "SpellCast" &&
+            trigger.getParam("ValidCard") == "Card.Self" &&
+            effect.amountExpression("LifeAmount") == "Count\$Valid Permanent.Colorless+YouCtrl"
+        ) {
+            emit(Projection("NumberOfColorlessPermanents", effect.countForController(card, "LifeAmount")))
+            return
+        }
+        if (trigger.getParam("Mode") != "Phase" ||
+            trigger.getParam("Phase") != "End of Turn" ||
+            trigger.getParam("ValidPlayer") != "You" ||
+            !card.game.phaseHandler.isPlayerTurn(card.controller)
+        ) {
+            return
+        }
+        if (effect.amountExpression("TokenAmount") == "Count\$YouDescendedThisTurn") {
+            emit(Projection("TimesDescendedThisTurn", card.controller.descended))
+        }
+        if (effect.amountExpression("CounterNum") == "Count\$LifeYouGainedThisTurn" &&
+            effect.subAbility?.getParam("ValidTgts") == "Creature.cmcLEY+YouOwn" &&
+            effect.getSVar("Y") == "Count\$LifeYouLostThisTurn"
+        ) {
+            emit(Projection("LifeGainedThisTurn", card.controller.lifeGainedThisTurn))
+            emit(Projection("LifeLostThisTurn", card.controller.lifeLostThisTurn))
+        }
+    }
+
     private data class Projection(
         val abilityWordName: String,
         val value: Int,
-        val threshold: Int,
+        val threshold: Int? = null,
     ) {
         fun toEntry(
             iid: Int,
