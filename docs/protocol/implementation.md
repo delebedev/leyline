@@ -768,15 +768,16 @@ grouped by family, then by entity.
   - Leyline: when Forge supplies a play option that pays life or energy
     instead of mana without granting a new casting zone, the offer uses the granting face's
     exact ability row. A targeting spell carries that row in its first stack
-    frame. A grant with no matching row has no separate offer. Linked faces
-    keep their dedicated actions for printed costs, and such options on
-    those faces remain unaccounted until a cast shape represents both the
-    face and the cost. Nissa, Worldsoul Speaker's eight-energy cast takes this
+    frame. A grant with no matching row has no separate offer. Each split
+    half and the fused cast use their own `grpId` beside the grant row.
+    Adventure, Omen and modal back faces keep their dedicated actions for
+    printed costs; their granted payments remain unaccounted. Nissa,
+    Worldsoul Speaker's eight-energy cast takes this
     shape; how the client presents it is unconfirmed. Forge applies
     the payment and controls the grant's scope and uses. For [additional-cost choices](actions/Cast.md#Cast.choose-or-cost),
     the life or energy offer leaves additional mana out of `manaCost`. The cast
     retains the payable Forge option and pays its additional cost.
-  - Owner: `GrantedAlternativeCosts`, `AdditionalCostChoices`, `ActionMapper.addHandAltCostCastActions`
+  - Owner: `GrantedAlternativeCosts`, `AdditionalCostChoices`, `ActionMapper.addHandAltCostCastActions`, `SplitCastActions`
 - **`compat`** — [Offer](actions/Cast.md#offer), another object's free cast from hand
   - Contract: an alternative-cost cast carries its cost's ability definition
     in `alternativeGrpId`.
@@ -854,7 +855,9 @@ grouped by family, then by entity.
     yet known.
   - Leyline: a split card with Fuse in hand adds a `Cast` for the whole
     card's `grpId` at the combined mana cost of both halves. A granted free
-    cast uses the same `grpId` and the grant's `alternativeGrpId`.
+    cast or alternative payment uses the selected half's or fused spell's
+    `grpId` and the grant's `alternativeGrpId`. For a discard grant, Forge
+    checks the colors of the spell as cast.
     The spell on the Stack carries the whole card's `grpId`.
     Forge supplies the fused ability, its legality and its payment.
   - Owner: `SplitCastActions`

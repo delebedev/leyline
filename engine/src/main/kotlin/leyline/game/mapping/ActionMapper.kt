@@ -559,7 +559,7 @@ object ActionMapper {
                     instanceId,
                     inactiveActions,
                     castable,
-                    bridge.cardRepository,
+                    bridge,
                     accounting,
                 ) { action, index, ability, faceGrpId ->
                     addOffer(
