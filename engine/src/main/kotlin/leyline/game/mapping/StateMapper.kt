@@ -12,6 +12,7 @@ import leyline.game.annotations.ConvokeContributor
 import leyline.game.annotations.RedrawnArrival
 import leyline.game.annotations.TransferCategory
 import leyline.game.annotations.TransferResult
+import leyline.game.annotations.ZoneMoveLedger
 import leyline.game.annotations.ZoneTransferAdapter
 import leyline.game.bundle.GsmFrame
 import leyline.game.codes.DetailKeys
@@ -420,16 +421,21 @@ object StateMapper {
                 .orEmpty()
         // Cards an effect has their owner look at in their own library ("look at the top card"):
         // sent privately in this state, before any prompt that names them. The objects' viewers
-        // keep them out of other seats' views (Draft.forViewer). A library shuffled in this frame
-        // is skipped: reveal records carry no order against the shuffle, and its new ids must not
-        // be paired with card identity.
+        // keep them out of other seats' views (Draft.forViewer). A shuffle or random return
+        // in this frame can invalidate that reveal: it must not identify the new library IDs.
         val shuffledSeats = eventsMutable.filterIsInstance<GameEvent.LibraryShuffled>().mapTo(mutableSetOf()) { it.seatId }
+        val randomizedReturns = ZoneMoveLedger.randomizedReturns(events.zoneMoves)
         val lookedAtLibraryCards =
             eventsMutable
                 .filterIsInstance<GameEvent.CardsRevealed>()
                 .filter { it.viewerSeatId == it.ownerSeatId && it.sourceZone == RevealZone.LIBRARY }
                 .filterNot { it.ownerSeatId in shuffledSeats }
                 .flatMapTo(mutableSetOf()) { it.cardIds }
+                .apply {
+                    if (isNotEmpty() && randomizedReturns.isNotEmpty()) {
+                        for (move in events.zoneMoves) if (move.order in randomizedReturns) remove(move.cardId)
+                    }
+                }
 
         val keywordSlots = effectPlanner.effects.withKeywordSlots(keywordSnapshot)
         for ((seat) in snap.seats) {
@@ -547,7 +553,16 @@ object StateMapper {
                 )
         }
         val (opponentKnowledge, nextOpponentKnowledge) =
-            OpponentKnowledgeTracker.plan(editor.opponentKnowledge, snap, frameIds, eventsMutable)
+            OpponentKnowledgeTracker.plan(
+                editor.opponentKnowledge,
+                snap,
+                frameIds,
+                eventsMutable,
+                randomizedLibraryArrivals =
+                    transferResult.transfers
+                        .filter { it.randomizedReturn }
+                        .mapTo(mutableSetOf()) { InstanceId(it.newId) },
+            )
         editor.opponentKnowledge = nextOpponentKnowledge
         val resolvedStackAbilityIids =
             eventsMutable

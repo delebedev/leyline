@@ -163,7 +163,7 @@ activation and the emblem's own abilities.
 | [EnteredZoneThisTurn](annotations/EnteredZoneThisTurn.md) | `AnnotationBuilder.enteredZoneThisTurn`, `TransferAnnotations.annotationsForTransfer`, `EnteredZoneThisTurnKind` | `partial` |
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
 | [GroupedIds](annotations/GroupedIds.md) | — | `absent` |
-| [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
+| [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `OpponentKnowledgeTracker`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
 | [LayeredEffect](annotations/LayeredEffect.md) | `AnnotationPipeline.computeRemainingAnnotations` (resolving pump spells), `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked`, `MechanicAnnotations.effectAnnotations` (source ability from the frame's resolving ability) | `partial` |
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet) | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `ProjectionCardReferences.titleId` (single named choice), `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `PersistentFeedBuilder`, `CardRepository.findChoiceAbilityGrpId`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
@@ -2209,8 +2209,10 @@ is an open point.
 - **`diverges`** — [InstanceRevealedToOpponent.not-library](annotations/InstanceRevealedToOpponent.md#InstanceRevealedToOpponent.not-library) *(provisional statement)*
   - Contract: no row names a card in a library.
   - Leyline: records opponent knowledge for a card revealed from a library
-    as well, until the card moves or the library is shuffled.
-  - Owner: `RevealStateContributor`, `InstanceRevealedToOpponentKind`
+    as well, until the card moves or the library is shuffled. When a card
+    returns at a randomized library position, its earlier reveal is still
+    public but does not mark the new library ID as known.
+  - Owner: `OpponentKnowledgeTracker`, `RevealStateContributor`, `InstanceRevealedToOpponentKind`
 - **`diverges`** — [InstanceRevealedToOpponent.retired-on-rename](annotations/InstanceRevealedToOpponent.md#InstanceRevealedToOpponent.retired-on-rename) *(provisional statement)*
   - Contract: the row is deleted in the GSM whose `ObjectIdChanged` renames
     its card.
@@ -2562,6 +2564,16 @@ is an open point.
   - Owner: `TransferAnnotations.castSpellEventAnnotations`
 
 #### Discover
+
+Leyline keeps the random order of a multi-card [residue](mechanics/Discover.md#Discover.residue)
+private (CR 401.2, CR 701.57a). This is a local projection choice. `ZoneMoveLedger`
+identifies the random return by Forge ability and destination. `ZoneTransferDetector`
+retires the exile IDs in sorted order. When the cards leave and return within
+one frame with no published exile IDs, it retires their pre-return library IDs
+instead. `TransferAnnotations` emits each `Put`
+without pairing a source with a library position, and `LinkedFaceCompanionProjector`
+requires a visible library parent. The rest of the library keeps its IDs.
+A singleton return keeps the ordinary identity handoff.
 
 - **`diverges`** — [Declined lifecycle](mechanics/Discover.md#declined-lifecycle)
   - Contract: a declined card moves Exile to Hand with `category` `Put`.

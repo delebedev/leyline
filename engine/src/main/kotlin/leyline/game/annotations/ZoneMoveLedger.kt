@@ -34,6 +34,15 @@ data class ZoneMoveIntent(
 
 /** Pure event-first classification of ordered Forge zone operations. */
 object ZoneMoveLedger {
+    /** DiscoverEffect randomizes only its Exile-to-Library residue (CR 701.57a). */
+    internal fun randomizedReturns(moves: List<ZoneMove>): Set<Int> =
+        moves
+            .filter { it.from == Zone.Exile && it.to == Zone.Library && it.cause?.api == "Discover" }
+            .groupBy { it.cause to it.toSeat }
+            .values
+            .filter { it.size > 1 }
+            .flatMapTo(mutableSetOf()) { group -> group.map { it.order } }
+
     fun fold(
         moves: List<ZoneMove>,
         events: List<GameEvent>,
