@@ -227,7 +227,7 @@ class CastingOfferTableTest :
                             }
                             if (experiment.label == "graveyard Omen permission") {
                                 val offer = active.single()
-                                offer.action.actionType shouldBe ActionType.Cast
+                                offer.action.actionType shouldBe ActionType.CastOmen
                                 offer.forgeAbility()?.isOmen shouldBe true
                                 offer.action.manaCostList.sumOf { it.count } shouldBe 2
                             }

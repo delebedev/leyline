@@ -888,15 +888,14 @@ object ActionMapper {
             val zone = snap.zones[zoneId] ?: continue
             for (fid in zone.contents) {
                 val forgeCard = bridge.findCard(fid) ?: continue
-                val castable = candidates?.forCard(forgeCard)?.casts?.takeIf { it.isNotEmpty() } ?: continue
+                val castable = candidates?.forCard(forgeCard)?.casts.orEmpty()
                 addZoneRoomAndOmenCasts(fid, forgeCard, castable, inactiveActions, bridge, player, accounting, addOffer)
                 val emitted = mutableMapOf<Triple<Int, Int, Int>, SpellAbility>()
                 var backFace: SpellAbility? = null
                 var adventuresDone = false
                 val choices = AdditionalCostChoices.of(forgeCard, castable, player)
                 choices.folded.forEach { accounting.suppress(it, OfferSuppression.AdditionalCostChoice) }
-                for ((abilityIndex, sa, shown) in zoneCasts(castable, choices)) {
-                    if (sa.isOmen || forgeCard.isRoom && RoomDoorCastDescriptors.all.any { it.state == sa.cardStateName }) continue
+                for ((abilityIndex, sa, shown) in zoneCasts(castable, choices, forgeCard.isRoom)) {
                     if (sa.isAdventure) {
                         if (!adventuresDone) {
                             adventuresDone = true
@@ -967,6 +966,7 @@ object ActionMapper {
         accounting: OfferAccounting,
         addOffer: (Action, PlayerAction, Int?, Int?, Int?) -> Unit,
     ) {
+        if (castable.isEmpty()) return
         val omens = castable.withIndex().filter { it.value.isOmen }
         if (!card.isRoom && omens.isEmpty()) return
         val instanceId = bridge.getOrAllocInstanceId(fid).value
@@ -2123,8 +2123,10 @@ object ActionMapper {
     private fun zoneCasts(
         castable: List<SpellAbility>,
         choices: AdditionalCostChoices,
+        isRoom: Boolean,
     ): List<ZoneCast> =
         castable.withIndex().mapNotNull { (index, sa) ->
+            if (sa.isOmen || isRoom && RoomDoorCastDescriptors.all.any { it.state == sa.cardStateName }) return@mapNotNull null
             val way = choices.wayOf(sa) ?: return@mapNotNull ZoneCast(index, sa, sa)
             if (way.submitted !== sa) return@mapNotNull null
             ZoneCast(index, sa, way.shown)
@@ -2188,6 +2190,16 @@ object ActionMapper {
     internal fun forgeManaCostToPairs(manaCost: forge.card.mana.ManaCost): List<Pair<ManaColor, Int>> =
         ActionManaCosts.forgeManaCostToPairs(manaCost)
 
+    private val gsmCastTypes =
+        setOf(
+            ActionType.Cast,
+            ActionType.CastAdventure,
+            ActionType.CastMdfc,
+            ActionType.CastOmen,
+            ActionType.CastLeftRoom,
+            ActionType.CastRightRoom,
+        )
+
     /**
      * Key for [LookupMode.CostAware] alt-cost row lookup: the ability's printed mana cost.
      * Bound rows carry printed costs, and cost-adjusting statics change only the amount paid.
@@ -2234,13 +2246,7 @@ object ActionMapper {
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
     fun stripActionForGsm(action: Action): Action {
         val b = Action.newBuilder().setActionType(action.actionType)
-        if (action.actionType == ActionType.Cast ||
-            action.actionType == ActionType.CastAdventure ||
-            action.actionType == ActionType.CastMdfc ||
-            action.actionType == ActionType.CastOmen ||
-            action.actionType == ActionType.CastLeftRoom ||
-            action.actionType == ActionType.CastRightRoom
-        ) {
+        if (action.actionType in gsmCastTypes) {
             b.setInstanceId(action.instanceId)
             if (action.abilityGrpId != 0) b.setAbilityGrpId(action.abilityGrpId)
             if (action.sourceId != 0) b.setSourceId(action.sourceId)
