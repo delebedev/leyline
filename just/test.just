@@ -121,9 +121,10 @@ simclient-gate decks='data/simclient/simclient-gate-decks.txt':
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{project_dir}}"
+    decks=$(awk '/[^,[:space:]]/' "{{decks}}" | paste -sd, -)
+    : "${decks:?empty deck list}"
     {{_forge_jars_install}}
-    decks=$(paste -sd, "{{decks}}")
-    SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="${decks:?empty deck list}" ./gradlew :engine:simclient --args="--seeds 1 --strict --policy greedy --card-catalog forge --max-turns 20 --known-gaps data/simclient/known-prompt-option-gaps.txt --known-gaps data/simclient/known-gaps.txt --known-gaps data/simclient/known-annotation-detail-keys.txt --also-puzzles mystical-teachings-flat-search,off-main-adventure-instant-offer,off-turn-door-unlock-offer,patchwork-banner-static-choice,unaffordable-plot-offer --no-exclude-cards-file --out-dir {{project_dir}}/engine/build/simclient-gate"
+    SIMCLIENT_PUZZLE= SIMCLIENT_DECKS="$decks" ./gradlew :engine:simclient --args="--seeds 1 --strict --policy greedy --card-catalog forge --max-turns 20 --known-gaps data/simclient/known-prompt-option-gaps.txt --known-gaps data/simclient/known-gaps.txt --known-gaps data/simclient/known-annotation-detail-keys.txt --also-puzzles mystical-teachings-flat-search,off-main-adventure-instant-offer,off-turn-door-unlock-offer,patchwork-banner-static-choice,unaffordable-plot-offer --no-exclude-cards-file --out-dir {{project_dir}}/engine/build/simclient-gate"
 
 # Three small-deck Commander games with a person in every seat, at fixed seeds
 [group('test')]

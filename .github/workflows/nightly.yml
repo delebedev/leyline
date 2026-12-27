@@ -78,6 +78,7 @@ jobs:
 
       - name: Run the full strict sweep
         if: matrix.sweep
+        timeout-minutes: 50
         run: |
           just install-forge
           just ${{ matrix.sweep }}
