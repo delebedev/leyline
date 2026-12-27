@@ -15,6 +15,7 @@ object DetailKeys {
     const val PHASE = "phase"
     const val STEP = "step"
     const val ORIG_ID = "orig_id"
+    const val NEW_OBJECT_ID = "NEW_OBJECT_ID"
     const val NEW_ID = "new_id"
     const val ACTION_TYPE = "actionType"
     const val ABILITY_GRP_ID = "abilityGrpId"

@@ -1639,6 +1639,7 @@ object AnnotationBuilder {
         sourceCardInstanceId: InstanceId,
         sourceZone: Int,
         wardTargetingIid: InstanceId? = null,
+        successor: InstanceId? = null,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
@@ -1646,6 +1647,7 @@ object AnnotationBuilder {
             .setAffectorId(abilityInstanceId.value)
             .apply { if (wardTargetingIid != null) addAffectedIds(wardTargetingIid.value) }
             .addAffectedIds(sourceCardInstanceId.value)
+            .apply { if (successor != null) addDetails(int32Detail(DetailKeys.NEW_OBJECT_ID, successor.value)) }
             .addDetails(int32Detail(DetailKeys.SOURCE_ZONE, sourceZone))
             .build()
 

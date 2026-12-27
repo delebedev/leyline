@@ -188,6 +188,7 @@ sealed interface GameEvent {
          */
         val triggeringObjectCardId: ForgeCardId? = null,
         val triggeringObjectInstanceId: InstanceId? = null,
+        val returnsSelfOnDeath: Boolean = false,
         /** Forge SpellAbility.id of the spell or ability that triggered ward. */
         val wardTargetingAbilityId: Int? = null,
         /**
