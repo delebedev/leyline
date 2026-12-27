@@ -20,6 +20,7 @@ import leyline.bridge.handoff.askingAbility
 import leyline.bridge.handoff.recordGapAnswer
 import leyline.bridge.handoff.recordOptionGap
 import leyline.bridge.interaction.ConfirmActionPlan
+import leyline.bridge.reflectsSacrificedMana
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StaticChoiceIds
 import leyline.game.mapping.ZoneIds
@@ -303,7 +304,10 @@ class StaticChoiceCoordinator(
         val cntColors = colors.countColors()
         if (cntColors == 0) return 0
         if (cntColors == 1) return colors.color
-        if (sa?.isManaAbility() == true && !askForManaAbility) return colors.orderedColors.first().colorMask
+        // A cost-dependent choice was not available in the offer, so it still needs an answer.
+        if (sa?.isManaAbility() == true && !askForManaAbility && !sa.reflectsSacrificedMana()) {
+            return colors.orderedColors.first().colorMask
+        }
 
         val colorChoices = colors.orderedColors.toList()
         val colorOptions = colorChoices.map { it.translatedName }
