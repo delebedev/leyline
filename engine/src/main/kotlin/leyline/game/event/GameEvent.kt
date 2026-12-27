@@ -155,6 +155,7 @@ sealed interface GameEvent {
         val altCostAbilityGrpId: Int = 0,
         /** Cast-through ability identity when it differs from [altCostAbilityGrpId]. */
         val castAbilityGrpId: Int = altCostAbilityGrpId,
+        val isFlashback: Boolean = false,
         /** Shared action identity when an activation has a distinct stack definition. */
         val activationActionGrpId: Int = 0,
         /** Explicit stack iid for collapsed copy-cast flows that may resolve before the next snapshot. */
@@ -187,6 +188,7 @@ sealed interface GameEvent {
          */
         val triggeringObjectCardId: ForgeCardId? = null,
         val triggeringObjectInstanceId: InstanceId? = null,
+        val returnsSelfOnDeath: Boolean = false,
         /** Forge SpellAbility.id of the spell or ability that triggered ward. */
         val wardTargetingAbilityId: Int? = null,
         /**
@@ -467,6 +469,8 @@ sealed interface GameEvent {
         val newCount: Int,
         val affectorAbilityForgeId: Int = 0,
         val affectorCardId: ForgeCardId? = null,
+        val precedingZoneMoves: Int? = null,
+        val zoneId: Int? = null,
     ) : GameEvent
 
     /** Counters added or removed on a player. */

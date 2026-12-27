@@ -140,6 +140,9 @@ The response rule shared by every request applies here:
 - <a id="SelectTargetsReq.cancel-keeps-bounds"></a>**SelectTargetsReq.cancel-keeps-bounds.**
   `allowCancel=Abort` `MUST NOT` lower a group's `minTargets`: a required
   target keeps `minTargets=1` when the parent action can be abandoned.
+- <a id="SelectTargetsReq.copy-source"></a>**SelectTargetsReq.copy-source.**
+  A spell copy choosing new targets `MUST` be named by its own stack instance
+  in `sourceId`, not by the original spell's instance.
 - <a id="SelectTargetsReq.resp-one-group"></a>**SelectTargetsReq.resp-one-group.**
   The server `MUST` accept a `SelectTargetsResp` that names one group by
   `targetIdx` and one or more of that group's candidate entries, and `MUST

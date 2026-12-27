@@ -78,6 +78,14 @@ in the suite that should have caught it, usually as extra assertions on an
 existing test rather than as a new one. Name the file for the behavior it
 covers, never for the fix, the branch, or the report that prompted it.
 
+For multi-seat sessions, cover each distinct wait and response path. Sample both
+host and guest across cases; repeat a case only when the seat changes the behavior.
+
+Architecture tests check dependencies, calls and field ownership on compiled
+classes through `EngineArchitecture`. Test ordering and rollback by exercising
+the runtime. Reserve source checks for facts absent from bytecode, such as
+imports of inlined constants, and explain the exception.
+
 ## Use the existing harness surface
 
 Test-only helpers live under `engine/src/test/kotlin/leyline/testkit/`;

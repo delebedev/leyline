@@ -154,7 +154,11 @@ class SpellExecutor(
     }
 
     /** Build the [LandAbility] for a land-drop action. */
-    fun playLand(cardId: ForgeCardId): List<SpellAbility>? {
+    fun playLand(
+        cardId: ForgeCardId,
+        offeredAbility: LandAbility? = null,
+    ): List<SpellAbility>? {
+        if (offeredAbility != null) return listOf(offeredAbility)
         val card = findCard(game, cardId) ?: return null
         val landAbility =
             if (isPlayableAsLand(card)) {

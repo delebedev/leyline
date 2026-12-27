@@ -26,14 +26,12 @@ internal fun MatchFlowHarness.state(): GameStateMessage =
         .buildFromSnapshot(GsmSnapshot.capture(game(), bridge, "consult", 0), 0, "consult", bridge, viewingSeatId = 1)
         .gsm
 
+internal fun decodeSingle(hex: String): ClientToGREMessage = ClientToGREMessage.parseFrom(hex.hexToByteArray())
+
+internal fun CopilotProposal.singleResponse(): ClientToGREMessage = decodeSingle(responses.single())
+
 /** Sends the proposal's one response as it was encoded. */
 internal fun MatchFlowHarness.deliver(proposal: CopilotProposal) {
-    val bytes =
-        proposal.responses
-            .single()
-            .chunked(2)
-            .map { it.toInt(16).toByte() }
-            .toByteArray()
-    send(ClientToGREMessage.parseFrom(bytes))
+    send(proposal.singleResponse())
     drainSink()
 }

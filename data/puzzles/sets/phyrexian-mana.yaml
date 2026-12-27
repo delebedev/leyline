@@ -1,6 +1,57 @@
 name: phyrexian-mana
 description: Explicit mixed life and mana payments.
 scenarios:
+  - id: ajani-hybrid-phyrexian-green
+    puzzle: phyrexian-mana-ajani
+    run: cast Ajani and choose green for the hybrid Phyrexian symbol
+    expect: Ajani resolves with four loyalty and the player keeps twenty life
+    steps:
+      - cast: Ajani, Sleeper Agent
+      - expect:
+          prompt: CastingTimeOptionsReq
+      - mana_type_choices: [green]
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 20
+            - zone_contains: { side: ours, zone: battlefield, card: "Ajani, Sleeper Agent" }
+            - annotation_seen:
+                type: CounterAdded
+                details: { counter_type: "7", transaction_amount: "4" }
+  - id: ajani-hybrid-phyrexian-white
+    puzzle: phyrexian-mana-ajani
+    run: cast Ajani and choose white for the hybrid Phyrexian symbol
+    expect: Ajani resolves with four loyalty and the player keeps twenty life
+    steps:
+      - cast: Ajani, Sleeper Agent
+      - expect:
+          prompt: CastingTimeOptionsReq
+      - mana_type_choices: [white]
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 20
+            - zone_contains: { side: ours, zone: battlefield, card: "Ajani, Sleeper Agent" }
+            - annotation_seen:
+                type: CounterAdded
+                details: { counter_type: "7", transaction_amount: "4" }
+  - id: ajani-hybrid-phyrexian-life
+    puzzle: phyrexian-mana-ajani
+    run: cast Ajani and pay life for the hybrid Phyrexian symbol
+    expect: Ajani resolves with two loyalty and the player has eighteen life
+    steps:
+      - cast: Ajani, Sleeper Agent
+      - expect:
+          prompt: CastingTimeOptionsReq
+      - mana_type_choices: [phyrexian]
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 18
+            - zone_contains: { side: ours, zone: battlefield, card: "Ajani, Sleeper Agent" }
+            - annotation_seen:
+                type: CounterAdded
+                details: { counter_type: "7", transaction_amount: "2" }
   - id: krrik-mixed-payment
     puzzle: phyrexian-mana-krrik
     run: cast K'rrik paying two phyrexian symbols with life and one with black mana

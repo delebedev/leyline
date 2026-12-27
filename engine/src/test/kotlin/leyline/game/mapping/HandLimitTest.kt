@@ -2,33 +2,48 @@ package leyline.game.mapping
 
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
-import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.testkit.*
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 class HandLimitTest :
     BoardTest({
-        test("each seat gets its own unlimited hand effect until its Tower leaves") {
+        test("Folio keeps a separate hand-limit layer for each seat without replacing Tower") {
+            val folio = "Folio of Fancies"
+            val tower = "Reliquary Tower"
             val board =
-                startWithBoard { _, human, ai ->
-                    addCard("Reliquary Tower", human, ZoneType.Hand)
-                    addCard("Reliquary Tower", ai, ZoneType.Hand)
+                startWithBoard { _, human, _ ->
+                    addCard(folio, human, ZoneType.Hand)
+                    addCard(tower, human, ZoneType.Hand)
                 }
             val entered =
                 board.snapshotDiff {
-                    for (owner in listOf(board.human, board.ai)) {
-                        board.game.action.moveToPlay(owner.hand.card("Reliquary Tower"), null, null)
+                    for (name in listOf(folio, tower)) {
+                        board.game.action.moveToPlay(board.human.hand.card(name), null, null)
                     }
                     board.game.action.checkStaticAbilities()
                 }
             // protocol: MiscContinuousEffect.persistent, MiscContinuousEffect.hand-size-layered
             val rows = entered.persistentAnnotationsList.filter { AnnotationType.MiscContinuousEffect in it.typeList }
-            rows.size shouldBe 2
-            for ((index, player) in listOf(board.human, board.ai).withIndex()) {
-                val source = board.instanceId(player.battlefield.card("Reliquary Tower").id)
-                val seat = index + 1
-                val row = rows.single { it.affectorId == source }
+            val folioSource =
+                board.instanceId(
+                    board.human.battlefield
+                        .card(folio)
+                        .id,
+                )
+            val towerSource =
+                board.instanceId(
+                    board.human.battlefield
+                        .card(tower)
+                        .id,
+                )
+            assertSoftly {
+                rows.map { it.affectorId to it.affectedIdsList }.toSet() shouldBe
+                    setOf(folioSource to listOf(1), folioSource to listOf(2), towerSource to listOf(1))
+                rows.map { it.id }.toSet().size shouldBe 3
+                rows.map { it.detailInt("effect_id") }.toSet().size shouldBe 3
+            }
+            for (row in rows) {
                 val effect = row.detailInt("effect_id")
                 val birth =
                     entered.annotationsList.single {
@@ -36,33 +51,36 @@ class HandLimitTest :
                             it.affectedIdsList == listOf(effect)
                     }
                 assertSoftly {
-                    birth.affectorId shouldBe source
+                    birth.affectorId shouldBe row.affectorId
                     row.typeList.toSet() shouldBe setOf(AnnotationType.MiscContinuousEffect, AnnotationType.LayeredEffect)
-                    row.affectedIdsList shouldBe listOf(seat)
                     row.detailInt("MaxHandSize") shouldBe Int.MAX_VALUE
-                    entered.playersList.single { it.systemSeatNumber == seat }.maxHandSize shouldBe Int.MAX_VALUE
+                    entered.playersList.single { it.systemSeatNumber == row.affectedIdsList.single() }.maxHandSize shouldBe Int.MAX_VALUE
                 }
+            }
+            val steady = board.snapshotDiff {}
+            assertSoftly {
+                steady.persistentAnnotationsList.none { AnnotationType.MiscContinuousEffect in it.typeList } shouldBe true
+                steady.diffDeletedPersistentAnnotationIdsList.intersect(rows.map { it.id }.toSet()) shouldBe emptySet()
             }
             val gone =
                 board.snapshotDiff {
-                    board.game.action.moveToGraveyard(board.human.battlefield.card("Reliquary Tower"), null)
+                    board.game.action.moveToGraveyard(board.human.battlefield.card(folio), null)
                     board.game.action.checkStaticAbilities()
                 }
-            val old = rows.single { it.affectedIdsList == listOf(1) }
-            assertSoftly {
-                gone.diffDeletedPersistentAnnotationIdsList shouldContain old.id
-                gone.playersList.single { it.systemSeatNumber == 1 }.maxHandSize shouldBe 7
-                gone.annotationsList
-                    .single {
-                        AnnotationType.LayeredEffectDestroyed in it.typeList && it.affectorId == old.affectorId
-                    }.affectedIdsList shouldBe
-                    listOf(old.detailInt("effect_id"))
-            }
+            val retired = rows.filter { it.affectorId == folioSource }
+            val remaining = rows.single { it.affectorId == towerSource }
             val active =
                 board.bridge
                     .projectionStateSnapshot()
-                    .persistentAnnotations.activeAnnotations
-            val other = rows.single { it.affectedIdsList == listOf(2) }
-            active[other.id] shouldBe other
+                    .persistentAnnotations.activeAnnotations.values
+            assertSoftly {
+                gone.diffDeletedPersistentAnnotationIdsList.intersect(rows.map { it.id }.toSet()) shouldBe retired.map { it.id }.toSet()
+                gone.playersList.single { it.systemSeatNumber == 2 }.maxHandSize shouldBe 7
+                gone.annotationsList
+                    .filter { AnnotationType.LayeredEffectDestroyed in it.typeList && it.affectorId == folioSource }
+                    .map { it.affectedIdsList.single() }
+                    .toSet() shouldBe retired.map { it.detailInt("effect_id") }.toSet()
+                active.filter { AnnotationType.MiscContinuousEffect in it.typeList } shouldBe listOf(remaining)
+            }
         }
     })

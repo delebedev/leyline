@@ -356,6 +356,7 @@ class GameBridge(
 
     /** Ability identity state and lookups; [AbilityIdentities.ledger] counts how each lookup ended. */
     val abilityIdentities = AbilityIdentities(cardRepository, ::abilityCardData)
+    internal val dynamicAbilities = DynamicAbilities()
 
     fun recordStackAbilityIdentity(
         runtimeAbilityId: Int,
@@ -2273,6 +2274,9 @@ class GameBridge(
         val boostSourceByStaticId = boostSourceByStaticId(battlefieldCards)
 
         for (player in currentGame.players) {
+            for (card in player.getZone(ZoneType.Graveyard).cards) {
+                keywords += dynamicAbilities.graveyardEntries(card)
+            }
             for (card in player.getZone(ZoneType.Battlefield).cards) {
                 val forgeCardId = ForgeCardId(card.id)
                 val boostTable = card.ptBoostTable

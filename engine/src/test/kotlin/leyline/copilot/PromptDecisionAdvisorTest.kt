@@ -12,6 +12,7 @@ import leyline.testkit.piles
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AllowFailToFind
 import wotc.mtgo.gre.external.messaging.Messages.Attacker
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
@@ -31,9 +32,11 @@ import wotc.mtgo.gre.external.messaging.Messages.GroupSpecification
 import wotc.mtgo.gre.external.messaging.Messages.GroupType
 import wotc.mtgo.gre.external.messaging.Messages.GroupingContext
 import wotc.mtgo.gre.external.messaging.Messages.GroupingStyle
+import wotc.mtgo.gre.external.messaging.Messages.ManaRequirement
 import wotc.mtgo.gre.external.messaging.Messages.ModalOption
 import wotc.mtgo.gre.external.messaging.Messages.ModalReq
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
+import wotc.mtgo.gre.external.messaging.Messages.PayCostsReq
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 import wotc.mtgo.gre.external.messaging.Messages.SearchFromGroupsReq
@@ -52,6 +55,20 @@ class PromptDecisionAdvisorTest :
         tags(UnitTag)
 
         beforeSpec { ForgeCatalog.initializeLocalization() }
+
+        test("an attack without an offered payment plan is left for the player to revise") {
+            val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))
+            val prompt =
+                GREToClientMessage
+                    .newBuilder()
+                    .setType(GREMessageType.PayCostsReq_695e)
+                    .setAllowCancel(AllowCancel.Abort)
+                    .addSystemSeatIds(1)
+                    .setPayCostsReq(PayCostsReq.newBuilder().addManaCost(ManaRequirement.newBuilder().setObjectId(1).setCount(2)))
+                    .build()
+            advisor.decide(prompt).shouldBeInstanceOf<PromptDecisionResult.Unavailable>().reason shouldBe
+                PromptUnavailableReason.NoForgeChoice
+        }
 
         test("a trigger order is answered with the automatic order, without consulting Forge AI") {
             val advisor = PromptDecisionAdvisor(ForgeAiPolicy({ error("unused") }, leyline.bridge.types.SeatId(1)))

@@ -360,8 +360,27 @@ finds there. Copy a new gap's line from it and replace its `#?` with the
 tracking issue's number. The lists only shrink unless a change adds a gap
 together with its issue.
 
-`just simclient-gate` is the CI gate: the decks in
-`data/simclient/simclient-gate-decks.txt` at seed 1 with greedy policy, the
+### Regression checks and nightly exploration
+
+Extended runs focused regressions. Nightly runs the same strict checks over
+the full lists. To replay a nightly sweep, omit the file argument below.
+The workflow summary gives the revision and command; failed runs keep the
+results and gap keys for 14 days.
+
+| Extended command | Also checked in both runs |
+|---|---|
+| `just simclient-gate data/simclient/regression-decks.txt` | All gate puzzles |
+| `just offer-diff-gate data/offer-diff-pool/regressions.txt` | Every applicable zone |
+| `just affordability-gate data/offer-diff-pool/regressions.txt` | All payment cards and mana bases |
+| `just play-probe-gate data/offer-diff-pool/regressions.txt` | All companion states, repeat and follow-up plays |
+
+Promote a new finding to a small reproducer in both runs: add a gate puzzle,
+a companion state or a card in both lists. The known-gaps files are shared, so
+an accepted finding must reproduce in **both** runs or the stale entry fails CI.
+
+`just simclient-gate` runs `data/simclient/simclient-gate-decks.txt` by default.
+Extended selects the prompt-route and cascade/discover decks instead of the
+full deck matrix. Both use seed 1 with greedy policy, the
 Forge card catalog and a 20-turn cap, plus puzzle rows added with
 `--also-puzzles`. Prompt option gaps are listed in
 `data/simclient/known-prompt-option-gaps.txt`, annotation detail keys a
@@ -381,37 +400,7 @@ plays the 20 real-deck games of `data/simclient/people-nightly.txt`, some with F
 table, with its run number as the seed. Its summary gives the revision and, for every failed game,
 the line that replays it. `just simclient-people-nightly <seed>` plays them all locally.
 
-The gate decks fit the step's CI time budget. They are the decks that reach every
-prompt kind, GRE prompt type, automatic-answer rule, ability lookup source,
-decision outcome, action type and offer bucket that the whole `data/decks`
-matrix reaches, plus the decks that add the most cards no other gate deck has
-per second of play. These `data/decks` decks are left out. Each reaches no
-category that the gate decks miss, and together they hold 34 cards that no gate
-deck has:
-
-- `25-12-20-5-color-allies-jacob-goudie-793478`
-- `26-01-30-grixis-control-martin-dominguez-805471`
-- `26-02-07-4c-elementals-silversane-808608`
-- `26-02-21-esper-exile-caleb-wiggins-815136`
-- `26-02-25-dimir-control-aedand-816427`
-- `26-02-25-esper-control-brian-feria-816429`
-- `26-03-15-jeskai-luis-v-822304`
-- `26-04-29-temur-harmonizer-wojciech-urba-ski-841140`
-- `26-05-15-bant-airbending-andrew-maine-847013`
-- `26-05-17-jeskai-control-kritik-846755`
-- `26-05-29-jeskai-control-jacob-dunlap-852963`
-- `26-05-29-superior-doomsday-tyler-fritz-852980`
-- `26-06-06-superior-doomsday-oafmcnamara-855627`
-- `Carrier test`
-- `Green stompy`
-- `Pauper Red Burn`
-- `Prompt Route Group`
-- `Prompt Route Search`
-- `Prompt Route Search Optional`
-- `User Sultai Control`
-- `bears`
-- `forest-only`
-- `mono-g-curve`
+### Card pool checks
 
 To check one card list against Forge's enumeration without playing games,
 `just offer-diff-pool --cards-file <file>` builds one state per card and zone
@@ -424,7 +413,7 @@ is not in its zone at the window, such as an Aura with nothing to enchant, is
 `NotPlaceable`; a split card or a Room is found by either face's name. The run exits non-zero when every state errored. Every gap,
 in the known-gaps line format, goes to `gaps.txt` in the output directory.
 
-`just offer-diff-gate` is the strict form CI runs over
+`just offer-diff-gate` is the strict form. It defaults to
 `data/offer-diff-pool/cards.txt`, a fixed pool of cards whose plays go beyond
 the ordinary cast, with the Forge card catalog. It fails on a gap
 `data/offer-diff-pool/known-gaps.txt` does not list and on a listed gap that
@@ -449,8 +438,7 @@ other sources in the one game. Each disagreeing play is one line,
 (offered while the payment fails), `PaymentOnly` (a payable play not offered)
 or `ProbeError`. `just affordability-gate` runs it over
 `data/offer-diff-pool/cards.txt` and `data/offer-diff-pool/payment-cards.txt` against
-`data/offer-diff-pool/affordability-known-gaps.txt`; CI runs it in the Extended
-`play-probe` suite job, next to the offer diff over the same pool.
+`data/offer-diff-pool/affordability-known-gaps.txt`.
 
 `--payment-parity` compares each offered play's `autoTapSolution` with the
 sources the automatic payment taps on the same state: the seat's controller pays
@@ -526,8 +514,7 @@ and modifiers use puzzle card syntax, such as `T:the_blackjack` for a token or
 `data/offer-diff-pool/play-states.txt` with the Forge card catalog against
 `data/offer-diff-pool/play-known-gaps.txt`, in the offer gate's line format:
 `<card> | <zone> | <play> | <kind> | <detail> #<issue>`. A step after the play
-prefixes its kind with `Again` or `FollowUp`. CI runs it in the Extended
-`play-probe` suite job.
+prefixes its kind with `Again` or `FollowUp`.
 
 Optional-cost coverage: set `SIMCLIENT_ACCEPT_OPTIONAL_COSTS=true` when a deck
 or puzzle needs greedy policy to accept optional costs instead of declining

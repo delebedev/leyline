@@ -186,13 +186,12 @@ object CastingTimeOptionsBuilder {
         instanceId: Int,
         grpId: Int,
         playerIdToPrompt: Int,
-        hybridColors: List<ManaColor>,
+        rows: List<List<ManaColor>>,
         manaCost: List<ManaRequirementSpec>,
-        alternatives: List<ManaColor> = List(hybridColors.size) { ManaColor.TwoGeneric },
     ): CastingTimeOptionsReq {
         val manaRequirements = manaCost.map { it.toProto(instanceId) }
         val ctoReqBuilder = CastingTimeOptionsReq.newBuilder()
-        for ((index, color) in hybridColors.withIndex()) {
+        for ((index, colors) in rows.withIndex()) {
             val ctoId = index + 2
             ctoReqBuilder.addCastingTimeOptionReq(
                 CastingTimeOptionReq
@@ -207,8 +206,7 @@ object CastingTimeOptionsBuilder {
                     .setSelectManaTypeReq(
                         SelectManaTypeReq
                             .newBuilder()
-                            .addManaColors(alternatives[index])
-                            .addManaColors(color)
+                            .addAllManaColors(colors)
                             .setSourceId(instanceId),
                     ).addAllManaCost(manaRequirements),
             )

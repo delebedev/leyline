@@ -82,10 +82,12 @@ class SimClientRunnerTest :
                 ).run()
 
             result.rows shouldHaveSize 1
-            val row = result.rows.single().row
+            val (row, stats) = result.rows.single()
             assertSoftly {
                 row.runKind shouldBe "puzzle"
                 row.runLabel shouldBe "bolt-face"
+                stats.completionReason shouldBe "natural"
+                stats.gameOver shouldBe true
                 Files.readString(outDir.resolve("${row.tag}.meta.json").toPath()) shouldContain "\"puzzle:bolt-face\""
                 Files.exists(outDir.resolve("${row.tag}.stats.json").toPath()) shouldBe true
             }
@@ -164,6 +166,7 @@ class SimClientRunnerTest :
                         stats.errorsByType shouldBe mapOf(endedBy to 1, "java.lang.ArithmeticException" to 1)
                         stats.logErrorSamples.single() shouldContain "ArithmeticException: midway"
                         stats.decisionOutcomes.getOrDefault("progress", 0) shouldBeGreaterThan 0
+                        json.getValue("gameOver").jsonPrimitive.content shouldBe "false"
                         json.getValue("iterations").jsonPrimitive.content shouldBe stats.iterations.toString()
                         json.getValue("promptProgressSamples").jsonArray shouldHaveSize stats.promptProgressSamples.size
                     }

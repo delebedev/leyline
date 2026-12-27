@@ -247,6 +247,7 @@ enum class PayCostsRouteKind {
     ImproviseCost,
     WaterbendCost,
     OptionalManaPayment,
+    AttackManaPayment,
 }
 
 enum class TapPaymentKind {
@@ -280,6 +281,8 @@ data class TapPaymentDescriptor(
                 TapPaymentKind.TotalPower to 2 -> 8924
                 TapPaymentKind.TotalPower to 3 -> 8925
                 TapPaymentKind.TotalPower to 4 -> 8922
+                TapPaymentKind.TotalPower to 5 -> 9082
+                TapPaymentKind.TotalPower to 6 -> 9034
                 TapPaymentKind.TapExact to 2 -> 2595
                 TapPaymentKind.TapExact to 3 -> 3579
                 TapPaymentKind.UntapExact to 2 -> 8840
@@ -295,6 +298,7 @@ enum class ManaSourcePaymentKind {
 
     /** A mana payment a player may decline while a spell or ability resolves ("unless pays", ward, cumulative upkeep). */
     OptionalPayment,
+    AttackTax,
 }
 
 data class PayCostsPromptRoute(
@@ -412,6 +416,8 @@ object PromptRouteResolver {
                     "optional-mana-payment",
                     ManaSourcePaymentKind.OptionalPayment,
                 )
+            PromptSemantic.AttackManaPayment ->
+                payCosts(semantic, PayCostsRouteKind.AttackManaPayment, "attack-mana-payment", ManaSourcePaymentKind.AttackTax)
         }
 
     private fun unclassifiedEntityChoice(

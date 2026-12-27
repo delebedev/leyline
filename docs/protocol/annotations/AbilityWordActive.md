@@ -52,6 +52,25 @@ such as `Threshold`, `LifeGainedThisTurn` and `CollectEvidenceCount`, name
 the affected card itself. `affectedIds` holds instance IDs; `AbilityGrpId` is an
 ability definition.
 
+### Counts on a permanent
+
+A permanent can show more than one quantity for a single ability. For
+example, Betor, Ancestor's Voice uses both life gained and life lost this
+turn. Each quantity has its own row. Both rows identify the same ability.
+A zero count is meaningful.
+
+| Name | Quantity used by the ability |
+|---|---|
+| `LifeGainedThisTurn`, `LifeLostThisTurn` | Life the controller gained or lost this turn, counted separately |
+| `TimesDescendedThisTurn` | Times the controller descended this turn |
+| `NumberOfColorlessPermanents` | Colorless permanents the controller controls |
+| `NumberOfHalflingsYouControl` | Halflings the controller controls |
+| `NumberOfLegendaryEnchantmentsYouControl` | Legendary enchantments the controller controls |
+
+For the controller's end-step abilities on Betor and The Mycotyrant, the
+rows appear during that player's turn and retire as the next player takes
+a turn. An ability on the stack can have a separate row of its own.
+
 ## Lifecycle
 
 1. A persistent row appears when the condition becomes relevant to a card.
@@ -98,6 +117,12 @@ evaluates the condition itself. [Qualification](Qualification.md) and
   each card type found among cards in the controller's graveyard exactly
   once, so that its length equals `value`. A row whose `value` is `0`
   `MUST NOT` carry `types`.
+
+- <a id="AbilityWordActive.permanent-count"></a>**AbilityWordActive.permanent-count.**
+  *(provisional)* A [permanent count](#counts-on-a-permanent) on the battlefield
+  `MUST` name the current permanent instance as both `affectorId` and the sole
+  `affectedIds` entry. It `MUST` carry the ability definition in `AbilityGrpId`
+  and the integer `value`, including zero, without a `threshold`.
 
 ## Open points
 

@@ -2,6 +2,8 @@ package leyline.game.generator
 
 import forge.deck.DeckSection
 import forge.gamemodes.limited.IBoosterDraft
+import forge.item.PaperCard
+import forge.util.MyRandom
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
@@ -15,6 +17,7 @@ import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.domain.service.DraftService
 import leyline.testkit.SyntheticNameLookup
+import java.util.Random
 
 class ForgeBoosterDraftDriverTest :
     FunSpec({
@@ -68,6 +71,44 @@ class ForgeBoosterDraftDriverTest :
                     }
                 }
                 IBoosterDraft.LAND_SET_CODE[0] shouldBe initialLandEdition
+            }
+        }
+
+        test("mixed headless draft opens sets in order and completes with first-set bot basics") {
+            val threadStream = MyRandom.getRandom()
+            try {
+                MyRandom.setRandom(Random(42L))
+                // Antiquities and The Dark have eight-card boosters and no draftable basics.
+                val rounds = listOf("2ED" to 15, "ATQ" to 8, "DRK" to 8)
+                val draft = HeadlessBoosterDraft(rounds.map { it.first })
+                val picks = mutableListOf<PaperCard>()
+
+                for ((edition, packSize) in rounds) {
+                    repeat(packSize) { pickIndex ->
+                        val pack = draft.currentPackPaperCards()
+                        pack shouldHaveSize (packSize - pickIndex)
+                        pack.map { it.edition }.toSet() shouldBe setOf(edition)
+                        val card = pack.first()
+                        draft.chooseLocally(card) shouldBe true
+                        picks.add(card)
+                    }
+                }
+
+                assertSoftly {
+                    draft.hasNextChoice() shouldBe false
+                    draft.currentPackPaperCards() shouldHaveSize 0
+                    draft.localPlayerPool().groupingBy { it }.eachCount() shouldBe picks.groupingBy { it }.eachCount()
+                }
+
+                val decks = draft.computerDeckMains()
+                decks shouldHaveSize 7
+                for (deck in decks) {
+                    val main = deck.getOrCreate(DeckSection.Main).toFlatList()
+                    main shouldHaveSize 40
+                    main.filter { it.rules.type.isBasicLand }.map { it.edition }.toSet() shouldBe setOf("2ED")
+                }
+            } finally {
+                MyRandom.setRandom(threadStream)
             }
         }
 

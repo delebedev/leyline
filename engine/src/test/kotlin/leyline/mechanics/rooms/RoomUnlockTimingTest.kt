@@ -13,6 +13,7 @@ import leyline.tooling.headless.MatchFlowHarness
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.CardColor
 
 private const val ANNEX = "Unholy Annex"
 private const val RITUAL = "Dark Ritual"
@@ -20,6 +21,40 @@ private val DOOR_ACTIONS = setOf(ActionType.CastLeftRoom, ActionType.CastRightRo
 
 class RoomUnlockTimingTest :
     SessionTest({
+        session(
+            "only unlocked doors contribute to a Room's colors",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Smoky Lounge // Misty Salon
+                humanbattlefield=Mountain;Mountain;Mountain;Island;Island;Island;Island
+                humanlibrary=Swamp;Swamp;Swamp
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            submitAction(latestActions().actionsList.single { it.actionType == ActionType.CastLeftRoom })
+            passUntilResolved()
+            val room = human.battlefield.card("Smoky Lounge")
+            val id = human.battlefield.iid(room)
+            assertSoftly {
+                room.color.hasRed().shouldBeTrue()
+                room.color.hasBlue() shouldBe false
+                accumulator.objects.getValue(id).colorList shouldBe listOf(CardColor.Red_a3b0)
+            }
+
+            submitAction(latestActions().actionsList.single { it.instanceId == id && it.actionType == ActionType.CastRightRoom })
+            passUntilResolved()
+            room.color.hasBlue().shouldBeTrue()
+            accumulator.objects
+                .getValue(id)
+                .colorList
+                .toSet() shouldBe setOf(CardColor.Red_a3b0, CardColor.Blue_a3b0)
+        }
+
         // protocol: Rooms.unlock-timing
         session(
             "a Room's locked door is offered again once the stack clears in the controller's main phase",

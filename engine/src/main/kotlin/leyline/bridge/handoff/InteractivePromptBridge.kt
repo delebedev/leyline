@@ -954,6 +954,7 @@ enum class PromptSemantic {
 
     /** A mana payment the player may decline while a spell or ability resolves. */
     OptionalManaPayment,
+    AttackManaPayment,
 
     /** Mutate's resolution-time choice for which component is on top. */
     MutateTopBottom,
@@ -1027,6 +1028,8 @@ data class PromptRequest(
     val isCostSelection: Boolean = false,
     /** Forge ID of the stack ability an optional mana payment pays for; null names the source card. */
     val manaPaymentStackAbilityId: Int? = null,
+    /** Definition of the taxing static ability when an attack has a single source. */
+    val attackTaxAbilityDefinitionId: Int? = null,
     /** Source card entity ID for targeting prompts (spell or ability source). */
     val sourceEntityId: Int? = null,
     /** One-based target-group index within the spell or ability. */

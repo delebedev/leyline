@@ -56,7 +56,7 @@ class PlotActionTest :
                     addCard("Railway Brawler", human, ZoneType.Hand)
                 }
             val human = game.humanPlayer
-            val card = human.getZone(ZoneType.Hand).cards.first { it.name == "Railway Brawler" }
+            val card = human.hand.card("Railway Brawler")
 
             val plotSa =
                 getAllCastableAbilities(card, human)

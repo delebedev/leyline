@@ -1,7 +1,6 @@
 package leyline.mechanics.transform
 
 import forge.card.CardStateName
-import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldNotBeEmpty
@@ -24,11 +23,7 @@ class DfcTransformBridgeTest :
         test("activated transform resolves through bridge") {
             val (b, game, _) = startPuzzleAtMain1(DFC_TRANSFORM_PUZZLE)
             val player = game.humanPlayer
-            val curtains =
-                player
-                    .getZone(ZoneType.Battlefield)
-                    .cards
-                    .first { it.name == "Concealing Curtains" }
+            val curtains = player.battlefield.card("Concealing Curtains")
 
             val abilities =
                 curtains.spellAbilities.filter {

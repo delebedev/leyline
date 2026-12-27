@@ -289,13 +289,13 @@ private fun appendMdfcBackFaceSAs(
 ) {
     if (!card.isModal || !card.hasState(forge.card.CardStateName.Backside)) return
     for (sa in card.getState(forge.card.CardStateName.Backside).spellAbilities) {
-        if ((sa.isSpell || sa.isLandAbility) && expanded.none { existing -> existing === sa }) {
+        if (sa.isSpell && expanded.none { existing -> existing === sa }) {
             sa.setActivatingPlayer(player)
             expanded.add(sa)
             // Outside the hand a face is castable only through a permission
             // copy (a commander's command-zone cast, a may-cast-from-exile
             // effect), which Forge builds as an alternative cost of the face.
-            if (sa.isSpell && !card.isInZone(ZoneType.Hand)) {
+            if (!card.isInZone(ZoneType.Hand)) {
                 GameActionUtil.getAlternativeCosts(sa, player, false).forEach {
                     it.setActivatingPlayer(player)
                     expanded.add(it)
@@ -388,6 +388,10 @@ private fun isReconfigureUnattach(ability: SpellAbility): Boolean =
  */
 internal fun SpellAbility.canActivate(): Boolean =
     canPlay() && (!isActivatedAbility || checkRestrictions(activatingPlayer ?: hostCard.controller))
+
+/** Forge reads the cards paid as `Sacrificed` only after it has paid the cost. */
+internal fun SpellAbility.reflectsSacrificedMana(): Boolean =
+    api == ApiType.ManaReflected && getParam("Valid") == "Defined.Sacrificed" && getParam("ReflectProperty") == "Produce"
 
 fun getPlayableManaAbilities(
     card: Card,

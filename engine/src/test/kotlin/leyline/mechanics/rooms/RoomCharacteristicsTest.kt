@@ -1,12 +1,11 @@
 package leyline.mechanics.rooms
 
 import io.kotest.assertions.assertSoftly
-import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
 import leyline.testkit.*
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.CardColor
 
 class RoomCharacteristicsTest :
     SessionTest({
@@ -81,7 +80,9 @@ class RoomCharacteristicsTest :
                         submitAction(offer)
                         passUntil(maxPasses = 12) { game().stack.isEmpty }
                     }.messages
-                val room = human.battlefield.card(if (side == ActionType.CastLeftRoom) "Unholy Annex" else "Ritual Chamber")
+                val (openFace, lockedFace) =
+                    if (side == ActionType.CastLeftRoom) "Unholy Annex" to "Ritual Chamber" else "Ritual Chamber" to "Unholy Annex"
+                val room = human.battlefield.card(openFace)
                 val iid = human.battlefield.iid(room)
                 val frame =
                     cast.gameStateMessages().single { msg ->
@@ -92,12 +93,21 @@ class RoomCharacteristicsTest :
                     }
                 val row = frame.persistentAnnotationsList.single { AnnotationType.ModifiedCost in it.typeList }
                 val half = frame.gameObjectsList.single { it.instanceId == iid }
-                val hidden = row.detailInt(iid.toString())
+                val cards = bridge.cardRepository
+                val parent = cards.findByGrpId(half.grpId)!!
+                val open = cards.findByGrpId(cards.findLinkedFaceByName(parent.grpId, openFace)!!)!!
+                val locked = cards.findByGrpId(cards.findLinkedFaceByName(parent.grpId, lockedFace)!!)!!
+                val parentAbilityIds = parent.abilityIds.map { it.first }
+                val hidden = row.detailIntList(iid.toString())
                 val visible = half.uniqueAbilitiesList.map { it.grpId }
                 // protocol: ModifiedCost.self-envelope, ModifiedCost.removed-absent
                 assertSoftly {
                     row.affectorId shouldBe iid
                     row.affectedIdsList shouldBe listOf(iid)
+                    half.name shouldBe open.titleId
+                    half.colorList shouldBe listOf(CardColor.Black_a3b0)
+                    visible.filter { it in parentAbilityIds } shouldBe open.abilityIds.map { it.first }
+                    hidden shouldBe locked.abilityIds.map { it.first }
                     row.typeList.toSet() shouldBe
                         setOf(
                             AnnotationType.ModifiedCost,
@@ -112,7 +122,7 @@ class RoomCharacteristicsTest :
                                 it.affectedIdsList == listOf(row.detailInt("effect_id"))
                         }.affectorId shouldBe
                         iid
-                    (hidden in visible) shouldBe false
+                    hidden.intersect(visible.toSet()) shouldBe emptySet()
                 }
                 val opened =
                     after {
@@ -124,15 +134,15 @@ class RoomCharacteristicsTest :
                             },
                         )
                     }.messages
-                val whole = opened.allGameObjects().last { it.instanceId == iid }
+                val unlockFrame = opened.gameStateMessages().single { row.id in it.diffDeletedPersistentAnnotationIdsList }
+                val whole = unlockFrame.gameObjectsList.single { it.instanceId == iid }
                 val printed = whole.uniqueAbilitiesList.map { it.grpId }
                 assertSoftly {
                     whole.grpId shouldBe half.grpId
                     whole.overlayGrpId shouldBe half.overlayGrpId
-                    whole.name shouldNotBe half.name
-                    printed.filterNot { it == hidden } shouldBe visible
-                    printed shouldContain hidden
-                    opened.deletedPersistentAnnotationIds() shouldContain row.id
+                    whole.name shouldBe parent.titleId
+                    printed.filter { it in parentAbilityIds } shouldBe parentAbilityIds
+                    printed.filterNot { it in parentAbilityIds } shouldBe visible.filterNot { it in parentAbilityIds }
                 }
             }
         }

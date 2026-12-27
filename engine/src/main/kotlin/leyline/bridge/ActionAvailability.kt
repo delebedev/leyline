@@ -11,6 +11,7 @@ import forge.game.player.Player
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
+import forge.game.zone.ZoneType
 import leyline.bridge.handoff.StrictPromptRefusalException
 
 /** Whether a priority action can be paid for, as far as Leyline can tell before payment. */
@@ -56,7 +57,7 @@ internal object ActionAvailability {
                     sa.activatingPlayer = player
                     stableTapChecks(player.game) {
                         when {
-                            !sa.canActivate() || sa.payCosts?.canPay(sa, player, false) == false -> Affordability.Unaffordable
+                            !sa.canActivate() || !canPayCosts(sa, player) -> Affordability.Unaffordable
                             hasLegalTargetsAndModes(sa) -> manaAffordability(sa, player)
                             else -> affordabilityWithPreTargetChoices(sa, player)
                         }
@@ -69,6 +70,21 @@ internal object ActionAvailability {
             }
         observer.get()?.invoke(sa, verdict)
         return verdict
+    }
+
+    /** Forge's discard cost reads the host's colors. Check the half as cast, without changing the target probe's source. */
+    private fun canPayCosts(
+        sa: SpellAbility,
+        player: Player,
+    ): Boolean {
+        val host = sa.hostCard
+        val castFace =
+            if (sa.isSpell && host.isSplitCard && host.isInZone(ZoneType.Hand)) {
+                sa.getAlternateHost(host)?.let { sa.copy(it, true) } ?: sa
+            } else {
+                sa
+            }
+        return castFace.payCosts?.canPay(castFace, player, false) != false
     }
 
     /**

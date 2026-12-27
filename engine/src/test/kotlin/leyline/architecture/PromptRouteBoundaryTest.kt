@@ -144,8 +144,10 @@ class PromptRouteBoundaryTest :
                     PromptSemantic.ImproviseCost,
                     PromptSemantic.WaterbendCost,
                     PromptSemantic.OptionalManaPayment,
+                    PromptSemantic.AttackManaPayment,
                 )
-            ManaSourcePaymentKind.entries.map { it.name } shouldBe listOf("Convoke", "Improvise", "Waterbend", "OptionalPayment")
+            ManaSourcePaymentKind.entries.map { it.name } shouldBe
+                listOf("Convoke", "Improvise", "Waterbend", "OptionalPayment", "AttackTax")
         }
     })
 

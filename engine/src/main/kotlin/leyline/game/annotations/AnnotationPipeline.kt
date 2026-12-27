@@ -327,6 +327,7 @@ object AnnotationPipeline {
                         sourceCardInstanceId = InstanceId(a.triggeringObjectInstanceId ?: a.sourceCardInstanceId),
                         sourceZone = a.triggeringObjectZoneId.takeIf { it != 0 } ?: sourceZone,
                         wardTargetingIid = ctx?.stackEntryIidByAbilityId(a.wardTargetingAbilityId),
+                        successor = a.triggeringObjectSuccessor?.let(::InstanceId),
                     ),
                 )
             }
@@ -353,6 +354,7 @@ object AnnotationPipeline {
         if (ctx != null) {
             emitTriggerLifecycleAnnotations(
                 ctx = ctx,
+                transferResult = transferResult,
                 snapshotSourceIids = snapshotSourceIids,
                 snapshotAppearanceIids = snapshotAppearanceIids,
                 snapshotDisappearanceIids = snapshotDisappearanceIids,
@@ -697,6 +699,7 @@ object AnnotationPipeline {
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     private fun emitTriggerLifecycleAnnotations(
         ctx: AnnotationContext,
+        transferResult: TransferResult,
         snapshotSourceIids: Set<Int>,
         snapshotAppearanceIids: Set<Int>,
         snapshotDisappearanceIids: Set<Int>,
@@ -729,13 +732,16 @@ object AnnotationPipeline {
             val abilityIid = ctx.stackAbilityIid(cast.abilityForgeId, cast.cardId)
             val enlistTriggeringObjectIid =
                 if (cast.abilityGrpId == KeywordAbilityIds.ENLIST) enlistedIidsByAttacker[cast.cardId] else null
+            val selfReturn = TriggeringObjectProjection.selfReturn(cast, transferResult.transfers, transferResult.patchedObjects)
             val triggeringObjectIid: Int =
                 cast.triggeringObjectInstanceId?.value
                     ?: enlistTriggeringObjectIid
                     ?: cast.triggeringObjectCardId?.let { frameIds.cardIid(it).value }
                     ?: sourceCardIid
             val sourceZone =
-                if (isParadigmTrigger) {
+                if (selfReturn?.battlefieldId == sourceCardIid) {
+                    ZoneIds.BATTLEFIELD
+                } else if (isParadigmTrigger) {
                     ZoneIds.STACK
                 } else {
                     MechanicSourceProjection.sourceZoneId(cast, ctx.mechanicSourceFacts)
@@ -774,8 +780,9 @@ object AnnotationPipeline {
                 transferPersistent.add(
                     AnnotationBuilder.triggeringObject(
                         abilityInstanceId = InstanceId(abilityIid),
-                        sourceCardInstanceId = InstanceId(triggeringObjectIid),
-                        sourceZone = triggeringObjectZone,
+                        sourceCardInstanceId = InstanceId(selfReturn?.battlefieldId ?: triggeringObjectIid),
+                        sourceZone = if (selfReturn != null) ZoneIds.BATTLEFIELD else triggeringObjectZone,
+                        successor = selfReturn?.successor?.let(::InstanceId),
                         wardTargetingIid = ctx.stackEntryIidByAbilityId(cast.wardTargetingAbilityId),
                     ),
                 )
@@ -976,6 +983,26 @@ object AnnotationPipeline {
         }
     }
 
+    private fun counterTarget(
+        event: GameEvent.CountersChanged,
+        transfers: List<AppliedTransfer>,
+        frameIds: FrameIdResolver,
+    ): InstanceId {
+        val precedingMoves = event.precedingZoneMoves
+        if (precedingMoves != null && event.zoneId != null) {
+            val next =
+                transfers.firstOrNull { transfer ->
+                    transfer.forgeCardId == event.cardId && transfer.moveOrder?.let { it >= precedingMoves } == true
+                }
+            if (next != null) {
+                if (next.srcZoneId == event.zoneId) return InstanceId(next.origId)
+                // Forge applies enter-with counters in the destination before firing its zone-change event.
+                if (next.destZoneId == event.zoneId) return InstanceId(next.newId)
+            }
+        }
+        return frameIds.cardIid(event.cardId)
+    }
+
     /** Stages 4-5: mechanic + effect annotations and persistent computation. */
     @Suppress("LongParameterList", "LongMethod")
     internal fun computeRemainingAnnotations(
@@ -1040,6 +1067,7 @@ object AnnotationPipeline {
         val naturalUntaps = naturalUntapEventIndices(events, ctx.frameEntryStep)
         val earthbend = EarthbendEmitter.emit(ctx.effects.earthbend, ctx.effectFacts, snap)
         val boostCreatedIids = effectDiff.created.flatMap { it.affectedCardInstanceIds }.toSet()
+        val counterTargetResolver = { event: GameEvent.CountersChanged -> counterTarget(event, transferResult.transfers, frameIds) }
         val ptRowCardIids =
             boostCreatedIids +
                 effectDiff.destroyed.flatMap { it.affectedCardInstanceIds } +
@@ -1047,7 +1075,7 @@ object AnnotationPipeline {
                 events
                     .filterIsInstance<GameEvent.CountersChanged>()
                     .filter { CounterTypes.counterTypeId(it.counterType) in PT_COUNTER_TYPES }
-                    .map { frameIds.cardIid(it.cardId).value }
+                    .map { counterTargetResolver(it).value }
         val exiledCards =
             snap.zones[ZoneIds.EXILE]
                 ?.contents
@@ -1062,7 +1090,10 @@ object AnnotationPipeline {
                 effectIdAllocator = { leyline.bridge.types.EffectId(ctx.effects.effects.nextEffectId()) },
                 activeStealForgeCardIds = annotationJournal.activeStealForgeCardIds(),
                 manaAbilityGrpIdResolver = { fid -> MechanicSourceProjection.manaAbilityGrpId(snap, fid) },
-                counterAffectorResolver = { eventIndex, ev -> ctx.counterAffectorFor(eventIndex, ev) },
+                counterIdsResolver = { eventIndex, event ->
+                    val affector = if (event.newCount > event.oldCount) ctx.counterAffectorFor(eventIndex, event) else null
+                    counterTargetResolver(event) to affector
+                },
                 damageCounterLossEvents = combatResult.damageCounterLossEvents,
                 playerCounterAffectorResolver = { eventIndex, ev -> ctx.playerCounterAffectorFor(eventIndex, ev) },
                 tapAffectorResolver = { eventIndex, ev ->
@@ -1212,7 +1243,10 @@ object AnnotationPipeline {
             PersistentAnnotationStore.computeBatch(
                 currentActive = persistSnapshot,
                 startPersistentId = startPersistentId,
-                frame = frameContext,
+                frame =
+                    frameContext.copy(
+                        retiredDynamicAbilities = keywordDiff.destroyed.mapNotNullTo(mutableSetOf()) { it.fingerprint.dynamicId },
+                    ),
                 effectPersistent = effectPersistent + removalPersistent + handLimits.persistent + earthbend.effectPersistent,
                 effectDiff = storeEffectDiff,
                 destroyedEffectIds =
