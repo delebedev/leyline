@@ -1176,9 +1176,10 @@ An unanswered confirmation declines the cost.
   - Contract: the spell is published on the stack before the request.
   - Leyline: asks before starting the cast in Forge. Each hybrid Phyrexian
     symbol gets a required `ManaType` row with both colors in printed order
-    followed by `ManaColor_Phyrexian`. Forge pays the selected color as mana
-    or commits the selected life after the remaining mana is paid.
-  - Owner: `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `HybridManaChoices`, `CostPaymentCoordinator.applyManaToCost`
+    followed by `ManaColor_Phyrexian`. Payment uses the chosen mana symbols
+    before reducers such as convoke run. Chosen life is committed only
+    after the remaining cost is paid.
+  - Owner: `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `HybridManaChoices`, `CostPaymentCoordinator.withManaPayment`
 - **`compat`** — [CastingTimeOptionsReq.resp-mana-types](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.resp-mana-types), an unpayable hybrid payment answer
   - Contract: the server must accept a hybrid payment answer with one entry
     per `ManaType` row, each naming one of that row's `manaColors`; what it

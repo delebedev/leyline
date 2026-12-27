@@ -66,6 +66,33 @@ class HybridPhyrexianManaCostInteractionTest :
             }
         }
 
+        session(
+            "Ajani's life choice leaves convoke to pay only green and generic",
+            puzzle =
+                puzzle(
+                    battlefield = "Invasion of Segovia|Transformed;Grizzly Bears;Llanowar Elves;Plains;Wastes",
+                ),
+        ) {
+            val row =
+                after { castSpellByName(ajani).shouldBeTrue() }
+                    .expectOneCastingTimeOptionsReq()
+                    .castingTimeOptionReqList
+                    .single()
+            after { respondToManaTypeChoices(listOf(row.ctoId to lifePayment)) }.expectOnePayCostsReq()
+            after { respondToMakePayment(human.battlefield.iid("Grizzly Bears")) }.expectOnePayCostsReq()
+            after { respondToMakePayment(human.battlefield.iid("Llanowar Elves")) }.expectOnePayCostsReq()
+            respondToPaymentDone()
+            passUntilResolved()
+            assertSoftly {
+                human.life shouldBe 18
+                human.battlefield.card(ajani).getCounters(CounterEnumType.LOYALTY) shouldBe 2
+                human.battlefield.card("Grizzly Bears").isTapped shouldBe true
+                human.battlefield.card("Llanowar Elves").isTapped shouldBe true
+                human.battlefield.card("Plains").isTapped shouldBe true
+                human.battlefield.card("Wastes").isTapped shouldBe false
+            }
+        }
+
         session("unpayable colored Ajani answer is refused and a life retry resolves", puzzle = puzzle()) {
             val request = after { castSpellByName(ajani).shouldBeTrue() }.expectOneCastingTimeOptionsReq()
             val row = request.castingTimeOptionReqList.single()

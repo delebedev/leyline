@@ -1762,8 +1762,8 @@ class PlayerController(
         matrix: ManaConversionMatrix?,
         effect: Boolean,
     ): Boolean =
-        costPaymentCoordinator.withManaPayment {
-            PlaySpellAbility.payManaCost(this, toPay, costPartMana, sa, player, prompt, matrix, effect)
+        costPaymentCoordinator.withManaPayment(toPay, sa) { chosenCost ->
+            PlaySpellAbility.payManaCost(this, chosenCost, costPartMana, sa, player, prompt, matrix, effect)
         }
 
     override fun applyManaToCost(
