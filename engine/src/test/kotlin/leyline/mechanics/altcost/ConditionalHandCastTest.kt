@@ -8,6 +8,7 @@ import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.beInGraveyardOf
+import leyline.testkit.beOnBattlefieldOf
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
@@ -131,5 +132,27 @@ class ConditionalHandCastTest :
             passUntilResolved()
             "Evermind" should beInGraveyardOf(human)
             human.hand.card("Swamp").name shouldBe "Swamp"
+        }
+
+        val asmoran = "Asmoranomardicadaistinaculdacar"
+        session(
+            "a spell without a printed cost retains the unmarked reply for its only legal price",
+            puzzle = board("$asmoran;Forest", "Mountain;The Underworld Cookbook"),
+        ) {
+            casts(asmoran).size shouldBe 0
+            activateAbility("The Underworld Cookbook") shouldBe true
+            respondToEffectCost(listOf(human.hand.iid("Forest")))
+            passUntil { casts(asmoran).isNotEmpty() } shouldBe true
+            val offers = casts(asmoran)
+            offers.map { it.alternativeGrpId } shouldContainExactlyInAnyOrder listOf(0, staticRow(asmoran))
+            val unmarked = offers.single { it.alternativeGrpId == 0 }
+            unmarked.mana() shouldBe 1
+            declineNextOptionalAction()
+            submitAction(unmarked)
+            passUntilResolved()
+            assertSoftly {
+                asmoran should beOnBattlefieldOf(human)
+                spent() shouldBe 1
+            }
         }
     })

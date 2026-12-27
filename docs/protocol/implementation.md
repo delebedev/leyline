@@ -84,7 +84,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper`, `RuntimeActionWindow.resolveOfferedSelection` (reply binding) | `partial` |
 | [Activate_Mana](actions/Activate_Mana.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
-| [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
+| [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
@@ -741,10 +741,12 @@ grouped by family, then by entity.
   - Contract: `alternativeGrpId` identifies the alternative cost.
   - Leyline: when the spell's own static ability supplies an alternative
     cost, its row identifies a separate `Cast`. The ordinary hand offer
-    keeps the same face's legal basic spell, inactive if unaffordable.
-    Without a legal basic spell the first eligible candidate remains the
-    fallback. Additional-cost choices still follow submission.
-  - Owner: `ActionMapper.choosePrimaryHandCastAbility`, `CastRails`
+     keeps the same face's legal basic spell, inactive if unaffordable.
+     A marked variant cannot stand in for a forbidden ordinary spell.
+     A spell with no printed mana cost keeps its unmarked alias for its
+     sole conditional price, when Forge offers that way to cast it.
+     Additional-cost choices still follow submission.
+   - Owner: `ActionMapper.classifyHandCasts`, `CastRails`
 - **`compat`** — [Open points](actions/Cast.md#open-points), Mayhem spell casts
   - Contract: the Mayhem-specific offer fields are open.
   - Leyline: intrinsic Mayhem uses the card's own Mayhem ability row as
@@ -779,10 +781,10 @@ grouped by family, then by entity.
     exact ability row. A targeting spell carries that row in its first stack
     frame. A grant with no matching row has no separate offer. Each split
     half and the fused cast use their own `grpId` beside the grant row.
-    Adventure, Omen and modal back faces keep their dedicated actions for
-    printed costs; their granted payments remain unaccounted. Nissa,
-    Worldsoul Speaker's eight-energy cast takes this
-    shape; how the client presents it is unconfirmed. Forge applies
+    Adventure, Omen and modal back faces keep their supported payments;
+    other payments are recorded as dedicated-face omissions. Nissa,
+    Worldsoul Speaker's eight-energy cast takes this shape; how the client
+    presents it is unconfirmed. Forge applies
     the payment and controls the grant's scope and uses. For [additional-cost choices](actions/Cast.md#Cast.choose-or-cost),
     the life or energy offer leaves additional mana out of `manaCost`. The cast
     retains the payable Forge option and pays its additional cost.
@@ -799,10 +801,11 @@ grouped by family, then by entity.
     as before. Each split half and the fused spell use their own `grpId`
     with the same choice of costs. Without a grant row, each keeps its
     first Forge candidate as a single unmarked offer.
-    A free cast of an Adventure, Omen or modal double-faced back
-    face has no separate offer, as for life and energy grants. Forge controls the
-    grant's scope and uses.
-  - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`, `SplitCastActions`
+    An Adventure, Omen, spell back or Room door keeps a single dedicated
+    action and its supported payment. A second payment is recorded as a
+    named omission rather than emitted as a second action with the same reply
+    identity. Forge controls the grant's scope and uses.
+  - Owner: `GrantedAlternativeCosts`, `ActionMapper.chooseDedicatedCast`, `ActionMapper.addHandAltCostCastActions`, `SplitCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;
     `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.
@@ -823,16 +826,13 @@ grouped by family, then by entity.
     Adventure face and `facetId` naming the parent.
   - Leyline: sets `grpId` to the permanent face and sends no `facetId`.
   - Owner: `ActionMapper.buildAdventureAction`
-- **`absent`** — [Offer](actions/CastAdventure.md#offer), cast through another card's permission
-  - Contract: an offer to cast the Adventure from exile through another
-    card's permission adds `sourceId` and `abilityGrpId`; what they name is
-    an open point.
-  - Leyline: offers `CastAdventure` from exile, a graveyard, the library and
-    the command zone with the hand's fields only; no offer carries
-    `sourceId` or `abilityGrpId`. An Adventure cast under a granted or
-    keyword alternative cost, such as Airbend, shows that cost but carries
-    no `alternativeGrpId`, while the creature's `Cast` beside it does.
-  - Owner: `ActionMapper.addZoneAdventureCast`
+- **`compat`** — [CastAdventure.permission-pair](actions/CastAdventure.md#CastAdventure.permission-pair)
+  - Leyline: an exile or graveyard permission with a resolvable source
+    ability carries both ids, for example Kess's graveyard permission.
+    When no exact ability row can be resolved, the existing single offer
+    omits both fields. The library and command-zone offers keep their
+    existing shape.
+  - Owner: `ActionMapper.withAdventurePermission`
 
 #### CastOmen
 
@@ -846,6 +846,7 @@ grouped by family, then by entity.
     `abilityGrpId` together, identifying the permission.
   - Leyline: offers `CastOmen` only from the hand, with `instanceId` and
     `manaCost`; no `CastOmen` offer carries `sourceId` or `abilityGrpId`.
+    A zone permission can bind the Omen through the ordinary `Cast` rail.
   - Owner: `ActionMapper.buildOmenAction`
 
 #### CastRight
@@ -856,9 +857,10 @@ grouped by family, then by entity.
     parent card's `grpId` and the half companion in `facetId`, and the accepted
     action is recorded with `actionType` `11` or `10`.
   - Leyline: never emits `CastRight` or `CastLeft`. Both halves are offered as
-    `Cast` carrying the face `grpId`, and the accepted rows use `actionType`
-    `1`.
-  - Owner: `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations`
+    `Cast` carrying the face `grpId`, including through a zone permission,
+    and the accepted rows use `actionType` `1`. Fuse is not offered outside
+    the hand.
+  - Owner: `SplitCastActions`, `ActionMapper.buildZoneCastAction`, `TransferAnnotations.castSpellEventAnnotations`
 - **`compat`** — [Open points](actions/CastRight.md#open-points), fused split casts
   - Contract: how a fused cast of both halves (CR 702.102) is offered is not
     yet known.

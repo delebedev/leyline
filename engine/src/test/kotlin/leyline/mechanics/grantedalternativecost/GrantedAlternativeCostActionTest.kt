@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.bridge.OfferSuppression
 import leyline.game.generator.PuzzleSource
 import leyline.testkit.Board
 import leyline.testkit.BoardTest
@@ -109,7 +110,7 @@ class GrantedAlternativeCostActionTest :
             }
         }
 
-        test("Access Maze leaves a payable Adventure life cast unaccounted instead of offering it as the parent spell") {
+        test("Access Maze accounts for the omitted Adventure life cast without offering it as the parent spell") {
             val board =
                 startPuzzleAtMain1(
                     """
@@ -135,8 +136,9 @@ class GrantedAlternativeCostActionTest :
             assertSoftly {
                 offers.actionsList.filter { it.instanceId == parentId } shouldBe emptyList()
                 inactive.map { it.actionType }.distinct() shouldContainExactly listOf(ActionType.Cast, ActionType.CastAdventure)
-                board.offerDiff().mapNotNull { it.hint } shouldContainExactly
-                    listOf("no cast rail represents a granted payment on a linked face")
+                val comparison = board.offerDiff()
+                comparison.mapNotNull { it.suppression } shouldContainExactly listOf(OfferSuppression.DedicatedFacePayment)
+                comparison.lostPlays() shouldBe emptyList()
             }
         }
     })
