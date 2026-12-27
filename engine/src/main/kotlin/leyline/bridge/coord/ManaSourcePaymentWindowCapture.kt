@@ -4,6 +4,7 @@ import forge.ai.ComputerUtilMana
 import forge.card.mana.ManaAtom
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
+import forge.game.GameActionUtil
 import forge.game.ability.AbilityKey
 import forge.game.card.Card
 import forge.game.card.CardCollection
@@ -17,6 +18,7 @@ import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 import forge.game.trigger.TriggerType
 import forge.game.zone.ZoneType
+import leyline.bridge.ActionManaCosts
 import leyline.bridge.AutomaticPayer
 import leyline.bridge.handoff.ManaSourcePaymentCandidateValue
 import leyline.bridge.handoff.ManaSourcePaymentKind
@@ -360,6 +362,16 @@ internal class ManaSourcePaymentWindowCapture(
     fun canReverseAttackMana(ability: SpellAbility, payer: Player): Boolean {
         val cost = ability.payCosts ?: return false
         if (!ability.isUndoable || ability.subAbility != null || !cost.totalMana.isZero) return false
+        // Forge's mana prediction can mark dynamic production non-undoable. Probe a copy.
+        val reversible = ActionManaCosts.affordabilityProbe(
+            probe = {
+                val copy = ability.copy(payer)
+                GameActionUtil.generatedTotalMana(copy)
+                copy.isUndoable
+            },
+            fallback = { false },
+        )
+        if (!reversible) return false
         val parameters = AbilityKey.mapFromCard(ability.hostCard).apply {
             put(AbilityKey.Activator, payer)
             put(AbilityKey.Player, payer)

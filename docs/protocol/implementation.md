@@ -1530,13 +1530,15 @@ An unanswered confirmation declines the cost.
   mana window asks for a plain attack tax after submission, then returns to
   declaration if the full payment cannot be made or the player aborts.
   The window offers only mana activations it can take back. If a source may
-  fire a tap or mana trigger, or would open its own mana payment, it is not
-  offered here. Existing mana in the pool remains usable; cancelling does
-  not refund sources activated outside the window. Without an auto-pay
+  fire a tap or mana trigger, has production Forge marks as non-undoable, or
+  would open its own mana payment, it is not offered here. Existing mana in
+  the pool remains usable; cancelling does not refund sources activated
+  outside the window. Without an auto-pay
   offer, a player can still try the mana abilities listed in the request.
   If none are offered, the player can cancel, change the recipients or
   attackers, or submit no attack when legal. Mana normally empties before
   this step (CR 500.4); earlier mana is only useful if it actually remains.
+  Non-reversible mana sources are tracked in #1875.
   - Owner: `PlayerController.payAttackCosts`, `MatchManaSourcePaymentRuntime`
 - **`compat`** — [Mana payment](prompts/PayCostsReq.md#mana-payment) for ordinary mana costs
   - Contract: a mana payment can be a `PayCostsReq` offering mana abilities

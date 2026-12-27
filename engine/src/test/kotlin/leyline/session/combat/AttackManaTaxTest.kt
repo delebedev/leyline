@@ -165,7 +165,7 @@ class AttackManaTaxTest :
                 ActivePhase=Main1
                 HumanLife=20
                 AILife=20
-                humanbattlefield=Raging Goblin;Grizzly Bears;Leyline Tyrant;Forest;Mountain;Plains;Swamp;Forbidden Orchard
+                humanbattlefield=Raging Goblin;Grizzly Bears;Leyline Tyrant;Kami of Whispered Hopes;Forest;Mountain;Plains;Swamp;Forbidden Orchard
                 humanlibrary=Forest;Forest;Forest;Forest
                 aibattlefield=Ghostly Prison
                 ailibrary=Plains;Plains;Plains;Plains
@@ -179,10 +179,12 @@ class AttackManaTaxTest :
             declareAttackers(attackers)
             val payment = allMessages.last { it.hasPayCostsReq() }.payCostsReq
             val orchard = human.battlefield.iid("Forbidden Orchard")
+            val kami = human.battlefield.iid("Kami of Whispered Hopes")
             val forest = human.battlefield.iid("Forest")
             assertSoftly {
                 payment.getManaCost(0).count shouldBe 3
                 payment.paymentActions.actionsList.none { it.instanceId == orchard } shouldBe true
+                payment.paymentActions.actionsList.none { it.instanceId == kami } shouldBe true
                 payment.autoTapActionsReq.autoTapSolutionsList
                     .flatMap { it.autoTapActionsList }.none { it.instanceId == orchard } shouldBe true
             }
