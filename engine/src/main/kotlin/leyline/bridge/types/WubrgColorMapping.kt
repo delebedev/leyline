@@ -36,11 +36,14 @@ object WubrgColorMapping {
     fun manaColorNumberForPaidMana(color: Int): Int =
         entries.firstOrNull { color and it.mask.toInt() != 0 }?.manaColor?.number ?: ManaColor.Colorless_afc9.number
 
-    /** `CardColor` numbers share the static color ids: White 1 through Green 5. */
-    fun cardColorNumbersFromMagicMask(mask: Int): List<Int> =
-        entries.mapNotNull { entry ->
-            if (mask and entry.mask.toInt() != 0) entry.staticId else null
+    // Every battlefield snapshot reads these lists. Share the 32 possible color combinations.
+    private val cardColors =
+        List(MagicColor.ALL_COLORS + 1) { mask ->
+            entries.mapNotNull { entry -> if (mask and entry.mask.toInt() != 0) entry.staticId else null }
         }
+
+    /** `CardColor` numbers share the static color ids: White 1 through Green 5. */
+    fun cardColorNumbersFromMagicMask(mask: Int): List<Int> = cardColors[mask and MagicColor.ALL_COLORS.toInt()]
 
     fun staticIdForMagicMask(mask: Byte): Int? = entries.firstOrNull { it.mask == mask }?.staticId
 

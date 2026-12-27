@@ -568,11 +568,7 @@ object ObjectMapper {
             }
         }
 
-        // A token's catalog row carries no colors; its colors are engine state.
-        if (cardSnap.isToken || cardSnap.changedColors != null) {
-            clearColor()
-            (cardSnap.changedColors ?: cardSnap.tokenColorNumbers).forEach { number -> CardColor.forNumber(number)?.let { addColor(it) } }
-        }
+        overlayColors(cardSnap)
 
         // Copy token identity
         if (cardSnap.isCopyToken) {
@@ -633,6 +629,7 @@ object ObjectMapper {
 
     private fun GameObjectInfo.Builder.applyFaceDownCharacteristics(cardSnap: CardSnapshot) {
         overlayCardTypesFromSnapshot(cardSnap)
+        overlayColors(cardSnap)
         clearPower()
         clearToughness()
         cardSnap.netPower?.let { setPower(Int32Value.newBuilder().setValue(it)) }
@@ -642,9 +639,14 @@ object ObjectMapper {
         }
     }
 
-    /**
-     * A type-changing effect can change any part of the type line independently.
-     */
+    private fun GameObjectInfo.Builder.overlayColors(cardSnap: CardSnapshot) {
+        val colors = cardSnap.liveColorNumbers ?: return
+        if (colorValueList == colors) return
+        clearColor()
+        colors.forEach { number -> CardColor.forNumber(number)?.let { addColor(it) } }
+    }
+
+    /** A type-changing effect can change any part of the type line independently. */
     private fun GameObjectInfo.Builder.overlayCardTypesFromSnapshot(cardSnap: CardSnapshot) {
         val liveNums = cardSnap.liveCardTypeNumbers.toSortedSet()
         val dbNums = cardTypesList.map { it.number }.toSortedSet()

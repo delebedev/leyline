@@ -801,16 +801,13 @@ object SnapshotCapture {
                     card.castSA?.isEvoke == true,
             isToken = card.isToken,
             isCopyToken = card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL || copyToken,
-            changedColors =
-                if (onBf &&
-                    card.hasChangedCardColors()
-                ) {
+            // Copy effects and unlocked doors can change colors without a color-changing layer.
+            liveColorNumbers =
+                if (onBf || card.isToken) {
                     WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt())
                 } else {
                     null
                 },
-            tokenColorNumbers =
-                if (card.isToken) WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt()) else emptyList(),
             tokenSourceCardGrpId = tokenSourceCardGrpId,
             tokenParentAbilityInstanceId = tokenParentAbilityInstanceId,
             attachedToInstanceId = attachedToInstanceId,

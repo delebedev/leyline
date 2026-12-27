@@ -12,17 +12,20 @@ import leyline.testkit.haveManaCost
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.CardColor
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 
-private fun cloakPuzzle(topCard: String) =
-    """
+private fun cloakPuzzle(
+    topCard: String,
+    extra: String = "",
+) = """
     ActivePlayer=Human
     ActivePhase=Main1
     HumanLife=20
     AILife=20
 
     humanhand=Cryptic Coat
-    humanbattlefield=Island;Island;Island;Island;Island;Forest
+    humanbattlefield=Island;Island;Island;Island;Island;Forest$extra
     humanlibrary=$topCard;Plains;Plains
     ailibrary=Forest;Forest;Forest;Forest
     """.trimIndent()
@@ -33,6 +36,23 @@ private const val CLOAK_ABILITY = 314
 // protocol: FaceDown.cloak-reason, Special_TurnFaceUp.mana-cost-ability
 class CloakSessionTest :
     SessionTest({
+        session(
+            "a cloaked card shows a granted color while its printed face stays hidden",
+            puzzle = cloakPuzzle("Centaur Courser", ";Darkest Hour"),
+        ) {
+            castSpellByName("Cryptic Coat") shouldBe true
+            passUntil { human.getZone(ZoneType.Battlefield).cards.any { it.isCloaked } } shouldBe true
+            val cloaked = human.getZone(ZoneType.Battlefield).cards.single { it.isCloaked }
+            val id = human.battlefield.iid(cloaked)
+            cloaked.color.hasBlack() shouldBe true
+            val shown = accumulator.objects.getValue(id)
+            assertSoftly {
+                shown.isFacedown shouldBe true
+                shown.overlayGrpId shouldBe 3
+                shown.colorList shouldBe listOf(CardColor.Black_a3b0)
+            }
+        }
+
         session(
             "Cryptic Coat cloaks, attaches, and turns a creature face up for its mana cost",
             puzzle = cloakPuzzle("Centaur Courser"),
