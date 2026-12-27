@@ -15,6 +15,7 @@ import leyline.game.data.ForgeCardRepository
 import leyline.tooling.artifact.SyntheticArtifactIdentity
 import leyline.tooling.artifact.SyntheticArtifactQuarantine
 import leyline.tooling.artifact.SyntheticArtifactQuarantineSide
+import leyline.tooling.artifact.SyntheticArtifactRun
 import leyline.tooling.artifact.SyntheticArtifactSink
 import leyline.tooling.artifact.ingestSyntheticArtifacts
 import leyline.tooling.artifact.openSyntheticArtifactRun
@@ -26,7 +27,6 @@ import java.io.File
 import java.nio.file.Path
 import java.time.LocalDateTime
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -297,6 +297,18 @@ class SimClientRunner internal constructor(
         val differences = CopyOnWriteArrayList<SnapshotDifference>()
         val harnessRef = AtomicReference<MatchFlowHarness?>()
         val timeoutMs = config.gameTimeoutSeconds * 1_000
+        val interruptionLock = Any()
+        var interruptionStats: GameStats? = null
+
+        // An exception and the watchdog can coincide. Only the first snapshot drains the driver's logs.
+        fun interruptedStats(snapshot: () -> GameStats): GameStats =
+            synchronized(interruptionLock) {
+                interruptionStats ?: snapshot()
+                    .copy(aiTimeoutsByDecision = aiTimeouts.counts(), snapshotDifferences = differences.toList())
+                    .withDriverState(run.driver.get())
+                    .also { interruptionStats = it }
+            }
+
         val executor =
             Executors.newSingleThreadExecutor { runnable ->
                 Thread(runnable, "simclient-${run.tag}").apply {
@@ -304,26 +316,34 @@ class SimClientRunner internal constructor(
                     consoleErrors.runnerThread = this
                 }
             }
+        val t0 = System.nanoTime()
         val future =
             executor.submit<GameStats> {
-                val harness = createHarness()
-                harnessRef.set(harness)
-                consoleErrors.gameThread = harness::engineThread
-                var fakeNow = LocalDateTime.of(2026, 5, 1, 12, 0, 0)
-                val artifactRun =
-                    openSyntheticArtifactRun(
-                        logFile = run.logFile,
-                        identity = identity,
-                        clock = {
-                            fakeNow = fakeNow.plusSeconds(1)
-                            fakeNow
-                        },
-                    )
+                var artifactRun: SyntheticArtifactRun? = null
                 try {
+                    val harness = createHarness()
+                    harnessRef.set(harness)
+                    consoleErrors.gameThread = harness::engineThread
+                    var fakeNow = LocalDateTime.of(2026, 5, 1, 12, 0, 0)
+                    artifactRun =
+                        openSyntheticArtifactRun(
+                            logFile = run.logFile,
+                            identity = identity,
+                            clock = {
+                                fakeNow = fakeNow.plusSeconds(1)
+                                fakeNow
+                            },
+                        )
                     runGame(harness, artifactRun, aiTimeouts, differences)
+                } catch (failure: Throwable) {
+                    if (!config.continueOnException) throw failure
+                    // Closing the harness can mark a still-running Forge game over.
+                    interruptedStats {
+                        exceptionStats(harnessRef.get(), run.table.get(), (System.nanoTime() - t0) / 1_000_000, failure)
+                    }
                 } finally {
                     runCatching {
-                        artifactRun.finish(
+                        artifactRun?.finish(
                             ingestTo =
                                 if (config.ingestScry) {
                                     Path.of(System.getProperty("user.home"), ".scry", "games")
@@ -332,32 +352,18 @@ class SimClientRunner internal constructor(
                                 },
                         )
                     }
-                    runCatching { harness.shutdown() }
+                    runCatching { harnessRef.get()?.shutdown() }
                 }
             }
-        val t0 = System.nanoTime()
         val stats =
             try {
                 future.get(timeoutMs, TimeUnit.MILLISECONDS)
             } catch (_: TimeoutException) {
                 val statsAtTimeout =
-                    timeoutStats(
-                        harnessRef.get(),
-                        run.table.get(),
-                        timeoutMs,
-                    ).copy(aiTimeoutsByDecision = aiTimeouts.counts(), snapshotDifferences = differences.toList())
-                        .withDriverState(run.driver.get())
+                    interruptedStats { timeoutStats(harnessRef.get(), run.table.get(), timeoutMs) }
                 future.cancel(true)
                 runCatching { harnessRef.get()?.shutdown() }
                 statsAtTimeout
-            } catch (e: ExecutionException) {
-                if (!config.continueOnException) throw e
-                val statsAtException =
-                    exceptionStats(harnessRef.get(), run.table.get(), (System.nanoTime() - t0) / 1_000_000, e)
-                        .copy(aiTimeoutsByDecision = aiTimeouts.counts(), snapshotDifferences = differences.toList())
-                        .withDriverState(run.driver.get())
-                runCatching { harnessRef.get()?.shutdown() }
-                statsAtException
             } finally {
                 aiTimeouts.stop()
                 executor.shutdownNow()
