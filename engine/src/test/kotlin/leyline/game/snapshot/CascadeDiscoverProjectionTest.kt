@@ -211,6 +211,7 @@ class CascadeDiscoverProjectionTest :
         }
 
         noHitDoesNotTrackKnownTop("Geological Appraiser", seed = 42)
+        noHitDoesNotTrackKnownTop("Bloodbraid Elf", seed = 42)
 
         session(
             "Etali free cast after a cascade spell casts the picked spell",

@@ -2534,7 +2534,9 @@ deliberately omits `ObjectIdChanged` pairs to keep the random bottom order
 private. `GameEventCollector` checks the moving `ChangeZoneAll` ability for
 `RandomOrder` and bottom placement. `ZoneMoveLedger` uses the same handling
 as [Discover](#discover): each `Put` survives, with no link to its public
-source card. Ordered moves and singleton returns keep their handoffs.
+source card. A no-hit Cascade that returns all cards within one frame also
+retires their old library IDs. Ordered moves and singleton returns keep their
+handoffs.
 
 - **`diverges`** — [Cascade.no-resolution-start](mechanics/Cascade.md#Cascade.no-resolution-start) *(provisional statement)*
   - Contract: the Cascade ability's resolution carries no `ResolutionStart`
