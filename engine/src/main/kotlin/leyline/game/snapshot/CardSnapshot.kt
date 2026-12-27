@@ -223,7 +223,13 @@ data class CardSnapshot(
     val isMergedPermanent: Boolean = false,
     /** True when this merged component is currently the top component. */
     val isTopMergedComponent: Boolean = false,
-)
+) {
+    /** Whether Forge's ability-removal effects hide this installed keyword grant. */
+    internal fun suppressesKeywordGrant(
+        timestamp: Long,
+        keyword: String,
+    ): Boolean = abilityRemovals.any { it.suppressesGrant(timestamp, keyword) }
+}
 
 data class EarthbendProjection(
     val sourceCardGrpId: Int,

@@ -430,9 +430,8 @@ object ObjectMapper {
         }
     }
 
-    /** Keyword grants not hidden by a later ability-removing effect (CR 613.7) or a can't-have effect. */
     private fun CardSnapshot.survivingKeywordGrants(grants: List<EffectTracker.KeywordEntry>): List<EffectTracker.KeywordEntry> =
-        grants.filterNot { grant -> abilityRemovals.any { it.suppressesGrant(grant.timestamp, grant.keyword) } }
+        grants.filterNot { grant -> suppressesKeywordGrant(grant.timestamp, grant.keyword) }
 
     /** Granted activated abilities not hidden by a later ability-removing effect. */
     private fun CardSnapshot.survivingGrantedAbilities(

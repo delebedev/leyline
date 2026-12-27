@@ -399,6 +399,8 @@ class EffectTracker {
         return KeywordDiffResult(created, diff.destroyed)
     }
 
+    internal fun activeKeywordEffects(): List<TrackedKeywordEffect> = activeKeywordEffects.values.toList()
+
     /** [current] keyword grants with the `uniqueAbilities` slot of each tracked grant. */
     fun withKeywordSlots(current: Map<Int, List<KeywordEntry>>): Map<Int, List<KeywordEntry>> =
         current.mapValues { (cardIid, entries) ->

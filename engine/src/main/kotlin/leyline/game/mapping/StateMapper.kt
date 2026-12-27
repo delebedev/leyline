@@ -14,11 +14,13 @@ import leyline.game.annotations.TransferCategory
 import leyline.game.annotations.TransferResult
 import leyline.game.annotations.ZoneTransferAdapter
 import leyline.game.bundle.GsmFrame
+import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.game.event.ZoneMove
+import leyline.game.snapshot.CardSnapshot
 import leyline.game.snapshot.CombatRole
 import leyline.game.snapshot.EarthbendProjection
 import leyline.game.snapshot.GsmSnapshot
@@ -798,12 +800,20 @@ object StateMapper {
                 )
         }
 
-        val activationProjection =
-            ObjectMapper.planActivationOccurrences(
-                transferResult.patchedObjects,
-                snap.objects.values.associateBy { editor.identities.getOrAlloc(it.forgeCardId).value },
-            )
+        val cardsByIid = snap.objects.values.associateBy { editor.identities.getOrAlloc(it.forgeCardId).value }
+        val activationProjection = ObjectMapper.planActivationOccurrences(transferResult.patchedObjects, cardsByIid)
         transferResult = transferResult.copy(patchedObjects = activationProjection.objects)
+
+        val suppressedKeywordGrantIds =
+            suppressedKeywordGrantIds(remaining.persistent, effectPlanner.effects.activeKeywordEffects(), cardsByIid)
+        val previouslySuppressed = persistentState.suppressedKeywordGrantIds
+        val visibleBatch =
+            remaining.batch.copy(
+                allAnnotations = remaining.persistent.filterNot { it.id in suppressedKeywordGrantIds },
+                deletedIds =
+                    remaining.batch.deletedIds.filterNot { it in previouslySuppressed } +
+                        suppressedKeywordGrantIds.filter { it in persistSnapshot && it !in previouslySuppressed },
+            )
 
         // ═══ ASSEMBLE: build the GSM proto ═══
         val built =
@@ -812,7 +822,7 @@ object StateMapper {
                 gameInfo,
                 frame,
                 transferResult,
-                remaining,
+                remaining.copy(persistent = visibleBatch.allAnnotations),
                 combatResult,
                 teams,
                 players,
@@ -831,6 +841,7 @@ object StateMapper {
                 nextCounterIdentity = remaining.batch.nextCounterIdentity,
                 imprintDisplayIds = remaining.batch.imprintDisplayIds,
                 exilePlaySourceIds = persistentFeedResult.exilePlaySourceIds,
+                suppressedKeywordGrantIds = suppressedKeywordGrantIds,
             )
         editor.transientTransferObjectIds =
             transferResult.transientTransferObjectIds.mapTo(mutableSetOf(), ::InstanceId)
@@ -839,7 +850,7 @@ object StateMapper {
         val output =
             ProjectionOutput(
                 idReallocations = transferResult.idReallocations,
-                persistentBatch = remaining.batch,
+                persistentBatch = visibleBatch,
                 promptFactConsumption =
                     PromptFactConsumption(
                         choiceResults = promptFacts.choiceResults.map { it.key },
@@ -867,7 +878,7 @@ object StateMapper {
                         .distinct()
                         .map(::InstanceId),
                 consumedEarthbendResolutionVersions = earthbendResolutions.mapTo(mutableSetOf()) { it.version },
-                priorPersistentAnnotations = persistSnapshot,
+                priorPersistentAnnotations = persistSnapshot - previouslySuppressed,
                 activationOccurrences = activationProjection.occurrences,
             )
 
@@ -1017,6 +1028,31 @@ object StateMapper {
             if (removals.isNotEmpty()) entries[identities.getOrAlloc(card.forgeCardId).value] = removals
         }
         return entries
+    }
+
+    /**
+     * Keep the installed grant in the effect tracker and the annotation store, but only
+     * omit it while the same removal that hides the object slot applies.
+     * Keyword counters have their own persistent row and lifecycle.
+     */
+    private fun suppressedKeywordGrantIds(
+        annotations: List<AnnotationInfo>,
+        installed: List<EffectTracker.TrackedKeywordEffect>,
+        cardsByIid: Map<Int, CardSnapshot>,
+    ): Set<Int> {
+        val hiddenEffects =
+            installed
+                .filter { grant ->
+                    grant.counterType == 0 &&
+                        cardsByIid[grant.cardInstanceId]?.suppressesKeywordGrant(grant.fingerprint.timestamp, grant.keyword) == true
+                }.mapTo(mutableSetOf()) { it.syntheticId }
+        if (hiddenEffects.isEmpty()) return emptySet()
+        // protocol: AddAbility.unique-ability-slot
+        return annotations
+            .filter { row ->
+                AnnotationType.AddAbility_af5a in row.typeList &&
+                    row.detailsList.any { it.key == DetailKeys.EFFECT_ID && it.valueInt32List.any(hiddenEffects::contains) }
+            }.mapTo(mutableSetOf()) { it.id }
     }
 
     private fun keywordEntries(

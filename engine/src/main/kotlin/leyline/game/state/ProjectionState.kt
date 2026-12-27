@@ -77,6 +77,7 @@ data class ProjectionState(
                         activeAnnotations = persistentAnnotations.activeAnnotations.toMap(),
                         imprintDisplayIds = persistentAnnotations.imprintDisplayIds.toSet(),
                         exilePlaySourceIds = persistentAnnotations.exilePlaySourceIds.toMap(),
+                        suppressedKeywordGrantIds = persistentAnnotations.suppressedKeywordGrantIds.toSet(),
                     ),
                 delayedTriggerHolders = delayedTriggerHolders.toMap(),
                 transientTransferObjectIds = transientTransferObjectIds.toSet(),
