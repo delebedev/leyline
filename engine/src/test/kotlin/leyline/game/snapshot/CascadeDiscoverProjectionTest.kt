@@ -1,5 +1,6 @@
 package leyline.game.snapshot
 
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
@@ -210,6 +211,7 @@ class CascadeDiscoverProjectionTest :
         }
 
         noHitDoesNotTrackKnownTop("Geological Appraiser", seed = 42)
+        noHitDoesNotTrackKnownTop("Bloodbraid Elf", seed = 42)
 
         session(
             "Etali free cast after a cascade spell casts the picked spell",
@@ -398,22 +400,63 @@ class CascadeDiscoverProjectionTest :
             }
         }
 
-        // protocol: Discover.residue, Adventure.remap, ZoneTransfer.library-put
-        for ((residue, accept) in listOf("Forest;Island;Plains" to true, "Forest;Virtue of Persistence;Island" to false)) {
-            session(
-                "Discover returns $residue without disclosing the bottom order to either player",
-                puzzle =
+        // protocol: Cascade.residue, Discover.residue, Adventure.remap, ZoneTransfer.library-put
+        data class ReturnCase(
+            val residue: String,
+            val cascade: Boolean = false,
+            val accept: Boolean = true,
+            val seed: Long = 42,
+            val expectedTail: List<String> = emptyList(),
+        )
+
+        val cases =
+            listOf(
+                ReturnCase("Forest;Island;Plains"),
+                ReturnCase("Forest;Virtue of Persistence;Island", accept = false),
+                ReturnCase("Island", cascade = true, expectedTail = listOf("Island")),
+                ReturnCase("Island;Plains;Swamp", cascade = true, seed = 17, expectedTail = listOf("Swamp", "Plains", "Island")),
+                ReturnCase("Island;Plains;Swamp", cascade = true, seed = 53, expectedTail = listOf("Plains", "Island", "Swamp")),
+                ReturnCase(
+                    "Island;Virtue of Persistence;Swamp",
+                    cascade = true,
+                    seed = 17,
+                    expectedTail = listOf("Swamp", "Virtue of Persistence", "Island"),
+                ),
+                ReturnCase(
+                    "Island;Virtue of Persistence;Swamp",
+                    cascade = true,
+                    seed = 53,
+                    expectedTail = listOf("Virtue of Persistence", "Island", "Swamp"),
+                ),
+            )
+        for (case in cases) {
+            val (residue, cascade, accept) = case
+            val spell = if (cascade) "Bloodbraid Elf" else "Geological Appraiser"
+            val puzzle =
+                if (cascade) {
+                    PUZZLE
+                        .replace("Mountain;Mountain;Mountain;Forest;Forest", "Mountain;Mountain;Forest;Forest")
+                        .replace(Regex("humanlibrary=.*"), "humanlibrary=$residue;Llanowar Elves;Forest;Mountain;Forest;Mountain")
+                } else {
                     DISCOVER_PUZZLE
                         .replace("humanlibrary=Forest;", "humanlibrary=$residue;")
-                        .replace("humanbattlefield=", "humanbattlefield=Glarb, Calamity's Augur;"),
+                        .replace("humanbattlefield=", "humanbattlefield=Glarb, Calamity's Augur;")
+                }
+            session(
+                "$spell returns $residue with only knowable positions on both feeds (seed ${case.seed})",
+                puzzle = puzzle,
+                seed = case.seed,
+                fullControl = cascade,
             ) {
                 val other = SeatId(2)
                 bridge.cutCoordinator.registerViewer(other)
                 holdNextOptionalAction()
-                castSpellByName("Geological Appraiser") shouldBe true
+                castSpellByName(spell) shouldBe true
+                if (cascade) {
+                    passUntil(maxPasses = 8) { allMessages.any { it.prompt.promptId == PromptIds.FREE_CAST_FROM_REVEAL } } shouldBe true
+                }
                 val offer = allMessages.last { it.prompt.promptId == PromptIds.FREE_CAST_FROM_REVEAL }.actionsAvailableReq
-                val old = offer.inactiveActionsList.map { it.instanceId }.toSet()
-                old.size shouldBe 3
+                val hit = offer.actionsList.single { it.actionType == ActionType.Cast }
                 val before =
                     listOf(
                         allMessages.gameStateMessages(),
@@ -424,6 +467,14 @@ class CascadeDiscoverProjectionTest :
                     )
                 val cut = messageSnapshot()
                 respondToOptionalAction(accept)
+                if (cascade) {
+                    passUntil(maxPasses = 8) { human.creaturesInPlay.size == 2 } shouldBe true
+                    human
+                        .getZone(ZoneType.Library)
+                        .cards
+                        .map { it.name }
+                        .takeLast(case.expectedTail.size) shouldBe case.expectedTail
+                }
                 val after =
                     listOf(
                         messagesSince(cut).gameStateMessages(),
@@ -435,10 +486,18 @@ class CascadeDiscoverProjectionTest :
                 for ((index, frames) in before.zip(after).withIndex()) {
                     val (shown, returned) = frames
                     val public = shown.flatMap { it.gameObjectsList }.filter { it.zoneId == ZoneIds.EXILE }
-                    public.map { it.instanceId }.toSet().containsAll(old) shouldBe true
-                    if (!accept) public.any { it.type == GameObjectType.Adventure_a4aa && it.parentId in old } shouldBe true
+                    val revealed = public.filter { it.type == GameObjectType.Card && it.instanceId != hit.instanceId }
+                    val old = revealed.map { it.instanceId }.toSet()
+                    val names = residue.split(';')
+                    old.size shouldBe names.size
+                    revealed.map { it.grpId }.toSet() shouldBe names.map { bridge.cardRepository.findGrpIdByName(it) }.toSet()
+                    if ("Virtue" in residue) public.any { it.type == GameObjectType.Adventure_a4aa && it.parentId in old } shouldBe true
                     val prefix = shown.flatMap { it.zonesList }.last { it.zoneId == ZoneIds.P1_LIBRARY }.objectInstanceIdsList
-                    shown.flatMap { it.gameObjectsList }.any { it.instanceId == prefix.first() && it.grpId != 0 } shouldBe (index == 0)
+                    if (cascade) {
+                        prefix.size shouldBe 4
+                    } else {
+                        shown.flatMap { it.gameObjectsList }.any { it.instanceId == prefix.first() && it.grpId != 0 } shouldBe (index == 0)
+                    }
                     val zones = returned.flatMap { it.zonesList }
                     val library = zones.first { it.zoneId == ZoneIds.P1_LIBRARY }.objectInstanceIdsList
                     val bottom = library.drop(prefix.size)
@@ -447,20 +506,36 @@ class CascadeDiscoverProjectionTest :
                     val puts = moves.filter { it.detailInt("zone_dest") == ZoneIds.P1_LIBRARY }
                     assertSoftly {
                         library.take(prefix.size) shouldBe prefix
-                        bottom.size shouldBe 3
+                        bottom.size shouldBe old.size
                         bottom.none { it in old } shouldBe true
                         rows.none { AnnotationType.Shuffle in it.typeList } shouldBe true
                         puts.map { it.affectedIdsList.single() } shouldBe bottom
-                        val source = offer.actionsList.single { it.actionType == ActionType.Cast }.sourceId
-                        puts.all { it.detailString("category") == "Put" && it.affectorId == source } shouldBe true
-                        moves.single { it !in puts }.detailInt("zone_dest") shouldBe if (accept) ZoneIds.STACK else ZoneIds.P1_HAND
-                        rows.filter { AnnotationType.ObjectIdChanged in it.typeList }.none {
-                            it.detailInt("orig_id") in old || it.detailInt("new_id") in bottom
-                        } shouldBe true
+                        puts.all { it.detailString("category") == "Put" && it.affectorId == hit.sourceId } shouldBe true
+                        val chosen = moves.single { it !in puts }
+                        chosen.detailInt("zone_dest") shouldBe if (accept) ZoneIds.STACK else ZoneIds.P1_HAND
+                        if (cascade) {
+                            val cast = returned.single { chosen in it.annotationsList }
+                            cast.annotationsList.containsAll(puts) shouldBe true
+                            cast.annotationsList.any { AnnotationType.UserActionTaken in it.typeList } shouldBe true
+                        }
+                        val renames = rows.filter { AnnotationType.ObjectIdChanged in it.typeList }
+                        renames.single { it.detailInt("orig_id") == hit.instanceId }.detailInt("new_id") shouldBe
+                            chosen.affectedIdsList.single()
+                        val links =
+                            renames.filter {
+                                it.detailInt("orig_id") in old || it.detailInt("new_id") in bottom
+                            }
+                        if (old.size == 1) {
+                            links.single().detailInt("orig_id") shouldBe old.single()
+                            links.single().detailInt("new_id") shouldBe bottom.single()
+                        } else {
+                            links.size shouldBe 0
+                        }
                         val retirements = zones.filter { it.zoneId == ZoneIds.LIMBO }.map { it.objectInstanceIdsList.filter(old::contains) }
                         retirements.last() shouldBe old.sorted()
                         retirements.all { it == it.sorted() } shouldBe true
                         returned.flatMap { it.gameObjectsList }.none { it.instanceId in bottom || it.parentId in bottom } shouldBe true
+                        returned.flatMap { it.diffDeletedInstanceIdsList }.none { it in bottom } shouldBe true
                     }
                 }
             }

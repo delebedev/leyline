@@ -262,7 +262,7 @@ Leyline cannot play at all is `absent`.
 | Blight | `DeferredCastCostPlanMaterializer`, `DeferredCastCostPlan` | `implemented` |
 | Blitz | `CastRails`, `BoundCard` | `implemented` |
 | [Boast](mechanics/Boast.md) | `AnnotationBuilder.abilityExhausted`, `ActivatedActionEmitter` | `implemented` |
-| [Cascade](mechanics/Cascade.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver` | `partial` |
+| [Cascade](mechanics/Cascade.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver`, `GameEventCollector`, `ZoneMoveLedger` | `partial` |
 | [Casualty](mechanics/Casualty.md) | `DeferredCastCostPlanMaterializer`, `TransferCategoryResolver` | `partial` |
 | [Cleave](mechanics/Cleave.md) | `CastRails`, `BoundCard`, `AnnotationBuilder.castingTimeOption` | `implemented` |
 | [CollectEvidence](mechanics/CollectEvidence.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedFactsCapture`, `TransferCategoryResolver` | `implemented` |
@@ -2528,6 +2528,15 @@ is an open point.
   - Owner: `AnnotationBuilder.castingTimeOption`
 
 #### Cascade
+
+For a multi-card [residue](mechanics/Cascade.md#Cascade.residue), Leyline
+deliberately omits `ObjectIdChanged` pairs to keep the random bottom order
+private. `GameEventCollector` checks the moving `ChangeZoneAll` ability for
+`RandomOrder` and bottom placement. `ZoneMoveLedger` uses the same handling
+as [Discover](#discover): each `Put` survives, with no link to its public
+source card. A no-hit Cascade that returns all cards within one frame also
+retires their old library IDs. Ordered moves and singleton returns keep their
+handoffs.
 
 - **`diverges`** — [Cascade.no-resolution-start](mechanics/Cascade.md#Cascade.no-resolution-start) *(provisional statement)*
   - Contract: the Cascade ability's resolution carries no `ResolutionStart`
