@@ -843,15 +843,17 @@ grouped by family, then by entity.
 - **`absent`** — [CastOmen.request-face](actions/CastOmen.md#CastOmen.request-face)
   - Contract: the `ActionsAvailableReq` offer carries `grpId` naming the Omen
     face and `facetId` naming the parent.
-  - Leyline: sends neither field on `CastOmen`.
+  - Leyline: supplies both fields for a non-hand `CastOmen` when the face
+    has a catalog identity. The hand offer still carries neither field.
   - Owner: `ActionMapper.buildOmenAction`
 - **`absent`** — [CastOmen.permission-pair](actions/CastOmen.md#CastOmen.permission-pair) *(provisional statement)*
   - Contract: a cast through a non-hand permission carries `sourceId` and
     `abilityGrpId` together, identifying the permission.
-  - Leyline: offers `CastOmen` only from the hand, with `instanceId` and
-    `manaCost`; no `CastOmen` offer carries `sourceId` or `abilityGrpId`.
-    A zone permission can bind the Omen through the ordinary `Cast` rail.
-  - Owner: `ActionMapper.buildOmenAction`
+  - Leyline: emits `CastOmen` from hand or an eligible non-hand zone and
+    binds the selected Forge spell and its cost. Non-hand `CastOmen` does
+    not send `sourceId` or `abilityGrpId`; the source fields for these
+    zone permissions are unconfirmed.
+  - Owner: `ActionMapper.addZoneRoomAndOmenCasts`, `ActionMapper.buildOmenAction`
 
 #### CastRight
 
@@ -912,7 +914,9 @@ when the action is played. A playable front land remains a separate `Play`.
 - **`absent`** — [Rooms.request-face](actions/Rooms.md#Rooms.request-face)
   - Contract: a door offer on `ActionsAvailableReq` carries `grpId` naming the
     selected door's face and `facetId` naming the parent.
-  - Leyline: sends neither field on door offers.
+  - Leyline: supplies both fields for a non-hand door cast when the face
+    has a catalog identity, but does not add permission source fields.
+    The hand and battlefield offers still carry neither face field.
   - Owner: `ActionMapper.addRoomCastActions`
 - **`diverges`** — [Rooms.unlock-offer](actions/Rooms.md#Rooms.unlock-offer),
   [Rooms.unlock-applied](actions/Rooms.md#Rooms.unlock-applied)

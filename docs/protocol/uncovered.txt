@@ -48,7 +48,6 @@ CastAdventure.request-face
 CastOmen.face-cost
 CastOmen.no-hand-option
 CastOmen.permission-pair
-CastOmen.request-face
 CastRight.accepted
 CastRight.face-cost
 CastRight.half
@@ -378,7 +377,6 @@ RoomRight.pair-together
 RoomRight.selected-door
 RoomRight.unlocked-on-parent
 Rooms.accepted
-Rooms.request-face
 Rooms.stack-face
 Rooms.stays
 Rooms.unlock-applied

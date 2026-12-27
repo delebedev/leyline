@@ -896,13 +896,14 @@ object ActionMapper {
             val zone = snap.zones[zoneId] ?: continue
             for (fid in zone.contents) {
                 val forgeCard = bridge.findCard(fid) ?: continue
-                val castable = candidates?.forCard(forgeCard)?.casts ?: emptyList()
+                val castable = candidates?.forCard(forgeCard)?.casts.orEmpty()
+                addZoneRoomAndOmenCasts(fid, forgeCard, castable, inactiveActions, bridge, player, accounting, addOffer)
                 val emitted = mutableMapOf<Triple<Int, Int, Int>, SpellAbility>()
                 var backFace: SpellAbility? = null
                 var adventuresDone = false
                 val choices = AdditionalCostChoices.of(forgeCard, castable, player)
                 choices.folded.forEach { accounting.suppress(it, OfferSuppression.AdditionalCostChoice) }
-                for ((abilityIndex, sa, shown) in zoneCasts(castable, choices)) {
+                for ((abilityIndex, sa, shown) in zoneCasts(castable, choices, forgeCard.isRoom)) {
                     if (sa.isAdventure) {
                         if (!adventuresDone) {
                             adventuresDone = true
@@ -958,6 +959,67 @@ object ActionMapper {
                     }
                 }
             }
+        }
+    }
+
+    /** Dedicated face selectors must be emitted before the generic zone Cast key can merge them. */
+    @Suppress("LongParameterList") // Same zone and exact-ability binding as the ordinary zone rail.
+    private fun addZoneRoomAndOmenCasts(
+        fid: ForgeCardId,
+        card: Card,
+        castable: List<SpellAbility>,
+        inactive: MutableList<Action>,
+        bridge: GameBridge,
+        player: Player,
+        accounting: OfferAccounting,
+        addOffer: (Action, PlayerAction, Int?, Int?, Int?) -> Unit,
+    ) {
+        if (castable.isEmpty()) return
+        val omens = castable.withIndex().filter { it.value.isOmen }
+        if (!card.isRoom && omens.isEmpty()) return
+        val instanceId = bridge.getOrAllocInstanceId(fid).value
+
+        fun withFace(
+            action: Action,
+            ability: SpellAbility,
+        ): Action {
+            val face = ability.cardState?.name?.let(bridge.cardRepository::findGrpIdByNameAnyFace)
+            return action
+                .toBuilder()
+                .setFacetId(instanceId)
+                .apply { face?.let(::setGrpId) }
+                .build()
+        }
+
+        fun offer(
+            action: Action,
+            index: Int,
+            ability: SpellAbility,
+        ) {
+            val request = withFace(action, ability)
+            addOffer(request, PlayerAction.CastSpell(fid, index, ability = ability), null, null, request.grpId.takeIf { it != 0 })
+        }
+
+        if (card.isRoom) {
+            addRoomCastActions(
+                card,
+                player,
+                instanceId,
+                inactive,
+                castable,
+                accounting,
+                preferPayable = true,
+                onActive = ::offer,
+            )
+        }
+        val omen =
+            chooseDedicatedCast(omens.sortedByDescending { canExecute(it.value, player) }, accounting, includeResourceCosts = true)
+                ?: return
+        val action = buildOmenAction(omen.value, player, instanceId, checkLegality = false) ?: return
+        if (canExecute(omen.value, player)) {
+            offer(action, omen.index, omen.value)
+        } else {
+            emitInactiveCast(inactive, withFace(action, omen.value).toBuilder().clearShouldStop().build(), omen.value, accounting)
         }
     }
 
@@ -1778,6 +1840,7 @@ object ActionMapper {
         inactiveActions: MutableList<Action>,
         castable: List<SpellAbility>,
         accounting: OfferAccounting,
+        preferPayable: Boolean = false,
         onActive: (Action, Int, SpellAbility) -> Unit,
     ) {
         val byDoor =
@@ -1786,7 +1849,8 @@ object ActionMapper {
                 .filter { if (card.isInPlay) it.value.isUnlock else it.value.isSpell }
                 .groupBy { it.value.cardStateName }
         for (descriptor in RoomDoorCastDescriptors.all) {
-            val options = byDoor[descriptor.state].orEmpty()
+            val door = byDoor[descriptor.state].orEmpty()
+            val options = if (preferPayable) door.sortedByDescending { canExecute(it.value, player) } else door
             val (abilityIndex, sa) =
                 (if (card.isInPlay) options.firstOrNull() else chooseDedicatedCast(options, accounting, includeResourceCosts = true))
                     ?: continue
@@ -2082,8 +2146,10 @@ object ActionMapper {
     private fun zoneCasts(
         castable: List<SpellAbility>,
         choices: AdditionalCostChoices,
+        isRoom: Boolean,
     ): List<ZoneCast> =
         castable.withIndex().mapNotNull { (index, sa) ->
+            if (sa.isOmen || isRoom && RoomDoorCastDescriptors.all.any { it.state == sa.cardStateName }) return@mapNotNull null
             val way = choices.wayOf(sa) ?: return@mapNotNull ZoneCast(index, sa, sa)
             if (way.submitted !== sa) return@mapNotNull null
             ZoneCast(index, sa, way.shown)
@@ -2147,6 +2213,16 @@ object ActionMapper {
     internal fun forgeManaCostToPairs(manaCost: forge.card.mana.ManaCost): List<Pair<ManaColor, Int>> =
         ActionManaCosts.forgeManaCostToPairs(manaCost)
 
+    private val gsmCastTypes =
+        setOf(
+            ActionType.Cast,
+            ActionType.CastAdventure,
+            ActionType.CastMdfc,
+            ActionType.CastOmen,
+            ActionType.CastLeftRoom,
+            ActionType.CastRightRoom,
+        )
+
     /**
      * Key for [LookupMode.CostAware] alt-cost row lookup: the ability's printed mana cost.
      * Bound rows carry printed costs, and cost-adjusting statics change only the amount paid.
@@ -2193,10 +2269,7 @@ object ActionMapper {
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
     fun stripActionForGsm(action: Action): Action {
         val b = Action.newBuilder().setActionType(action.actionType)
-        if (action.actionType == ActionType.Cast ||
-            action.actionType == ActionType.CastAdventure ||
-            action.actionType == ActionType.CastMdfc
-        ) {
+        if (action.actionType in gsmCastTypes) {
             b.setInstanceId(action.instanceId)
             if (action.abilityGrpId != 0) b.setAbilityGrpId(action.abilityGrpId)
             if (action.sourceId != 0) b.setSourceId(action.sourceId)
