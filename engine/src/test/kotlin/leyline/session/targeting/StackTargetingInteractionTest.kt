@@ -7,14 +7,18 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import leyline.bridge.types.SeatId
+import leyline.game.bundle.InvariantSelection
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.ValidatingMessageSink
 import leyline.testkit.after
+import leyline.testkit.annotationsOfType
 import leyline.testkit.detailInt
 import leyline.testkit.firstGameObjectByIid
 import leyline.testkit.gameStateMessages
 import leyline.testkit.persistentAnnotationsOfType
+import leyline.tooling.headless.StackTargetSubmissionCheck
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -349,9 +353,14 @@ class StackTargetingInteractionTest :
             selectTargets(listOf(boltTarget))
             respondToEffectCost(listOf(bearIid))
             passUntil(maxPasses = 4) { bridge.cutCoordinator.targeting.current() != null }.shouldBeTrue()
-            latestTargetSourceName() shouldBe "Make Disappear"
             val copyPrompt = allMessages.last { it.hasSelectTargetsReq() }.selectTargetsReq
+            val copy = checkNotNull(allMessages.firstGameObjectByIid(copyPrompt.sourceId))
             assertSoftly {
+                // protocol: SelectTargetsReq.copy-source, SelectTargetsReq.echo
+                copyPrompt.sourceId shouldNotBe originalPrompt.sourceId
+                copy.type shouldBe GameObjectType.Card
+                copy.zoneId shouldBe ZoneIds.STACK
+                copy.isCopy.shouldBeTrue()
                 copyPrompt.abilityGrpId shouldBe originalPrompt.abilityGrpId
                 copyPrompt.abilityGrpId shouldNotBe 0
                 copyPrompt.targetsList.single().targetingAbilityGrpId shouldBe
@@ -359,7 +368,22 @@ class StackTargetingInteractionTest :
             }
             val shockTarget = latestTargetIidByCardName("Shock")
             holdNextOptionalAction()
-            selectTargets(listOf(shockTarget))
+            val selection = after { selectTargets(listOf(shockTarget)) }
+            val echo = selection.messages.single { it.hasSelectTargetsReq() }.selectTargetsReq
+            val submitted = selection.messages.annotationsOfType(AnnotationType.PlayerSubmittedTargets).single()
+            val target =
+                selection.messages
+                    .persistentAnnotationsOfType(
+                        AnnotationType.TargetSpec,
+                    ).single { it.affectorId == copy.instanceId }
+            val originalTarget =
+                allMessages.persistentAnnotationsOfType(AnnotationType.TargetSpec).last { it.affectorId == originalPrompt.sourceId }
+            assertSoftly {
+                echo.sourceId shouldBe copy.instanceId
+                submitted.affectedIdsList shouldBe listOf(copy.instanceId)
+                target.affectedIdsList shouldBe listOf(shockTarget)
+                originalTarget.affectedIdsList shouldBe listOf(boltTarget)
+            }
             passUntilResolved(maxPasses = 20)
             respondToOptionalAction(false)
             holdNextOptionalAction()
@@ -367,7 +391,17 @@ class StackTargetingInteractionTest :
             respondToOptionalAction(false)
             passUntilResolved(maxPasses = 20)
 
-            ai.life shouldBe 20
+            val check = StackTargetSubmissionCheck()
+            val validator =
+                ValidatingMessageSink(
+                    selection = InvariantSelection.none("The live session already runs the default checks"),
+                    stackTargets = check,
+                )
+            validator.send(allMessages)
+            assertSoftly {
+                check.submissionsChecked shouldBe 2
+                ai.life shouldBe 20
+            }
         }
 
         session(
