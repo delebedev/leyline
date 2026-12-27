@@ -74,12 +74,15 @@ internal class MatchActionWindowRuntime(
         childToken: Long?,
     ): Boolean = complete(claim, childToken)
 
-    override fun chooseAdditionalCost(
+    override fun recordOptionalCostChoices(
         claim: ActionClaim,
-        abilityGrpId: Int?,
+        additionalCostGrpId: Int?,
+        keywordCostAnswers: Map<String, Boolean>,
     ) {
         actionWindows[claim.actionId]?.selections?.computeIfPresent(claim.token) { _, selection ->
-            selection.copy(choices = selection.choices.copy(additionalCostGrpId = abilityGrpId))
+            selection.copy(
+                choices = selection.choices.copy(additionalCostGrpId = additionalCostGrpId, keywordCostAnswers = keywordCostAnswers),
+            )
         }
     }
 

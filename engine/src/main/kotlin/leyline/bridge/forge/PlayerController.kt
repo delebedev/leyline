@@ -2196,7 +2196,7 @@ class PlayerController(
             val chosen = chooseOptionalCosts(sa, optionalCosts)
             sa = GameActionUtil.addOptionalCosts(sa, chosen)
         } else {
-            // Keyword-only rows (casualty, offspring, conspire) stash no index; end the stash with its cast.
+            // Keyword-only rows carry their answers on the cast and leave an empty optional-cost index list.
             CostPaymentCoordinator.consumeStashFor(bridge)
         }
 
