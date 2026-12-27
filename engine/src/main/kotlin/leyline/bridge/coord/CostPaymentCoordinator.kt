@@ -449,6 +449,7 @@ class CostPaymentCoordinator(
         sa: SpellAbility,
         etbLandReplacement: Boolean,
     ): Boolean {
+        if (!lifePart.canPay(sa, player, true)) return false
         val amount = lifePart.getAbilityAmount(sa)
         val hostCard = sa.hostCard
         log.info("payCostToPreventEffect: optional PayLife<{}> for {}", amount, hostCard?.name)
@@ -461,8 +462,7 @@ class CostPaymentCoordinator(
                 prompt = OptionalActionPrompts.forCost(lifePart, sa, player),
                 etbPayLifeReplacement = etbLandReplacement,
             )
-        if (accepted) player.payLife(amount, sa, true)
-        return accepted
+        return accepted && player.payLife(amount, sa, true)
     }
 
     /**
