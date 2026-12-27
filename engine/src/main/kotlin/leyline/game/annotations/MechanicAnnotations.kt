@@ -93,7 +93,7 @@ object MechanicAnnotations {
         effectIdAllocator: () -> EffectId = { EffectId(0) },
         activeStealForgeCardIds: Set<ForgeCardId> = emptySet(),
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
-        counterAffectorResolver: (Int, GameEvent.CountersChanged) -> InstanceId? = { _, _ -> null },
+        counterIdsResolver: (Int, GameEvent.CountersChanged) -> Pair<InstanceId, InstanceId?> = { _, ev -> idResolver(ev.cardId) to null },
         damageCounterLossEvents: Set<Int> = emptySet(),
         playerCounterAffectorResolver: (Int, GameEvent.PlayerCountersChanged) -> InstanceId? = { _, _ -> null },
         tapAffectorResolver: (Int, GameEvent.CardTapped) -> InstanceId? = { _, _ -> null },
@@ -122,14 +122,14 @@ object MechanicAnnotations {
                 is GameEvent.CountersChanged -> {
                     val delta = ev.newCount - ev.oldCount
                     if (delta == 0) continue
-                    val instanceId = idResolver(ev.cardId)
+                    val (instanceId, affectorId) = counterIdsResolver(eventIndex, ev)
                     if (delta > 0) {
                         annotations.add(
                             AnnotationBuilder.counterAdded(
                                 instanceId,
                                 ev.counterType,
                                 delta,
-                                affectorId = counterAffectorResolver(eventIndex, ev),
+                                affectorId = affectorId,
                             ),
                         )
                     } else if (eventIndex !in damageCounterLossEvents) {

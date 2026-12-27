@@ -216,6 +216,33 @@ class CopyTokenIntegrationTest :
             }
         }
 
+        session(
+            "a clone that keeps its own name still takes the copied creature's color",
+            puzzle =
+                """
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Superior Spider-Man
+                humangraveyard=Grizzly Bears
+                humanbattlefield=Island;Island;Swamp;Swamp
+                humanlibrary=Island;Island;Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            holdNextOptionalAction()
+            castSpellByName("Superior Spider-Man").shouldBeTrue()
+            passUntil { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            respondToOptionalAction(accept = true)
+            passUntilResolved()
+            val clone = human.battlefield.card("Superior Spider-Man")
+            clone.isCloned.shouldBeTrue()
+            clone.color.hasGreen().shouldBeTrue()
+            accumulator.objects.getValue(human.battlefield.iid(clone)).colorList shouldBe listOf(CardColor.Green_a3b0)
+        }
+
         fun MatchFlowHarness.assertCopiedPermanentLifetime() {
             human.getZone(ZoneType.Battlefield).cards.count { it.name == "Sage of the Skies" } shouldBe 2
             val copy = human.getZone(ZoneType.Battlefield).cards.single { it.isToken }
