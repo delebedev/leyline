@@ -572,6 +572,7 @@ internal class MatchActionWindowRuntime(
                         priorityCandidates = pending.priorityCandidates,
                         intent = intent,
                         combatant = pending.state.combatant,
+                        retryAttack = pending.state.retryAttack,
                     )
                 } catch (ex: Exception) {
                     owner.fail(ex)

@@ -48,6 +48,7 @@ import forge.game.player.DelayedReveal
 import forge.game.player.PlaySpellAbility
 import forge.game.player.Player
 import forge.game.player.PlayerActionConfirmMode
+import forge.game.player.PlayerController.AttackCostResult
 import forge.game.player.PlayerView
 import forge.game.replacement.ReplacementEffect
 import forge.game.replacement.ReplacementType
@@ -67,6 +68,7 @@ import forge.util.collect.FCollection
 import forge.util.collect.FCollectionView
 import leyline.bridge.ActionAvailability
 import leyline.bridge.AffordabilityDiagnostics
+import leyline.bridge.AttackManaTax
 import leyline.bridge.AutomaticPayer
 import leyline.bridge.CompanionAction
 import leyline.bridge.NonInteractiveScope
@@ -1753,6 +1755,33 @@ class PlayerController(
         }
     }
 
+    /** Route a plain mana declaration through Forge's normal, refundable mana payment. */
+    override fun payAttackCosts(
+        attacker: Player,
+        costs: Map<Card, Cost>,
+    ): AttackCostResult {
+        val loop = priorityLoopCoordinator ?: return AttackCostResult.NOT_HANDLED
+        if (attacker != player || game.phaseHandler.activePlayers.size != 1 || !bridge.publishesPrompts()) {
+            return AttackCostResult.NOT_HANDLED
+        }
+        val total = AttackManaTax.total(costs.values) ?: return AttackCostResult.NOT_HANDLED
+        val combat = game.phaseHandler.combat
+        val declaration = combat.attackers.associateWith { combat.getDefenderByAttacker(it) }
+        val source = AttackManaTax.quote(attacker, declaration, emptyList()).keys.singleOrNull()
+        val card = costs.keys.first()
+        val ability = SpellAbility.EmptySa(card, attacker).apply {
+            setCardState(card.currentState)
+            payCosts = total
+            setSVar("X", "0")
+        }
+        if (costPaymentCoordinator.withAttackManaPayment(ability, source) {
+                payCombatCost(card, total, ability, "Pay attack cost")
+            }
+        ) return AttackCostResult.PAID
+        loop.retryAttackDeclaration()
+        return AttackCostResult.DECLINED
+    }
+
     // -- Mana Payment ------------------------------------------------------
     override fun payManaCost(
         toPay: ManaCost,
@@ -1761,10 +1790,10 @@ class PlayerController(
         prompt: String?,
         matrix: ManaConversionMatrix?,
         effect: Boolean,
-    ): Boolean =
-        costPaymentCoordinator.withManaPayment(toPay, sa) { chosenCost ->
-            PlaySpellAbility.payManaCost(this, chosenCost, costPartMana, sa, player, prompt, matrix, effect)
-        }
+    ): Boolean {
+        fun pay(mana: ManaCost): Boolean = PlaySpellAbility.payManaCost(this, mana, costPartMana, sa, player, prompt, matrix, effect)
+        return if (costPaymentCoordinator.isAttackManaPayment(sa)) pay(toPay) else costPaymentCoordinator.withManaPayment(toPay, sa, ::pay)
+    }
 
     override fun applyManaToCost(
         toPay: ManaCostBeingPaid,

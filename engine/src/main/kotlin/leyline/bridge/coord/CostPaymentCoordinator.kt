@@ -16,6 +16,7 @@ import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
+import forge.game.staticability.StaticAbility
 import leyline.bridge.AutomaticPayer
 import leyline.bridge.handoff.FinalManaSourcePaymentEntryValue
 import leyline.bridge.handoff.FinalManaSourcePaymentValue
@@ -66,6 +67,23 @@ class CostPaymentCoordinator(
     private var manaPaymentFailed = false
     private var combatManaPayment: SpellAbility? = null
     private var manaOnlyPayment: SpellAbility? = null
+    private var attackManaPayment: Pair<SpellAbility, StaticAbility?>? = null
+
+    fun isAttackManaPayment(ability: SpellAbility): Boolean = attackManaPayment?.first === ability
+
+    fun withAttackManaPayment(
+        ability: SpellAbility,
+        source: StaticAbility?,
+        pay: () -> Boolean,
+    ): Boolean {
+        val previous = attackManaPayment
+        attackManaPayment = ability to source
+        return try {
+            pay()
+        } finally {
+            attackManaPayment = previous
+        }
+    }
 
     /** Tracks the plain-mana combat ability across Forge's nested payment callbacks. */
     fun withCombatManaPayment(
@@ -245,10 +263,41 @@ class CostPaymentCoordinator(
         matrix: ManaConversionMatrix?,
         effect: Boolean,
     ): Boolean {
+        attackManaPayment?.takeIf { it.first === ability }?.let { (_, source) ->
+            return payAttackMana(toPay, ability, matrix, source)
+        }
         if (cancelledManaPayment) return false
         log.debug("applyManaToCost [AI]: {} for {}", toPay, ability.hostCard?.name)
         if (ability === manaOnlyPayment) toPay.isPayWithManaOnly = true
         return payAutomaticMana(toPay, ability, matrix, effect)
+    }
+
+    private fun payAttackMana(
+        toPay: ManaCostBeingPaid,
+        ability: SpellAbility,
+        matrix: ManaConversionMatrix?,
+        source: StaticAbility?,
+    ): Boolean {
+        val shards = ManaColorMapping.paymentShardCounts(toPay.toManaCost())
+        val request =
+            PromptRequest(
+                promptType = "attack_mana_payment",
+                message = "Pay attack cost",
+                options = listOf("Pay", "Cancel"),
+                min = 0,
+                max = 0,
+                route = PromptRouteResolver.resolve(PromptSemantic.AttackManaPayment),
+                sourceEntityId = source?.hostCard?.id,
+                attackTaxAbilityDefinitionId = source?.definitionId,
+                waterbendManaCost = shards,
+                waterbendCostString = ManaCostText.clientText(shards),
+            )
+        if (bridge.requestManaSourcePayment(request, emptyList(), ability, player).cancelled) return false
+        return AutomaticPayer.converting(player, matrix) {
+            // Never auto-pay a suffix here: the window already ran the chosen mana abilities.
+            // Forge refunds both these spent units and the window's reversible activations on failure.
+            player.manaPool.payManaCostFromPool(toPay, ability, false, ability.payingMana)
+        }
     }
 
     private fun payAutomaticMana(

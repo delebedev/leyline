@@ -421,11 +421,17 @@ class CombatInteractionTest :
                 passUntil { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
                 human.manaPool.totalMana() shouldBe 0
                 val attackTurn = turn()
-                declareAttackers(attackers.map { human.battlefield.iid(it) })
+                val selected = attackers.map { human.battlefield.iid(it) }
+                declareAttackers(selected)
+                respondToPaymentDone()
                 assertSoftly {
                     human.battlefield.card(kami).isTapped shouldBe funded
                     human.battlefield.card("Forest").isTapped shouldBe true
                     human.manaPool.totalMana() shouldBe 0
+                }
+                if (!funded) {
+                    deselectAttackers(selected)
+                    submitAttackers()
                 }
                 passThroughCombat(attackTurn)
                 ai.life shouldBe if (funded) 16 else 20

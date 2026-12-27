@@ -107,6 +107,7 @@ internal class OneShotPayCostsWindowCapture(
             PayCostsRouteKind.ImproviseCost,
             PayCostsRouteKind.WaterbendCost,
             PayCostsRouteKind.OptionalManaPayment,
+            PayCostsRouteKind.AttackManaPayment,
             -> List(request.candidateRefs.size) { 1 }
         }
 
@@ -135,6 +136,7 @@ internal class OneShotPayCostsWindowCapture(
             PayCostsRouteKind.ImproviseCost,
             PayCostsRouteKind.WaterbendCost,
             PayCostsRouteKind.OptionalManaPayment,
+            PayCostsRouteKind.AttackManaPayment,
             -> {
                 val exact = request.max.coerceAtLeast(1)
                 exact to exact

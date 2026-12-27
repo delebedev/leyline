@@ -213,13 +213,23 @@ class PriorityLoopCoordinator(
             }
     }
 
+    private var submittedAttack: PlayerAction.DeclareAttackers? = null
+    private var restoreAttack = false
+
+    fun retryAttackDeclaration() {
+        restoreAttack = true
+    }
+
     fun declareAttackers(
         attacker: Player,
         combat: Combat,
     ) {
         // protocol: Priority.yield-skips-attack
         // Only when attacking with nothing is legal: Forge asks again after an invalid declaration.
-        if (attacker == player && priorityPolicy.yieldsTurn(game.phaseHandler.turn) && CombatUtil.validateAttackers(combat)) {
+        val retry = submittedAttack.takeIf { restoreAttack }
+        restoreAttack = false
+        submittedAttack = null
+        if (retry == null && attacker == player && priorityPolicy.yieldsTurn(game.phaseHandler.turn) && CombatUtil.validateAttackers(combat)) {
             log.info("declareAttackers: {} yielded the turn, no attackers", attacker.name)
             return
         }
@@ -235,9 +245,11 @@ class PriorityLoopCoordinator(
                 priorityPlayerId = attacker.id,
                 kind = PendingActionKind.DECLARE_ATTACKERS,
                 combatant = ForgePlayerId(attacker.id),
+                retryAttack = retry,
             )
         when (val action = actionBridge.awaitAction(state)) {
             is PlayerAction.DeclareAttackers -> {
+                submittedAttack = action
                 pendingAttackAlternativeByAttacker = action.attackAlternativeByAttacker
                 val fallbackDefender = resolveAttackDefender(game, attacker, action.defender)
                 for (cardId in action.attackerIds) {

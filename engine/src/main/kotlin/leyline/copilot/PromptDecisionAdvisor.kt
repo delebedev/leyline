@@ -242,6 +242,11 @@ internal class PromptDecisionAdvisor(
         if (prompt.payCostsReq.autoTapActionsReq.autoTapSolutionsCount > 0) {
             return defaulted(SimDecision.AutoTapPayment(0))
         }
+        if (prompt.isAttackManaPayment()) {
+            return defaulted(
+                if (prompt.payCostsReq.manaCostList.none { it.count > 0 }) SimDecision.PassPriority else SimDecision.CancelAction,
+            )
+        }
         if (isPaidInFull(prompt) || isOwnManaPayment(prompt) && forgeAi.manaPaysRestOf(prompt)) {
             return defaulted(SimDecision.PassPriority)
         }
@@ -670,7 +675,8 @@ internal object PromptDecisionValidator {
                     decision.action in prompt.actionsAvailableReq.actionsList ||
                     prompt.isManaPayment() &&
                     decision.action in prompt.payCostsReq.paymentActions.actionsList
-            SimDecision.CancelAction -> prompt.isOptionalPayment() || prompt.hasPayCostsReq() && prompt.payCostsReq.hasEffectCostReq()
+            SimDecision.CancelAction ->
+                prompt.isOptionalPayment() || prompt.isAttackManaPayment() || prompt.hasPayCostsReq() && prompt.payCostsReq.hasEffectCostReq()
             is SimDecision.SelectTargets ->
                 prompt.hasSelectTargetsReq() && TargetSelectionDiff.isValid(prompt.selectTargetsReq, decision.targetGroups)
             is SimDecision.CastingTimeX ->
@@ -816,3 +822,7 @@ internal fun GREToClientMessage.isManaPayment(): Boolean = hasPayCostsReq() && !
 
 /** A mana payment the player may decline while an effect resolves, rather than one for their own spell or ability. */
 internal fun GREToClientMessage.isOptionalPayment(): Boolean = isManaPayment() && allowCancel == AllowCancel.Continue
+
+internal fun GREToClientMessage.isAttackManaPayment(): Boolean =
+    isManaPayment() && allowCancel == AllowCancel.Abort &&
+        payCostsReq.manaCostList.any { it.objectId != 0 && it.objectId in systemSeatIdsList }

@@ -1,0 +1,205 @@
+package leyline.session.combat
+
+import forge.game.phase.PhaseType
+import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.shouldBe
+import leyline.testkit.SessionTest
+import leyline.testkit.battlefield
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.GameStateType
+import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
+
+class AttackManaTaxTest :
+    SessionTest({
+        for ((tax, perAttacker, forests) in
+            listOf(
+                Triple("Ghostly Prison", 2, 4),
+                Triple("Ghostly Prison", 2, 3),
+                Triple("Ghostly Prison", 2, 2),
+                Triple("Archon of Absolution", 1, 3),
+            )
+        ) {
+            session(
+                "$tax quotes both attackers with $forests mana sources, then lets the whole attack pay or return",
+                fullControl = true,
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanbattlefield=Raging Goblin;Grizzly Bears;${List(forests) { "Forest" }.joinToString(";")}
+                    humanlibrary=Forest;Forest;Forest;Forest
+                    aibattlefield=$tax
+                    ailibrary=Plains;Plains;Plains;Plains
+                    """.trimIndent(),
+            ) {
+                passUntil { allMessages.lastOrNull { it.hasDeclareAttackersReq() } != null } shouldBe true
+                val goblin = human.battlefield.iid("Raging Goblin")
+                val bears = human.battlefield.iid("Grizzly Bears")
+                val total = 2 * perAttacker
+                val selected = setOf(goblin, bears)
+                val forestCards = human.getZone(ZoneType.Battlefield).cards.filter { it.name == "Forest" }
+
+                // protocol: DeclareAttackersReq.total-mana-cost, DeclareAttackersReq.cost-once
+                toggleAttackers(listOf(goblin)).last { it.hasDeclareAttackersReq() }
+                    .declareAttackersReq.getManaCost(0).count shouldBe perAttacker
+                val declaration = toggleAttackers(listOf(bears)).last { it.hasDeclareAttackersReq() }.declareAttackersReq
+                declaration.getManaCost(0).count shouldBe total
+                declaration.getManaCost(0).objectId shouldBe ai.battlefield.iid(tax)
+                val submitted = messageSnapshot()
+                submitAttackers()
+                val payment = messagesSince(submitted).single { it.hasPayCostsReq() }
+                assertSoftly {
+                    payment.payCostsReq.getManaCost(0).count shouldBe total
+                    payment.allowCancel shouldBe AllowCancel.Abort
+                    payment.allowUndo shouldBe true
+                    forestCards.count { it.isTapped } shouldBe 0
+                }
+
+                respondToActivateMana(payment.payCostsReq.paymentActions.actionsList.first { it.actionType == ActionType.ActivateMana })
+                forestCards.count { it.isTapped } shouldBe 1
+                val activated = messageSnapshot()
+                cancelAction()
+                // protocol: DeclareAttackersReq.cost-declined
+                val undone = messagesSince(activated).single { it.hasDeclareAttackersReq() }
+                val state = messagesSince(activated).single { it.hasGameStateMessage() && it.gameStateId == undone.gameStateId }
+                assertSoftly {
+                    state.gameStateMessage.type shouldBe GameStateType.Full
+                    state.gameStateMessage.update shouldBe GameStateUpdate.Undo
+                    undone.declareAttackersReq.attackersList.filter { it.hasSelectedDamageRecipient() }
+                        .map { it.attackerInstanceId }.toSet() shouldBe selected
+                    undone.declareAttackersReq.getManaCost(0).count shouldBe total
+                    forestCards.count { it.isTapped } shouldBe 0
+                    human.manaPool.totalMana() shouldBe 0
+                }
+
+                submitAttackers()
+                if (forests >= total) {
+                    repeat(total) {
+                        val window = allMessages.last { it.hasPayCostsReq() }.payCostsReq
+                        respondToActivateMana(window.paymentActions.actionsList.first { it.actionType == ActionType.ActivateMana })
+                    }
+                    game().phaseHandler.combat.attackers.map { bridge.instanceId(it) }.toSet() shouldBe selected
+                    forestCards.count { it.isTapped } shouldBe total
+                } else {
+                    respondToPaymentDone()
+                    forestCards.count { it.isTapped } shouldBe 0
+                    game().phaseHandler.combat.attackers.isEmpty() shouldBe true
+                    allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq.attackersList
+                        .filter { it.hasSelectedDamageRecipient() }.map { it.attackerInstanceId }.toSet() shouldBe selected
+                }
+            }
+        }
+        for (safeSources in listOf(false, true)) {
+            val artifacts = if (safeSources) ";Sol Ring;Worn Powerstone" else ""
+            val result = if (safeSources) "pays through mana artifacts" else "can leave the unpaid declaration"
+            session(
+                "Mana Flare's pre-floated mana expires, and the player $result",
+                fullControl = true,
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanbattlefield=Raging Goblin;Grizzly Bears;Forest;Mountain;Swamp$artifacts
+                    humanlibrary=Forest;Forest;Forest;Forest
+                    aibattlefield=Ghostly Prison;Mana Flare
+                    ailibrary=Plains;Plains;Plains;Plains
+                    """.trimIndent(),
+            ) {
+                activateMana("Forest") shouldBe true
+                human.manaPool.totalMana() shouldBe 2
+                passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+                human.manaPool.totalMana() shouldBe 0
+                val attackers = listOf(human.battlefield.iid("Raging Goblin"), human.battlefield.iid("Grizzly Bears"))
+                declareAttackers(attackers)
+                val payment = allMessages.last { it.hasPayCostsReq() }
+                val sources = if (safeSources) listOf("Sol Ring", "Worn Powerstone").map { human.battlefield.iid(it) } else emptyList()
+                assertSoftly {
+                    payment.payCostsReq.getManaCost(0).count shouldBe 4
+                    payment.payCostsReq.paymentActions.actionsList.map { it.instanceId }.toSet() shouldBe sources.toSet()
+                    payment.allowCancel shouldBe AllowCancel.Abort
+                    if (!safeSources) payment.payCostsReq.hasAutoTapActionsReq() shouldBe false
+                }
+                cancelAction()
+                allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq.attackersList
+                    .count { it.hasSelectedDamageRecipient() } shouldBe 2
+                if (safeSources) {
+                    submitAttackers()
+                    sources.forEach { iid ->
+                        val offer = allMessages.last { it.hasPayCostsReq() }.payCostsReq.paymentActions.actionsList
+                            .single { it.instanceId == iid }
+                        respondToActivateMana(offer)
+                    }
+                    game().phaseHandler.combat.attackers.map { bridge.instanceId(it) }.toSet() shouldBe attackers.toSet()
+                } else {
+                    deselectAttackers(attackers)
+                    val cleared = messageSnapshot()
+                    submitAttackers()
+                    passUntil { game().phaseHandler.phase == PhaseType.MAIN2 } shouldBe true
+                    messagesSince(cleared).none { it.hasPayCostsReq() } shouldBe true
+                    ai.life shouldBe 20
+                }
+                assertSoftly {
+                    human.battlefield.card("Mountain").isTapped shouldBe false
+                    human.battlefield.card("Swamp").isTapped shouldBe false
+                }
+            }
+        }
+        session(
+            "pays with pre-floated mana after declining an attack with an irreversible source",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Raging Goblin;Grizzly Bears;Leyline Tyrant;Forest;Mountain;Plains;Swamp;Forbidden Orchard
+                humanlibrary=Forest;Forest;Forest;Forest
+                aibattlefield=Ghostly Prison
+                ailibrary=Plains;Plains;Plains;Plains
+                """.trimIndent(),
+        ) {
+            activateMana("Mountain") shouldBe true
+            human.manaPool.totalMana() shouldBe 1
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            human.manaPool.totalMana() shouldBe 1
+            val attackers = listOf(human.battlefield.iid("Raging Goblin"), human.battlefield.iid("Grizzly Bears"))
+            declareAttackers(attackers)
+            val payment = allMessages.last { it.hasPayCostsReq() }.payCostsReq
+            val orchard = human.battlefield.iid("Forbidden Orchard")
+            val forest = human.battlefield.iid("Forest")
+            assertSoftly {
+                payment.getManaCost(0).count shouldBe 3
+                payment.paymentActions.actionsList.none { it.instanceId == orchard } shouldBe true
+                payment.autoTapActionsReq.autoTapSolutionsList
+                    .flatMap { it.autoTapActionsList }.none { it.instanceId == orchard } shouldBe true
+            }
+            respondToActivateMana(payment.paymentActions.actionsList.single { it.instanceId == forest })
+            human.manaPool.totalMana() shouldBe 2
+            cancelAction()
+            assertSoftly {
+                human.manaPool.totalMana() shouldBe 1
+                human.battlefield.card("Forest").isTapped shouldBe false
+                human.battlefield.card("Forbidden Orchard").isTapped shouldBe false
+                human.battlefield.card("Mountain").isTapped shouldBe true
+                ai.getZone(ZoneType.Battlefield).cards.any { it.type.hasSubtype("Spirit") } shouldBe false
+            }
+            submitAttackers()
+            for (land in listOf("Forest", "Plains", "Swamp")) {
+                val iid = human.battlefield.iid(land)
+                val offer = allMessages.last { it.hasPayCostsReq() }.payCostsReq.paymentActions.actionsList.single { it.instanceId == iid }
+                respondToActivateMana(offer)
+            }
+            assertSoftly {
+                human.manaPool.totalMana() shouldBe 0
+                game().phaseHandler.combat.attackers.map { bridge.instanceId(it) }.toSet() shouldBe attackers.toSet()
+                human.battlefield.card("Forbidden Orchard").isTapped shouldBe false
+            }
+        }
+    })

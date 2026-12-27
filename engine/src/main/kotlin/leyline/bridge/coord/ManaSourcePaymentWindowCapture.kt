@@ -4,7 +4,9 @@ import forge.ai.ComputerUtilMana
 import forge.card.mana.ManaAtom
 import forge.card.mana.ManaCost
 import forge.card.mana.ManaCostShard
+import forge.game.ability.AbilityKey
 import forge.game.card.Card
+import forge.game.card.CardCollection
 import forge.game.cost.CostPart
 import forge.game.cost.CostPartMana
 import forge.game.cost.CostTap
@@ -13,6 +15,7 @@ import forge.game.mana.Mana
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
+import forge.game.trigger.TriggerType
 import forge.game.zone.ZoneType
 import leyline.bridge.AutomaticPayer
 import leyline.bridge.handoff.ManaSourcePaymentCandidateValue
@@ -68,12 +71,21 @@ internal class ManaSourcePaymentWindowCapture(
         val sourceGrpId =
             source
                 ?.let(owner.bridge::findCard)
-                ?.let { card -> owner.bridge.cardRepository.findGrpIdByName(card.name) }
+                ?.let { card ->
+                    if (kind == ManaSourcePaymentKind.AttackTax) owner.bridge.resolveGrpId(card)
+                    else owner.bridge.cardRepository.findGrpIdByName(card.name)
+                }
                 ?: request.sourceCardName?.let(owner.bridge.cardRepository::findGrpIdByName)
                 ?: 0
         val sourceAbilityGrpId =
             if (kind == ManaSourcePaymentKind.Waterbend && sourceGrpId != 0) {
                 owner.bridge.cardRepository.findKeywordAbilityGrpId(sourceGrpId, KeywordAbilityIds.WATERBEND) ?: 0
+            } else if (kind == ManaSourcePaymentKind.AttackTax && source != null) {
+                val card = owner.bridge.findCard(source)
+                val data = owner.bridge.cardRepository.findByGrpId(sourceGrpId)
+                request.attackTaxAbilityDefinitionId?.let { definition ->
+                    if (card != null && data != null) owner.bridge.abilityRegistryFor(card, data)?.forStaticAbility(definition) else null
+                } ?: 0
             } else {
                 0
             }
@@ -201,7 +213,7 @@ internal class ManaSourcePaymentWindowCapture(
         val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
         val paymentSourceIds = handlesByOption.values.mapTo(selectedIds.toMutableSet()) { ForgeCardId(it.id) }
         // A permanent can make mana for its own optional payment; a spell being cast cannot.
-        val spell = source.takeIf { kind != ManaSourcePaymentKind.OptionalPayment }
+        val spell = source.takeIf { kind != ManaSourcePaymentKind.OptionalPayment && kind != ManaSourcePaymentKind.AttackTax }
         val plan =
             manaPayment?.takeIf { !cost.isNoCost }?.let { (ability, player) -> autoTapSolution(ability, player, costBeforePool) }
         val planned =
@@ -214,6 +226,10 @@ internal class ManaSourcePaymentWindowCapture(
             manaPayment
                 ?.let { (ability, player) ->
                     val abilities = manaAbilities(player, paymentSourceIds + listOfNotNull(spell))
+                    if (kind == ManaSourcePaymentKind.AttackTax) {
+                        val pays = canHelpPay(cost, ability, player)
+                        return@let abilities.filterValues { canReverseAttackMana(it, player) && pays(it) }
+                    }
                     if (kind != ManaSourcePaymentKind.OptionalPayment || cost.isNoCost) return@let abilities
                     // Forge's plan can also tap a land to pay for another source's mana ability.
                     val pays = canHelpPay(cost, ability, player)
@@ -239,10 +255,16 @@ internal class ManaSourcePaymentWindowCapture(
                 maxSelection = maxSelection,
                 costBeforePool = manaCost,
                 manaAbilities = offered.keys.toList(),
-                autoTapSolution = plan,
+                autoTapSolution =
+                    plan?.takeIf {
+                        kind != ManaSourcePaymentKind.AttackTax ||
+                            planned.size == it.autoTapActionsCount &&
+                            planned.all { (iid, grp) -> offered.keys.any { offer -> offer.action.instanceId == iid && offer.action.abilityGrpId == grp } }
+                    },
                 manaPaysRest =
                     displayedCost.isEmpty() ||
                         (
+                            kind != ManaSourcePaymentKind.AttackTax &&
                             payingAbility != null &&
                                 payer != null &&
                                 AutomaticPayer.manaPays(costBeforePool, payingAbility, payer, chosenCards(payer, selectedIds))
@@ -328,6 +350,31 @@ internal class ManaSourcePaymentWindowCapture(
     }
 
     private fun CostPart.isSelfTapOrMana(): Boolean = this is CostTap || this is CostUntap || this is CostPartMana
+
+    /**
+     * Only offer activations the declaration can unwind. A mana ability may be undoable before a
+     * tap or mana trigger runs; ask Forge whether those effects can fire before activating it.
+     * Check every possible produced color, including replacements. The attack window doesn't run
+     * nested mana costs, whose own autopayment might use a source we cannot take back.
+     */
+    fun canReverseAttackMana(ability: SpellAbility, payer: Player): Boolean {
+        val cost = ability.payCosts ?: return false
+        if (!ability.isUndoable || ability.subAbility != null || !cost.totalMana.isZero) return false
+        val parameters = AbilityKey.mapFromCard(ability.hostCard).apply {
+            put(AbilityKey.Activator, payer)
+            put(AbilityKey.Player, payer)
+            put(AbilityKey.AbilityMana, ability)
+            put(AbilityKey.SpellAbility, ability)
+            put(AbilityKey.Produced, "W U B R G C")
+            put(AbilityKey.Cause, ability)
+            put(AbilityKey.Cards, CardCollection(ability.hostCard))
+            put(AbilityKey.Attacker, false)
+            put(AbilityKey.FirstTime, true)
+        }
+        val handler = payer.game.triggerHandler
+        return listOf(TriggerType.Taps, TriggerType.TapAll, TriggerType.TapsForMana, TriggerType.ManaAdded, TriggerType.AbilityCast, TriggerType.AbilityResolves)
+            .none { handler.getActiveTrigger(it, parameters).isNotEmpty() }
+    }
 
     /**
      * Forge's plan for paying [cost] with mana, floating mana first. It may tap a card the player

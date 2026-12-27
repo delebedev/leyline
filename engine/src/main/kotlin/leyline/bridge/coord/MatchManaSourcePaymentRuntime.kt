@@ -345,6 +345,9 @@ internal class MatchManaSourcePaymentRuntime(
         command: Command.Cancel,
     ): ManaSourcePaymentResult {
         val value = pending.value
+        if (value.kind == ManaSourcePaymentKind.AttackTax) {
+            return complete(pending, command, value).copy(cancelled = true)
+        }
         val done =
             value.manaCost.isEmpty() ||
                 (value.candidates.isEmpty() && value.manaAbilities.isEmpty() && value.manaPaysRest)
@@ -361,9 +364,37 @@ internal class MatchManaSourcePaymentRuntime(
         beforeActivation?.invoke()
         val player = checkNotNull(pending.payer) { "Mana abilities are offered only for a paying player" }
         val manaAbility = checkNotNull(pending.manaAbilities[command.ability]) { "Offered mana ability has no Forge ability" }
-        SpellExecutor(player.game, player, owner.bridge.promptBridge(runtimeSeat))
-            .activateMana(command.ability.forgeCardId, selectedColor = command.selectedColor, offeredAbility = manaAbility)
+        activateMana(pending, command.ability, manaAbility, command.selectedColor, player)
         return capture.select(pending.value, pending.handlesByOption, emptyList(), pending.payingAbility, pending.payer)
+    }
+
+    private fun activateMana(
+        pending: Window,
+        offer: ManaSourcePaymentManaAbilityValue,
+        ability: SpellAbility,
+        color: Byte?,
+        player: Player,
+    ): Boolean {
+        if (pending.value.kind == ManaSourcePaymentKind.AttackTax && !capture.canReverseAttackMana(ability, player)) return false
+        val activated = SpellExecutor(player.game, player, owner.bridge.promptBridge(runtimeSeat))
+            .activateMana(offer.forgeCardId, selectedColor = color, offeredAbility = ability)
+        if (activated && pending.value.kind == ManaSourcePaymentKind.AttackTax) {
+            checkNotNull(pending.payingAbility).payingManaAbilities.add(ability)
+        }
+        return activated
+    }
+
+    private fun attackAutoTap(pending: Window, value: ManaSourcePaymentWindowValue) {
+        val player = checkNotNull(pending.payer)
+        val plan = value.autoTapSolution ?: return
+        for (step in plan.autoTapActionsList) {
+            val (offer, ability) =
+                pending.manaAbilities.entries.singleOrNull {
+                    it.key.action.instanceId == step.instanceId && it.key.action.abilityGrpId == step.abilityGrpId
+                } ?: return
+            val response = offer.action.toBuilder().clearManaPaymentOptions().addManaPaymentOptions(step.manaPaymentOption).build()
+            if (!activateMana(pending, offer, ability, selectedManaColor(response), player)) return
+        }
     }
 
     private fun republish(
@@ -421,6 +452,9 @@ internal class MatchManaSourcePaymentRuntime(
         command: Command,
         finalValue: ManaSourcePaymentWindowValue,
     ): ManaSourcePaymentResult {
+        if (finalValue.kind == ManaSourcePaymentKind.AttackTax && command is Command.Complete && finalValue.manaCost.isNotEmpty()) {
+            attackAutoTap(pending, finalValue)
+        }
         synchronized(owner.feedLock) {
             owner.ensureOpen()
             check(window === pending && pending.exchange.inFlight === command)
@@ -513,7 +547,10 @@ internal class MatchManaSourcePaymentRuntime(
                     window = null
                     // An optional payment nobody answered is declined, as the yes-or-no question it replaces was.
                     throw ManaSourcePaymentTimeoutException(
-                        paid(pending.value).copy(declined = pending.value.kind == ManaSourcePaymentKind.OptionalPayment),
+                        paid(pending.value).copy(
+                            declined = pending.value.kind == ManaSourcePaymentKind.OptionalPayment,
+                            cancelled = pending.value.kind == ManaSourcePaymentKind.AttackTax,
+                        ),
                     )
                 }
             }

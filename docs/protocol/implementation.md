@@ -1236,13 +1236,11 @@ An unanswered confirmation declines the cost.
     Enlist or Exert, so the request shows the selected row beside the
     creature's other rows.
   - Owner: `RequestBuilder.buildDeclareAttackersReq`
-- **`diverges`** — [DeclareAttackersReq.total-mana-cost](prompts/DeclareAttackersReq.md#DeclareAttackersReq.total-mana-cost), [DeclareAttackersReq.cost-once](prompts/DeclareAttackersReq.md#DeclareAttackersReq.cost-once), [DeclareAttackersReq.cost-declined](prompts/DeclareAttackersReq.md#DeclareAttackersReq.cost-declined)
-  - Contract: the request shows the total attack cost, one `PayCostsReq` asks
-    for it, and cancelling returns to the declaration.
-  - Leyline: always sends one empty `manaCost` entry, pays a mana tax by
-    itself for each creature, and leaves out of the attack a creature it
-    cannot pay for.
-  - Owner: `RequestBuilder.buildDeclareAttackersReq`, `PlayerController.payCombatCost`
+- **`compat`** — [Attack costs](prompts/DeclareAttackersReq.md#attack-costs) outside the plain mana case
+  - Leyline quotes and pays the whole declaration for generic-mana taxes
+    with one active player. Mixed and shared-turn costs retain Forge's
+    per-attacker payment.
+  - Owner: `RequestBuilder.buildDeclareAttackersReq`, `PlayerController.payAttackCosts`
 - **`compat`** — [Open points](prompts/DeclareAttackersReq.md#open-points), attack alternatives other than Enlist
   - Contract: unknown which `alternativeGrpId` other alternatives use.
   - Leyline: offers Exert as an extra attacker row whose `alternativeGrpId` is
@@ -1528,12 +1526,18 @@ An unanswered confirmation declines the cost.
 
 #### PayCostsReq
 
-- **`absent`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost)
-  - Contract: a mana tax on attacking is asked for as one payment for the
-    whole attack.
-  - Leyline: sends no request and pays the tax by itself; see
-    [DeclareAttackersReq](#declareattackersreq).
-  - Owner: `PlayerController.payCombatCost`
+- **`compat`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost): the shared
+  mana window asks for a plain attack tax after submission, then returns to
+  declaration if the full payment cannot be made or the player aborts.
+  The window offers only mana activations it can take back. If a source may
+  fire a tap or mana trigger, or would open its own mana payment, it is not
+  offered here. Existing mana in the pool remains usable; cancelling does
+  not refund sources activated outside the window. Without an auto-pay
+  offer, a player can still try the mana abilities listed in the request.
+  If none are offered, the player can cancel, change the recipients or
+  attackers, or submit no attack when legal. Mana normally empties before
+  this step (CR 500.4); earlier mana is only useful if it actually remains.
+  - Owner: `PlayerController.payAttackCosts`, `MatchManaSourcePaymentRuntime`
 - **`compat`** — [Mana payment](prompts/PayCostsReq.md#mana-payment) for ordinary mana costs
   - Contract: a mana payment can be a `PayCostsReq` offering mana abilities
     as `Activate_Mana` steps, pool mana and `autoTapActionsReq` solutions,
