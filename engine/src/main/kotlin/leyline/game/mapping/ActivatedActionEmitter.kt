@@ -6,6 +6,7 @@ import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.card.CardUtil
+import forge.game.cost.CostPayment
 import forge.game.cost.CostTap
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
@@ -18,6 +19,7 @@ import leyline.bridge.canActivate
 import leyline.bridge.getNonManaActivatedAbilities
 import leyline.bridge.getPlayableManaAbilities
 import leyline.bridge.perTurnActivationLimit
+import leyline.bridge.reflectsSacrificedMana
 import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.snapshot.ActivatedAbilityOccurrence
@@ -193,11 +195,16 @@ internal object ActivatedActionEmitter {
         val distinct = distinctManaAbilities(card, abilities)
         accounting?.let { suppressCollapsedManaAbilities(abilities, distinct, it) }
         return distinct.mapNotNull { (abilityIndex, sa) ->
+            val reflectsSacrifice = sa.reflectsSacrificedMana()
+            if (reflectsSacrifice && !CostPayment.canPayAdditionalCosts(sa.payCosts, sa, false)) {
+                accounting?.suppress(sa, OfferSuppression.NotPlayableNow)
+                return@mapNotNull null
+            }
             val basicLandAbilityGrpId = basicLandAbilityGrpId(card, sa)
             val identity = AbilityRegistry.resolveActivated(card, sa, cardDataLookup, abilityRegistryLookup, basicLandAbilityGrpId)
             val abilityGrpId = identity.abilityGrpId
             val colors =
-                (if (defersManaChoice(sa)) emptyList() else offeredManaColors(sa))
+                (if (reflectsSacrifice || defersManaChoice(sa)) emptyList() else offeredManaColors(sa))
                     ?: return@mapNotNull null.also { accounting?.unaccounted(sa, "the ability names no colour it can make") }
 
             val actionBuilder =

@@ -168,7 +168,7 @@ class PriorityLoopCoordinator(
                 action.ability,
             )
             is PlayerAction.ActivateMana -> return activateMana(action)
-            is PlayerAction.PlayLand -> return spellExecutor.playLand(action.cardId)
+            is PlayerAction.PlayLand -> return spellExecutor.playLand(action.cardId, action.ability)
             is PlayerAction.DeclareAttackers,
             is PlayerAction.DeclareBlockers,
             -> return null

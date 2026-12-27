@@ -41,10 +41,10 @@ class MdfcActionTest :
             offers.map { it.actionType }.shouldContainExactlyInAnyOrder(ActionType.Cast, ActionType.PlayMdfc)
             actionsFor(actions.inactiveActionsList, iid, ActionType.CastMdfc).shouldBeEmpty()
             val landFace = offers.single { it.actionType == ActionType.PlayMdfc }
-            // protocol: MDFC.play-fields
+            // protocol: MDFC.play-fields, MDFC.request-face
             assertSoftly {
-                landFace.grpId shouldBe 0
-                landFace.facetId shouldBe 0
+                landFace.grpId shouldBe b.cardRepository.findGrpIdByNameAnyFace("Umara Skyfalls")
+                landFace.facetId shouldBe iid
                 landFace.abilityGrpId shouldBe 0
                 landFace.sourceId shouldBe 0
                 landFace.manaCostCount shouldBe 0
@@ -77,7 +77,7 @@ class MdfcActionTest :
             }
         }
 
-        test("MDFC actions are hand-only") {
+        test("MDFC back land in the graveyard is not offered without permission") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
                     repeat(3) { addCard("Island", human, ZoneType.Battlefield) }
