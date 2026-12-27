@@ -150,9 +150,9 @@ activation and the emblem's own abilities.
 | [ClassLevel](annotations/ClassLevel.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `AnnotationBuilder.classLevel`, `ClassLevelKind` | `implemented` |
 | [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
 | [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
-| [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `MechanicAnnotations` | `partial` |
-| [CounterAdded](annotations/Counter.md) | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded` | `partial` |
-| [CounterRemoved](annotations/Counter.md) | `AnnotationBuilder.counterRemoved`, `AnnotationBuilder.playerCounterRemoved`, `CombatAnnotations` (damage source of a loyalty or defense loss) | `partial` |
+| [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `CounterKind` (expiry on zone handoff or token deletion), `MechanicAnnotations`; `AnnotationPipeline` resolves the target's identity at the counter event | `partial` |
+| [CounterAdded](annotations/Counter.md) | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded`; same event-time target identity as the persistent counter row | `partial` |
+| [CounterRemoved](annotations/Counter.md) | `AnnotationBuilder.counterRemoved`, `AnnotationBuilder.playerCounterRemoved`; same event-time target identity as the persistent counter row, or `CombatAnnotations` for loyalty or defense loss caused by damage | `partial` |
 | [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector`. Each hit can name a battlefield identity that arrived earlier in the same frame. Damage to a planeswalker or battle has its row too, and the loyalty or defense counter removal it causes names the same source. | `implemented` |
 | [DamagedThisTurn](annotations/DamagedThisTurn.md) | `AnnotationBuilder.damagedThisTurn`, `CombatAnnotations`, `PersistentAnnotationStore` | `partial` |
 | [DelayedTriggerAffectees](annotations/DelayedTriggerAffectees.md) | `AnnotationBuilder.delayedTriggerAffectees`, `PersistentTemporaryFeedBuilder` | `partial` |
@@ -2061,13 +2061,6 @@ Accepted, not decisions Leyline makes for the player:
 
 #### Counter
 
-- **`diverges`** — [Counter.lifecycle](annotations/Counter.md#Counter.lifecycle), an object leaving
-  - Contract: an object's `Counter` rows are deleted when it leaves the
-    battlefield with counters on it.
-  - Leyline: deletes a `Counter` row only when a counter event brings its
-    count to zero; Forge fires none when the object changes zones, so the
-    row stays on the retired instance ID.
-  - Owner: `PersistentAnnotationStore`
 - **`diverges`** — [Counter.keyword-grant](annotations/Counter.md#Counter.keyword-grant), a further keyword counter
   - Contract: not established for a keyword counter row whose count grows.
   - Leyline: Forge restarts the keyword effect on each added counter, so the

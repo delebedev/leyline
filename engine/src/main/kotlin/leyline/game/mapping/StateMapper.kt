@@ -700,6 +700,14 @@ object StateMapper {
                 phase = snap.phase.phase,
                 activePlayerSeat = snap.phase.activePlayer,
                 battlefieldIids = battlefieldIids,
+                retiredInstanceIds =
+                    buildList {
+                        addAll(transferResult.lifecycle.retiredIds)
+                        // A token can disappear without a zone handoff.
+                        for (event in eventsMutable) {
+                            if (event is GameEvent.TokenDestroyed) add(frameIds.cardIid(event.cardId).value)
+                        }
+                    },
                 controllerOf = controllerOf,
                 stackIids = stackIids,
                 resolvingStackIids = resolvingStackIids,

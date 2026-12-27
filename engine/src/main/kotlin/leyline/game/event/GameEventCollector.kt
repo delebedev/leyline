@@ -1597,6 +1597,7 @@ class GameEventCollector(
         }
         val cardId = ForgeCardId(ev.card().id)
         val affectorAbilityForgeId = resolvingCounterTriggerAbilityIdFor(cardId) ?: 0
+        val owner = bridge.seatOf(ev.card().owner)
         frame.add(
             GameEvent.CountersChanged(
                 cardId = cardId,
@@ -1605,6 +1606,8 @@ class GameEventCollector(
                 newCount = ev.newValue(),
                 affectorAbilityForgeId = affectorAbilityForgeId,
                 affectorCardId = cardId.takeIf { affectorAbilityForgeId != 0 },
+                precedingZoneMoves = zoneMoves.size,
+                zoneId = ev.card().zone?.let { zone -> owner?.let { zoneTypeToProtocolId(zone, it) } },
             ),
         )
         log.debug("event: CountersChanged card={} {} {}→{}", ev.card().name, ev.type(), ev.oldValue(), ev.newValue())
