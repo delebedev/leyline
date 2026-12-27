@@ -2566,7 +2566,9 @@ is an open point.
 Leyline keeps the random order of a multi-card [residue](mechanics/Discover.md#Discover.residue)
 private (CR 401.2, CR 701.57a). This is a local projection choice. `ZoneMoveLedger`
 identifies the random return by Forge ability and destination. `ZoneTransferDetector`
-retires the exile IDs in sorted order. `TransferAnnotations` emits each `Put`
+retires the exile IDs in sorted order. When the cards leave and return within
+one frame with no published exile IDs, it retires their pre-return library IDs
+instead. `TransferAnnotations` emits each `Put`
 without pairing a source with a library position, and `LinkedFaceCompanionProjector`
 requires a visible library parent. The rest of the library keeps its IDs.
 A singleton return keeps the ordinary identity handoff.

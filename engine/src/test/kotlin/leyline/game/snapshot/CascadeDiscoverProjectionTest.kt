@@ -22,6 +22,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
+import wotc.mtgo.gre.external.messaging.Messages.Visibility
 
 private val PUZZLE =
     """
@@ -108,6 +109,106 @@ private val ETALI_PUZZLE =
 @FixturePinned
 class CascadeDiscoverProjectionTest :
     SessionTest({
+
+        fun noHitDoesNotTrackKnownTop(
+            spell: String,
+            seed: Long,
+        ) {
+            session(
+                "$spell hides the randomized positions when there is no hit",
+                seed = seed,
+                forgeCatalog = true,
+                fullControl = true,
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanhand=$spell
+                    humanbattlefield=Glarb, Calamity's Augur;Mountain;Mountain;Mountain;Forest
+                    humanlibrary=Island;Forest;Swamp
+                    ailibrary=Plains;Plains;Plains
+                    """.trimIndent(),
+            ) {
+                val other = SeatId(2)
+                bridge.cutCoordinator.registerViewer(other)
+                castSpellByName(spell) shouldBe true
+                val before =
+                    listOf(
+                        allMessages.gameStateMessages(),
+                        bridge.cutCoordinator
+                            .drain(other)
+                            .flatten()
+                            .gameStateMessages(),
+                    )
+                val cut = messageSnapshot()
+                val sourceGrpId = bridge.cardRepository.findGrpIdByName(spell)
+                passUntil(maxPasses = 8) {
+                    val triggerIds =
+                        allMessages
+                            .gameStateMessages()
+                            .flatMap { state ->
+                                state.gameObjectsList
+                                    .filter { it.type == GameObjectType.Ability && it.objectSourceGrpId == sourceGrpId }
+                                    .map { it.instanceId }
+                            }.toSet()
+                    messagesSince(cut).gameStateMessages().any { state ->
+                        state.annotationsList.any { AnnotationType.ResolutionComplete in it.typeList && it.affectorId in triggerIds }
+                    }
+                } shouldBe true
+                val after =
+                    listOf(
+                        messagesSince(cut).gameStateMessages(),
+                        bridge.cutCoordinator
+                            .drain(other)
+                            .flatten()
+                            .gameStateMessages(),
+                    )
+                val settledCards = human.getZone(forge.game.zone.ZoneType.Library).cards.map { it.name }
+                assertSoftly {
+                    settledCards.sorted() shouldBe listOf("Forest", "Island", "Swamp")
+                    settledCards.first() shouldNotBe "Island"
+                    messagesSince(
+                        cut,
+                    ).none { it.hasActionsAvailableReq() && it.prompt.promptId == PromptIds.FREE_CAST_FROM_REVEAL } shouldBe
+                        true
+                    for ((index, frames) in before.zip(after).withIndex()) {
+                        val (shown, returned) = frames
+                        val old = shown.flatMap { it.zonesList }.last { it.zoneId == ZoneIds.P1_LIBRARY }.objectInstanceIdsList
+                        val finalZones = (shown + returned).flatMap { it.zonesList }
+                        val settled = finalZones.last { it.zoneId == ZoneIds.P1_LIBRARY }.objectInstanceIdsList
+                        val oldTopFace = shown.flatMap { it.gameObjectsList }.lastOrNull { it.instanceId == old.first() && it.grpId != 0 }
+                        val objects = returned.flatMap { it.gameObjectsList }
+                        val topFace = objects.lastOrNull { it.instanceId == settled.first() && it.grpId != 0 }
+                        val hidden = settled.drop(1).toSet()
+                        val rows = returned.flatMap { it.annotationsList }
+                        val puts =
+                            rows.filter {
+                                AnnotationType.ZoneTransfer_af5a in it.typeList &&
+                                    it.detailInt("zone_src") == ZoneIds.EXILE &&
+                                    it.detailInt("zone_dest") == ZoneIds.P1_LIBRARY
+                            }
+                        // protocol: IdentityAndZones.own-library-look, ZoneTransfer.library-put
+                        oldTopFace?.grpId shouldBe if (index == 0) bridge.cardRepository.findGrpIdByName("Island") else null
+                        oldTopFace?.visibility shouldBe if (index == 0) Visibility.Private else null
+                        settled.size shouldBe old.size
+                        settled.intersect(old.toSet()) shouldBe emptySet()
+                        topFace?.grpId shouldBe if (index == 0) bridge.cardRepository.findGrpIdByName(settledCards.first()) else null
+                        finalZones.last { it.zoneId == ZoneIds.P2_LIBRARY }.objectInstanceIdsList shouldBe
+                            shown.flatMap { it.zonesList }.last { it.zoneId == ZoneIds.P2_LIBRARY }.objectInstanceIdsList
+                        puts.map { it.affectedIdsList.single() } shouldBe settled
+                        puts.all { it.detailString("category") == "Put" } shouldBe true
+                        rows.none {
+                            AnnotationType.ObjectIdChanged in it.typeList && it.detailInt("new_id") in settled
+                        } shouldBe true
+                        objects.none { it.instanceId in hidden || it.parentId in hidden } shouldBe true
+                    }
+                }
+            }
+        }
+
+        noHitDoesNotTrackKnownTop("Geological Appraiser", seed = 42)
 
         session(
             "Etali free cast after a cascade spell casts the picked spell",
