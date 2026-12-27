@@ -229,7 +229,11 @@ class PriorityLoopCoordinator(
         val retry = submittedAttack.takeIf { restoreAttack }
         restoreAttack = false
         submittedAttack = null
-        if (retry == null && attacker == player && priorityPolicy.yieldsTurn(game.phaseHandler.turn) && CombatUtil.validateAttackers(combat)) {
+        if (retry == null &&
+            attacker == player &&
+            priorityPolicy.yieldsTurn(game.phaseHandler.turn) &&
+            CombatUtil.validateAttackers(combat)
+        ) {
             log.info("declareAttackers: {} yielded the turn, no attackers", attacker.name)
             return
         }

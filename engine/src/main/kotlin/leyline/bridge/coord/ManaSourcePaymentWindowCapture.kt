@@ -74,8 +74,11 @@ internal class ManaSourcePaymentWindowCapture(
             source
                 ?.let(owner.bridge::findCard)
                 ?.let { card ->
-                    if (kind == ManaSourcePaymentKind.AttackTax) owner.bridge.resolveGrpId(card)
-                    else owner.bridge.cardRepository.findGrpIdByName(card.name)
+                    if (kind == ManaSourcePaymentKind.AttackTax) {
+                        owner.bridge.resolveGrpId(card)
+                    } else {
+                        owner.bridge.cardRepository.findGrpIdByName(card.name)
+                    }
                 }
                 ?: request.sourceCardName?.let(owner.bridge.cardRepository::findGrpIdByName)
                 ?: 0
@@ -261,13 +264,18 @@ internal class ManaSourcePaymentWindowCapture(
                     plan?.takeIf {
                         kind != ManaSourcePaymentKind.AttackTax ||
                             planned.size == it.autoTapActionsCount &&
-                            planned.all { (iid, grp) -> offered.keys.any { offer -> offer.action.instanceId == iid && offer.action.abilityGrpId == grp } }
+                            planned.all { (iid, grp) ->
+                                offered.keys.any { offer ->
+                                    offer.action.instanceId == iid &&
+                                        offer.action.abilityGrpId == grp
+                                }
+                            }
                     },
                 manaPaysRest =
                     displayedCost.isEmpty() ||
                         (
                             kind != ManaSourcePaymentKind.AttackTax &&
-                            payingAbility != null &&
+                                payingAbility != null &&
                                 payer != null &&
                                 AutomaticPayer.manaPays(costBeforePool, payingAbility, payer, chosenCards(payer, selectedIds))
                         ),
@@ -359,33 +367,44 @@ internal class ManaSourcePaymentWindowCapture(
      * Check every possible produced color, including replacements. The attack window doesn't run
      * nested mana costs, whose own autopayment might use a source we cannot take back.
      */
-    fun canReverseAttackMana(ability: SpellAbility, payer: Player): Boolean {
+    fun canReverseAttackMana(
+        ability: SpellAbility,
+        payer: Player,
+    ): Boolean {
         val cost = ability.payCosts ?: return false
         if (!ability.isUndoable || ability.subAbility != null || !cost.totalMana.isZero) return false
         // Forge's mana prediction can mark dynamic production non-undoable. Probe a copy.
-        val reversible = ActionManaCosts.affordabilityProbe(
-            probe = {
-                val copy = ability.copy(payer)
-                GameActionUtil.generatedTotalMana(copy)
-                copy.isUndoable
-            },
-            fallback = { false },
-        )
+        val reversible =
+            ActionManaCosts.affordabilityProbe(
+                probe = {
+                    val copy = ability.copy(payer)
+                    GameActionUtil.generatedTotalMana(copy)
+                    copy.isUndoable
+                },
+                fallback = { false },
+            )
         if (!reversible) return false
-        val parameters = AbilityKey.mapFromCard(ability.hostCard).apply {
-            put(AbilityKey.Activator, payer)
-            put(AbilityKey.Player, payer)
-            put(AbilityKey.AbilityMana, ability)
-            put(AbilityKey.SpellAbility, ability)
-            put(AbilityKey.Produced, "W U B R G C")
-            put(AbilityKey.Cause, ability)
-            put(AbilityKey.Cards, CardCollection(ability.hostCard))
-            put(AbilityKey.Attacker, false)
-            put(AbilityKey.FirstTime, true)
-        }
+        val parameters =
+            AbilityKey.mapFromCard(ability.hostCard).apply {
+                put(AbilityKey.Activator, payer)
+                put(AbilityKey.Player, payer)
+                put(AbilityKey.AbilityMana, ability)
+                put(AbilityKey.SpellAbility, ability)
+                put(AbilityKey.Produced, "W U B R G C")
+                put(AbilityKey.Cause, ability)
+                put(AbilityKey.Cards, CardCollection(ability.hostCard))
+                put(AbilityKey.Attacker, false)
+                put(AbilityKey.FirstTime, true)
+            }
         val handler = payer.game.triggerHandler
-        return listOf(TriggerType.Taps, TriggerType.TapAll, TriggerType.TapsForMana, TriggerType.ManaAdded, TriggerType.AbilityCast, TriggerType.AbilityResolves)
-            .none { handler.getActiveTrigger(it, parameters).isNotEmpty() }
+        return listOf(
+            TriggerType.Taps,
+            TriggerType.TapAll,
+            TriggerType.TapsForMana,
+            TriggerType.ManaAdded,
+            TriggerType.AbilityCast,
+            TriggerType.AbilityResolves,
+        ).none { handler.getActiveTrigger(it, parameters).isNotEmpty() }
     }
 
     /**

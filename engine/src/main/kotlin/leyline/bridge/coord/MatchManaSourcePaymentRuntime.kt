@@ -376,15 +376,19 @@ internal class MatchManaSourcePaymentRuntime(
         player: Player,
     ): Boolean {
         if (pending.value.kind == ManaSourcePaymentKind.AttackTax && !capture.canReverseAttackMana(ability, player)) return false
-        val activated = SpellExecutor(player.game, player, owner.bridge.promptBridge(runtimeSeat))
-            .activateMana(offer.forgeCardId, selectedColor = color, offeredAbility = ability)
+        val activated =
+            SpellExecutor(player.game, player, owner.bridge.promptBridge(runtimeSeat))
+                .activateMana(offer.forgeCardId, selectedColor = color, offeredAbility = ability)
         if (activated && pending.value.kind == ManaSourcePaymentKind.AttackTax) {
             checkNotNull(pending.payingAbility).payingManaAbilities.add(ability)
         }
         return activated
     }
 
-    private fun attackAutoTap(pending: Window, value: ManaSourcePaymentWindowValue) {
+    private fun attackAutoTap(
+        pending: Window,
+        value: ManaSourcePaymentWindowValue,
+    ) {
         val player = checkNotNull(pending.payer)
         val plan = value.autoTapSolution ?: return
         for (step in plan.autoTapActionsList) {
@@ -392,7 +396,12 @@ internal class MatchManaSourcePaymentRuntime(
                 pending.manaAbilities.entries.singleOrNull {
                     it.key.action.instanceId == step.instanceId && it.key.action.abilityGrpId == step.abilityGrpId
                 } ?: return
-            val response = offer.action.toBuilder().clearManaPaymentOptions().addManaPaymentOptions(step.manaPaymentOption).build()
+            val response =
+                offer.action
+                    .toBuilder()
+                    .clearManaPaymentOptions()
+                    .addManaPaymentOptions(step.manaPaymentOption)
+                    .build()
             if (!activateMana(pending, offer, ability, selectedManaColor(response), player)) return
         }
     }

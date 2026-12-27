@@ -80,9 +80,13 @@ internal class ManaSourcePaymentMaterializer(
     ): PayCostsReq {
         val attackTax = window.kind == ManaSourcePaymentKind.AttackTax
         val sourceInstanceId =
-            if (attackTax) seatId else window.stackAbilityForgeId?.let { projection.requireInstanceId(StackAbilityKey.FromAbility(it)) }
-                ?: window.sourceForgeCardId?.let { projection.requireInstanceId(it) }
-                ?: 0
+            if (attackTax) {
+                seatId
+            } else {
+                window.stackAbilityForgeId?.let { projection.requireInstanceId(StackAbilityKey.FromAbility(it)) }
+                    ?: window.sourceForgeCardId?.let { projection.requireInstanceId(it) }
+                    ?: 0
+            }
         val manaCost = window.manaCost.ifEmpty { if (attackTax) listOf(emptyList<ManaColor>() to 0) else emptyList() }
         val actions = paymentActions(window, projection)
         return PayCostsReq

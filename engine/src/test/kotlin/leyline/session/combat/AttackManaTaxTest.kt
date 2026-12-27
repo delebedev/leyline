@@ -16,13 +16,14 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 
 class AttackManaTaxTest :
     SessionTest({
-        for ((tax, perAttacker, forests) in
-            listOf(
-                Triple("Ghostly Prison", 2, 4),
-                Triple("Ghostly Prison", 2, 3),
-                Triple("Ghostly Prison", 2, 2),
-                Triple("Archon of Absolution", 1, 3),
-            )
+        for (
+        (tax, perAttacker, forests) in
+        listOf(
+            Triple("Ghostly Prison", 2, 4),
+            Triple("Ghostly Prison", 2, 3),
+            Triple("Ghostly Prison", 2, 2),
+            Triple("Archon of Absolution", 1, 3),
+        )
         ) {
             session(
                 "$tax quotes both attackers with $forests mana sources, then lets the whole attack pay or return",
@@ -47,8 +48,11 @@ class AttackManaTaxTest :
                 val forestCards = human.getZone(ZoneType.Battlefield).cards.filter { it.name == "Forest" }
 
                 // protocol: DeclareAttackersReq.total-mana-cost, DeclareAttackersReq.cost-once
-                toggleAttackers(listOf(goblin)).last { it.hasDeclareAttackersReq() }
-                    .declareAttackersReq.getManaCost(0).count shouldBe perAttacker
+                toggleAttackers(listOf(goblin))
+                    .last { it.hasDeclareAttackersReq() }
+                    .declareAttackersReq
+                    .getManaCost(0)
+                    .count shouldBe perAttacker
                 val declaration = toggleAttackers(listOf(bears)).last { it.hasDeclareAttackersReq() }.declareAttackersReq
                 declaration.getManaCost(0).count shouldBe total
                 declaration.getManaCost(0).objectId shouldBe ai.battlefield.iid(tax)
@@ -62,7 +66,10 @@ class AttackManaTaxTest :
                     forestCards.count { it.isTapped } shouldBe 0
                 }
 
-                respondToActivateMana(payment.payCostsReq.paymentActions.actionsList.first { it.actionType == ActionType.ActivateMana })
+                respondToActivateMana(
+                    payment.payCostsReq.paymentActions.actionsList
+                        .first { it.actionType == ActionType.ActivateMana },
+                )
                 forestCards.count { it.isTapped } shouldBe 1
                 human.hasTappedLandForManaThisTurn() shouldBe true
                 val activated = messageSnapshot()
@@ -73,8 +80,10 @@ class AttackManaTaxTest :
                 assertSoftly {
                     state.gameStateMessage.type shouldBe GameStateType.Full
                     state.gameStateMessage.update shouldBe GameStateUpdate.Undo
-                    undone.declareAttackersReq.attackersList.filter { it.hasSelectedDamageRecipient() }
-                        .map { it.attackerInstanceId }.toSet() shouldBe selected
+                    undone.declareAttackersReq.attackersList
+                        .filter { it.hasSelectedDamageRecipient() }
+                        .map { it.attackerInstanceId }
+                        .toSet() shouldBe selected
                     undone.declareAttackersReq.getManaCost(0).count shouldBe total
                     forestCards.count { it.isTapped } shouldBe 0
                     human.manaPool.totalMana() shouldBe 0
@@ -83,13 +92,20 @@ class AttackManaTaxTest :
 
                 val retry = messageSnapshot()
                 submitAttackers()
-                messagesSince(retry).single { it.hasPayCostsReq() }.payCostsReq.getManaCost(0).count shouldBe total
+                messagesSince(retry)
+                    .single { it.hasPayCostsReq() }
+                    .payCostsReq
+                    .getManaCost(0)
+                    .count shouldBe total
                 if (forests >= total) {
                     repeat(total) {
                         val window = allMessages.last { it.hasPayCostsReq() }.payCostsReq
                         respondToActivateMana(window.paymentActions.actionsList.first { it.actionType == ActionType.ActivateMana })
                     }
-                    game().phaseHandler.combat.attackers.map { bridge.instanceId(it) }.toSet() shouldBe selected
+                    game()
+                        .phaseHandler.combat.attackers
+                        .map { bridge.instanceId(it) }
+                        .toSet() shouldBe selected
                     forestCards.count { it.isTapped } shouldBe total
                     human.hasTappedLandForManaThisTurn() shouldBe true
                 } else {
@@ -99,9 +115,15 @@ class AttackManaTaxTest :
                     proposal.reason?.contains("No attack payment plan was offered") shouldBe true
                     respondToPaymentDone()
                     forestCards.count { it.isTapped } shouldBe 0
-                    game().phaseHandler.combat.attackers.isEmpty() shouldBe true
-                    allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq.attackersList
-                        .filter { it.hasSelectedDamageRecipient() }.map { it.attackerInstanceId }.toSet() shouldBe selected
+                    game()
+                        .phaseHandler.combat.attackers
+                        .isEmpty() shouldBe true
+                    allMessages
+                        .last { it.hasDeclareAttackersReq() }
+                        .declareAttackersReq.attackersList
+                        .filter { it.hasSelectedDamageRecipient() }
+                        .map { it.attackerInstanceId }
+                        .toSet() shouldBe selected
                 }
             }
         }
@@ -126,7 +148,8 @@ class AttackManaTaxTest :
             normal.getManaCost(0).count shouldBe 2
             val enlist =
                 toggleAttackers(listOf(attacker), mapOf(attacker to KeywordAbilityIds.ENLIST))
-                    .last { it.hasDeclareAttackersReq() }.declareAttackersReq
+                    .last { it.hasDeclareAttackersReq() }
+                    .declareAttackersReq
             enlist.attackersList.single { it.hasSelectedDamageRecipient() }.alternativeGrpId shouldBe KeywordAbilityIds.ENLIST
             enlist.getManaCost(0).count shouldBe 0
         }
@@ -158,23 +181,37 @@ class AttackManaTaxTest :
                 val sources = if (safeSources) listOf("Sol Ring", "Worn Powerstone").map { human.battlefield.iid(it) } else emptyList()
                 assertSoftly {
                     payment.payCostsReq.getManaCost(0).count shouldBe 4
-                    payment.payCostsReq.paymentActions.actionsList.map { it.instanceId }.toSet() shouldBe sources.toSet()
+                    payment.payCostsReq.paymentActions.actionsList
+                        .map { it.instanceId }
+                        .toSet() shouldBe sources.toSet()
                     payment.allowCancel shouldBe AllowCancel.Abort
                     if (!safeSources) payment.payCostsReq.hasAutoTapActionsReq() shouldBe false
                 }
                 cancelAction()
-                allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq.attackersList
+                allMessages
+                    .last { it.hasDeclareAttackersReq() }
+                    .declareAttackersReq.attackersList
                     .count { it.hasSelectedDamageRecipient() } shouldBe 2
                 if (safeSources) {
                     val retry = messageSnapshot()
                     submitAttackers()
-                    messagesSince(retry).single { it.hasPayCostsReq() }.payCostsReq.getManaCost(0).count shouldBe 4
+                    messagesSince(retry)
+                        .single { it.hasPayCostsReq() }
+                        .payCostsReq
+                        .getManaCost(0)
+                        .count shouldBe 4
                     sources.forEach { iid ->
-                        val offer = allMessages.last { it.hasPayCostsReq() }.payCostsReq.paymentActions.actionsList
-                            .single { it.instanceId == iid }
+                        val offer =
+                            allMessages
+                                .last { it.hasPayCostsReq() }
+                                .payCostsReq.paymentActions.actionsList
+                                .single { it.instanceId == iid }
                         respondToActivateMana(offer)
                     }
-                    game().phaseHandler.combat.attackers.map { bridge.instanceId(it) }.toSet() shouldBe attackers.toSet()
+                    game()
+                        .phaseHandler.combat.attackers
+                        .map { bridge.instanceId(it) }
+                        .toSet() shouldBe attackers.toSet()
                 } else {
                     val deselected = deselectAttackers(attackers).last { it.hasDeclareAttackersReq() }.declareAttackersReq
                     deselected.attackersList.none { it.hasSelectedDamageRecipient() } shouldBe true
@@ -221,7 +258,8 @@ class AttackManaTaxTest :
                 payment.paymentActions.actionsList.none { it.instanceId == orchard } shouldBe true
                 payment.paymentActions.actionsList.none { it.instanceId == kami } shouldBe true
                 payment.autoTapActionsReq.autoTapSolutionsList
-                    .flatMap { it.autoTapActionsList }.none { it.instanceId == orchard } shouldBe true
+                    .flatMap { it.autoTapActionsList }
+                    .none { it.instanceId == orchard } shouldBe true
             }
             respondToActivateMana(payment.paymentActions.actionsList.single { it.instanceId == forest })
             human.manaPool.totalMana() shouldBe 2
@@ -236,15 +274,26 @@ class AttackManaTaxTest :
             }
             val retry = messageSnapshot()
             submitAttackers()
-            messagesSince(retry).single { it.hasPayCostsReq() }.payCostsReq.getManaCost(0).count shouldBe 3
+            messagesSince(retry)
+                .single { it.hasPayCostsReq() }
+                .payCostsReq
+                .getManaCost(0)
+                .count shouldBe 3
             for (land in listOf("Forest", "Plains", "Swamp")) {
                 val iid = human.battlefield.iid(land)
-                val offer = allMessages.last { it.hasPayCostsReq() }.payCostsReq.paymentActions.actionsList.single { it.instanceId == iid }
+                val offer =
+                    allMessages
+                        .last { it.hasPayCostsReq() }
+                        .payCostsReq.paymentActions.actionsList
+                        .single { it.instanceId == iid }
                 respondToActivateMana(offer)
             }
             assertSoftly {
                 human.manaPool.totalMana() shouldBe 0
-                game().phaseHandler.combat.attackers.map { bridge.instanceId(it) }.toSet() shouldBe attackers.toSet()
+                game()
+                    .phaseHandler.combat.attackers
+                    .map { bridge.instanceId(it) }
+                    .toSet() shouldBe attackers.toSet()
                 human.battlefield.card("Forbidden Orchard").isTapped shouldBe false
             }
         }

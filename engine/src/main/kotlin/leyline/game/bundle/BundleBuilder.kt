@@ -583,10 +583,17 @@ class BundleBuilder(
         return Triple(projected.first, projectionNext, projected.second)
     }
 
-    private fun restoredAttackState(gsm: GameStateMessage, req: DeclareAttackersReq): GameStateMessage {
-        val targets = req.attackersList.filter { it.hasSelectedDamageRecipient() }
-            .associate { it.attackerInstanceId to it.selectedDamageRecipient }
-        return gsm.toBuilder().clearGameObjects()
+    private fun restoredAttackState(
+        gsm: GameStateMessage,
+        req: DeclareAttackersReq,
+    ): GameStateMessage {
+        val targets =
+            req.attackersList
+                .filter { it.hasSelectedDamageRecipient() }
+                .associate { it.attackerInstanceId to it.selectedDamageRecipient }
+        return gsm
+            .toBuilder()
+            .clearGameObjects()
             .addAllGameObjects(gsm.gameObjectsList.map { it.withProvisionalCombatState(null, targets[it.instanceId]) })
             .build()
     }
@@ -1680,7 +1687,13 @@ class BundleBuilder(
                 StateProjectionCompiler.ViewerInput(
                     observation.frame.forViewer(
                         viewingSeatId = viewer.seatId.value,
-                        previousSnapshot = if (fullState) null else observation.priorProjection.viewerCursors[viewer.seatId]?.previousSnapshot,
+                        previousSnapshot =
+                            if (fullState) {
+                                null
+                            } else {
+                                observation.priorProjection.viewerCursors[viewer.seatId]
+                                    ?.previousSnapshot
+                            },
                         updateType = updateType(observation.frame.snapshot, observation.frame.events),
                         revealForSeat = viewer.seatId.value.takeIf { revealPlayerCards && viewer.role.seesSeatPrivateCards },
                     ),

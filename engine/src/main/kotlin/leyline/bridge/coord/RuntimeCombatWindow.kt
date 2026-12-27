@@ -260,23 +260,26 @@ internal class RuntimeCombatWindow(
                     ?.opponents
                     ?.singleOrNull()
                     ?.let { ForgePlayerId(it.id) }
-            val window = RuntimeCombatWindow(
-                attackerByInstanceId = attackerIds.associateWith(cardByInstanceId::getValue),
-                legalAlternativesByAttacker = legalAlternatives,
-                blockerByInstanceId = blockerIds.associateWith(cardByInstanceId::getValue),
-                targetCardByInstanceId = targetIds.associateWith(cardByInstanceId::getValue),
-                playerBySeatId = players,
-                defaultDefender = onlyOpponent ?: onlyOffered,
-                maxAttackersByBlocker =
-                    blockersReq
-                        ?.blockersList
-                        .orEmpty()
-                        .associate { it.blockerInstanceId to it.maxAttackers.coerceAtLeast(1) },
-            )
+            val window =
+                RuntimeCombatWindow(
+                    attackerByInstanceId = attackerIds.associateWith(cardByInstanceId::getValue),
+                    legalAlternativesByAttacker = legalAlternatives,
+                    blockerByInstanceId = blockerIds.associateWith(cardByInstanceId::getValue),
+                    targetCardByInstanceId = targetIds.associateWith(cardByInstanceId::getValue),
+                    playerBySeatId = players,
+                    defaultDefender = onlyOpponent ?: onlyOffered,
+                    maxAttackersByBlocker =
+                        blockersReq
+                            ?.blockersList
+                            .orEmpty()
+                            .associate { it.blockerInstanceId to it.maxAttackers.coerceAtLeast(1) },
+                )
             // An Undo reopens a declaration with its draft already selected. Submit has no
             // payload, so the runtime must start from the same rows it published to the client.
             window.replaceAttackers(
-                attackersReq?.attackersList.orEmpty()
+                attackersReq
+                    ?.attackersList
+                    .orEmpty()
                     .filter { it.hasSelectedDamageRecipient() }
                     .associate { it.attackerInstanceId to RuntimeAttackerSelection(it.alternativeGrpId, it.selectedDamageRecipient) },
             )

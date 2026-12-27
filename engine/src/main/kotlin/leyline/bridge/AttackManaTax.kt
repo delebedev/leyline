@@ -16,8 +16,11 @@ internal object AttackManaTax {
     fun total(costs: Collection<Cost>): Cost? {
         if (costs.isEmpty() ||
             costs.any { it.costParts.singleOrNull()?.javaClass != CostPartMana::class.java || !it.totalMana.isPureGeneric }
-        ) return null
-        return costs.fold(Cost(ManaCost.ZERO, true)) { sum, cost -> sum.add(cost) }
+        ) {
+            return null
+        }
+        return costs
+            .fold(Cost(ManaCost.ZERO, true)) { sum, cost -> sum.add(cost) }
             .takeUnless { it.totalMana.isZero }
     }
 
@@ -39,7 +42,10 @@ internal object AttackManaTax {
         }
     }
 
-    fun groupId(ability: StaticAbility, bridge: GameBridge): Int {
+    fun groupId(
+        ability: StaticAbility,
+        bridge: GameBridge,
+    ): Int {
         val card = ability.hostCard
         val data = bridge.cardRepository.findByGrpId(bridge.resolveGrpId(card)) ?: return 0
         return bridge.abilityRegistryFor(card, data)?.forStaticAbility(ability.definitionId) ?: 0

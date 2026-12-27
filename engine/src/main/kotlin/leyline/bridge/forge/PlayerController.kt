@@ -1769,15 +1769,18 @@ class PlayerController(
         val declaration = combat.attackers.associateWith { combat.getDefenderByAttacker(it) }
         val source = AttackManaTax.quote(attacker, declaration, emptyList()).keys.singleOrNull()
         val card = costs.keys.first()
-        val ability = SpellAbility.EmptySa(card, attacker).apply {
-            setCardState(card.currentState)
-            payCosts = total
-            setSVar("X", "0")
-        }
+        val ability =
+            SpellAbility.EmptySa(card, attacker).apply {
+                setCardState(card.currentState)
+                payCosts = total
+                setSVar("X", "0")
+            }
         if (costPaymentCoordinator.withAttackManaPayment(ability, source) {
                 payCombatCost(card, total, ability, "Pay attack cost")
             }
-        ) return AttackCostResult.PAID
+        ) {
+            return AttackCostResult.PAID
+        }
         loop.retryAttackDeclaration()
         return AttackCostResult.DECLINED
     }

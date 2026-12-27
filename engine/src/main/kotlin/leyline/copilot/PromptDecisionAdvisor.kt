@@ -675,7 +675,10 @@ internal object PromptDecisionValidator {
                     prompt.isManaPayment() &&
                     decision.action in prompt.payCostsReq.paymentActions.actionsList
             SimDecision.CancelAction ->
-                prompt.isOptionalPayment() || prompt.isAttackManaPayment() || prompt.hasPayCostsReq() && prompt.payCostsReq.hasEffectCostReq()
+                prompt.isOptionalPayment() ||
+                    prompt.isAttackManaPayment() ||
+                    prompt.hasPayCostsReq() &&
+                    prompt.payCostsReq.hasEffectCostReq()
             is SimDecision.SelectTargets ->
                 prompt.hasSelectTargetsReq() && TargetSelectionDiff.isValid(prompt.selectTargetsReq, decision.targetGroups)
             is SimDecision.CastingTimeX ->
@@ -823,5 +826,6 @@ internal fun GREToClientMessage.isManaPayment(): Boolean = hasPayCostsReq() && !
 internal fun GREToClientMessage.isOptionalPayment(): Boolean = isManaPayment() && allowCancel == AllowCancel.Continue
 
 internal fun GREToClientMessage.isAttackManaPayment(): Boolean =
-    isManaPayment() && allowCancel == AllowCancel.Abort &&
+    isManaPayment() &&
+        allowCancel == AllowCancel.Abort &&
         payCostsReq.manaCostList.any { it.objectId != 0 && it.objectId in systemSeatIdsList }

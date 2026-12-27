@@ -185,13 +185,15 @@ object RequestBuilder {
             bridge,
             committedAttackerIds = selected.values.toSet(),
             committedAttackAlternatives = selected.entries.associate { (id, iid) -> iid to (retry.attackAlternativeByAttacker[id] ?: 0) },
-            committedDamageRecipients = selected.mapNotNull { (id, iid) ->
-                when (val target = resolveAttackDefender(attacker.game, attacker, retry.defenderByAttacker[id] ?: retry.defender)) {
-                    is Player -> bridge.seatOf(target)?.let { iid to playerDamageRecipient(it) }
-                    is Card -> iid to planeswalkerDamageRecipient(target, bridge)
-                    else -> null
-                }
-            }.toMap(),
+            committedDamageRecipients =
+                selected
+                    .mapNotNull { (id, iid) ->
+                        when (val target = resolveAttackDefender(attacker.game, attacker, retry.defenderByAttacker[id] ?: retry.defender)) {
+                            is Player -> bridge.seatOf(target)?.let { iid to playerDamageRecipient(it) }
+                            is Card -> iid to planeswalkerDamageRecipient(target, bridge)
+                            else -> null
+                        }
+                    }.toMap(),
         )
     }
 
@@ -295,7 +297,8 @@ object RequestBuilder {
         } else {
             taxes.forEach { (ability, cost) ->
                 builder.addManaCost(
-                    ManaRequirement.newBuilder()
+                    ManaRequirement
+                        .newBuilder()
                         .addColor(ManaColor.Generic)
                         .setCount(cost.totalMana.genericCost)
                         .setObjectId(bridge.instanceId(ability.hostCard))
