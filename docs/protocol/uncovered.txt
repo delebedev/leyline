@@ -40,7 +40,6 @@ Cascade.accepted
 Cascade.cast-option
 Cascade.complete-with-cast
 Cascade.no-resolution-start
-Cascade.residue
 Cascade.reveal-affector
 Cascade.triggering-object
 Cast.rails-agree
