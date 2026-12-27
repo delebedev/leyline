@@ -1032,9 +1032,11 @@ non-mana actions.
     madness, is an `ActionsAvailableReq` with a permission-specific prompt,
     a `CardId` parameter, `allowCancel=No`, and the permitted `Cast` beside
     `Pass`.
-  - Leyline: sends the window as a priority request for every cast a
-    resolving effect grants without paying its mana cost, such as cascade,
-    discover, suspend, Kari Zev's Expertise or Dreadhorde Arcanist. The
+  - Leyline: sends the window as a priority request for a cast a resolving
+    effect grants without paying its mana cost, such as cascade, discover,
+    suspend, Kari Zev's Expertise or Dreadhorde Arcanist. If Forge's
+    cast-start restrictions forbid the spell, Leyline skips the window
+    and lets the resolving effect handle the card. The
     prompt is `1134`, except Dreadhorde Arcanist (`7445`), Daring Waverider
     (`13194`) and Mad Wizard's Lair (`8369`), keyed by the granting ability.
     When the granting effect is the resolving spell itself, the `Cast`'s
