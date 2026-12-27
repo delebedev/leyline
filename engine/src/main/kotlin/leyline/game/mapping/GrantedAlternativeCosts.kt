@@ -56,14 +56,6 @@ internal object GrantedAlternativeCosts {
         return grantAbilityGrpId(option.ability, cards)
     }
 
-    fun freeHandCastRow(
-        sa: SpellAbility,
-        cards: CardRepository,
-    ): Int? {
-        val option = sa.mayPlayOption?.takeIf { sa.isSpell } ?: return null
-        return freeHandCastRow(option, sa.hostCard ?: return null, cards)
-    }
-
     private fun resourceCostGrant(option: CardPlayOption): StaticAbility? {
         val alternative = option.altManaCost ?: return null
         val replacesManaWithResource = alternative.costParts.any { it is CostPayLife || it is CostPayEnergy }
@@ -119,8 +111,9 @@ internal object GrantedAlternativeCosts {
         }
         val card = sa.hostCard ?: return null
         val paid = sa.payCosts?.toSimpleString() ?: return null
-        val basicSpells = card.spells.filter { it.isBasicSpell }
+        val basicSpells = card.spells.filter { it.isBasicSpell && (!card.isSplitCard || it.cardStateName == sa.cardStateName) }
         if (basicSpells.isEmpty()) return null
+        val source = if (card.isSplitCard) sa.getAlternateHost(card) ?: card else card
         return card.game
             .getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)
             .asSequence()
@@ -128,7 +121,7 @@ internal object GrantedAlternativeCosts {
             .flatMap { it.staticAbilities.orEmpty().asSequence() }
             .filter { it.checkMode(StaticAbilityMode.AlternativeCost) }
             .firstOrNull { static ->
-                basicSpells.any { basic -> applies(static, basic, card, player) && substitutedCost(static, basic, card) == paid }
+                basicSpells.any { basic -> applies(static, basic, source, player) && substitutedCost(static, basic, source) == paid }
             }
     }
 
