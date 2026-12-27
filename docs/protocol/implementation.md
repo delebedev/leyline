@@ -84,7 +84,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper`, `RuntimeActionWindow.resolveOfferedSelection` (reply binding) | `partial` |
 | [Activate_Mana](actions/Activate_Mana.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
-| [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
+| [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
@@ -676,6 +676,14 @@ grouped by family, then by entity.
 
 #### Activate_Mana
 
+- **`compat`** — [Offer](actions/Activate_Mana.md#offer) and
+  [Activate_Mana.batchable-mana-cost](actions/Activate_Mana.md#Activate_Mana.batchable-mana-cost)
+  - Leyline: states the mana fee after Forge's cost adjustments on active
+    and inactive offers. The fee does not decide whether the offer is active
+    and is separate from the mana the ability is predicted to make. An active
+    battlefield offer with predicted output is batchable only if the adjusted
+    fee is empty; inactive offers are not batchable.
+  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.computeEffectiveCost`
 - **`compat`** — [Open points](actions/Activate_Mana.md#open-points), `isBatchable` and single-color `manaSelections`
   - Contract: whether an offer from a source outside the battlefield is
     batchable, and whether a fixed-color ability carries `manaSelections`, is
@@ -690,7 +698,11 @@ grouped by family, then by entity.
     colors, Leyline offers the activation with no payment options or
     selections and sets `isBatchable` to false. The player can still tap the
     source and the activation reports its ability without a mana payment.
-  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`
+    When mana depends on a permanent sacrificed as a cost, the payable
+    offer likewise has no payment options or selections and is not
+    batchable. Forge determines the actual mana types after the sacrifice;
+    Leyline asks for a color then if there is a choice.
+  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`, `StaticChoiceCoordinator.chooseColor`
 - **`diverges`** — [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), mana floated before it pays
   - Contract: when an activation's mana pays for a spell being cast,
     `ManaPaid` comes before the activation's `AbilityInstanceDeleted`. The
@@ -741,10 +753,12 @@ grouped by family, then by entity.
   - Contract: `alternativeGrpId` identifies the alternative cost.
   - Leyline: when the spell's own static ability supplies an alternative
     cost, its row identifies a separate `Cast`. The ordinary hand offer
-    keeps the same face's legal basic spell, inactive if unaffordable.
-    Without a legal basic spell the first eligible candidate remains the
-    fallback. Additional-cost choices still follow submission.
-  - Owner: `ActionMapper.choosePrimaryHandCastAbility`, `CastRails`
+     keeps the same face's legal basic spell, inactive if unaffordable.
+     A marked variant cannot stand in for a forbidden ordinary spell.
+     A spell with no printed mana cost keeps its unmarked alias for its
+     sole conditional price, when Forge offers that way to cast it.
+     Additional-cost choices still follow submission.
+   - Owner: `ActionMapper.classifyHandCasts`, `CastRails`
 - **`compat`** — [Open points](actions/Cast.md#open-points), Mayhem spell casts
   - Contract: the Mayhem-specific offer fields are open.
   - Leyline: intrinsic Mayhem uses the card's own Mayhem ability row as
@@ -779,10 +793,10 @@ grouped by family, then by entity.
     exact ability row. A targeting spell carries that row in its first stack
     frame. A grant with no matching row has no separate offer. Each split
     half and the fused cast use their own `grpId` beside the grant row.
-    Adventure, Omen and modal back faces keep their dedicated actions for
-    printed costs; their granted payments remain unaccounted. Nissa,
-    Worldsoul Speaker's eight-energy cast takes this
-    shape; how the client presents it is unconfirmed. Forge applies
+    Adventure, Omen and modal back faces keep their supported payments;
+    other payments are recorded as dedicated-face omissions. Nissa,
+    Worldsoul Speaker's eight-energy cast takes this shape; how the client
+    presents it is unconfirmed. Forge applies
     the payment and controls the grant's scope and uses. For [additional-cost choices](actions/Cast.md#Cast.choose-or-cost),
     the life or energy offer leaves additional mana out of `manaCost`. The cast
     retains the payable Forge option and pays its additional cost.
@@ -799,10 +813,11 @@ grouped by family, then by entity.
     as before. Each split half and the fused spell use their own `grpId`
     with the same choice of costs. Without a grant row, each keeps its
     first Forge candidate as a single unmarked offer.
-    A free cast of an Adventure, Omen or modal double-faced back
-    face has no separate offer, as for life and energy grants. Forge controls the
-    grant's scope and uses.
-  - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`, `SplitCastActions`
+    An Adventure, Omen, spell back or Room door keeps a single dedicated
+    action and its supported payment. A second payment is recorded as a
+    named omission rather than emitted as a second action with the same reply
+    identity. Forge controls the grant's scope and uses.
+  - Owner: `GrantedAlternativeCosts`, `ActionMapper.chooseDedicatedCast`, `ActionMapper.addHandAltCostCastActions`, `SplitCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;
     `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.
@@ -823,30 +838,30 @@ grouped by family, then by entity.
     Adventure face and `facetId` naming the parent.
   - Leyline: sets `grpId` to the permanent face and sends no `facetId`.
   - Owner: `ActionMapper.buildAdventureAction`
-- **`absent`** — [Offer](actions/CastAdventure.md#offer), cast through another card's permission
-  - Contract: an offer to cast the Adventure from exile through another
-    card's permission adds `sourceId` and `abilityGrpId`; what they name is
-    an open point.
-  - Leyline: offers `CastAdventure` from exile, a graveyard, the library and
-    the command zone with the hand's fields only; no offer carries
-    `sourceId` or `abilityGrpId`. An Adventure cast under a granted or
-    keyword alternative cost, such as Airbend, shows that cost but carries
-    no `alternativeGrpId`, while the creature's `Cast` beside it does.
-  - Owner: `ActionMapper.addZoneAdventureCast`
+- **`compat`** — [CastAdventure.permission-pair](actions/CastAdventure.md#CastAdventure.permission-pair)
+  - Leyline: an exile or graveyard permission with a resolvable source
+    ability carries both ids, for example Kess's graveyard permission.
+    When no exact ability row can be resolved, the existing single offer
+    omits both fields. The library and command-zone offers keep their
+    existing shape.
+  - Owner: `ActionMapper.withAdventurePermission`
 
 #### CastOmen
 
 - **`absent`** — [CastOmen.request-face](actions/CastOmen.md#CastOmen.request-face)
   - Contract: the `ActionsAvailableReq` offer carries `grpId` naming the Omen
     face and `facetId` naming the parent.
-  - Leyline: sends neither field on `CastOmen`.
+  - Leyline: supplies both fields for a non-hand `CastOmen` when the face
+    has a catalog identity. The hand offer still carries neither field.
   - Owner: `ActionMapper.buildOmenAction`
 - **`absent`** — [CastOmen.permission-pair](actions/CastOmen.md#CastOmen.permission-pair) *(provisional statement)*
   - Contract: a cast through a non-hand permission carries `sourceId` and
     `abilityGrpId` together, identifying the permission.
-  - Leyline: offers `CastOmen` only from the hand, with `instanceId` and
-    `manaCost`; no `CastOmen` offer carries `sourceId` or `abilityGrpId`.
-  - Owner: `ActionMapper.buildOmenAction`
+  - Leyline: emits `CastOmen` from hand or an eligible non-hand zone and
+    binds the selected Forge spell and its cost. Non-hand `CastOmen` does
+    not send `sourceId` or `abilityGrpId`; the source fields for these
+    zone permissions are unconfirmed.
+  - Owner: `ActionMapper.addZoneRoomAndOmenCasts`, `ActionMapper.buildOmenAction`
 
 #### CastRight
 
@@ -856,9 +871,10 @@ grouped by family, then by entity.
     parent card's `grpId` and the half companion in `facetId`, and the accepted
     action is recorded with `actionType` `11` or `10`.
   - Leyline: never emits `CastRight` or `CastLeft`. Both halves are offered as
-    `Cast` carrying the face `grpId`, and the accepted rows use `actionType`
-    `1`.
-  - Owner: `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations`
+    `Cast` carrying the face `grpId`, including through a zone permission,
+    and the accepted rows use `actionType` `1`. Fuse is not offered outside
+    the hand.
+  - Owner: `SplitCastActions`, `ActionMapper.buildZoneCastAction`, `TransferAnnotations.castSpellEventAnnotations`
 - **`compat`** — [Open points](actions/CastRight.md#open-points), fused split casts
   - Contract: how a fused cast of both halves (CR 702.102) is offered is not
     yet known.
@@ -874,10 +890,16 @@ grouped by family, then by entity.
 #### MDFC
 
 - **`absent`** — [MDFC.request-face](actions/MDFC.md#MDFC.request-face)
-  - Contract: `CastMdfc` and `PlayMdfc` offers on `ActionsAvailableReq` carry
-    `grpId` naming the selected face and `facetId` naming the parent.
-  - Leyline: sends neither field on either offer.
+  - Contract: `CastMdfc` offers on `ActionsAvailableReq` carry `grpId`
+    naming the selected face and `facetId` naming the parent.
+  - Leyline: sends neither field on `CastMdfc`. `PlayMdfc` supplies both
+    in the request and neither on the GSM rail.
   - Owner: `ActionMapper.addMdfcFaceActions`
+
+`PlayMdfc` is also offered from a non-hand zone when Forge supplies a
+legal land ability for that face. The offer carries no grant fields;
+the retained Forge ability selects the face and preserves the permission
+when the action is played. A playable front land remains a separate `Play`.
 - **`diverges`** — [MDFC.cast-source-pair](actions/MDFC.md#MDFC.cast-source-pair) *(provisional statement)*
   - Contract: a `CastMdfc` offer that carries `sourceId` also carries
     `abilityGrpId`.
@@ -900,7 +922,9 @@ grouped by family, then by entity.
 - **`absent`** — [Rooms.request-face](actions/Rooms.md#Rooms.request-face)
   - Contract: a door offer on `ActionsAvailableReq` carries `grpId` naming the
     selected door's face and `facetId` naming the parent.
-  - Leyline: sends neither field on door offers.
+  - Leyline: supplies both fields for a non-hand door cast when the face
+    has a catalog identity, but does not add permission source fields.
+    The hand and battlefield offers still carry neither face field.
   - Owner: `ActionMapper.addRoomCastActions`
 - **`diverges`** — [Rooms.unlock-offer](actions/Rooms.md#Rooms.unlock-offer),
   [Rooms.unlock-applied](actions/Rooms.md#Rooms.unlock-applied)
@@ -1020,9 +1044,11 @@ non-mana actions.
     madness, is an `ActionsAvailableReq` with a permission-specific prompt,
     a `CardId` parameter, `allowCancel=No`, and the permitted `Cast` beside
     `Pass`.
-  - Leyline: sends the window as a priority request for every cast a
-    resolving effect grants without paying its mana cost, such as cascade,
-    discover, suspend, Kari Zev's Expertise or Dreadhorde Arcanist. The
+  - Leyline: sends the window as a priority request for a cast a resolving
+    effect grants without paying its mana cost, such as cascade, discover,
+    suspend, Kari Zev's Expertise or Dreadhorde Arcanist. If Forge's
+    cast-start restrictions forbid the spell, Leyline skips the window
+    and lets the resolving effect handle the card. The
     prompt is `1134`, except Dreadhorde Arcanist (`7445`), Daring Waverider
     (`13194`) and Mad Wizard's Lair (`8369`), keyed by the granting ability.
     When the granting effect is the resolving spell itself, the `Cast`'s
@@ -1236,13 +1262,11 @@ An unanswered confirmation declines the cost.
     Enlist or Exert, so the request shows the selected row beside the
     creature's other rows.
   - Owner: `RequestBuilder.buildDeclareAttackersReq`
-- **`diverges`** — [DeclareAttackersReq.total-mana-cost](prompts/DeclareAttackersReq.md#DeclareAttackersReq.total-mana-cost), [DeclareAttackersReq.cost-once](prompts/DeclareAttackersReq.md#DeclareAttackersReq.cost-once), [DeclareAttackersReq.cost-declined](prompts/DeclareAttackersReq.md#DeclareAttackersReq.cost-declined)
-  - Contract: the request shows the total attack cost, one `PayCostsReq` asks
-    for it, and cancelling returns to the declaration.
-  - Leyline: always sends one empty `manaCost` entry, pays a mana tax by
-    itself for each creature, and leaves out of the attack a creature it
-    cannot pay for.
-  - Owner: `RequestBuilder.buildDeclareAttackersReq`, `PlayerController.payCombatCost`
+- **`compat`** — [Attack costs](prompts/DeclareAttackersReq.md#attack-costs) outside the plain mana case
+  - Leyline quotes and pays the whole declaration for generic-mana taxes
+    with one active player. Mixed and shared-turn costs retain Forge's
+    per-attacker payment.
+  - Owner: `RequestBuilder.buildDeclareAttackersReq`, `PlayerController.payAttackCosts`
 - **`compat`** — [Open points](prompts/DeclareAttackersReq.md#open-points), attack alternatives other than Enlist
   - Contract: unknown which `alternativeGrpId` other alternatives use.
   - Leyline: offers Exert as an extra attacker row whose `alternativeGrpId` is
@@ -1419,6 +1443,11 @@ An unanswered confirmation declines the cost.
 
 #### OptionalActionMessage
 
+- **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), optional life payment
+  - Leyline: asks only if Forge allows the player to pay. Declining or a
+    refused payment takes the unpaid branch. An entering land gets its
+    replacement preview only when the payment question is asked.
+  - Owner: `CostPaymentCoordinator.payOptionalLife`, `OptionalActionGate`
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), an entering land the card catalog has no row for
   - Leyline: asks the same pay-life prompt without the `ReplacementEffect`
     row and the preview of the entering land, and records a `MissingLabel`
@@ -1528,12 +1557,21 @@ An unanswered confirmation declines the cost.
 
 #### PayCostsReq
 
-- **`absent`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost)
-  - Contract: a mana tax on attacking is asked for as one payment for the
-    whole attack.
-  - Leyline: sends no request and pays the tax by itself; see
-    [DeclareAttackersReq](#declareattackersreq).
-  - Owner: `PlayerController.payCombatCost`
+- **`compat`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost): the shared
+  mana window asks for a plain attack tax after submission, then returns to
+  declaration if the full payment cannot be made or the player aborts.
+  The window offers only mana activations it can take back. If a source may
+  fire a tap or mana trigger, including a trigger its own tap could enable,
+  has production Forge marks as non-undoable, or would open its own mana
+  payment, it is not offered here. Existing mana in
+  the pool remains usable; cancelling does not refund sources activated
+  outside the window. Without an auto-pay
+  offer, a player can still try the mana abilities listed in the request.
+  If none are offered, the player can cancel, change the recipients or
+  attackers, or submit no attack when legal. Mana normally empties before
+  this step (CR 500.4); earlier mana is only useful if it actually remains.
+  Non-reversible mana sources are tracked in #1875.
+  - Owner: `PlayerController.payAttackCosts`, `MatchManaSourcePaymentRuntime`
 - **`compat`** — [Mana payment](prompts/PayCostsReq.md#mana-payment) for ordinary mana costs
   - Contract: a mana payment can be a `PayCostsReq` offering mana abilities
     as `Activate_Mana` steps, pool mana and `autoTapActionsReq` solutions,

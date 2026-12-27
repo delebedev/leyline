@@ -78,22 +78,28 @@ internal class ManaSourcePaymentMaterializer(
         window: ManaSourcePaymentWindowValue,
         projection: ProjectionState,
     ): PayCostsReq {
+        val attackTax = window.kind == ManaSourcePaymentKind.AttackTax
         val sourceInstanceId =
-            window.stackAbilityForgeId?.let { projection.requireInstanceId(StackAbilityKey.FromAbility(it)) }
-                ?: window.sourceForgeCardId?.let { projection.requireInstanceId(it) }
-                ?: 0
+            if (attackTax) {
+                seatId
+            } else {
+                window.stackAbilityForgeId?.let { projection.requireInstanceId(StackAbilityKey.FromAbility(it)) }
+                    ?: window.sourceForgeCardId?.let { projection.requireInstanceId(it) }
+                    ?: 0
+            }
+        val manaCost = window.manaCost.ifEmpty { if (attackTax) listOf(emptyList<ManaColor>() to 0) else emptyList() }
         val actions = paymentActions(window, projection)
         return PayCostsReq
             .newBuilder()
             .addAllManaCost(
-                window.manaCost.map { (colors, count) ->
+                manaCost.map { (colors, count) ->
                     ManaRequirement
                         .newBuilder()
                         .addAllColor(colors)
                         .setCount(count)
                         .setObjectId(sourceInstanceId)
                         .apply {
-                            if (window.kind == ManaSourcePaymentKind.Waterbend && window.sourceAbilityGrpId != 0) {
+                            if ((attackTax || window.kind == ManaSourcePaymentKind.Waterbend) && window.sourceAbilityGrpId != 0) {
                                 abilityGrpId = window.sourceAbilityGrpId
                             }
                         }.build()
@@ -268,6 +274,7 @@ internal class ManaSourcePaymentMaterializer(
             ManaSourcePaymentKind.Improvise -> KeywordAbilityIds.IMPROVISE
             ManaSourcePaymentKind.Waterbend -> WATERBEND_PAYMENT_ABILITY_GRP_ID
             ManaSourcePaymentKind.OptionalPayment -> 0
+            ManaSourcePaymentKind.AttackTax -> 0
         }
 
     private fun ProjectionState.requireInstanceId(key: ProjectionKey): Int =

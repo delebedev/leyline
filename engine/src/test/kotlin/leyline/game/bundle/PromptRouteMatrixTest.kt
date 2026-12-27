@@ -134,6 +134,13 @@ class PromptRouteMatrixTest :
                             "optional-mana-payment",
                             ManaSourcePaymentKind.OptionalPayment,
                         ),
+                    PromptSemantic.AttackManaPayment to
+                        payCosts(
+                            PromptSemantic.AttackManaPayment,
+                            PayCostsRouteKind.AttackManaPayment,
+                            "attack-mana-payment",
+                            ManaSourcePaymentKind.AttackTax,
+                        ),
                     PromptSemantic.MutateTopBottom to
                         cardSelect(PromptSemantic.MutateTopBottom, CardSelectKind.MutateTopBottom),
                     PromptSemantic.LearnLesson to

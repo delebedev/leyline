@@ -109,6 +109,7 @@ No stack object and no spell resolution belong to the land branch.
 
 ## Open points
 
+- How does a reply distinguish two payments for the same spell face?
 - When does a `CastMdfc` offer omit `manaCost`?
 - Can `sourceId` name an object other than the parent card?
 - Does a modal double-faced card cast from exile follow the command-zone shape?

@@ -128,7 +128,7 @@ object ForgeGames {
 
     /**
      * Creates a deck game with one player per deck in seat order; the seats in [people] get a human
-     * controller, the rest Forge's AI. A Commander-family [variant] applies its rules, anything else is Constructed.
+     * controller, the rest Forge's AI. Draft and Commander-family variants apply their own game type.
      *
      * Zones are populated by the engine via [Match.startGame] when
      * [leyline.bridge.coord.GameLoopController.start] is called.
@@ -139,15 +139,17 @@ object ForgeGames {
         people: Set<SeatId> = setOf(SeatId(1)),
     ): Game {
         ForgeCatalog.initializeLocalization()
-        val gameType = variant?.takeIf(::isCommanderVariant)?.let(::resolveCommanderVariant) ?: GameType.Constructed
+        val commanderType = variant?.takeIf(::isCommanderVariant)?.let(::resolveCommanderVariant)
+        val gameType = commanderType ?: if (variant == "draft") GameType.Draft else GameType.Constructed
+        val commander = commanderType != null
         val rules = GameRules(gameType)
-        if (gameType != GameType.Constructed) rules.addAppliedVariant(gameType)
+        if (commander) rules.addAppliedVariant(gameType)
         // This local Commander flow grants a free first redraw; generic two-player Commander does not.
         if (gameType == GameType.Commander) rules.setFreeFirstMulligan(true)
         var aiCount = 0
         val players =
             decks.mapIndexed { index, deck ->
-                val registration = if (gameType == GameType.Constructed) RegisteredPlayer(deck) else RegisteredPlayer.forCommander(deck)
+                val registration = if (commander) RegisteredPlayer.forCommander(deck) else RegisteredPlayer(deck)
                 if (gameType == GameType.Brawl) registration.startingLife = BRAWL_STARTING_LIFE
                 registration.setPlayer(
                     when {

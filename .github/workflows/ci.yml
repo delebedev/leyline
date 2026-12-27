@@ -183,7 +183,12 @@ jobs:
     if: needs.plan.outputs.run-heavy == 'true'
     runs-on: ubuntu-24.04-arm
     env:
-      GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
+      # Kotlin compilation shares the Gradle daemon heap in this job.
+      GRADLE_OPTS: >-
+        -Dorg.gradle.daemon=true
+        -Dorg.gradle.jvmargs=-Xmx3g
+        -Dorg.gradle.workers.max=2
+        -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
       LEYLINE_FORGE_M2_ROOT: ${{ github.workspace }}/.ci-forge-m2
     steps:
       - name: Generate app token

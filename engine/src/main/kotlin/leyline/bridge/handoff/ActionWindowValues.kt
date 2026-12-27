@@ -1,5 +1,6 @@
 package leyline.bridge.handoff
 
+import forge.game.spellability.LandAbility
 import forge.game.spellability.SpellAbility
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
@@ -52,6 +53,8 @@ data class PendingActionState(
     val synchronizationPresentation: SynchronizationPresentation = SynchronizationPresentation.StateOnly,
     /** Objects on the stack when the engine opened this window; drain budgets read it as their progress signal. */
     val stackSize: Int = 0,
+    /** The editable declaration restored after an unpaid attack. */
+    val retryAttack: PlayerAction.DeclareAttackers? = null,
 )
 
 enum class SynchronizationContinuation { Reevaluate, RequireVisible, AllowSyncOnly }
@@ -109,6 +112,7 @@ sealed class PlayerAction {
 
     data class PlayLand(
         val cardId: ForgeCardId,
+        val ability: LandAbility? = null,
     ) : PlayerAction()
 
     data class DeclareAttackers(

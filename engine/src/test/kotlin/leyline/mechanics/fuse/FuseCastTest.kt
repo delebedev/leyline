@@ -130,6 +130,58 @@ class FuseCastTest :
             }
         }
 
+        for ((face, cost) in mapOf("Alive" to 4, "Well" to 1)) {
+            session(
+                "Kess can cast $face from the graveyard for $cost mana",
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humangraveyard=Alive // Well;Shock
+                    humanbattlefield=Kess, Dissident Mage;Forest;Forest;Forest;Forest;Plains;Mountain
+                    humanlibrary=Forest;Forest
+                    ailibrary=Forest;Forest
+                    """.trimIndent(),
+                fullControl = true,
+            ) {
+                val splitId = human.graveyard.iid("Alive // Well")
+                val shockId = human.graveyard.iid("Shock")
+
+                fun currentCasts() =
+                    allMessages
+                        .last { it.hasActionsAvailableReq() }
+                        .actionsAvailableReq.actionsList
+                        .filter { it.actionType == ActionType.Cast }
+
+                currentCasts().any { it.instanceId == shockId } shouldBe true
+                val card = human.graveyard.card("Alive // Well")
+                val legal = getAllCastableAbilities(card, human)
+                legal.map { it.payCosts.totalMana.cmc } shouldContainExactlyInAnyOrder listOf(1, 4)
+                val choices = currentCasts().filter { it.instanceId == splitId }
+                val catalog = bridge.cardRepository
+                choices.map { catalog.findNameByGrpId(it.grpId) } shouldContainExactlyInAnyOrder listOf("Alive", "Well")
+                val offer = choices.single { catalog.findNameByGrpId(it.grpId) == face }
+                offer.manaCostList.sumOf { it.count } shouldBe cost
+                val start = messageSnapshot()
+                submitAction(offer)
+                val stackSpell =
+                    messagesSince(start).allGameObjects().first {
+                        it.type == GameObjectType.Card && it.zoneId == ZoneIds.STACK
+                    }
+                passUntilResolved()
+                assertSoftly {
+                    catalog.findNameByGrpId(stackSpell.grpId) shouldBe face
+                    human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped } shouldBe cost
+                    centaurs() shouldBe if (face == "Alive") 1 else 0
+                    human.life shouldBe if (face == "Well") 22 else 20
+                    human.getCardsIn(ZoneType.Exile).map { it.name } shouldBe listOf("Alive // Well")
+                    currentCasts().any { it.instanceId == shockId } shouldBe false
+                }
+            }
+        }
+
         session(
             "a permission from Light Up the Stage allows a half but not Fuse",
             puzzle =
