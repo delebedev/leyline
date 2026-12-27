@@ -82,8 +82,10 @@ class KeywordCastChoiceTest :
         ) {
             choosePriorityKeyword(OFFSPRING_SPELL, pay = false)
             settleKeywordCast()
+            human.getCardsIn(ZoneType.Battlefield).count { it.isToken && it.name == OFFSPRING_SPELL } shouldBe 0
 
             val choice = after { castWithExpertise(OFFSPRING_SPELL) }.expectOneSelectNReq()
+            val tapped = human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped }
             answerKeyword(choice, pay = true)
             settleKeywordCast()
             val recruits = human.getCardsIn(ZoneType.Battlefield).filter { it.name == OFFSPRING_SPELL }
@@ -91,6 +93,7 @@ class KeywordCastChoiceTest :
                 recruits.count { !it.isToken } shouldBe 2
                 recruits.single { it.isToken }.netPower shouldBe 1
                 recruits.single { it.isToken }.netToughness shouldBe 1
+                human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped } shouldBe tapped + 2
             }
         }
     })

@@ -318,7 +318,7 @@ class CostPaymentCoordinator(
                 options = listOf("Yes", "No"),
                 min = 1,
                 max = 1,
-                defaultIndex = 0,
+                defaultIndex = 1, // No optional payment without an affirmative answer.
             )
         val indices = bridge.requestChoice(request)
         return if (indices.firstOrNull() == 0) 1 else 0

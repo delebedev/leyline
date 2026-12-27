@@ -1115,6 +1115,7 @@ Binary keyword costs such as casualty and offspring use the answer attached
 to the current cast. If the cast has no deferred answer for that keyword,
 including a cast offered during resolution, `CostPaymentCoordinator.chooseKeywordCostBinary`
 asks through a named [SelectNReq](prompts/SelectNReq.md) with Yes and No.
+An unanswered confirmation declines the cost.
 
 - **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), a spell cast during resolution
   - Contract: the spell is published on the stack before the request.

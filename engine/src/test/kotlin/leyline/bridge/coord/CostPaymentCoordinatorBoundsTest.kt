@@ -4,13 +4,55 @@ import forge.game.cost.Cost
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
+import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.OptionalActionGate
+import leyline.bridge.handoff.PromptCallStatus
 import leyline.bridge.types.SeatId
 import leyline.testkit.BoardTest
 import leyline.testkit.hand
 
 class CostPaymentCoordinatorBoundsTest :
     BoardTest({
+        test("an unanswered binary keyword choice does not authorize payment") {
+            val board =
+                startPuzzleAtMain1(
+                    """
+                    [metadata]
+                    Name:Optional cost
+                    Goal:Win
+                    Turns:3
+                    [state]
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanbattlefield=Pawpatch Recruit
+                    humanlibrary=Forest;Forest
+                    ailibrary=Forest;Forest
+                    """.trimIndent(),
+                )
+            val prompt =
+                InteractivePromptBridge(timeoutMs = 25).also {
+                    it.runtimeBindings =
+                        board.bridge.cutCoordinator.prompts
+                            .bindings(SeatId(1))
+                    it.setDiagnosticContext(board.game, Thread.currentThread())
+                }
+            val coordinator =
+                CostPaymentCoordinator(
+                    prompt,
+                    board.human,
+                    OptionalActionGate(null, board.bridge.cutCoordinator, promptDeadlines = false),
+                )
+            val paid = coordinator.chooseKeywordCostBinary("Pay the offspring cost?", "Offspring")
+            assertSoftly {
+                prompt.history.single().outcome shouldBe PromptCallStatus.TIMEOUT
+                paid shouldBe 0
+                board.bridge.cutCoordinator.staticChoices
+                    .current() shouldBe null
+            }
+        }
+
         test("repeatable bounds preserve complete costs and payment resources") {
             val board =
                 startWithBoard { _, human, _ ->
