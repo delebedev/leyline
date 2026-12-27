@@ -18,7 +18,6 @@ class FixtureCardLoaderTest :
 
         beforeSpec {
             GameBootstrap.initializeCardDatabase(quiet = true)
-            TestCardRegistry.ensureRegistered()
         }
 
         test("registers adventure secondary face alongside primary") {
@@ -29,7 +28,7 @@ class FixtureCardLoaderTest :
             repo.findGrpIdByName("Pest Problem") shouldBe 86846
         }
 
-        test("registers DFC backside face alongside primary") {
+        test("registers the back face of a transforming card") {
             val repo = InMemoryCardRepository()
             FixtureCardLoader.ensureCardRegistered(repo, "Delver of Secrets")
 
@@ -37,25 +36,16 @@ class FixtureCardLoaderTest :
             repo.findGrpIdByName("Insectile Aberration") shouldBe 78379
         }
 
-        // Split-card closure coverage is deferred — the client's `A /// B` naming
-        // disagrees with Forge's `A // B`, and the fixture inventory has no
-        // client split card. TODO(card-fixtures): pick one, emit a fixture,
-        // add the assertion here.
-
-        test("plain card has no alternate faces registered") {
+        test("registering a token producer also registers the token") {
             val repo = InMemoryCardRepository()
-            FixtureCardLoader.ensureCardRegistered(repo, "Grizzly Bears")
-
-            repo.findGrpIdByName("Grizzly Bears") shouldBe 79334
-            repo.registeredCount shouldBe 1
+            FixtureCardLoader.ensureCardRegistered(repo, "Resolute Reinforcements") shouldBe 93858
+            repo.findGrpIdByName("Soldier") shouldBe 94161
         }
 
-        test("registers transform DFC backside — Concealing Curtains / Revealing Eye") {
+        test("registering the same plain card twice yields one entry") {
             val repo = InMemoryCardRepository()
-            FixtureCardLoader.ensureCardRegistered(repo, "Concealing Curtains")
-
-            repo.findGrpIdByName("Concealing Curtains") shouldBe 78895
-            repo.findGrpIdByName("Revealing Eye") shouldBe 78896
+            repeat(2) { FixtureCardLoader.ensureCardRegistered(repo, "Grizzly Bears") shouldBe 79334 }
+            repo.registeredCount shouldBe 1
         }
 
         test("returns 0 for synthetic engine names absent from both Forge and fixtures") {
@@ -63,12 +53,5 @@ class FixtureCardLoaderTest :
             // Puzzle Goal is an internal Forge construct without a card-rules row.
             val grpId = FixtureCardLoader.ensureCardRegistered(repo, "Puzzle Goal")
             grpId shouldBe 0
-        }
-
-        test("idempotent — repeated registration returns same grpId") {
-            val repo = InMemoryCardRepository()
-            val first = FixtureCardLoader.ensureCardRegistered(repo, "Grizzly Bears")
-            val second = FixtureCardLoader.ensureCardRegistered(repo, "Grizzly Bears")
-            first shouldBe second
         }
     })

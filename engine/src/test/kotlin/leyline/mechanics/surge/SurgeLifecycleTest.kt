@@ -33,7 +33,7 @@ class SurgeLifecycleTest :
         ) {
             val crushGrpId = bridge.cardRepository.findGrpIdByName("Crush of Tentacles")!!
             val surgeAbilityGrpId = bridge.cardRepository.findKeywordAbilityGrpId(crushGrpId, KeywordAbilityIds.SURGE)!!
-            val crush = human.getZone(ZoneType.Hand).cards.first { it.name == "Crush of Tentacles" }
+            val crush = human.hand.card("Crush of Tentacles")
 
             getAllCastableAbilities(crush, human)
                 .any { it.alternativeCost?.name == "Surge" }

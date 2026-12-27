@@ -57,7 +57,7 @@ class ForetellActionTest :
                     addCard("Demon Bolt", human, ZoneType.Hand)
                 }
             val human = game.humanPlayer
-            val card = human.getZone(ZoneType.Hand).cards.first { it.name == "Demon Bolt" }
+            val card = human.hand.card("Demon Bolt")
 
             val foretellSa =
                 getAllCastableAbilities(card, human)

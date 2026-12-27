@@ -67,11 +67,6 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import io.kotest.matchers.string.shouldContain as shouldContainString
 
-private fun decodeSingle(hex: String): ClientToGREMessage {
-    val bytes = ByteArray(hex.length / 2) { index -> hex.substring(index * 2, index * 2 + 2).toInt(16).toByte() }
-    return ClientToGREMessage.parseFrom(bytes)
-}
-
 /**
  * End-to-end consult: serialize a running game's GSM, hand it with the game's
  * own pending prompt to [SnapshotConsult], and verify the proposal comes back
@@ -402,7 +397,7 @@ class SnapshotConsultTest :
             result.proposal.card
                 .shouldNotBeNull()
                 .instanceId shouldBe sourceIid
-            val response = decodeSingle(result.proposal.responses.single())
+            val response = result.proposal.singleResponse()
             response.systemSeatId shouldBe 2
             response.performActionResp.actionsList.single().let { action ->
                 action.actionType shouldBe ActionType.Play_add3
@@ -441,7 +436,8 @@ class SnapshotConsultTest :
             result.proposal.promptKey shouldBe "392:544"
             result.proposal.responseIds shouldBe listOf(300, 361)
             result.fidelity.grade shouldBe "prompt_safe"
-            decodeSingle(result.proposal.responses.single())
+            result.proposal
+                .singleResponse()
                 .distributionResp.distributionsList
                 .map { it.instanceId to it.amount } shouldBe
                 listOf(300 to 1, 361 to 1)
@@ -479,7 +475,9 @@ class SnapshotConsultTest :
                 promptKey shouldBe "142:186"
                 responseIds shouldHaveSize 1
             }
-            decodeSingle(result.proposal.responses.single()).selectNResp.idsList shouldBe result.proposal.responseIds
+            result.proposal
+                .singleResponse()
+                .selectNResp.idsList shouldBe result.proposal.responseIds
         }
 
         test("a colour choice named by its card asks that card's colour-choice ability") {
@@ -528,7 +526,9 @@ class SnapshotConsultTest :
                 responseIds shouldBe listOf(1)
                 reason shouldBe null
             }
-            decodeSingle(result.proposal.responses.single()).selectNResp.idsList shouldBe result.proposal.responseIds
+            result.proposal
+                .singleResponse()
+                .selectNResp.idsList shouldBe result.proposal.responseIds
         }
 
         test("a single-pick choice over a static list no mapping answers takes a marked fixed value") {
@@ -569,7 +569,7 @@ class SnapshotConsultTest :
                 responseIds shouldBe listOf(WALKER_ID)
                 reason shouldBe null
             }
-            val response = decodeSingle(result.proposal.responses.single())
+            val response = result.proposal.singleResponse()
             response.type shouldBe ClientMessageType.SelectCountersResp_097b
             response.selectCountersResp.selectionsList shouldBe listOf(counterPair(CounterType.M1M1, 1))
         }
@@ -583,7 +583,9 @@ class SnapshotConsultTest :
                 intent shouldBe "select_counters"
                 reason shouldBe "unconsidered: the fewest counters the request accepts; no choice was weighed"
             }
-            decodeSingle(result.proposal.responses.single()).selectCountersResp.selectionsList shouldBe
+            result.proposal
+                .singleResponse()
+                .selectCountersResp.selectionsList shouldBe
                 listOf(counterPair(CounterType.P1P1, 1))
         }
 
@@ -631,7 +633,9 @@ class SnapshotConsultTest :
                 intent shouldBe "select_counters"
                 reason shouldBe "unconsidered: the fewest counters the request accepts; no choice was weighed"
             }
-            decodeSingle(result.proposal.responses.single()).selectCountersResp.selectionsCount shouldBe 0
+            result.proposal
+                .singleResponse()
+                .selectCountersResp.selectionsCount shouldBe 0
         }
 
         test("a counter selection with too few counters offered gets no answer") {
@@ -1119,7 +1123,7 @@ class SnapshotConsultTest :
 
             result.proposal.intent shouldBe "submit_blockers"
             result.proposal.responseIds shouldBe emptyList()
-            decodeSingle(result.proposal.responses.single()).type shouldBe ClientMessageType.SubmitBlockersReq
+            result.proposal.singleResponse().type shouldBe ClientMessageType.SubmitBlockersReq
         }
 
         session(
@@ -1399,7 +1403,7 @@ class SnapshotConsultTest :
             result.proposal.intent shouldBe "modal"
             result.proposal.ctoId shouldBe 3
             result.proposal.modalGrpIds shouldBe listOf(42_001)
-            val response = decodeSingle(result.proposal.responses.single())
+            val response = result.proposal.singleResponse()
             response.castingTimeOptionsResp.castingTimeOptionResp.ctoId shouldBe 3
             response.castingTimeOptionsResp.castingTimeOptionResp.chooseModalResp.grpIdsList shouldBe listOf(42_001)
         }
@@ -1454,7 +1458,7 @@ class SnapshotConsultTest :
 
             result.fidelity.unavailableReasons shouldBe listOf("mana_pool:missing")
             result.proposal.intent shouldBe "pass"
-            val response = decodeSingle(result.proposal.responses.single())
+            val response = result.proposal.singleResponse()
             response.gameStateId shouldBe 39
             response.respId shouldBe 17
             response.performActionResp.actionsList

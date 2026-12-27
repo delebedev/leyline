@@ -1,5 +1,4 @@
-# Real-deck Commander games between people, some with Forge AI at the table, on new seeds every night.
-# A failed run's summary names each failed game with the revision and the command that replays it.
+# Full strict sweeps, plus real-deck Commander games on new seeds every night.
 name: Nightly
 
 on:
@@ -8,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       seed:
-        description: Seed of every game; empty takes the run number
+        description: Commander game seed; empty takes the run number. Strict sweeps use fixed inputs.
         required: false
 
 concurrency:
@@ -19,14 +18,22 @@ permissions:
   contents: read
 
 jobs:
-  commander-games:
-    name: Commander games (${{ matrix.shard }} of 4)
+  exploration:
+    name: ${{ matrix.sweep || format('Commander games ({0} of 4)', matrix.shard) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        include:
+          - shard: 1
+          - shard: 2
+          - shard: 3
+          - shard: 4
+          - sweep: simclient-gate
+          - sweep: offer-diff-gate
+          - sweep: affordability-gate
+          - sweep: play-probe-gate
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=true -Dorg.gradle.workers.max=2 -Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process
       LEYLINE_FORGE_M2_ROOT: ${{ github.workspace }}/.ci-forge-m2
@@ -69,7 +76,38 @@ jobs:
           path: ${{ env.LEYLINE_FORGE_M2_ROOT }}
           key: forge-${{ runner.os }}-${{ runner.arch }}-java21-${{ steps.forge-revision.outputs.sha }}
 
+      - name: Run the full strict sweep
+        if: matrix.sweep
+        timeout-minutes: 50
+        run: |
+          just install-forge
+          just ${{ matrix.sweep }}
+
+      - name: Summarize sweep failure
+        if: failure() && matrix.sweep
+        run: |
+          {
+            echo "Revision $GITHUB_SHA. Replay with \`just install-forge && just ${{ matrix.sweep }}\`."
+            echo 'See the step log for new and stale gaps. Observed keys (first 50):'
+            echo '```'
+            head -50 engine/build/*/gaps.txt || echo 'Sweep stopped before writing gaps.'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload failed sweep results
+        if: failure() && matrix.sweep
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.sweep }}-${{ github.run_attempt }}
+          path: |
+            engine/build/simclient-gate/**
+            engine/build/offer-diff-pool/**
+            engine/build/affordability-pool/**
+            engine/build/play-probe/**
+          retention-days: 14
+
       - name: Play the games
+        if: matrix.shard
         env:
           SEED: ${{ inputs.seed || github.run_number }}
         run: |
@@ -77,7 +115,7 @@ jobs:
           just simclient-people-nightly "$SEED" ${{ matrix.shard }} 4 2>&1 | tee games.txt
 
       - name: Name the failed games
-        if: always()
+        if: always() && matrix.shard
         run: |
           {
             echo "Leyline $(git rev-parse HEAD), games ${{ matrix.shard }} of 4"
@@ -87,7 +125,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the games' logs
-        if: failure()
+        if: failure() && matrix.shard
         uses: actions/upload-artifact@v4
         with:
           name: commander-games-${{ matrix.shard }}-${{ github.run_attempt }}

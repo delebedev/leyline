@@ -40,7 +40,7 @@ class EscapeActionTest :
             val escapeAbilityGrpId =
                 b.cardRepository.findKeywordAbilityGrpId(glimpseGrpId, KeywordAbilityIds.ESCAPE)!!
 
-            val card = human.getZone(ZoneType.Hand).cards.first { it.name == "Glimpse of Freedom" }
+            val card = human.hand.card("Glimpse of Freedom")
             val handEscapeSa =
                 getAllCastableAbilities(card, human)
                     .firstOrNull { it.alternativeCost == AlternativeCost.Escape }

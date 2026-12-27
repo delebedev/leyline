@@ -1,0 +1,7 @@
+Cascade Discover test
+Prompt Route Discard
+Prompt Route Learn
+Prompt Route Optional
+Prompt Route Order
+Prompt Route Pay Costs
+Prompt Route Targets

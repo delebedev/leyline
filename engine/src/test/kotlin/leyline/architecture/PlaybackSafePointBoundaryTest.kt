@@ -9,10 +9,9 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
-import io.kotest.matchers.string.shouldNotContain
 import leyline.UnitTag
 import leyline.architecture.EngineArchitecture.kotlinName
 import leyline.architecture.EngineArchitecture.named
@@ -31,7 +30,6 @@ class PlaybackSafePointBoundaryTest :
         tags(UnitTag)
 
         val classes = EngineArchitecture.mainClasses
-        val sourceRoot = EngineArchitecture.sourceRoot
 
         test("playback callbacks only request cuts") {
             classes()
@@ -98,28 +96,16 @@ class PlaybackSafePointBoundaryTest :
                 .because("the cut coordinator still owns frame closure")
                 .check(classes)
 
-            val source =
-                sourceRoot
-                    .resolve("leyline/match/SpectatorSession.kt")
-                    .toFile()
-                    .readText()
+            // GameOverDeliveryTest checks that a failed terminal drain prevents raw completion.
+            val calls = classes.get("leyline.match.SpectatorSession").methodCallsFromSelf
             assertSoftly {
-                withClue("spectator sessions must not rebuild or rewrite committed game state") {
-                    listOf("materializeLegacySpectatorState", "stateOnlyDiff", "BundleBuilder", ".toBuilder()")
-                        .filter(source::contains)
-                        .shouldBeEmpty()
-                }
-                withClue("spectator delivery must drain its coordinator feed") {
-                    source shouldContain "gameBridge.cutCoordinator.drain(seatId)"
-                }
-                withClue("spectator delivery must not derive terminal semantics from Forge") {
-                    source shouldNotContain ".getOutcome()"
-                    source shouldNotContain ".isGameOver"
-                }
-                val terminal = source.substringAfter("private fun deliverTerminal(")
-                withClue("raw completion must follow the committed terminal drain") {
-                    (terminal.indexOf("deliverCommitted()") in 0 until terminal.indexOf("sink.sendRaw(")) shouldBe true
-                }
+                calls.filter { it.targetOwner.name == CUT_COORDINATOR }.map { kotlinName(it.target.name) } shouldContainAll
+                    listOf("drain", "committedGameOverOutcome")
+                calls
+                    .filter {
+                        it.targetOwner.name == BUNDLE_BUILDER ||
+                            kotlinName(it.target.name) in setOf("toBuilder", "getOutcome", "isGameOver")
+                    }.shouldBeEmpty()
             }
         }
 

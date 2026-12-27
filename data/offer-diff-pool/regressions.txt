@@ -1,0 +1,118 @@
+# Strict PR pool. Keep reproducers here and in cards.txt; put extra siblings only in cards.txt.
+# Cards with current or resolved offer, affordability or play findings.
+Aang, Swift Savior
+Accorder's Shield
+Ace's Baseball Bat
+Acquisition Octopus
+Adaptive Omnitool
+Adipose Offspring
+Adventuring Gear
+Aeon Chronicler
+Albiorix, Goose Tyrant
+Alchemist's Gambit
+Alive
+Altar of Bhaal
+Alter Reality
+An Unexpected Party
+Anathemancer
+Angel of Salvation
+Aphetto Alchemist
+Appeal to Eirdu
+Arachne, Psionic Weaver
+Arc Reactor
+Arcee, Sharpshooter
+Armed
+Armguard Familiar
+Audacious Knuckleblade
+Autarch Mammoth
+Axavar, Fate Thief
+Beacon Bolt
+Beck
+Become Immense
+Bitter Work
+Blade of the Oni
+Bladehold Cleaver
+Blaster, Combat DJ
+Boom Scholar
+Borg Cube
+Bottle-Cap Blast
+Bottomless Pool
+Braided Net
+Breaking
+Brine Comber
+Bronzeplate Boar
+Butcher's Cleaver
+Cactus Preserve
+Catch
+Catharsis
+Central Elevator
+Chainflail Centipede
+Charred Foyer
+Chemister's Trick
+Chrome Mox
+Chun-Li, Countless Kicks
+Clutch of the Undercity
+Corporeal Projection
+Crabomination
+Cramped Vents
+Crude Abattoir
+Dark Leo & Shredder
+Death Rattle
+Dihada's Ploy
+Dimir Infiltrator
+Dire Flail
+Double Jump
+Down
+Dreg Mangler
+Effluence Devourer
+Elvish Spirit Guide
+Flamewar, Brash Veteran
+Gandalf, Goblins' Bane
+Ghost-Lit Drifter
+Ghost-Lit Nourisher
+Gitaxian Probe
+Glacial Dragonhunt
+Hackrobat
+Jack-o'-Lantern
+Jaxis, the Troublemaker
+Lurrus of the Dream-Den
+Monk Class
+Pit of Offerings
+Scarlet Spider, Ben Reilly
+Simian Spirit Guide
+Spectral Procession
+Thought-Knot Seer
+# Alternative costs, linked faces, special actions and plays outside the hand.
+Nimbus Naiad
+Spotter Thopter
+Brightclimb Pathway
+Burst Lightning
+Demon Bolt
+Railway Brawler
+Wheel of Fate
+Ancient Grudge
+Chainweb Aracnir
+Flame Jab
+Overlord of the Balemurk
+Alley Assailant
+Capsize
+Blinding Beam
+Akroma's Blessing
+Angel of Sanctions
+Champion of Wits
+Boarding Action
+Torrent Elemental
+Mister Immortal
+# Payment and choice-dependent availability.
+Mox Amber
+Security Rhox
+Icehide Troll
+Titania, Rugged Rumbler
+Dismember
+Chthonian Nightmare
+Tear Asunder
+Nesting Grounds
+# Attachment ordering and shuffle followed by draw.
+Dissection Tools
+Killer's Mask
+Gandalf, Wandering Wizard
