@@ -47,6 +47,8 @@ data class FrameContext(
     val delayedTriggerAffectorReplacements: Map<Int, Int> = emptyMap(),
     /** A new turn replaces registrations scoped to the previous turn. */
     val turnChanged: Boolean = false,
+    /** Old object identities retired by this frame's zone handoffs. */
+    val retiredInstanceIds: List<Int> = emptyList(),
 ) {
     companion object {
         /** No-op context — phase=null, empty battlefield, empty stack, empty
@@ -168,7 +170,7 @@ data object DungeonStatusKind : PersistentAnnotationKind {
 
 /**
  * Counter rows. [PersistentAnnotationStore.computeBatch] applies them itself: a row keeps its ID
- * and counter identity while its count changes and is deleted when the count reaches zero.
+ * and counter identity while its count changes. It ends at zero or when its object retires.
  */
 data object CounterKind : PersistentAnnotationKind {
     override val name = "Counter"
@@ -178,6 +180,12 @@ data object CounterKind : PersistentAnnotationKind {
     override fun preserveIdOnChange(ann: AnnotationInfo): Boolean = true
 
     override fun matches(ann: AnnotationInfo): Boolean = AnnotationType.Counter_803b in ann.typeList
+
+    // protocol: Counter.lifecycle
+    override fun shouldExpire(
+        ann: AnnotationInfo,
+        frame: FrameContext,
+    ): Boolean = ann.affectedIdsList.any { it in frame.retiredInstanceIds }
 
     override fun identityKey(ann: AnnotationInfo): Any? {
         val iid = ann.affectedIdsList.firstOrNull() ?: return null

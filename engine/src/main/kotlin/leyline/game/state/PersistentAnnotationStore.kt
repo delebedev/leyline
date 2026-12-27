@@ -38,11 +38,11 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
  * **Counters:** a Counter row of one type on one instanceId keeps its ID and
  * counter identity (allocated from [BatchResult.nextCounterIdentity]) while its
  * count changes, carries its keyword counter grant, and is deleted when the
- * count reaches zero.
+ * count reaches zero or its object identity retires.
  *
  * **Delete:** Removal happens within [computeBatch] for four reasons:
  *   - Effect destroyed (LayeredEffect pAnn matched by effect_id)
- *   - Counter count reached zero
+ *   - Counter count reached zero or its object identity retired
  *   - Aura detached (Attachment pAnn matched by affectorId)
  *   - Exile source left play (DisplayCardUnderCard matched by reverse forgeCardId lookup)
  *   - Controller reverted (ControllerChanged+LayeredEffect matched by affectedIds)

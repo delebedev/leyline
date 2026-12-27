@@ -698,6 +698,7 @@ object StateMapper {
                 phase = snap.phase.phase,
                 activePlayerSeat = snap.phase.activePlayer,
                 battlefieldIids = battlefieldIids,
+                retiredInstanceIds = transferResult.lifecycle.retiredIds,
                 controllerOf = controllerOf,
                 stackIids = stackIids,
                 resolvingStackIids = resolvingStackIids,

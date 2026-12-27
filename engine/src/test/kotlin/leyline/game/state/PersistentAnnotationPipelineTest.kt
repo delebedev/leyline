@@ -21,6 +21,7 @@ import leyline.game.state.PersistentAnnotationStore
 import leyline.testkit.ValidatingMessageSink
 import leyline.testkit.greMessage
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.CounterType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 
@@ -402,6 +403,18 @@ class PersistentAnnotationPipelineTest :
 
             result.deletedIds shouldBe listOf(1)
             result.allAnnotations.map { it.id } shouldBe listOf(2)
+        }
+
+        test("counter expiry follows retirement, keeping player counters and other off-board objects") {
+            val departure = FrameContext.INERT.copy(retiredInstanceIds = listOf(101))
+            val poison = AnnotationBuilder.playerCounter(SeatId(1), CounterType.Poison.number, 2)
+            val suspended = AnnotationBuilder.counter(102.iid, CounterType.Time.number, 3)
+            val creature = AnnotationBuilder.counter(101.iid, CounterType.P1P1.number, 1)
+            assertSoftly {
+                CounterKind.shouldExpire(poison, departure) shouldBe false
+                CounterKind.shouldExpire(suspended, departure) shouldBe false
+                CounterKind.shouldExpire(creature, departure) shouldBe true
+            }
         }
 
         fun counterBatch(

@@ -13,6 +13,9 @@ import leyline.testkit.ClientAccumulator
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.detail
+import leyline.testkit.detailInt
+import leyline.testkit.gameStateMessages
+import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /** A permanent that leaves and returns gets a new instance id; the client must receive its object. */
@@ -44,6 +47,45 @@ class FlickerClientViewTest :
                 battlefield shouldContain returnedIid
                 battlefield shouldNotContain originalIid
                 client.objects[returnedIid].shouldNotBeNull().zoneId shouldBe ZoneIds.BATTLEFIELD
+            }
+        }
+
+        // protocol: Counter.lifecycle
+        session(
+            "Cloudshift retires Star Pupil's counter and the returning Pupil gets its own",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Star Pupil;Cloudshift
+                humanbattlefield=Plains;Plains
+                humanlibrary=Plains;Plains;Plains
+                ailibrary=Island;Island;Island
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellByName("Star Pupil").shouldBeTrue()
+            passUntilResolved()
+            val original = human.battlefield.iid("Star Pupil")
+            val first = allMessages.persistentAnnotationsOfType(AnnotationType.Counter_803b).single()
+            first.affectedIdsList shouldBe listOf(original)
+            castSpellByName("Cloudshift").shouldBeTrue()
+            selectTargets(listOf(original))
+            passUntilResolved()
+            val returned = human.battlefield.iid("Star Pupil")
+            val arrival =
+                allMessages.gameStateMessages().first { state ->
+                    state.zonesList.any { it.zoneId == ZoneIds.BATTLEFIELD && returned in it.objectInstanceIdsList }
+                }
+            val second = allMessages.persistentAnnotationsOfType(AnnotationType.Counter_803b).single { returned in it.affectedIdsList }
+            assertSoftly {
+                returned shouldNotBe original
+                arrival.diffDeletedPersistentAnnotationIdsList shouldContain first.id
+                second.id shouldNotBe first.id
+                second.detailInt("count") shouldBe 1
+                arrival.diffDeletedPersistentAnnotationIdsList shouldNotContain second.id
             }
         }
 
