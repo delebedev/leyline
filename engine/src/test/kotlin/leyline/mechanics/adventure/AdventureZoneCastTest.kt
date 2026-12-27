@@ -6,6 +6,7 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.battlefield
 import leyline.testkit.shouldHaveNoLostPlays
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -113,6 +114,41 @@ class AdventureZoneCastTest :
             shouldOfferBothFaces(ZoneType.Graveyard)
             castStompAtBears(ZoneType.Graveyard)
             human.battlefield.card(GIANT).name shouldBe GIANT
+        }
+
+        session(
+            "a graveyard Adventure offers the source and ability of its exact zone permission",
+            puzzle = puzzle(battlefield = "Kess, Dissident Mage;$MOUNTAINS", graveyard = GIANT),
+            offerDiff = true,
+        ) {
+            val offer = offersFor(ZoneType.Graveyard).single { it.actionType == ActionType.CastAdventure }
+            val cards = bridge.cardRepository
+            val kessGrpId = checkNotNull(cards.findGrpIdByName("Kess, Dissident Mage"))
+            val permission =
+                checkNotNull(cards.findByGrpId(kessGrpId)).abilityIds.map { it.first }.single {
+                    cards.findAbilityLocalization(it)?.text?.startsWith("During each of your turns") == true
+                }
+            // protocol: CastAdventure.permission-pair
+            assertSoftly {
+                offer.sourceId shouldBe human.battlefield.iid("Kess, Dissident Mage")
+                offer.abilityGrpId shouldBe permission
+                offer.alternativeGrpId shouldBe 0
+                offer.manaCostList.sumOf { it.count } shouldBe 2
+            }
+            submitAction(offer)
+            selectTargets(listOf(ai.battlefield.iid("Grizzly Bears")))
+            passUntilResolved()
+            // Both Kess and Adventure can replace the move from the stack. Apply Adventuring.
+            val replacement = lastSelectNReq()
+            val labels = replacement.prompt.parametersList.map { it.stringValue }
+            val adventure = labels.indices.single { labels[it].endsWith(" - Adventure") }
+            respondToSelectN(listOf(replacement.getIds(adventure)))
+            passUntilResolved()
+            assertSoftly {
+                ai.graveyard.card("Grizzly Bears").name shouldBe "Grizzly Bears"
+                human.exile.card(GIANT).isOnAdventure shouldBe true
+                human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped } shouldBe 2
+            }
         }
 
         session(

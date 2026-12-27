@@ -43,10 +43,14 @@ data class FrameContext(
     val displayCardAffectors: Set<Int>? = null,
     /** Exile identities eligible to appear under a host. */
     val displayCardExileIds: Set<Int>? = null,
+    /** Drop generated keyword definitions when their graveyard grants end. */
+    val retiredDynamicAbilities: Set<Int> = emptySet(),
     /** Pending-holder iid to live stack-ability iid transitions for delayed effects. */
     val delayedTriggerAffectorReplacements: Map<Int, Int> = emptyMap(),
     /** A new turn replaces registrations scoped to the previous turn. */
     val turnChanged: Boolean = false,
+    /** Object identities retired by zone handoffs or token deletions in this frame. */
+    val retiredInstanceIds: List<Int> = emptyList(),
 ) {
     companion object {
         /** No-op context — phase=null, empty battlefield, empty stack, empty
@@ -168,7 +172,7 @@ data object DungeonStatusKind : PersistentAnnotationKind {
 
 /**
  * Counter rows. [PersistentAnnotationStore.computeBatch] applies them itself: a row keeps its ID
- * and counter identity while its count changes and is deleted when the count reaches zero.
+ * and counter identity while its count changes. It ends at zero or when its object retires.
  */
 data object CounterKind : PersistentAnnotationKind {
     override val name = "Counter"
@@ -178,6 +182,12 @@ data object CounterKind : PersistentAnnotationKind {
     override fun preserveIdOnChange(ann: AnnotationInfo): Boolean = true
 
     override fun matches(ann: AnnotationInfo): Boolean = AnnotationType.Counter_803b in ann.typeList
+
+    // protocol: Counter.lifecycle
+    override fun shouldExpire(
+        ann: AnnotationInfo,
+        frame: FrameContext,
+    ): Boolean = ann.affectedIdsList.any { it in frame.retiredInstanceIds }
 
     override fun identityKey(ann: AnnotationInfo): Any? {
         val iid = ann.affectedIdsList.firstOrNull() ?: return null
@@ -878,6 +888,21 @@ data object InstanceRevealedToOpponentKind : PersistentAnnotationKind {
     override fun identityKey(ann: AnnotationInfo): Any = firstAffectedId(ann)
 }
 
+data object DynamicAbilityKind : PersistentAnnotationKind {
+    override val name = "DynamicAbility"
+    override val pruneStale = false
+    override val collisionStrategy = CollisionStrategy.REPLACE_IF_CHANGED
+
+    override fun matches(ann: AnnotationInfo): Boolean = AnnotationType.DynamicAbility in ann.typeList
+
+    override fun identityKey(ann: AnnotationInfo): Int? = int32Detail(ann, DetailKeys.GRPID)
+
+    override fun shouldExpire(
+        ann: AnnotationInfo,
+        frame: FrameContext,
+    ): Boolean = identityKey(ann) in frame.retiredDynamicAbilities
+}
+
 data object CastingTimeOptionKind : PersistentAnnotationKind {
     override val name = "CastingTimeOption"
     override val pruneStale = false
@@ -953,6 +978,7 @@ object PersistentAnnotationKinds {
             EnteredZoneThisTurnKind,
             EtbReplacementEffectKind,
             CastingTimeOptionKind,
+            DynamicAbilityKind,
             TriggeringObjectKind,
             LinkInfoStackAbilityKind,
             DisplayCardUnderCardKind,

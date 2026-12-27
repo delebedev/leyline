@@ -280,6 +280,37 @@ class OfferDiffTest :
                 )
         }
 
+        fun flashbackBoard(islands: Int) =
+            startWithBoard { game, human, _ ->
+                repeat(islands) { addCard("Island", human) }
+                addCard("Lier, Disciple of the Drowned", human)
+                addCard("Think Twice", human, ZoneType.Graveyard)
+                game.action.checkStaticAbilities()
+            }
+
+        test("neither flashback price hides the loss of the other") {
+            val board = flashbackBoard(3)
+            val forge = OfferDiff.forgeEnumeration(board.game, board.human).filter { it.hostCard.name == "Think Twice" }
+            assertSoftly {
+                forge.map { it.payCosts.totalMana.cmc } shouldContainExactlyInAnyOrder listOf(2, 3)
+                board.offerDiff().filter { it.card == "Think Twice" }.shouldBeEmpty()
+                for (missing in forge) {
+                    val kept = forge.single { it !== missing }
+                    val offer =
+                        ActionOffer(Action.getDefaultInstance(), PlayerAction.CastSpell(ForgeCardId(kept.hostCard.id), ability = kept))
+                    val entries = OfferDiff.classify(OfferDiff.diff(forge, forge, listOf(offer), emptySet(), canExecute = { true }))
+                    entries.map { Triple(it.bucket, it.ability, it.rule) } shouldBe
+                        listOf(Triple(OfferDiffBucket.ProjectionDrop, "Spell Flashback ${missing.payCosts.toSimpleString()}", null))
+                }
+            }
+        }
+
+        test("the three-mana flashback stays visible as inactive beside the active two-mana flashback") {
+            val entries = flashbackBoard(2).offerDiff().filter { it.card == "Think Twice" }
+            entries.map { it.bucket to it.rule } shouldBe
+                listOf(OfferDiffBucket.OfferedInactive to OfferDiffRule.InactiveUnaffordable)
+        }
+
         test("an offered kicked cast does not hide a dropped plain cast") {
             val board =
                 startWithBoard { _, human, _ ->
@@ -301,15 +332,19 @@ class OfferDiffTest :
             val board =
                 startWithBoard { _, human, _ ->
                     repeat(3) { addCard("Plains", human, ZoneType.Battlefield) }
+                    addCard("Goldmeadow Harrier", human, ZoneType.Battlefield)
                     addCard("Kinsbaile Aspirant", human, ZoneType.Hand)
                 }
             val forge = OfferDiff.forgeEnumeration(board.game, board.human).filter { it.hostCard.name == "Kinsbaile Aspirant" }
             forge shouldHaveSize 1
-            val variant = GameActionUtil.getAdditionalCostSpell(forge.single()).first()
-            val offer =
-                ActionOffer(Action.getDefaultInstance(), PlayerAction.CastSpell(ForgeCardId(variant.hostCard.id), ability = variant))
-            val entries = OfferDiff.classify(OfferDiff.diff(forge, forge, listOf(offer), emptySet(), canExecute = { true }))
-            entries.filter { it.bucket != OfferDiffBucket.OfferedNotInForge }.shouldBeEmpty()
+            val variants = GameActionUtil.getAdditionalCostSpell(forge.single())
+            variants.shouldHaveSize(2)
+            for (variant in variants) {
+                val offer =
+                    ActionOffer(Action.getDefaultInstance(), PlayerAction.CastSpell(ForgeCardId(variant.hostCard.id), ability = variant))
+                val entries = OfferDiff.classify(OfferDiff.diff(forge, forge, listOf(offer), emptySet(), canExecute = { true }))
+                entries.map { it.rule } shouldBe listOf(OfferDiffRule.CostVariantSplit)
+            }
         }
 
         test("a land play offered with no candidate and no Forge land ability is offered but not in Forge") {

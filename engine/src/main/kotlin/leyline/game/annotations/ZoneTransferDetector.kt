@@ -56,6 +56,7 @@ data class AppliedTransfer(
     val openingHandAbilityGrpId: Int = 0,
     val openingHandSeatId: Int = 0,
     internal val moveOrder: Int? = null,
+    internal val randomizedReturn: Boolean = false,
 )
 
 /** A triggered or activated ability that just appeared on the stack (no previousZone entry).
@@ -210,6 +211,7 @@ object ZoneTransferDetector {
         val forgeCardKnown = context.forgeCardKnown
         val paradigmSourceIidLookup = context.paradigmSourceIidLookup
         val ledgerIntents = ZoneMoveLedger.fold(context.zoneMoves, events)
+        val randomized = ZoneMoveLedger.randomizedReturns(context.zoneMoves)
         val pendingLedgerIntents = ledgerIntents.toMutableList()
         val projection = ZoneHandoffProjection(gameObjects, zones)
         val patchedObjects = projection.objects
@@ -495,6 +497,7 @@ object ZoneTransferDetector {
             pendingSpellResolutionLookup,
             context,
         )
+        transfers.addAll(projectSameLibraryReturns(projection, ledgerIntents, randomized, events, context))
 
         // Post-pass: detect triggered ability lifecycle on the stack.
         val mainLoopIds = transfers.map { it.origId }.toSet()
@@ -567,8 +570,16 @@ object ZoneTransferDetector {
             } else {
                 withChainAffectors(moveOrdered, chainIntents, events, context)
             }
+        val projectedTransfers =
+            if (randomized.isEmpty()) {
+                orderedTransfers
+            } else {
+                val retired = orderedTransfers.filter { it.moveOrder in randomized }.mapTo(mutableSetOf()) { it.origId }
+                projection.unpairRetirements(retired)
+                orderedTransfers.map { if (it.origId in retired) it.copy(randomizedReturn = true) else it }
+            }
         return TransferResult(
-            orderedTransfers,
+            projectedTransfers,
             patchedObjects,
             patchedZones,
             projection.lifecycle(),
@@ -1204,6 +1215,56 @@ object ZoneTransferDetector {
         )
     }
 
+    /** Rekey a randomized return even when its exile lifetime was never published. */
+    private fun projectSameLibraryReturns(
+        projection: ZoneHandoffProjection,
+        intents: List<ZoneMoveIntent>,
+        randomized: Set<Int>,
+        events: List<GameEvent>,
+        context: ZoneTransferContext,
+    ): List<AppliedTransfer> {
+        if (randomized.isEmpty()) return emptyList()
+        val lastMoves = intents.associateBy { it.move.cardId }
+        return buildList {
+            for (zone in projection.zones.filter { it.zoneId in ZoneIds.libraries }) {
+                for (iid in zone.objectInstanceIdsList) {
+                    if (context.previousZones[iid] != zone.zoneId) continue
+                    val card = context.keyLookup(InstanceId(iid)) as? ForgeCardId ?: continue
+                    val intent = lastMoves[card] ?: continue
+                    if (intent.move.order !in randomized || intent.move.toSeat?.value != zone.ownerSeatId) continue
+                    val handoff = ZoneHandoff.fromRealloc(context.idAllocator(card), zone.zoneId)
+                    projection.apply(handoff, objectIndex = visibleReturnObjectIndex(projection, iid))
+                    add(
+                        AppliedTransfer(
+                            origId = iid,
+                            newId = handoff.realloc.new.value,
+                            category = intent.category,
+                            srcZoneId = ZoneIds.EXILE,
+                            destZoneId = zone.zoneId,
+                            forgeCardId = card,
+                            grpId = context.grpIdResolver(card).value,
+                            ownerSeatId = zone.ownerSeatId,
+                            affectorId = moveAffectorId(intent, events, context),
+                            moveOrder = intent.move.order,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun visibleReturnObjectIndex(
+        projection: ZoneHandoffProjection,
+        iid: Int,
+    ): Int? {
+        val index = projection.objects.indexOfFirst { it.instanceId == iid }
+        if (index < 0) return null
+        if (projection.objects[index].visibility != Visibility.Hidden) return index
+        // A withdrawn-look placeholder would mark the card's new hidden slot.
+        projection.objects.removeAt(index)
+        return null
+    }
+
     @Suppress("LongMethod", "LongParameterList")
     private fun detectZoneOnlyTransfers(
         projection: ZoneHandoffProjection,
@@ -1226,7 +1287,6 @@ object ZoneTransferDetector {
                 .asSequence()
                 .flatMap { zone -> zone.objectInstanceIdsList.asSequence().map { iid -> iid to zone.zoneId } }
                 .toMap()
-
         for ((iid, destZone) in currentZoneById) {
             if (!isZoneOnlyTransferCandidate(iid, destZone, gameObjectIds, transfers)) continue
             val prevZone = previousZones[iid] ?: continue

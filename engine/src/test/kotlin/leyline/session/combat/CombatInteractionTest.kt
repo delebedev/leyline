@@ -390,11 +390,12 @@ class CombatInteractionTest :
         }
 
         val atraxa = "Atraxa, Praetors' Voice"
-        val kami = "Kami of Whispered Hopes"
+        // A reversible mana ability witnesses whether an attacking creature is eligible to fund the tax.
+        val elf = "Llanowar Elves"
         val prisonAttacks =
             listOf(
-                listOf(kami, atraxa) to false,
-                listOf(atraxa, kami) to false,
+                listOf(elf, atraxa) to false,
+                listOf(atraxa, elf) to false,
                 listOf(atraxa) to false,
                 listOf(atraxa) to true,
             )
@@ -410,7 +411,7 @@ class CombatInteractionTest :
                     AILife=20
 
                     humanhand=Forest
-                    humanbattlefield=$atraxa;$kami;$forest
+                    humanbattlefield=$atraxa;$elf;$forest
                     humanlibrary=Forest;Forest;Forest
                     aibattlefield=Ghostly Prison
                     ailibrary=Plains;Plains;Plains
@@ -421,11 +422,17 @@ class CombatInteractionTest :
                 passUntil { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
                 human.manaPool.totalMana() shouldBe 0
                 val attackTurn = turn()
-                declareAttackers(attackers.map { human.battlefield.iid(it) })
+                val selected = attackers.map { human.battlefield.iid(it) }
+                declareAttackers(selected)
+                respondToPaymentDone()
                 assertSoftly {
-                    human.battlefield.card(kami).isTapped shouldBe funded
+                    human.battlefield.card(elf).isTapped shouldBe funded
                     human.battlefield.card("Forest").isTapped shouldBe true
                     human.manaPool.totalMana() shouldBe 0
+                }
+                if (!funded) {
+                    deselectAttackers(selected)
+                    submitAttackers()
                 }
                 passThroughCombat(attackTurn)
                 ai.life shouldBe if (funded) 16 else 20

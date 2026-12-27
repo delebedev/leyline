@@ -61,6 +61,7 @@ internal class OneShotPayCostsMaterializer {
                         PayCostsRouteKind.ImproviseCost,
                         PayCostsRouteKind.WaterbendCost,
                         PayCostsRouteKind.OptionalManaPayment,
+                        PayCostsRouteKind.AttackManaPayment,
                         -> Int.MIN_VALUE
                     },
                 ).setMaxWeight(Int.MAX_VALUE)
@@ -102,6 +103,7 @@ internal class OneShotPayCostsMaterializer {
             PayCostsRouteKind.ImproviseCost,
             PayCostsRouteKind.WaterbendCost,
             PayCostsRouteKind.OptionalManaPayment,
+            PayCostsRouteKind.AttackManaPayment,
             -> error("Iterative payment cannot use one-shot materializer")
         }
 

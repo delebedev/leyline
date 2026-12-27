@@ -84,7 +84,6 @@ class UnrailedAlternativeCastTest :
                 altCosts = emptyList(),
                 inactiveActions = inactive,
                 castable = listOf(unpayable, bestow),
-                primary = null,
                 onActive = { _, _, ability -> active += ability },
             )
             assertSoftly {

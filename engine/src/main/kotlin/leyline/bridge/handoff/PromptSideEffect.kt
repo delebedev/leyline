@@ -2,7 +2,6 @@ package leyline.bridge.handoff
 
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
-import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /**
  * A typed side-effect produced while resolving an interactive prompt.
@@ -41,20 +40,9 @@ sealed interface PromptSideEffect {
         val indices: List<Int>,
     ) : PromptSideEffect
 
-    /**
-     * Stashed keyword-cost decisions (Offspring, Replicate, etc.) keyed by
-     * canonical keyword name (`KeywordInterface.getKeyword().toString()`).
-     * `true` = pay it, `false` = decline. Consumed by
-     * `CostPaymentCoordinator.chooseKeywordCostBinary` when Forge calls
-     * `addKeywordCost` post-action-submit.
-     */
-    data class KeywordCostStash(
-        val decisionsByKeyword: Map<String, Boolean>,
-    ) : PromptSideEffect
-
     /** Per-pip choices for `{2/X}` hybrid mana, in prompt order. */
     data class HybridManaStash(
-        val choices: List<ManaColor>,
+        val choices: List<HybridManaAnswer>,
     ) : PromptSideEffect
 
     /** Active Collect Evidence cost-payment context for AbilityWordActive emission. */

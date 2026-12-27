@@ -8,6 +8,7 @@ import io.kotest.matchers.collections.shouldExist
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import leyline.UnitTag
+import leyline.bridge.types.SeatId
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.bundle.InvariantCheck
 import leyline.game.bundle.InvariantSelection
@@ -15,7 +16,9 @@ import leyline.game.codes.DetailKeys
 import leyline.game.iid
 import leyline.game.mapping.ZoneIds
 import leyline.infra.ListMessageSink
+import leyline.tooling.headless.StackTargetSubmissionCheck
 import wotc.mtgo.gre.external.messaging.Messages.*
+import wotc.mtgo.gre.external.messaging.Messages.Target
 
 /**
  * Unit tests for [ValidatingMessageSink].
@@ -92,6 +95,79 @@ class ValidatingMessageSinkTest :
             reason: String,
             vararg checks: InvariantCheck,
         ) = selectedSink(InvariantSelection.only(reason, *checks))
+
+        fun stackTargetPackets(
+            rowTarget: Int,
+            rowOwner: Int = 102,
+        ): List<GREToClientMessage> {
+            val stack =
+                ZoneInfo
+                    .newBuilder()
+                    .setZoneId(ZoneIds.STACK)
+                    .setType(ZoneType.Stack)
+                    .addAllObjectInstanceIds(listOf(100, 101, 102))
+            val target = Target.newBuilder().setTargetInstanceId(100).setLegalAction(SelectAction.Unselect)
+            val group =
+                TargetSelection
+                    .newBuilder()
+                    .setTargetIdx(1)
+                    .setSelectedTargets(1)
+                    .setPrompt(Prompt.newBuilder().setPromptId(10))
+                    .addTargets(target)
+            val req = SelectTargetsReq.newBuilder().setSourceId(102).addTargets(group)
+            val row =
+                annotation(20, AnnotationType.TargetSpec)
+                    .toBuilder()
+                    .setAffectorId(rowOwner)
+                    .addAffectedIds(rowTarget)
+                    .addDetails(intDetail(DetailKeys.INDEX, 1))
+                    .addDetails(intDetail(DetailKeys.PROMPT_ID, 10))
+            val submitted = AnnotationBuilder.playerSubmittedTargets(102.iid, SeatId(1))
+            return listOf(
+                gre(msgId = 1, gsId = 1) {
+                    addSystemSeatIds(1)
+                    setGameStateMessage(gsm(1, type = GameStateType.Full).toBuilder().addZones(stack))
+                },
+                gre(msgId = 2, gsId = 1) {
+                    type = GREMessageType.SelectTargetsReq_695e
+                    addSystemSeatIds(1)
+                    setSelectTargetsReq(req)
+                },
+                gre(msgId = 3, gsId = 2) {
+                    addSystemSeatIds(1)
+                    setGameStateMessage(gsm(2, prevGsId = 1).toBuilder().addPersistentAnnotations(row))
+                },
+                gre(msgId = 4, gsId = 3) {
+                    addSystemSeatIds(1)
+                    setGameStateMessage(gsm(3, prevGsId = 2, annotations = listOf(submitted)))
+                },
+            )
+        }
+
+        test("a row published before the submission marker preserves the selected stack target") {
+            // protocol: SelectTargetsReq.echo, TargetSpec.request-group
+            val check = StackTargetSubmissionCheck()
+            val sink = ValidatingMessageSink(strict = false, stackTargets = check)
+            sink.send(stackTargetPackets(rowTarget = 100))
+            check.submissionsChecked shouldBe 1
+            sink.messagesByCheck["stack_target_submission"].orEmpty().shouldBeEmpty()
+        }
+
+        test("a row pointing to a different live stack target does not satisfy the submission") {
+            val check = StackTargetSubmissionCheck()
+            val sink = ValidatingMessageSink(strict = false, stackTargets = check)
+            sink.send(stackTargetPackets(rowTarget = 101))
+            check.submissionsChecked shouldBe 1
+            sink.messagesByCheck.getValue("stack_target_submission").single() shouldContain "[(20, [101])]"
+        }
+
+        test("a row published on the wrong owner before the marker is reported immediately") {
+            val check = StackTargetSubmissionCheck()
+            val sink = ValidatingMessageSink(strict = false, stackTargets = check)
+            sink.send(stackTargetPackets(rowTarget = 100, rowOwner = 150).dropLast(1))
+            check.submissionsChecked shouldBe 0
+            sink.messagesByCheck.getValue("stack_target_submission").single() shouldContain "non-stack owner 150"
+        }
 
         test("default strict sink rejects persistent packet conflicts") {
             // protocol: Messages.persistent-id-once

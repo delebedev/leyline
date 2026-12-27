@@ -54,6 +54,7 @@ object ZoneMapper {
         previousSnapshot: GsmSnapshot? = null,
         lookedAtLibraryCards: Set<ForgeCardId> = emptySet(),
         revealChooser: Int? = null,
+        keywordSnapshot: Map<Int, List<EffectTracker.KeywordEntry>> = emptyMap(),
     ) {
         val revealAudience = revealChooser?.takeIf { lookHand }?.let(::setOf) ?: snap.seats.mapTo(mutableSetOf()) { it.seatId.value }
         val canSeeHand = viewingSeatId == 0 || viewingSeatId == seatId.value || revealHand
@@ -131,6 +132,7 @@ object ZoneMapper {
                     Visibility.Public,
                     "graveyard",
                     gameObjects,
+                    keywordSnapshot = keywordSnapshot,
                 )
             }
             zones.add(gyBuilder.build())
@@ -287,6 +289,7 @@ object ZoneMapper {
         environment: StateProjectionEnvironment,
         visibility: Visibility,
         zoneName: String,
+        keywordSnapshot: Map<Int, List<EffectTracker.KeywordEntry>>,
     ): GameObjectInfo? {
         val cardSnap =
             snap.objects[fid] ?: run {
@@ -300,6 +303,7 @@ object ZoneMapper {
             seatId.value,
             environment.cardProto,
             visibility,
+            keywordSnapshot = keywordSnapshot,
             parentLinkage = snap.boundCards[fid]?.parentLinkage,
         )
     }
@@ -317,9 +321,10 @@ object ZoneMapper {
         zoneName: String,
         gameObjects: MutableList<GameObjectInfo>,
         viewers: Set<Int> = emptySet(),
+        keywordSnapshot: Map<Int, List<EffectTracker.KeywordEntry>> = emptyMap(),
     ) {
         val card =
-            buildPlayerCard(snap, fid, instanceId, zoneId, seatId, environment, visibility, zoneName)
+            buildPlayerCard(snap, fid, instanceId, zoneId, seatId, environment, visibility, zoneName, keywordSnapshot)
                 ?: return
         gameObjects.add(if (viewers.isEmpty()) card else card.toBuilder().addAllViewers(viewers).build())
         val disturbIndex = gameObjects.size

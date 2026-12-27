@@ -3,15 +3,20 @@ package leyline.session.mechanics
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.game.data.CardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.performAction
+import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 private const val EVERFLAME = "Everflame, Heroes' Legacy"
 private const val ISAMARU = "Isamaru, Hound of Konda"
+private const val KILI = "Kíli the Resourceful"
 
 private fun catalogWithoutEverflameEquip(): CardRepository {
     val catalog = ForgeCardRepository.open()
@@ -34,7 +39,7 @@ private fun irencragPuzzle(
     AILife=20
     humanbattlefield=The Irencrag;${List(plains) { "Plains" }.joinToString(";")}${if (kiliOnOpponentSide) "" else ";Kíli the Resourceful"}
     ${if (kiliOnOpponentSide) "aibattlefield=Kíli the Resourceful;Sol Ring;Mox Amber" else ""}
-    humanhand=$ISAMARU
+    humanhand=$ISAMARU;Plains
     humanlibrary=Plains;Plains;Plains
     ailibrary=Forest;Forest;Forest
     """.trimIndent()
@@ -53,19 +58,95 @@ class ResolutionGrantedActivationTest :
                 val equips = activationOffers(EVERFLAME)
                 assertEquipCosts(EVERFLAME, 3)
 
-                submitAction(
-                    equips
-                        .single { action -> action.manaCostList.sumOf { it.count } == equipCost }
-                        .toBuilder()
-                        .clearManaCost()
-                        .clearAutoTapSolution()
-                        .build(),
-                )
+                submitAction(equips.single { it.price() == equipCost }.compactReply())
                 selectTargets(listOf(human.battlefield.iid(ISAMARU)))
                 passUntilResolved()
                 assertSoftly {
                     human.battlefield.card(EVERFLAME).equipping shouldBe human.battlefield.card(ISAMARU)
                     human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped } shouldBe 1 + equipCost
+                }
+                if (equipCost == 0) {
+                    val printed = activationOffers(EVERFLAME).single()
+                    printed.price() shouldBe 3
+                    submitAction(printed.compactReply())
+                    selectTargets(listOf(human.battlefield.iid(KILI)))
+                    passUntilResolved()
+                    assertSoftly {
+                        human.battlefield.card(EVERFLAME).equipping shouldBe human.battlefield.card(KILI)
+                        human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped } shouldBe 4
+                    }
+                }
+            }
+        }
+
+        val inactiveReplies =
+            mapOf<String, (Action) -> Action>(
+                "exact" to { action: Action -> action },
+                "compact" to Action::compactReply,
+                "partial key" to { action: Action ->
+                    action
+                        .compactReply()
+                        .toBuilder()
+                        .clearGrpId()
+                        .build()
+                },
+            )
+        for ((shape, reply) in inactiveReplies) {
+            session(
+                "Everflame refuses an inactive $shape Equip reply without consuming the active one",
+                puzzle = irencragPuzzle(plains = 1),
+            ) {
+                castSpellByName(ISAMARU).shouldBeTrue()
+                passUntilResolved()
+
+                val free = activationOffers(EVERFLAME).single()
+                val printed = activationOffers(EVERFLAME, inactive = true).single()
+                assertSoftly {
+                    free.price() shouldBe 0
+                    printed.price() shouldBe 3
+                    printed.abilityGrpId shouldBe free.abilityGrpId
+                    free.abilityGrpId shouldBeGreaterThan 0
+                    free.uniqueAbilityId shouldBeGreaterThan 0
+                    printed.uniqueAbilityId shouldBeGreaterThan 0
+                    printed.uniqueAbilityId shouldNotBe free.uniqueAbilityId
+                }
+                val actionBridge = bridge.actionBridge(seatId)
+                val pending = checkNotNull(actionBridge.getPending())
+                val prompt = latestPromptMsgId()
+                val equipment = human.battlefield.card(EVERFLAME)
+                val lands = human.getCardsIn(ZoneType.Battlefield).filter { it.isLand }
+                val taps = lands.map { it.isTapped }
+                val mana = human.manaPool.totalMana()
+                send(submitWithGsId(performAction(reply(printed))))
+                drainSink()
+
+                assertSoftly {
+                    actionBridge.getPending()?.actionId shouldBe pending.actionId
+                    latestPromptMsgId() shouldBe prompt
+                    bridge.hasPendingNonActionInteraction() shouldBe false
+                    game().stack.isEmpty shouldBe true
+                    lands.map { it.isTapped } shouldBe taps
+                    human.manaPool.totalMana() shouldBe mana
+                    equipment.equipping shouldBe null
+                }
+
+                val retry =
+                    if (shape == "compact") {
+                        free
+                            .compactReply()
+                            .toBuilder()
+                            .clearUniqueAbilityId()
+                            .build()
+                    } else {
+                        reply(free)
+                    }
+                submitAction(retry)
+                selectTargets(listOf(human.battlefield.iid(ISAMARU)))
+                passUntilResolved()
+                assertSoftly {
+                    equipment.equipping shouldBe human.battlefield.card(ISAMARU)
+                    lands.map { it.isTapped } shouldBe taps
+                    activationOffers(EVERFLAME) shouldBe emptyList()
                 }
             }
         }
@@ -164,13 +245,19 @@ class ResolutionGrantedActivationTest :
         }
     })
 
-private fun MatchFlowHarness.activationOffers(card: String) =
-    human.battlefield.iid(card).let { iid ->
-        allMessages
-            .last { it.hasActionsAvailableReq() }
-            .actionsAvailableReq.actionsList
-            .filter { it.instanceId == iid && it.actionType == ActionType.Activate_add3 }
-    }
+private fun Action.price(): Int = manaCostList.sumOf { it.count }
+
+private fun Action.compactReply(): Action = toBuilder().clearManaCost().clearAutoTapSolution().build()
+
+private fun MatchFlowHarness.activationOffers(
+    card: String,
+    inactive: Boolean = false,
+): List<Action> {
+    val iid = human.battlefield.iid(card)
+    val request = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq
+    val actions = if (inactive) request.inactiveActionsList else request.actionsList
+    return actions.filter { it.instanceId == iid && it.actionType == ActionType.Activate_add3 }
+}
 
 private fun MatchFlowHarness.assertEquipCosts(
     card: String,

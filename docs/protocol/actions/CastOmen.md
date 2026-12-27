@@ -98,6 +98,7 @@ does.
 
 ## Open points
 
+- How does a reply distinguish two payments for the same Omen face?
 - Which non-hand permissions offer `CastOmen`, and do they all use the paired
   `sourceId` and `abilityGrpId` shape?
 - Does a permission-branch cast install a `CastingTimeOption` on the stack

@@ -88,6 +88,26 @@ internal class ZoneHandoffProjection(
 
     fun lifecycle(): ZoneProjectionLifecycle = ZoneProjectionLifecycle(retiredIds.toList(), zoneAssignments.toList())
 
+    /** Limbo and its subsequent snapshots must not list public sources in hidden destination order. */
+    fun unpairRetirements(ids: Set<Int>) {
+        fun unpaired(values: List<Int>): List<Int> {
+            val sorted = values.filter { it in ids }.sorted().iterator()
+            return values.map { if (it in ids) sorted.next() else it }
+        }
+        val ordered = unpaired(retiredIds)
+        retiredIds.clear()
+        retiredIds.addAll(ordered)
+        val index = zones.indexOfFirst { it.zoneId == ZoneIds.LIMBO }
+        if (index < 0) return
+        val zone = zones[index]
+        zones[index] =
+            zone
+                .toBuilder()
+                .clearObjectInstanceIds()
+                .addAllObjectInstanceIds(unpaired(zone.objectInstanceIdsList))
+                .build()
+    }
+
     fun replaceInZone(
         zoneId: Int,
         oldId: Int,

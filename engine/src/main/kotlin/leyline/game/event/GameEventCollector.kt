@@ -365,7 +365,9 @@ class GameEventCollector(
                     .consumeCastingPermission(ForgeCardId(card.id))
             }
         val altCostAbilityGrpId =
-            if (isParadigmCopyCast) {
+            if (choices.flashbackGrpId != null) {
+                choices.flashbackGrpId
+            } else if (isParadigmCopyCast) {
                 149
             } else if (castingPermission != null) {
                 149
@@ -566,6 +568,7 @@ class GameEventCollector(
                 isMdfc = isMdfc,
                 altCostAbilityGrpId = altCostAbilityGrpId,
                 castAbilityGrpId = castAbilityGrpId,
+                isFlashback = keywordId == KeywordAbilityIds.FLASHBACK,
                 activationActionGrpId =
                     eventSa
                         ?.takeIf { isAbility && !isTrigger }
@@ -1023,6 +1026,7 @@ class GameEventCollector(
                 resolvingAbility?.let(GameEventZoneChangeCause::from),
                 stack?.isResolving == true,
                 cause?.stackAbilityId()?.let { pendingStackAbilities.contextFor(it) != null } == true,
+                stack?.resolvingAbility,
             )
         zoneMoves.add(
             ZoneMove(
@@ -1624,6 +1628,7 @@ class GameEventCollector(
         }
         val cardId = ForgeCardId(ev.card().id)
         val affectorAbilityForgeId = resolvingCounterTriggerAbilityIdFor(cardId) ?: 0
+        val owner = bridge.seatOf(ev.card().owner)
         frame.add(
             GameEvent.CountersChanged(
                 cardId = cardId,
@@ -1632,6 +1637,8 @@ class GameEventCollector(
                 newCount = ev.newValue(),
                 affectorAbilityForgeId = affectorAbilityForgeId,
                 affectorCardId = cardId.takeIf { affectorAbilityForgeId != 0 },
+                precedingZoneMoves = zoneMoves.size,
+                zoneId = ev.card().zone?.let { zone -> owner?.let { zoneTypeToProtocolId(zone, it) } },
             ),
         )
         log.debug("event: CountersChanged card={} {} {}→{}", ev.card().name, ev.type(), ev.oldValue(), ev.newValue())
@@ -1894,6 +1901,7 @@ internal fun zoneMoveCause(
     resolvingCause: GameEventZoneChangeCause?,
     isResolving: Boolean,
     explicitOwnerRegistered: Boolean,
+    resolvingAbility: SpellAbility? = null,
 ): ZoneMoveCause? {
     val owner =
         resolvingCause?.takeIf {
@@ -1910,5 +1918,16 @@ internal fun zoneMoveCause(
         api = observed.api()?.name,
         costPayment = observed.costPayment(),
         stackAbilityForgeId = owner?.abilityId() ?: observed.stackAbilityId(),
+        randomBottom = cause?.randomizesBottom(resolvingAbility) == true,
     )
+}
+
+/** ChangeZoneAllEffect orders or randomizes the batch according to the exact moving sub-ability. */
+private fun GameEventZoneChangeCause.randomizesBottom(resolvingAbility: SpellAbility?): Boolean {
+    if (api() != ApiType.ChangeZoneAll || costPayment()) return false
+    val root = (resolvingAbility as? WrappedAbility)?.wrappedAbility ?: resolvingAbility
+    val operation = generateSequence(root) { it.subAbility }.firstOrNull { it.id == abilityId() } ?: return false
+    return operation.hasParam("RandomOrder") &&
+        operation.getParam("Destination") == "Library" &&
+        operation.getParam("LibraryPosition") == "-1"
 }

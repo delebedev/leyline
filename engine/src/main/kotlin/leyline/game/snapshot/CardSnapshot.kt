@@ -89,13 +89,8 @@ data class CardSnapshot(
     val isToken: Boolean = false,
     /** True when this is a copy token or copied spell (Forge copy identity). */
     val isCopyToken: Boolean = false,
-    /**
-     * Live colors of a token as `CardColor` numbers. A token's catalog row does not carry its
-     * colors, so the token's colors come from engine state. Empty for colorless tokens and nontokens.
-     */
-    val tokenColorNumbers: List<Int> = emptyList(),
-    val changedColors: List<Int>? = null,
-    val changedType: Boolean = false,
+    /** Current colors of permanents and tokens. Null retains the catalog; empty means colorless. */
+    val liveColorNumbers: List<Int>? = null,
     /** Source-card grpId for tokens created by a stack ability. */
     val tokenSourceCardGrpId: Int = 0,
     /** Stack ability iid that created this token. */
@@ -123,12 +118,10 @@ data class CardSnapshot(
      * Stored as proto [CardType] ordinal integers for easy comparison.
      */
     val liveCardTypeNumbers: List<Int> = emptyList(),
-    /**
-     * Live subtypes, read for face-down cards, bestowed cards and clones (whose copy effect can add
-     * subtypes the copied card's catalog row lacks); empty otherwise. Overlaid on the object when they
-     * differ from the catalog row.
-     */
+    /** A live type line replaces both catalog lists, even when an effect removes the last type. */
+    val hasLiveTypeLine: Boolean = false,
     val liveSubtypeNumbers: List<Int> = emptyList(),
+    val liveSupertypeNumbers: List<Int> = emptyList(),
     /** True when the card is double-faced (has an Backside/Original alternate state). */
     val isDoubleFaced: Boolean = false,
     /**
@@ -230,7 +223,13 @@ data class CardSnapshot(
     val isMergedPermanent: Boolean = false,
     /** True when this merged component is currently the top component. */
     val isTopMergedComponent: Boolean = false,
-)
+) {
+    /** Whether Forge's ability-removal effects hide this installed keyword grant. */
+    internal fun suppressesKeywordGrant(
+        timestamp: Long,
+        keyword: String,
+    ): Boolean = abilityRemovals.any { it.suppressesGrant(timestamp, keyword) }
+}
 
 data class EarthbendProjection(
     val sourceCardGrpId: Int,

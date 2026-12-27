@@ -16,10 +16,11 @@ import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
+import forge.game.staticability.StaticAbility
 import leyline.bridge.AutomaticPayer
-import leyline.bridge.coord.HybridManaChoices.LifePayment
 import leyline.bridge.handoff.FinalManaSourcePaymentEntryValue
 import leyline.bridge.handoff.FinalManaSourcePaymentValue
+import leyline.bridge.handoff.HybridManaAnswer
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.ModalCastCancelledException
 import leyline.bridge.handoff.OptionalActionGate
@@ -43,8 +44,7 @@ import org.slf4j.LoggerFactory
  * [InteractivePromptBridge] rather than Forge's desktop UI.
  *
  * The cost overrides share a common concern (the user resolving a cost) and
- * distinct wiring: stashed decisions from
- * [TargetingHandler][leyline.match.TargetingHandler], shock-land prompts via
+ * distinct wiring: choices from deferred cast responses, shock-land prompts via
  * [OptionalActionGate], convoke/improvise shard resolution.
  *
  * Three overrides stay on `PlayerController` because they must hand
@@ -66,6 +66,42 @@ class CostPaymentCoordinator(
     private var cancelledManaPayment = false
     private var manaPaymentFailed = false
     private var combatManaPayment: SpellAbility? = null
+    private var manaOnlyPayment: SpellAbility? = null
+
+    private class AttackManaPayment(
+        val ability: SpellAbility,
+        val source: StaticAbility?,
+        var refundTaps: List<Card> = emptyList(),
+    )
+
+    private var attackManaPayment: AttackManaPayment? = null
+
+    fun isAttackManaPayment(ability: SpellAbility): Boolean = attackManaPayment?.ability === ability
+
+    fun withAttackManaPayment(
+        ability: SpellAbility,
+        source: StaticAbility?,
+        pay: () -> Boolean,
+    ): Boolean {
+        val previous = attackManaPayment
+        val payment = AttackManaPayment(ability, source)
+        val tappedLandBefore = player.hasTappedLandForManaThisTurn()
+        attackManaPayment = payment
+        return try {
+            val paid = pay()
+            // Forge has finished attempting the refund. Preserve turn history if any tap still stands.
+            if (!paid &&
+                !tappedLandBefore &&
+                payment.refundTaps.isNotEmpty() &&
+                payment.refundTaps.all { it.isInPlay && !it.isTapped }
+            ) {
+                player.setTappedLandForManaThisTurn(false)
+            }
+            paid
+        } finally {
+            attackManaPayment = previous
+        }
+    }
 
     /** Tracks the plain-mana combat ability across Forge's nested payment callbacks. */
     fun withCombatManaPayment(
@@ -81,15 +117,41 @@ class CostPaymentCoordinator(
         }
     }
 
-    /** Runs one mana payment; a refusal the player did not cancel is kept for [consumeManaPaymentFailure]. */
-    fun withManaPayment(block: () -> Boolean): Boolean {
+    /** Resolve announced shards before Forge adjusts the cost; commit life only after the payment succeeds. */
+    fun withManaPayment(
+        manaCost: ManaCost,
+        ability: SpellAbility,
+        pay: (ManaCost) -> Boolean,
+    ): Boolean {
         val previous = cancelledManaPayment
+        val previousManaOnly = manaOnlyPayment
         cancelledManaPayment = false
         return try {
-            block().also { paid -> if (!paid && !cancelledManaPayment) manaPaymentFailed = true }
+            val choices = bridge.journal.consumeHybridManaStash()
+            val paid = if (choices == null) pay(manaCost) else payChosenMana(manaCost, ability, choices, pay)
+            if (!paid && !cancelledManaPayment) manaPaymentFailed = true
+            paid
         } finally {
             cancelledManaPayment = previous
+            manaOnlyPayment = previousManaOnly
         }
+    }
+
+    private fun payChosenMana(
+        manaCost: ManaCost,
+        ability: SpellAbility,
+        choices: List<HybridManaAnswer>,
+        pay: (ManaCost) -> Boolean,
+    ): Boolean {
+        val chosenCost = ManaCostBeingPaid(manaCost)
+        val life = HybridManaChoices.apply(chosenCost, choices, player.hasKeyword("PayLifeInsteadOf:B")) ?: return false
+        if (life.amount > 0 && !player.canPayLife(life.amount, false, ability)) return false
+        if (life.explicit) manaOnlyPayment = ability
+        val chosenMana = chosenCost.toManaCost()
+        if (!pay(if (chosenMana.isNoCost) ManaCost.ZERO else chosenMana)) return false
+        if (life.amount > 0 && !player.payLife(life.amount, ability, false)) return false
+        repeat(life.phyrexianCount) { ability.setSpendPhyrexianMana(true) }
+        return true
     }
 
     /** Whether a mana payment failed since the last call. */
@@ -219,26 +281,50 @@ class CostPaymentCoordinator(
         matrix: ManaConversionMatrix?,
         effect: Boolean,
     ): Boolean {
+        attackManaPayment?.takeIf { it.ability === ability }?.let { payment ->
+            return payAttackMana(toPay, matrix, payment)
+        }
         if (cancelledManaPayment) return false
         log.debug("applyManaToCost [AI]: {} for {}", toPay, ability.hostCard?.name)
-        val lifePayment = applyHybridManaChoices(toPay)
-        if (lifePayment.amount > 0 && !player.canPayLife(lifePayment.amount, false, ability)) return false
-        // The player chose mana for every symbol not paid with life above.
-        if (lifePayment.explicit) toPay.isPayWithManaOnly = true
-        return payManaThenLife(toPay, ability, matrix, effect, lifePayment)
+        if (ability === manaOnlyPayment) toPay.isPayWithManaOnly = true
+        return payAutomaticMana(toPay, ability, matrix, effect)
     }
 
-    private fun payManaThenLife(
+    private fun payAttackMana(
         toPay: ManaCostBeingPaid,
-        ability: SpellAbility,
         matrix: ManaConversionMatrix?,
-        effect: Boolean,
-        lifePayment: LifePayment,
+        payment: AttackManaPayment,
     ): Boolean {
-        val paid = payAutomaticMana(toPay, ability, matrix, effect)
-        if (paid && lifePayment.amount > 0) {
-            if (!player.payLife(lifePayment.amount, ability, false)) return false
-            repeat(lifePayment.phyrexianCount) { ability.setSpendPhyrexianMana(true) }
+        val ability = payment.ability
+        val source = payment.source
+        val shards = ManaColorMapping.paymentShardCounts(toPay.toManaCost())
+        val request =
+            PromptRequest(
+                promptType = "attack_mana_payment",
+                message = "Pay attack cost",
+                options = listOf("Pay", "Cancel"),
+                min = 0,
+                max = 0,
+                route = PromptRouteResolver.resolve(PromptSemantic.AttackManaPayment),
+                sourceEntityId = source?.hostCard?.id,
+                attackTaxAbilityDefinitionId = source?.definitionId,
+                waterbendManaCost = shards,
+                waterbendCostString = ManaCostText.clientText(shards),
+            )
+        val cancelled = bridge.requestManaSourcePayment(request, emptyList(), ability, player).cancelled
+        val paid =
+            !cancelled &&
+                AutomaticPayer.converting(player, matrix) {
+                    // The window already ran the chosen abilities; commit from the pool only.
+                    player.manaPool.payManaCostFromPool(toPay, ability, false, ability.payingMana)
+                }
+        if (!paid) {
+            val activations = ability.payingManaAbilities
+            if (activations.any { it.hostCard.isLand } &&
+                activations.all { it.isUndoable && it.payCosts.hasTapCost() && it.hostCard.isTapped }
+            ) {
+                payment.refundTaps = activations.map { it.hostCard }
+            }
         }
         return paid
     }
@@ -274,11 +360,6 @@ class CostPaymentCoordinator(
 
     private fun genericMana(amount: Int) = ManaCostBeingPaid(ManaCost.get(amount))
 
-    private fun applyHybridManaChoices(toPay: ManaCostBeingPaid): LifePayment {
-        val choices = bridge.journal.consumeHybridManaStash() ?: return LifePayment()
-        return HybridManaChoices.apply(toPay, choices, player.hasKeyword("PayLifeInsteadOf:B"))
-    }
-
     /**
      * Bounds ordinary finite payments using copied complete Forge costs. If the
      * probe budget stays payable, retain Forge's maximum: free or heavily reduced
@@ -305,25 +386,13 @@ class CostPaymentCoordinator(
         return maximum
     }
 
-    /**
-     * Binary keyword-cost prompt (max == 1, e.g. Offspring's "pay the
-     * additional cost?"). When [keywordName] is supplied and a CTO-side
-     * decision is already stashed by the deferred cast-cost interaction handler
-     * when the player picked from the cost modal, use it — that's the path
-     * that lets the client render a proper CastingTimeOptionsReq instead of a bare
-     * confirm prompt. Fall back to the confirm prompt only when no CTO was
-     * sent for this keyword (legacy / dev-harness paths).
-     */
-
+    /** Reuse this cast's answered keyword row, or ask when Forge reaches the cost without one. */
     fun chooseKeywordCostBinary(
         prompt: String,
         keywordName: String? = null,
     ): Int {
-        val stashedAnswer = resolveKeywordCostFromStash(bridge, keywordName)
-        if (stashedAnswer != null) {
-            log.info("chooseKeywordCostBinary: using stashed decision for keyword={} → {}", keywordName, stashedAnswer == 1)
-            return stashedAnswer
-        }
+        val answer = keywordName?.let(bridge.journal.activeCast::keywordCostAnswer)
+        if (answer != null) return if (answer) 1 else 0
         val request =
             PromptRequest(
                 promptType = "confirm",
@@ -331,7 +400,7 @@ class CostPaymentCoordinator(
                 options = listOf("Yes", "No"),
                 min = 1,
                 max = 1,
-                defaultIndex = 0,
+                defaultIndex = 1, // No optional payment without an affirmative answer.
             )
         val indices = bridge.requestChoice(request)
         return if (indices.firstOrNull() == 0) 1 else 0
@@ -380,6 +449,7 @@ class CostPaymentCoordinator(
         sa: SpellAbility,
         etbLandReplacement: Boolean,
     ): Boolean {
+        if (!lifePart.canPay(sa, player, true)) return false
         val amount = lifePart.getAbilityAmount(sa)
         val hostCard = sa.hostCard
         log.info("payCostToPreventEffect: optional PayLife<{}> for {}", amount, hostCard?.name)
@@ -392,8 +462,7 @@ class CostPaymentCoordinator(
                 prompt = OptionalActionPrompts.forCost(lifePart, sa, player),
                 etbPayLifeReplacement = etbLandReplacement,
             )
-        if (accepted) player.payLife(amount, sa, true)
-        return accepted
+        return accepted && player.payLife(amount, sa, true)
     }
 
     /**
@@ -493,21 +562,5 @@ class CostPaymentCoordinator(
     companion object {
         /** Drain the optional cost stash from [bridge]'s journal, or null if none recorded. */
         fun consumeStashFor(bridge: InteractivePromptBridge): List<Int>? = bridge.journal.consumeOptionalCostStash()
-
-        /**
-         * Resolve a binary keyword-cost decision from [bridge]'s journal stash.
-         * Returns 1 (pay) or 0 (decline) when a decision is stashed for
-         * [keywordName]. Returns null when [keywordName] is null OR no
-         * decision is stashed for it — caller should fall back to a confirm
-         * prompt. Pure function, no side effects.
-         */
-        fun resolveKeywordCostFromStash(
-            bridge: InteractivePromptBridge,
-            keywordName: String?,
-        ): Int? {
-            if (keywordName == null) return null
-            val cached = bridge.journal.peekKeywordCostDecision(keywordName) ?: return null
-            return if (cached) 1 else 0
-        }
     }
 }

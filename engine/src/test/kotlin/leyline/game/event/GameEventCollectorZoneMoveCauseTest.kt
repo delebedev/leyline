@@ -1,7 +1,9 @@
 package leyline.game.event
 
 import forge.game.ability.ApiType
+import forge.game.card.Card
 import forge.game.event.GameEventZoneChangeCause
+import forge.game.spellability.AbilitySub
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -11,6 +13,25 @@ class GameEventCollectorZoneMoveCauseTest :
     FunSpec({
         tags(UnitTag)
         val owner = GameEventZoneChangeCause(100, 501, 501, ApiType.Draw, false, 501)
+        test("a random bottom operation does not mask an ordered sibling on the same resolving chain") {
+            val card = Card(100, null)
+            val bottom = mapOf("Destination" to "Library", "LibraryPosition" to "-1")
+            val randomized = bottom + ("RandomOrder" to "True")
+            val ordered = AbilitySub(ApiType.ChangeZoneAll, card, null, bottom)
+            val random = AbilitySub(ApiType.ChangeZoneAll, card, null, randomized)
+            val top = AbilitySub(ApiType.ChangeZoneAll, card, null, randomized - "LibraryPosition")
+            ordered.subAbility = random
+            random.subAbility = top
+
+            fun isRandomBottom(operation: AbilitySub) =
+                zoneMoveCause(GameEventZoneChangeCause.from(operation), owner, true, false, ordered)?.randomBottom
+            assertSoftly {
+                isRandomBottom(ordered) shouldBe false
+                isRandomBottom(random) shouldBe true
+                isRandomBottom(top) shouldBe false
+            }
+        }
+
         test("only matching resolving effects inherit stack ownership") {
             val child = GameEventZoneChangeCause(100, 502, 500, ApiType.DigUntil, false, 502)
             val other = GameEventZoneChangeCause(101, 503, 503, ApiType.Draw, false, 503)

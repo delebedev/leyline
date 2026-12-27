@@ -25,6 +25,7 @@ import leyline.bridge.handoff.CastChoices
 import leyline.bridge.handoff.DeferredCastCostPlan
 import leyline.bridge.handoff.DeferredCastCostPlan.AdditionalCostKind
 import leyline.bridge.handoff.GameActionBridge
+import leyline.bridge.handoff.HybridManaAnswer
 import leyline.bridge.handoff.ManaRequirementSpec
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.hasAdditionalCostChoice
@@ -178,35 +179,29 @@ internal object DeferredCastCostPlanMaterializer {
         ability: SpellAbility,
         player: forge.game.player.Player,
     ): DeferredCastCostPlan.HybridManaPlan? {
-        val effectiveCost = ActionMapper.computeEffectiveCost(ability, player)
+        val effectiveCost = ActionMapper.computeEffectiveCost(ability, player) ?: return null
         val lifeForBlack = player.hasKeyword("PayLifeInsteadOf:B")
-        val paymentChoices = effectiveCost?.manaChoices(lifeForBlack).orEmpty()
-        val paymentColors = paymentChoices.map { it.first }
-        return if (effectiveCost != null && paymentColors.isNotEmpty()) {
-            val baseCost = ability.payCosts?.totalMana
-            val promptCost =
-                if (paymentChoices.any { it.second == ManaColor.Phyrexian_afc9 }) {
-                    effectiveCost
-                } else {
-                    baseCost?.takeIf { it.manaChoices(lifeForBlack).size == paymentColors.size } ?: effectiveCost
-                }
-            val promptChoices = promptCost.manaChoices(lifeForBlack)
-            val promptColors = promptChoices.map { it.first }
-            val alternatives = promptChoices.map { it.second }
-            DeferredCastCostPlan.hybrid(
-                promptColors,
-                paymentColors,
-                promptCost.toManaRequirementSpecs(lifeForBlack),
-                alternatives,
-                payableChoices(ability, player, effectiveCost, promptColors, alternatives, paymentColors, lifeForBlack),
-            )
-        } else {
-            null
-        }
+        val paymentShards = ManaCostBeingPaid(effectiveCost).unpaidShards.manaChoiceShards(lifeForBlack)
+        if (paymentShards.isEmpty()) return null
+
+        val baseCost = ability.payCosts?.totalMana
+        val printedShards = baseCost?.manaChoiceShards(lifeForBlack)
+        val keepPrintedOrder = printedShards?.groupingBy { it }?.eachCount() == paymentShards.groupingBy { it }.eachCount()
+        val promptShards = if (keepPrintedOrder) checkNotNull(printedShards) else paymentShards
+        val rows = promptShards.map { checkNotNull(HybridManaChoices.options(it, lifeForBlack)) }
+        val shardKeys = promptShards.map { it.name }
+        val promptCost =
+            if (keepPrintedOrder && rows.none { ManaColor.Phyrexian_afc9 in it }) checkNotNull(baseCost) else effectiveCost
+        return DeferredCastCostPlan.HybridManaPlan.frozen(
+            rows,
+            shardKeys,
+            promptCost.toManaRequirementSpecs(lifeForBlack),
+            payableChoices(ability, player, effectiveCost, rows, shardKeys, lifeForBlack),
+        )
     }
 
     /**
-     * Every answer to the rows, in payment order, whose cost Forge can pay now: the life it pays and the mana left over.
+     * Every answer to the rows, in prompt order, whose cost Forge can pay now: the life it pays and the mana left over.
      * One symbol's answer can decide whether another's is payable, so whole combinations are checked, each distinct
      * leftover cost once. Null, so no answer is refused before payment, past [MAX_CHECKED_ROWS] rows and when the
      * spell may be reduced at payment by sources a mana-only check does not count. Runs for each offer a window
@@ -216,27 +211,26 @@ internal object DeferredCastCostPlanMaterializer {
         ability: SpellAbility,
         player: forge.game.player.Player,
         cost: ManaCost,
-        promptColors: List<ManaColor>,
-        alternatives: List<ManaColor>,
-        paymentColors: List<ManaColor>,
+        rows: List<List<ManaColor>>,
+        shardKeys: List<String>,
         lifeForBlack: Boolean,
     ): Set<List<ManaColor>>? {
-        if (promptColors.size > MAX_CHECKED_ROWS || mayReduceAtPayment(ability, player)) return null
+        if (rows.size > MAX_CHECKED_ROWS || mayReduceAtPayment(ability, player)) return null
         val answers =
-            promptColors.indices.fold(listOf(emptyList<ManaColor>())) { partial, index ->
-                partial.flatMap { prefix -> listOf(promptColors[index], alternatives[index]).distinct().map { prefix + it } }
+            rows.fold(listOf(emptyList<ManaColor>())) { partial, row ->
+                partial.flatMap { prefix -> row.map { prefix + it } }
             }
         val payable = mutableMapOf<Pair<String, Int>, Boolean>()
-        return answers
-            .map { HybridManaChoices.inPaymentOrder(it, promptColors, paymentColors) }
-            .filterTo(linkedSetOf()) { choices ->
-                val toPay = ManaCostBeingPaid(cost)
-                val life = HybridManaChoices.apply(toPay, choices, lifeForBlack).amount
-                payable.getOrPut(toPay.toManaCost().toString() to life) {
-                    (life == 0 || player.canPayLife(life, false, ability)) &&
-                        (toPay.isPaid || ActionManaCosts.canPayWithManaOnly(toPay, ability, player))
-                }
+        return answers.filterTo(linkedSetOf()) { choices ->
+            val toPay = ManaCostBeingPaid(cost)
+            val life =
+                HybridManaChoices.apply(toPay, shardKeys.zip(choices, ::HybridManaAnswer), lifeForBlack)?.amount
+                    ?: return@filterTo false
+            payable.getOrPut(toPay.toManaCost().toString() to life) {
+                (life == 0 || player.canPayLife(life, false, ability)) &&
+                    (toPay.isPaid || ActionManaCosts.canPayWithManaOnly(toPay, ability, player))
             }
+        }
     }
 
     private const val MAX_CHECKED_ROWS = 6
@@ -302,34 +296,14 @@ internal object DeferredCastCostPlanMaterializer {
         }
     }
 
-    private fun manaChoice(
-        shard: ManaCostShard,
-        lifeForBlack: Boolean,
-    ): Pair<ManaColor, ManaColor>? {
-        ManaColorMapping.fromOrTwoGenericShard(shard)?.let { return it to ManaColor.TwoGeneric }
-        if (shard.isPhyrexian && shard.isMonoColor || (shard == ManaCostShard.BLACK && lifeForBlack)) {
-            val color =
-                when {
-                    shard.isWhite -> ManaColor.White_afc9
-                    shard.isBlue -> ManaColor.Blue_afc9
-                    shard.isBlack -> ManaColor.Black_afc9
-                    shard.isRed -> ManaColor.Red_afc9
-                    shard.isGreen -> ManaColor.Green_afc9
-                    else -> return null
-                }
-            return color to ManaColor.Phyrexian_afc9
-        }
-        return null
-    }
-
-    private fun ManaCost.manaChoices(lifeForBlack: Boolean): List<Pair<ManaColor, ManaColor>> = mapNotNull { manaChoice(it, lifeForBlack) }
+    private fun Iterable<ManaCostShard>.manaChoiceShards(lifeForBlack: Boolean): List<ManaCostShard> =
+        filter { HybridManaChoices.options(it, lifeForBlack) != null }
 
     private fun ManaCost.toManaRequirementSpecs(lifeForBlack: Boolean): List<ManaRequirementSpec> =
         buildList {
             for (shard in this@toManaRequirementSpecs) {
-                val choice = manaChoice(shard, lifeForBlack)
-                val color = choice?.first ?: ManaColorMapping.fromShard(shard) ?: continue
-                add(ManaRequirementSpec.frozen(if (choice == null) listOf(color) else listOf(choice.second, color)))
+                val colors = HybridManaChoices.options(shard, lifeForBlack) ?: listOf(ManaColorMapping.fromShard(shard) ?: continue)
+                add(ManaRequirementSpec.frozen(colors))
             }
             if (genericCost > 0) add(ManaRequirementSpec.frozen(listOf(ManaColor.Generic), genericCost))
         }

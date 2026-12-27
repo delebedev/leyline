@@ -12,6 +12,8 @@ data class ZoneMoveCause(
     val api: String?,
     val costPayment: Boolean,
     val stackAbilityForgeId: Int = 0,
+    /** The operation randomizes the group before placing it at the bottom of a library. */
+    val randomBottom: Boolean = false,
 )
 
 /** One actual Forge zone operation, ordered within its frame. */

@@ -102,6 +102,8 @@ object LinkedFaceCompanionProjector {
         privateViewer: Int?,
     ) = transferResult.transfers
         .firstOrNull { transfer -> transfer.forgeCardId == bound.forgeCardId && transfer.newId == parentIid }
+        // A permitted library look already supplied the visible parent through ZoneMapper.
+        ?.takeUnless { it.randomizedReturn }
         ?.let { transfer ->
             val parent =
                 ObjectMapper.buildFromSnapshot(

@@ -70,6 +70,7 @@ data class EffectProjectionFacts private constructor(
         val abilityGrpId: Int? = null,
         /** The keyword counter type granting this keyword, or 0 when an effect grants it. */
         val counterType: Int = 0,
+        val dynamic: DynamicKeyword? = null,
     )
 
     /** One generated activated ability currently supplied by a continuous effect. */
