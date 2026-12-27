@@ -1958,7 +1958,9 @@ Accepted, not decisions Leyline makes for the player:
 - **`partial`** - [AbilityWordActive.permanent-count](annotations/AbilityWordActive.md#AbilityWordActive.permanent-count)
   - Leyline: intrinsic battlefield abilities with controller-turn life and
     descent counts, or counts of Halflings, legendary enchantments and
-    colorless permanents. Stack and off-battlefield counts remain separate.
+    colorless permanents. The first update after a control change uses the
+    current controller without replacing the row. Stack and off-battlefield
+    counts remain separate.
   - Owner: `AbilityWordValueRecognizers`
 
 - **`diverges`** — [AbilityWordActive.update-in-place](annotations/AbilityWordActive.md#AbilityWordActive.update-in-place)

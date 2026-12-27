@@ -147,7 +147,18 @@ object AbilityWordValueRecognizers {
                     "TokenAmount" to "NumberOfLegendaryEnchantmentsYouControl"
                 else -> return null
             }
-        return Projection(name, AbilityUtils.calculateAmount(card, ability.getParam(operand), ability))
+        return Projection(name, ability.countForController(card, operand))
+    }
+
+    private fun SpellAbility.countForController(
+        card: Card,
+        key: String,
+    ): Int {
+        // Offer enumeration can leave an old activator on the live trait. Forge otherwise falls
+        // back to the host's controller. Copy only a stale context, preserving text changes and IDs.
+        val controller = card.controller
+        val context = if (activatingPlayer == null || activatingPlayer === controller) this else copy(card, controller, true)
+        return AbilityUtils.calculateAmount(card, getParam(key), context)
     }
 
     private fun SpellAbility.amountExpression(key: String): String? {
@@ -165,7 +176,7 @@ object AbilityWordValueRecognizers {
             trigger.getParam("ValidCard") == "Card.Self" &&
             effect.amountExpression("LifeAmount") == "Count\$Valid Permanent.Colorless+YouCtrl"
         ) {
-            emit(Projection("NumberOfColorlessPermanents", AbilityUtils.calculateAmount(card, effect.getParam("LifeAmount"), effect)))
+            emit(Projection("NumberOfColorlessPermanents", effect.countForController(card, "LifeAmount")))
             return
         }
         if (trigger.getParam("Mode") != "Phase" ||

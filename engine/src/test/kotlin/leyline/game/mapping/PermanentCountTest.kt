@@ -120,4 +120,33 @@ class PermanentCountTest :
             removed.diffDeletedPersistentAnnotationIdsList shouldContain hobbits.id
             board.counts("NumberOfHalflingsYouControl").size shouldBe 0
         }
+
+        test("the first diff after a control change counts for the new controller despite a stale activator") {
+            val board =
+                startWithBoard { _, human, ai ->
+                    addCard("The Notary Hobbits", human, ZoneType.Battlefield)
+                    addCard("Delighted Halfling", ai, ZoneType.Battlefield)
+                }
+            val card = board.human.battlefield.card("The Notary Hobbits")
+            val mana = card.manaAbilities.single()
+            val iid = board.instanceId(card.id)
+            board.stateOnlyDiff()
+            val first = board.counts("NumberOfHalflingsYouControl").single()
+            first.checkCount(iid, 1)
+
+            val changed =
+                board.snapshotDiff {
+                    mana.activatingPlayer = board.human
+                    card.addTempController(board.ai, board.game.nextTimestamp)
+                    board.game.action.controllerChangeZoneCorrection(card)
+                    mana.activatingPlayer shouldBe board.human
+                }
+            val update = changed.persistentAnnotationsList.singleOrNull { it.id == first.id }
+            assertSoftly {
+                card.controller shouldBe board.ai
+                changed.diffDeletedPersistentAnnotationIdsList shouldNotContain first.id
+                update?.detailInt("value") shouldBe 2
+                update?.detailInt("AbilityGrpId") shouldBe first.detailInt("AbilityGrpId")
+            }
+        }
     })
