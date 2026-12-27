@@ -48,6 +48,7 @@ object DetailKeys {
     const val OLD_IDS = "OldIds"
     const val NEW_IDS = "NewIds"
     const val COUNT = "count"
+    const val MAX_HAND_SIZE = "MaxHandSize"
     const val EFFECT_ID = "effect_id"
     const val UNIQUE_ABILITY_ID = "UniqueAbilityId"
     const val ORIGINAL_ABILITY_OBJECT_ZCID = "originalAbilityObjectZcid"

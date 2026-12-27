@@ -73,7 +73,16 @@ object SnapshotCapture {
                     life = player.life,
                     eliminated = player.hasLost(),
                     startingLife = player.startingLife,
-                    maxHandSize = player.maxHandSize,
+                    maxHandSize = if (player.isUnlimitedHandSize) Int.MAX_VALUE else player.maxHandSize,
+                    unlimitedHandSources =
+                        if (player.isUnlimitedHandSize) {
+                            game.staticEffects.effects
+                                .filter {
+                                    it.getParam("SetMaxHandSize") == "Unlimited" && it.source.isInPlay && player in it.affectedPlayers
+                                }.mapTo(linkedSetOf()) { ForgeCardId(it.source.id) }
+                        } else {
+                            emptySet()
+                        },
                     speed = player.speed,
                     ringBearer = player.ringBearer?.takeIf { it.isInPlay && it.controller == player }?.let { ForgeCardId(it.id) },
                     dungeon = DungeonSnapshot.capture(player, bridge),

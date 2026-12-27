@@ -170,7 +170,7 @@ activation and the emblem's own abilities.
 | [LoopCount](annotations/LoopCount.md) | — | `absent` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
-| [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | — | `absent` |
+| [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | `SnapshotCapture`, `HandLimitEffects`, `AnnotationBuilder.handLimit` | `partial` |
 | [ModifiedCost](annotations/ModifiedCost.md) | — | `absent` |
 | [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (life cost payer), `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
 | [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
@@ -2313,9 +2313,14 @@ is an open point.
 
 #### MiscContinuousEffect
 
-- **`absent`** — [MiscContinuousEffect](annotations/MiscContinuousEffect.md), the entity
-  - Leyline: publishes no `MiscContinuousEffect` row for any player-level
-    continuous effect.
+- **`partial`** - [MiscContinuousEffect.hand-size-layered](annotations/MiscContinuousEffect.md#MiscContinuousEffect.hand-size-layered)
+  - Leyline: an active battlefield static granting unlimited hand size
+    identifies its source and each affected seat. The player and row
+    both carry 2147483647. The layer starts on application, including
+    for a Room that unlocks later. Dormant layers are not preallocated.
+    Numeric modifiers, temporary land permissions, extra phases and
+    extra turns have no rows yet.
+  - Owner: `SnapshotCapture`, `HandLimitEffects`
 
 #### ModifiedCost
 
