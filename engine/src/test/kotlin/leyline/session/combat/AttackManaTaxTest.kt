@@ -179,9 +179,9 @@ class AttackManaTaxTest :
                 assertSoftly {
                     activateMana("Forest") shouldBe true
                     human.manaPool.totalMana() shouldBe 2
+                    passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+                    human.manaPool.totalMana() shouldBe 0
                 }
-                passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
-                human.manaPool.totalMana() shouldBe 0
                 val attackers = listOf(human.battlefield.iid("Raging Goblin"), human.battlefield.iid("Grizzly Bears"))
                 declareAttackers(attackers)
                 val payment = allMessages.last { it.hasPayCostsReq() }
@@ -255,9 +255,9 @@ class AttackManaTaxTest :
             assertSoftly {
                 activateMana("Mountain") shouldBe true
                 human.manaPool.totalMana() shouldBe 1
+                passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+                human.manaPool.totalMana() shouldBe 1
             }
-            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
-            human.manaPool.totalMana() shouldBe 1
             val attackers = listOf(human.battlefield.iid("Raging Goblin"), human.battlefield.iid("Grizzly Bears"))
             declareAttackers(attackers)
             val payment = allMessages.last { it.hasPayCostsReq() }.payCostsReq
