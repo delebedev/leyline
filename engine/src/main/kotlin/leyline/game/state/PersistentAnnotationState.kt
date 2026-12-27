@@ -13,6 +13,8 @@ data class PersistentAnnotationState(
     val imprintDisplayIds: Set<Int> = emptySet(),
     /** Original stack identity for each live spell-created exile permission effect. */
     val exilePlaySourceIds: Map<ForgeCardId, InstanceId> = emptyMap(),
+    /** Installed layered keyword grant rows omitted from the last public projection. */
+    val suppressedKeywordGrantIds: Set<Int> = emptySet(),
 ) {
     companion object {
         val INITIAL: PersistentAnnotationState =
