@@ -467,6 +467,8 @@ sealed interface GameEvent {
         val newCount: Int,
         val affectorAbilityForgeId: Int = 0,
         val affectorCardId: ForgeCardId? = null,
+        val precedingZoneMoves: Int? = null,
+        val zoneId: Int? = null,
     ) : GameEvent
 
     /** Counters added or removed on a player. */

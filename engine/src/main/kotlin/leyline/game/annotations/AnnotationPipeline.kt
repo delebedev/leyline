@@ -976,6 +976,26 @@ object AnnotationPipeline {
         }
     }
 
+    private fun counterTarget(
+        event: GameEvent.CountersChanged,
+        transfers: List<AppliedTransfer>,
+        frameIds: FrameIdResolver,
+    ): InstanceId {
+        val precedingMoves = event.precedingZoneMoves
+        if (precedingMoves != null && event.zoneId != null) {
+            val next =
+                transfers.firstOrNull { transfer ->
+                    transfer.forgeCardId == event.cardId && transfer.moveOrder?.let { it >= precedingMoves } == true
+                }
+            if (next != null) {
+                if (next.srcZoneId == event.zoneId) return InstanceId(next.origId)
+                // Forge applies enter-with counters in the destination before firing its zone-change event.
+                if (next.destZoneId == event.zoneId) return InstanceId(next.newId)
+            }
+        }
+        return frameIds.cardIid(event.cardId)
+    }
+
     /** Stages 4-5: mechanic + effect annotations and persistent computation. */
     @Suppress("LongParameterList", "LongMethod")
     internal fun computeRemainingAnnotations(
@@ -1040,6 +1060,7 @@ object AnnotationPipeline {
         val naturalUntaps = naturalUntapEventIndices(events, ctx.frameEntryStep)
         val earthbend = EarthbendEmitter.emit(ctx.effects.earthbend, ctx.effectFacts, snap)
         val boostCreatedIids = effectDiff.created.flatMap { it.affectedCardInstanceIds }.toSet()
+        val counterTargetResolver = { event: GameEvent.CountersChanged -> counterTarget(event, transferResult.transfers, frameIds) }
         val ptRowCardIids =
             boostCreatedIids +
                 effectDiff.destroyed.flatMap { it.affectedCardInstanceIds } +
@@ -1047,7 +1068,7 @@ object AnnotationPipeline {
                 events
                     .filterIsInstance<GameEvent.CountersChanged>()
                     .filter { CounterTypes.counterTypeId(it.counterType) in PT_COUNTER_TYPES }
-                    .map { frameIds.cardIid(it.cardId).value }
+                    .map { counterTargetResolver(it).value }
         val exiledCards =
             snap.zones[ZoneIds.EXILE]
                 ?.contents
@@ -1062,7 +1083,10 @@ object AnnotationPipeline {
                 effectIdAllocator = { leyline.bridge.types.EffectId(ctx.effects.effects.nextEffectId()) },
                 activeStealForgeCardIds = annotationJournal.activeStealForgeCardIds(),
                 manaAbilityGrpIdResolver = { fid -> MechanicSourceProjection.manaAbilityGrpId(snap, fid) },
-                counterAffectorResolver = { eventIndex, ev -> ctx.counterAffectorFor(eventIndex, ev) },
+                counterIdsResolver = { eventIndex, event ->
+                    val affector = if (event.newCount > event.oldCount) ctx.counterAffectorFor(eventIndex, event) else null
+                    counterTargetResolver(event) to affector
+                },
                 damageCounterLossEvents = combatResult.damageCounterLossEvents,
                 playerCounterAffectorResolver = { eventIndex, ev -> ctx.playerCounterAffectorFor(eventIndex, ev) },
                 tapAffectorResolver = { eventIndex, ev ->

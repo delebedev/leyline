@@ -17,6 +17,7 @@ import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
 import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 
 /** A permanent that leaves and returns gets a new instance id; the client must receive its object. */
 class FlickerClientViewTest :
@@ -86,6 +87,49 @@ class FlickerClientViewTest :
                 second.id shouldNotBe first.id
                 second.detailInt("count") shouldBe 1
                 arrival.diffDeletedPersistentAnnotationIdsList shouldNotContain second.id
+                arrival.annotationsList.single { AnnotationType.CounterAdded in it.typeList }.affectedIdsList shouldBe listOf(returned)
+            }
+        }
+
+        // protocol: Counter.lifecycle, Counter.change-rows
+        session(
+            "Charitable Levy reports its third counter on the departing permanent, not its graveyard identity",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Dark Ritual
+                humanbattlefield=Charitable Levy|Counters:COLLECTION=2;Swamp;Swamp
+                humanlibrary=Swamp;Swamp;Swamp
+                ailibrary=Island;Island;Island
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            val original = human.battlefield.iid("Charitable Levy")
+            castSpellByName("Dark Ritual") shouldBe true
+            passUntilResolved()
+            val departed = human.graveyard.iid("Charitable Levy")
+            val diff =
+                allMessages.gameStateMessages().single { state ->
+                    state.annotationsList.any {
+                        AnnotationType.ZoneTransfer_af5a in it.typeList &&
+                            it.detailInt("zone_src") == ZoneIds.BATTLEFIELD &&
+                            it.detailInt("zone_dest") == ZoneIds.P1_GRAVEYARD &&
+                            it.affectedIdsList == listOf(departed)
+                    }
+                }
+            val added = diff.annotationsList.single { AnnotationType.CounterAdded in it.typeList }
+            assertSoftly {
+                departed shouldNotBe original
+                diff.type shouldBe GameStateType.Diff
+                added.detailInt("transaction_amount") shouldBe 1
+                diff.persistentAnnotationsList
+                    .filter { AnnotationType.Counter_803b in it.typeList }
+                    .flatMap { it.affectedIdsList }
+                    .intersect(setOf(original, departed)) shouldBe emptySet()
+                added.affectedIdsList shouldBe listOf(original)
             }
         }
 
