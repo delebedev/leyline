@@ -83,4 +83,4 @@ as mana for a spell.
   second crew of the same Vehicle in one turn extend the first row?
 - What does the crew ability's resolution carry when the Vehicle does not
   become a creature, for example because it has left the battlefield?
-- Do Crew values above 4 have their own prompt IDs?
+- Which prompt IDs does native runtime select for Crew values above 4?

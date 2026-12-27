@@ -294,6 +294,8 @@ class MatchOneShotPayCostsRuntimeTest :
                     Triple(TapPaymentKind.TotalPower, 2, 8924),
                     Triple(TapPaymentKind.TotalPower, 3, 8925),
                     Triple(TapPaymentKind.TotalPower, 4, 8922),
+                    Triple(TapPaymentKind.TotalPower, 5, 9082),
+                    Triple(TapPaymentKind.TotalPower, 6, 9034),
                     Triple(TapPaymentKind.TapExact, 2, 2595),
                     Triple(TapPaymentKind.TapExact, 3, 3579),
                     Triple(TapPaymentKind.UntapExact, 2, 8840),
@@ -304,6 +306,7 @@ class MatchOneShotPayCostsRuntimeTest :
                 val weights =
                     when {
                         kind == TapPaymentKind.TotalPower && required == 4 -> listOf(-2, 1, 3)
+                        kind == TapPaymentKind.TotalPower && required >= 5 -> listOf(2, 2, 2)
                         kind == TapPaymentKind.TotalPower -> listOf(2, 1, 1)
                         else -> listOf(1, 1, 1)
                     }
@@ -351,7 +354,7 @@ class MatchOneShotPayCostsRuntimeTest :
             }
 
             assertSoftly {
-                TapPaymentDescriptor.grounded(TapPaymentKind.TotalPower, 5).shouldBeNull()
+                TapPaymentDescriptor.grounded(TapPaymentKind.TotalPower, 8).shouldBeNull()
                 TapPaymentDescriptor.grounded(TapPaymentKind.TapExact, 1).shouldBeNull()
                 TapPaymentDescriptor.grounded(TapPaymentKind.UntapExact, 1).shouldBeNull()
             }

@@ -25,9 +25,12 @@ import leyline.testkit.allPersistentAnnotations
 import leyline.testkit.annotationsOfType
 import leyline.testkit.beOnBattlefieldOf
 import leyline.testkit.detailInt
+import leyline.testkit.effectCostResp
 import leyline.tooling.headless.MatchFlowHarness
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
 
@@ -42,6 +45,95 @@ import wotc.mtgo.gre.external.messaging.Messages.GameStateUpdate
  */
 class VehicleCrewPuzzleTest :
     SessionTest({
+
+        session(
+            "crew 6 rejects an underweight reply without consuming the payment",
+            fullControl = true,
+            puzzle = crewBoard("Consulate Dreadnought", "Grizzly Bears", "Duskdale Wurm"),
+        ) {
+            val vehicle = human.battlefield.card("Consulate Dreadnought")
+            val bears = human.battlefield.card("Grizzly Bears")
+            val wurm = human.battlefield.card("Duskdale Wurm")
+            val bearsId = human.battlefield.iid(bears)
+            val wurmId = human.battlefield.iid(wurm)
+            val payment = crewPayment("Consulate Dreadnought", 6, 9034, mapOf(bearsId to 2, wurmId to 7))
+
+            val rejected = after { submitPaymentResponse(effectCostResp(listOf(bearsId))) }
+            val retry = pendingPrompt().shouldNotBeNull()
+            assertSoftly {
+                rejected.messages.count { it.type == GREMessageType.IllegalRequest } shouldBe 1
+                retry.toBuilder().clearMsgId().build() shouldBe payment.toBuilder().clearMsgId().build()
+                bears.isTapped shouldBe false
+                wurm.isTapped shouldBe false
+                vehicle.isCreature shouldBe false
+            }
+
+            respondToEffectCost(listOf(wurmId))
+            passUntil(maxPasses = 4) { vehicle.isCreature }.shouldBeTrue()
+            assertSoftly {
+                bears.isTapped shouldBe false
+                wurm.isTapped shouldBe true
+                game().stack.isEmpty shouldBe true
+            }
+        }
+
+        listOf(
+            Triple("Brute Suit", 1, 8929),
+            Triple("Mole Module", 2, 8924),
+            Triple("Cultivator's Caravan", 3, 8925),
+            Triple("Parhelion II", 4, 8922),
+            Triple("Demolition Stomper", 5, 9082),
+            Triple("Consulate Dreadnought", 6, 9034),
+        ).forEach { (vehicle, power, prompt) ->
+            val helpers =
+                when (power) {
+                    1 -> mapOf("Raging Goblin" to 1)
+                    2 -> mapOf("Grizzly Bears" to 2)
+                    3 -> mapOf("Centaur Courser" to 3)
+                    4 -> mapOf("Rumbling Baloth" to 4)
+                    5 -> mapOf("Spined Wurm" to 5)
+                    else -> mapOf("Rumbling Baloth" to 4, "Grizzly Bears" to 2)
+                }
+            session(
+                "crew $power pays an exact total",
+                fullControl = true,
+                puzzle = crewBoard(vehicle, *helpers.keys.toTypedArray()),
+            ) {
+                val weights = helpers.mapKeys { (name, _) -> human.battlefield.iid(name) }
+                crewPayment(vehicle, power, prompt, weights)
+                respondToEffectCost(weights.keys.toList())
+                val source = human.battlefield.card(vehicle)
+                passUntil(maxPasses = 4) { source.isCreature }.shouldBeTrue()
+                helpers.keys.filter { human.battlefield.card(it).isTapped }.toSet() shouldBe helpers.keys
+            }
+        }
+
+        listOf("Craw Wurm", "Duskdale Wurm").forEach { chosen ->
+            session(
+                "crew 6 taps only the chosen sufficient helper $chosen",
+                fullControl = true,
+                puzzle = crewBoard("Consulate Dreadnought", "Craw Wurm", "Duskdale Wurm"),
+            ) {
+                val weights = mapOf(human.battlefield.iid("Craw Wurm") to 6, human.battlefield.iid("Duskdale Wurm") to 7)
+                crewPayment("Consulate Dreadnought", 6, 9034, weights)
+                respondToEffectCost(listOf(human.battlefield.iid(chosen)))
+                val vehicle = human.battlefield.card("Consulate Dreadnought")
+                passUntil(maxPasses = 4) { vehicle.isCreature }.shouldBeTrue()
+                listOf("Craw Wurm", "Duskdale Wurm").filter { human.battlefield.card(it).isTapped } shouldBe listOf(chosen)
+            }
+        }
+
+        session(
+            "crew 6 is not offered with only five power available",
+            fullControl = true,
+            puzzle = crewBoard("Consulate Dreadnought", "Spined Wurm"),
+        ) {
+            val source = human.battlefield.iid("Consulate Dreadnought")
+            val priority = allMessages.last { it.hasActionsAvailableReq() }
+            priority.actionsAvailableReq.actionsList.any {
+                it.instanceId == source && it.actionType == ActionType.Activate_add3
+            } shouldBe false
+        }
 
         session(
             "granted crew refreshes its identity through arrival payment and departure",
@@ -464,6 +556,43 @@ class VehicleCrewPuzzleTest :
             }
         }
     })
+
+private fun crewBoard(
+    vehicle: String,
+    vararg helpers: String,
+) = """
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+    humanbattlefield=$vehicle;${helpers.joinToString(";")}
+    humanlibrary=Forest;Forest;Forest
+    ailibrary=Forest;Forest;Forest
+    """.trimIndent()
+
+private fun MatchFlowHarness.crewPayment(
+    vehicle: String,
+    power: Int,
+    prompt: Int,
+    weights: Map<Int, Int>,
+) = after { activateAbility(vehicle).shouldBeTrue() }.let { slice ->
+    val selection = slice.expectOnePayCostsReq().effectCostReq.costSelection
+    val request = slice.messages.single { it.hasPayCostsReq() }
+    val sourceId =
+        request.prompt.parametersList
+            .single { it.parameterName == "CardId" }
+            .numberValue
+    assertSoftly {
+        request.prompt.promptId shouldBe prompt
+        slice.messages
+            .allGameObjects()
+            .last { it.instanceId == sourceId }
+            .type shouldBe GameObjectType.Ability
+        selection.minSel shouldBe power
+        selection.idsList.zip(selection.weightsList).toMap() shouldBe weights
+    }
+    request
+}
 
 private val TOKEN_VEHICLE_PUZZLE =
     """
