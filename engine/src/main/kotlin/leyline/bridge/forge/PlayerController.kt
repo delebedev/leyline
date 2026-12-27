@@ -2,6 +2,7 @@ package leyline.bridge.forge
 
 import com.google.common.collect.ListMultimap
 import forge.LobbyPlayer
+import forge.ai.ComputerUtilAbility
 import forge.card.ColorSet
 import forge.card.ICardFace
 import forge.card.MagicColor
@@ -784,9 +785,10 @@ class PlayerController(
      * Forge's PlayEffect for Madness, Discover, Cascade-into-cast, and similar
      * optional-cast paths. The default inherited behavior (PlayerControllerHuman)
      * routes through PlaySpellAbility which bypasses the client entirely;
-     * we need to surface the choice through the client. A cast without paying its
-     * mana cost (cascade, discover and other play effects) is offered as a cast and a
-     * pass; a cast that costs mana, such as Madness, keeps the optional action UI.
+     * we need to surface the choice through the client on the game thread. A cast
+     * without paying its mana cost (cascade, discover and other play effects) is
+     * offered as a cast and a pass only if no restriction forbids it. A cast that
+     * costs mana, such as Madness, keeps the optional action UI.
      * On Accept, delegate to
      * `super.playSaFromPlayEffect(tgtSA)` which drives the real cast flow via
      * PlaySpellAbility (targeting, mana payment, stack placement — our alt-cost
@@ -805,6 +807,9 @@ class PlayerController(
 
         val hostCard = tgtSA.hostCard
         val castingPermission = castingPermission(tgtSA)
+        // Check the prospective stack face and origin with Forge. Unlike a
+        // priority cast, the spell's removed mana cost cannot supply a positive X.
+        if (castingPermission != null && !ComputerUtilAbility.checkRestrictions(tgtSA, player)) return false
         castingPermission?.let(bridge.journal::record)
         val freeCast =
             castingPermission?.let {

@@ -90,6 +90,28 @@ private fun leyline.testkit.MatchFlowHarness.pendingFreeCastOffer() =
             it.actionsAvailableReq.actionsList.any { action -> action.alternativeGrpId == 149 }
     }
 
+private enum class RevealCast(
+    val spell: String,
+    val revealed: String,
+    val extraPermanent: String = "",
+) {
+    Storm("Divination", "Concentrate", ";Possibility Storm"),
+    Cascade("Shardless Agent", "Grizzly Bears"),
+    Discover("Geological Appraiser", "Grizzly Bears"),
+}
+
+private fun RevealCast.position(restricted: Boolean) =
+    """
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=20
+    AILife=20
+    humanhand=$spell
+    humanbattlefield=Island;Island;Forest;Mountain;Mountain$extraPermanent${if (restricted) ";Arcane Laboratory" else ""}
+    humanlibrary=$revealed;Forest;Forest;Forest;Forest;Forest;Forest
+    ailibrary=Forest;Forest;Forest
+    """.trimIndent()
+
 /**
  * A play effect's cast without paying its mana cost is offered as a cast and a pass, as cascade's is (#1503).
  * Pinned so Dreadhorde Arcanist carries its client trigger id; the other sessions use the Forge catalog.
@@ -97,6 +119,66 @@ private fun leyline.testkit.MatchFlowHarness.pendingFreeCastOffer() =
 @FixturePinned
 class FreeCastOfferTest :
     SessionTest({
+        for (effect in RevealCast.entries) {
+            session(
+                "${effect.name} skips the forbidden free cast and uses its fallback",
+                forgeCatalog = true,
+                puzzle = effect.position(true),
+                fullControl = true,
+            ) {
+                holdNextOptionalAction()
+                resolveSpell(effect.spell) shouldBe true
+                // The Discover trigger can remain on the stack after the permanent resolves.
+                passUntil(maxPasses = 5) { game().stack.isEmpty || pendingFreeCastOffer() != null } shouldBe true
+                assertSoftly {
+                    pendingFreeCastOffer() shouldBe null
+                    allMessages.none { it.hasOptionalActionMessage() } shouldBe true
+                    game().stack.isEmpty shouldBe true
+                    isGameOver() shouldBe false
+                }
+                if (effect == RevealCast.Discover) {
+                    human.hand.card(effect.revealed).name shouldBe effect.revealed
+                } else {
+                    human.library.card(effect.revealed).name shouldBe effect.revealed
+                }
+            }
+
+            session(
+                "${effect.name} retains Cast and Pass when the free cast is legal",
+                forgeCatalog = true,
+                puzzle = effect.position(false),
+            ) {
+                holdNextOptionalAction()
+                resolveSpell(effect.spell) shouldBe true
+                val actions = checkNotNull(pendingFreeCastOffer()).actionsAvailableReq.actionsList
+                actions.map { it.actionType } shouldBe listOf(ActionType.Cast, ActionType.Pass)
+                val cast = actions.first()
+                assertSoftly {
+                    cast.alternativeGrpId shouldBe 149
+                    (cast.sourceId > 0) shouldBe true
+                    (cast.alternativeSourceZcid > 0) shouldBe true
+                }
+                submitAction(cast)
+                passUntilResolved()
+                if (effect == RevealCast.Storm) {
+                    human.graveyard.card(effect.revealed).name shouldBe effect.revealed
+                } else {
+                    human.battlefield.card(effect.revealed).name shouldBe effect.revealed
+                }
+            }
+        }
+
+        session(
+            "Cascade cannot offer an X spell that is forbidden at X = 0",
+            forgeCatalog = true,
+            puzzle = RevealCast.Cascade.position(false).replace("Grizzly Bears", "Stonecoil Serpent") + "\naibattlefield=Void Winnower",
+            fullControl = true,
+        ) {
+            holdNextOptionalAction()
+            resolveSpell(RevealCast.Cascade.spell) shouldBe true
+            pendingFreeCastOffer() shouldBe null
+            human.library.card("Stonecoil Serpent").name shouldBe "Stonecoil Serpent"
+        }
 
         listOf(true, false).forEach { cast ->
             session(
