@@ -690,7 +690,11 @@ grouped by family, then by entity.
     colors, Leyline offers the activation with no payment options or
     selections and sets `isBatchable` to false. The player can still tap the
     source and the activation reports its ability without a mana payment.
-  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`
+    When mana depends on a permanent sacrificed as a cost, the payable
+    offer likewise has no payment options or selections and is not
+    batchable. Forge determines the actual mana types after the sacrifice;
+    Leyline asks for a color then if there is a choice.
+  - Owner: `ActivatedActionEmitter`, `ActionManaCosts.fixedManaTokens`, `StaticChoiceCoordinator.chooseColor`
 - **`diverges`** — [Activate_Mana.paid](actions/Activate_Mana.md#Activate_Mana.paid), mana floated before it pays
   - Contract: when an activation's mana pays for a spell being cast,
     `ManaPaid` comes before the activation's `AbilityInstanceDeleted`. The
@@ -878,10 +882,16 @@ grouped by family, then by entity.
 #### MDFC
 
 - **`absent`** — [MDFC.request-face](actions/MDFC.md#MDFC.request-face)
-  - Contract: `CastMdfc` and `PlayMdfc` offers on `ActionsAvailableReq` carry
-    `grpId` naming the selected face and `facetId` naming the parent.
-  - Leyline: sends neither field on either offer.
+  - Contract: `CastMdfc` offers on `ActionsAvailableReq` carry `grpId`
+    naming the selected face and `facetId` naming the parent.
+  - Leyline: sends neither field on `CastMdfc`. `PlayMdfc` supplies both
+    in the request and neither on the GSM rail.
   - Owner: `ActionMapper.addMdfcFaceActions`
+
+`PlayMdfc` is also offered from a non-hand zone when Forge supplies a
+legal land ability for that face. The offer carries no grant fields;
+the retained Forge ability selects the face and preserves the permission
+when the action is played. A playable front land remains a separate `Play`.
 - **`diverges`** — [MDFC.cast-source-pair](actions/MDFC.md#MDFC.cast-source-pair) *(provisional statement)*
   - Contract: a `CastMdfc` offer that carries `sourceId` also carries
     `abilityGrpId`.

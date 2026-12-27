@@ -242,7 +242,6 @@ LoopCount.row
 MDFC.cast-accepted
 MDFC.cast-source-pair
 MDFC.play-accepted
-MDFC.request-face
 MDFCBack.back-identity
 MDFCBack.remap
 MDFCBack.selected-back

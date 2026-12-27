@@ -204,7 +204,7 @@ object ActionMapper {
                 checkLegality = false,
                 onInactive = { builder.addInactiveActions(it) },
                 onCast = { action, _, _ -> builder.addActions(action) },
-                onLand = { builder.addActions(it) },
+                onLand = { action, _ -> builder.addActions(action) },
             )
         }
 
@@ -509,23 +509,31 @@ object ActionMapper {
             val instanceId = bridge.getOrAllocInstanceId(fid).value
             val grpId = card.grpId
             val landAbility = bridge.findCard(fid)?.let { candidates?.forCard(it)?.landAbility }
-            val canPlayLand = landAbility != null && player?.canPlayLand(landAbility.hostCard, false, landAbility) == true
+            val canPlayLand = landAbility?.canPlay() == true
             val action = buildPlayLandAction(instanceId, grpId, canPlayLand)
-            if (canPlayLand) addOffer(action, PlayerAction.PlayLand(fid)) else inactiveActions.add(action)
+            if (canPlayLand) addOffer(action, PlayerAction.PlayLand(fid, landAbility)) else inactiveActions.add(action)
             landAbility?.let { if (canPlayLand) accounting.active(it) else accounting.inactive(it) }
         }
         // Non-hand lands require Forge's explicit play permission.
         for ((zoneId, _) in zoneRailBuckets) {
             for (fid in snap.zones[zoneId]?.contents.orEmpty()) {
                 val card = snap.objects[fid] ?: continue
-                if (!card.isLand) continue
                 val forgeCard = bridge.findCard(fid) ?: continue
-                val landAbility = candidates?.forCard(forgeCard)?.landAbility ?: continue
-                if (player?.canPlayLand(forgeCard, false, landAbility) != true) continue
-                val instanceId = bridge.getOrAllocInstanceId(fid).value
-                val action = buildPlayLandAction(instanceId, card.grpId, canPlay = true, includeCardFields = false)
-                addOffer(action, PlayerAction.PlayLand(fid))
-                accounting.active(landAbility)
+                val plays = candidates?.forCard(forgeCard) ?: continue
+                if (card.isLand) {
+                    plays.landAbility?.takeIf { it.canPlay() }?.let { land ->
+                        val instanceId = bridge.getOrAllocInstanceId(fid).value
+                        val action = buildPlayLandAction(instanceId, card.grpId, canPlay = true, includeCardFields = false)
+                        addOffer(action, PlayerAction.PlayLand(fid, land))
+                        accounting.active(land)
+                    }
+                }
+                plays.mdfcLandAbility?.takeIf { it.canPlay() }?.let { back ->
+                    val instanceId = bridge.getOrAllocInstanceId(fid).value
+                    val action = buildMdfcLandAction(back, instanceId, bridge.cardRepository, canPlay = true)
+                    addOffer(action, PlayerAction.PlayLand(fid, back))
+                    accounting.active(back)
+                }
             }
         }
 
@@ -661,7 +669,7 @@ object ActionMapper {
                 onCast = { action, index, ability ->
                     addOffer(action, PlayerAction.CastSpell(fid, index, ability = ability))
                 },
-                onLand = { action -> addOffer(action, PlayerAction.PlayLand(fid)) },
+                onLand = { action, ability -> addOffer(action, PlayerAction.PlayLand(fid, ability)) },
             )
         }
 
@@ -1566,7 +1574,7 @@ object ActionMapper {
         accounting: OfferAccounting? = null,
         onInactive: (Action) -> Unit,
         onCast: (Action, Int, SpellAbility) -> Unit,
-        onLand: (Action) -> Unit,
+        onLand: (Action, LandAbility) -> Unit,
     ) {
         if (!card.isModal || !card.hasState(CardStateName.Backside)) return
 
@@ -1588,21 +1596,36 @@ object ActionMapper {
         if (landAbility != null) {
             landAbility.activatingPlayer = player
             val canPlay = checkLegality && canPlay(landAbility)
-            val action =
-                Action
-                    .newBuilder()
-                    .setActionType(ActionType.PlayMdfc)
-                    .setInstanceId(instanceId)
-                    .setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.PlayMdfc))
+            val action = buildMdfcLandAction(landAbility, instanceId, cardRepository, canPlay)
             if (canPlay) {
-                onLand(action.build())
+                onLand(action, landAbility)
                 accounting?.active(landAbility)
             } else if (checkLegality) {
-                onInactive(action.build())
+                onInactive(action)
                 accounting?.inactive(landAbility)
             }
         }
     }
+
+    // protocol: MDFC.play-fields, MDFC.request-face
+    private fun buildMdfcLandAction(
+        ability: LandAbility,
+        instanceId: Int,
+        repository: CardRepository?,
+        canPlay: Boolean,
+    ): Action =
+        Action
+            .newBuilder()
+            .setActionType(ActionType.PlayMdfc)
+            .setInstanceId(instanceId)
+            .setFacetId(instanceId)
+            .apply {
+                ability.cardState
+                    ?.name
+                    ?.let { repository?.findGrpIdByNameAnyFace(it) }
+                    ?.let(::setGrpId)
+                if (canPlay) setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.PlayMdfc))
+            }.build()
 
     private fun buildMdfcSpellAction(
         sa: SpellAbility,

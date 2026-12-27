@@ -1,5 +1,6 @@
 package leyline.bridge
 
+import forge.card.CardStateName
 import forge.game.Game
 import forge.game.card.Card
 import forge.game.player.Player
@@ -119,18 +120,21 @@ class PriorityActionCandidates internal constructor(
             handIds: Set<Int>,
             includeMana: Boolean = true,
         ): CardCandidates {
+            val backIsLand = card.isModal && card.hasState(CardStateName.Backside) && card.getState(CardStateName.Backside).type.isLand
+            // Forge's alternate-host pass finds permissions on the back land
+            // even when the front is a spell.
+            val modalLands =
+                if (backIsLand) card.getAllPossibleAbilities(player, true).filterIsInstance<LandAbility>() else emptyList()
             val landAbility =
-                if (isPlayableAsLand(card)) {
-                    getPlayableLandAbility(card, player)
-                } else {
-                    null
+                when {
+                    backIsLand -> modalLands.firstOrNull { it.cardStateName != CardStateName.Backside }
+                    isPlayableAsLand(card) -> getPlayableLandAbility(card, player)
+                    else -> null
                 }
             val mdfcLandAbility =
-                if (card.id in handIds) {
-                    buildMdfcBackLandAbility(card)?.also { it.activatingPlayer = player }
-                } else {
-                    null
-                }
+                modalLands.firstOrNull { it.cardStateName == CardStateName.Backside }
+                    // Only the hand also presents an inactive back-land action.
+                    ?: if (backIsLand && card.id in handIds) buildMdfcBackLandAbility(card)?.also { it.activatingPlayer = player } else null
             return CardCandidates(
                 card = card,
                 casts = getAllCastableAbilities(card, player),
