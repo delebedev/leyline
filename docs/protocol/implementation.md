@@ -728,6 +728,14 @@ grouped by family, then by entity.
 
 #### Cast
 
+- **`compat`** — [Offer](actions/Cast.md#offer), a spell's own conditional cost
+  - Contract: `alternativeGrpId` identifies the alternative cost.
+  - Leyline: when the spell's own static ability supplies an alternative
+    cost, its row identifies a separate `Cast`. The ordinary hand offer
+    keeps the same face's legal basic spell, inactive if unaffordable.
+    Without a legal basic spell the first eligible candidate remains the
+    fallback. Additional-cost choices still follow submission.
+  - Owner: `ActionMapper.choosePrimaryHandCastAbility`, `CastRails`
 - **`compat`** — [Open points](actions/Cast.md#open-points), Mayhem spell casts
   - Contract: the Mayhem-specific offer fields are open.
   - Leyline: intrinsic Mayhem uses the card's own Mayhem ability row as
