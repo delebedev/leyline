@@ -82,7 +82,7 @@ activation and the emblem's own abilities.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper` | `partial` |
+| [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper`, `RuntimeActionWindow.resolveOfferedSelection` (reply binding) | `partial` |
 | [Activate_Mana](actions/Activate_Mana.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
 | [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
@@ -669,8 +669,10 @@ grouped by family, then by entity.
     ability, Leyline logs the miss once per ability in the match and leaves
     the offer without a handle. It keeps only the first payable offer with
     no ability selectors per source, so omitting payment details from a reply
-    cannot select a different price.
-  - Owner: `ObjectMapper.planActivationOccurrences`, `ActivatedActionEmitter`, `ActionMapper`, `AbilityIdentityLedger`
+    cannot select a different price. A reply with a nonzero handle must match
+    an active offer with that handle in the current priority window. A reply
+    that omits the handle can still select an unambiguous offer.
+  - Owner: `ObjectMapper.planActivationOccurrences`, `ActivatedActionEmitter`, `ActionMapper`, `AbilityIdentityLedger`, `RuntimeActionWindow.resolveOfferedSelection`
 
 #### Activate_Mana
 
