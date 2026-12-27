@@ -14,6 +14,7 @@ import leyline.bridge.handoff.GameActionBridge.ActionOffer
 import leyline.bridge.handoff.GroupingWindowValue
 import leyline.bridge.handoff.OrderWindowValue
 import leyline.bridge.handoff.PendingActionKind
+import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.ReplacementWindowValue
@@ -438,6 +439,7 @@ class BundleBuilder(
         priorityCandidates: PriorityActionCandidates? = null,
         intent: ViewerProjectionIntent = ViewerProjectionIntent.EMPTY,
         combatant: ForgePlayerId? = null,
+        retryAttack: PlayerAction.DeclareAttackers? = null,
     ): PreparedViewerCut<ActionWindowPrepared> {
         require(kind != PendingActionKind.SYNC_ONLY) { "Synchronization windows have no action presentation" }
         val frame =
@@ -446,6 +448,7 @@ class BundleBuilder(
                 counter = counter,
                 routes = routes,
                 intent = intent,
+                fullState = retryAttack != null,
                 intentForViewer =
                     { viewer ->
                         intent.takeIf { viewer.role == ProjectionViewerRole.Player } ?: ViewerProjectionIntent.EMPTY
@@ -456,7 +459,7 @@ class BundleBuilder(
                         PendingActionKind.DECLARE_ATTACKERS,
                         PendingActionKind.DECLARE_BLOCKERS,
                         PendingActionKind.SYNC_ONLY,
-                        -> { snap, _ -> StateMapper.resolveUpdateType(snap, seatId) }
+                        -> { snap, _ -> if (retryAttack != null) GameStateUpdate.Undo else StateMapper.resolveUpdateType(snap, seatId) }
                     },
             )
         val playerRoute = routes[frame.playerIndex]
@@ -479,7 +482,7 @@ class BundleBuilder(
                 PendingActionKind.PRIORITY -> prepareInitialPriority(frame, counter, tentative, playerSeatId, priorityCandidates)
                 PendingActionKind.DECLARE_ATTACKERS,
                 PendingActionKind.DECLARE_BLOCKERS,
-                -> prepareInitialDeclaration(game, frame.gameStateId, counter, tentative, playerSeatId, kind, diff, combatant)
+                -> prepareInitialDeclaration(game, frame.gameStateId, counter, tentative, playerSeatId, kind, diff, combatant, retryAttack)
                 PendingActionKind.SYNC_ONLY -> error("Synchronization windows have no action presentation")
             }
         val prepared =
@@ -548,6 +551,7 @@ class BundleBuilder(
         kind: PendingActionKind,
         diff: FrameDiff,
         combatant: ForgePlayerId?,
+        retryAttack: PlayerAction.DeclareAttackers?,
     ): Triple<BundleResult, ProjectionState, ActionsAvailableReq> {
         val combatantPlayer = combatantPlayer(game, combatant)
         val (projected, projectionNext) =
@@ -555,8 +559,10 @@ class BundleBuilder(
                 val bundle =
                     when (kind) {
                         PendingActionKind.DECLARE_ATTACKERS -> {
-                            val req = RequestBuilder.buildDeclareAttackersReq(combatantPlayer, bridge)
-                            promptRequestBundle(diff, counter, diff.result.gsm, GREMessageType.DeclareAttackersReq_695e) {
+                            val req = RequestBuilder.buildDeclareAttackersReq(combatantPlayer, bridge, retryAttack)
+                            val gsm =
+                                if (retryAttack == null) diff.result.gsm else restoredAttackState(diff.result.gsm, req)
+                            promptRequestBundle(diff, counter, gsm, GREMessageType.DeclareAttackersReq_695e) {
                                 it.declareAttackersReq = req
                                 it.setPrompt(Prompt.newBuilder().setPromptId(PromptIds.DECLARE_ATTACKERS).build())
                             }
@@ -575,6 +581,21 @@ class BundleBuilder(
                 bundle to ActionMapper.buildNaiveActionsFromSnapshot(playerSeatId, diff.snap, bridge)
             }
         return Triple(projected.first, projectionNext, projected.second)
+    }
+
+    private fun restoredAttackState(
+        gsm: GameStateMessage,
+        req: DeclareAttackersReq,
+    ): GameStateMessage {
+        val targets =
+            req.attackersList
+                .filter { it.hasSelectedDamageRecipient() }
+                .associate { it.attackerInstanceId to it.selectedDamageRecipient }
+        return gsm
+            .toBuilder()
+            .clearGameObjects()
+            .addAllGameObjects(gsm.gameObjectsList.map { it.withProvisionalCombatState(null, targets[it.instanceId]) })
+            .build()
     }
 
     /** Prepare one state-only cut for a pre-block synchronization window. */
@@ -1646,6 +1667,7 @@ class BundleBuilder(
         promptFacts: PromptProjectionFacts? = null,
         revealPlayerCards: Boolean = false,
         requirePlayer: Boolean = true,
+        fullState: Boolean = false,
         updateType: (GsmSnapshot, FrameEventLog) -> GameStateUpdate = { _, _ -> GameStateUpdate.Send },
     ): ViewerPromptProjection {
         val gameStateId = counter.nextGsId()
@@ -1665,7 +1687,13 @@ class BundleBuilder(
                 StateProjectionCompiler.ViewerInput(
                     observation.frame.forViewer(
                         viewingSeatId = viewer.seatId.value,
-                        previousSnapshot = observation.priorProjection.viewerCursors[viewer.seatId]?.previousSnapshot,
+                        previousSnapshot =
+                            if (fullState) {
+                                null
+                            } else {
+                                observation.priorProjection.viewerCursors[viewer.seatId]
+                                    ?.previousSnapshot
+                            },
                         updateType = updateType(observation.frame.snapshot, observation.frame.events),
                         revealForSeat = viewer.seatId.value.takeIf { revealPlayerCards && viewer.role.seesSeatPrivateCards },
                     ),

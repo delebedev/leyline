@@ -215,6 +215,7 @@ private fun costPartType(kind: PayCostsRouteKind): Class<out CostPart>? =
         PayCostsRouteKind.ImproviseCost,
         PayCostsRouteKind.WaterbendCost,
         PayCostsRouteKind.OptionalManaPayment,
+        PayCostsRouteKind.AttackManaPayment,
         -> null
     }
 

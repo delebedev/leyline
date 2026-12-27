@@ -1,0 +1,19 @@
+# Claim: the attack tax can be declined after one activation, then paid with different sources.
+# Card roles: Archon taxes both attackers; Llanowar Elves cannot fund its own attack; three lands show which paid.
+[metadata]
+Name:Pay for two attackers
+Goal:Survive
+Turns:4
+Difficulty:Easy
+Description:Choose two attackers, cancel the attack cost, then pay for the same attack.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Forest
+humanbattlefield=Raging Goblin;Llanowar Elves;Forest;Mountain;Plains
+humanlibrary=Forest;Forest;Forest;Forest
+aibattlefield=Archon of Absolution
+ailibrary=Plains;Plains;Plains;Plains

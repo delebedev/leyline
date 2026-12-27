@@ -90,6 +90,7 @@ class PlayerControllerStructureTest :
                 "orderAndPlaySimultaneousSa",
                 "orderMoveToZoneList",
                 "orderSimultaneousSa",
+                "payAttackCosts",
                 "payCombatCost",
                 "payCostToPreventEffect",
                 "payManaCost",
