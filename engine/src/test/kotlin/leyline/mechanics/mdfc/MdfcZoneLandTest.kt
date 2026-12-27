@@ -23,18 +23,26 @@ private fun LandSource.position(
     card: String = "Darkbore Pathway",
     grant: Boolean = true,
     spent: Boolean = false,
-) = """
-    ActivePlayer=Human
-    ActivePhase=Main1
-    HumanLife=20
-    AILife=20
-    humanlandsplayed=${if (spent) 1 else 0}
-    humanhand=Ornithopter${if (this == LandSource.Hand) ";$card" else if (this == LandSource.Exile && grant) ";$permission" else ""}
-    humanbattlefield=Swamp;Swamp;Swamp${if (this in setOf(LandSource.Library, LandSource.Graveyard) && grant) ";$permission" else ""}
-    humanlibrary=${if (this == LandSource.Library) "$card;" else ""}Forest;Forest;Forest
-    ${if (this in setOf(LandSource.Graveyard, LandSource.Exile)) "human${zone.name.lowercase()}=$card" else ""}
-    ailibrary=Forest;Forest;Forest
-    """.trimIndent()
+): String {
+    val hand =
+        when {
+            this == LandSource.Hand -> ";$card"
+            this == LandSource.Exile && grant -> ";$permission"
+            else -> ""
+        }
+    return """
+        ActivePlayer=Human
+        ActivePhase=Main1
+        HumanLife=20
+        AILife=20
+        humanlandsplayed=${if (spent) 1 else 0}
+        humanhand=Ornithopter$hand
+        humanbattlefield=Swamp;Swamp;Swamp${if (this in setOf(LandSource.Library, LandSource.Graveyard) && grant) ";$permission" else ""}
+        humanlibrary=${if (this == LandSource.Library) "$card;" else ""}Forest;Forest;Forest
+        ${if (this in setOf(LandSource.Graveyard, LandSource.Exile)) "human${zone.name.lowercase()}=$card" else ""}
+        ailibrary=Forest;Forest;Forest
+        """.trimIndent()
+}
 
 private fun MatchFlowHarness.landOffers(
     source: LandSource,
