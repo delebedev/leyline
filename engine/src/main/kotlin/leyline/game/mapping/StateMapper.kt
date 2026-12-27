@@ -429,6 +429,7 @@ object StateMapper {
                 .filterNot { it.ownerSeatId in shuffledSeats }
                 .flatMapTo(mutableSetOf()) { it.cardIds }
 
+        val keywordSlots = effectPlanner.effects.withKeywordSlots(keywordSnapshot)
         for ((seat) in snap.seats) {
             ZoneMapper.addPlayerZonesFromSnapshot(
                 seat,
@@ -449,6 +450,7 @@ object StateMapper {
                 revealedCardIds = partiallyRevealedCards,
                 previousSnapshot = prev,
                 lookedAtLibraryCards = lookedAtLibraryCards,
+                keywordSnapshot = keywordSlots,
             )
         }
 
@@ -460,7 +462,7 @@ object StateMapper {
             editor,
             zones,
             gameObjects,
-            effectPlanner.effects.withKeywordSlots(keywordSnapshot),
+            keywordSlots,
             earthbendProjection,
             activeGrantedAbilities,
         )
@@ -1040,6 +1042,7 @@ object StateMapper {
                         affectorForgeCardId = entry.affectorForgeCardId,
                         abilityGrpId = entry.abilityGrpId,
                         counterType = entry.counterType,
+                        dynamic = entry.dynamic,
                     ),
                 )
         }

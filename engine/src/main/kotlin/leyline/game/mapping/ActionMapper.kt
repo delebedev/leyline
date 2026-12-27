@@ -44,6 +44,7 @@ import leyline.game.snapshot.LinkedFaceRole
 import leyline.game.state.AbilityIdentityLedger
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
+import leyline.game.state.splitFlashbackFace
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.*
 
@@ -1002,7 +1003,7 @@ object ActionMapper {
                             PlayerAction.CastSpell(fid, abilityIndex, ability = sa),
                             null,
                             null,
-                            null,
+                            actionBuilder.grpId.takeIf { splitFlashbackFace(shown) != null },
                         )
                     } else {
                         emitInactiveCast(inactiveActions, actionBuilder.build(), sa, accounting)
@@ -1169,9 +1170,13 @@ object ActionMapper {
         val rail = rails.firstOrNull { it.saPredicate(sa) }
         val omit = rail?.omitGrpIdAndFacetId == true
         val actionGrpId =
-            when (rail?.grpIdMode) {
-                ZoneCastGrpIdMode.OtherSide -> cardSnap?.othersideGrpId?.takeIf { it > 0 } ?: sourceGrpId
-                else -> sourceGrpId
+            if (rail?.grpIdMode == ZoneCastGrpIdMode.OtherSide) {
+                cardSnap?.othersideGrpId?.takeIf { it > 0 } ?: sourceGrpId
+            } else {
+                splitFlashbackFace(sa)?.let { face ->
+                    val faceName = forgeCard.getState(face)?.name ?: return null
+                    bridge.cardRepository.findLinkedFaceByName(sourceGrpId, faceName) ?: return null
+                } ?: sourceGrpId
             }
         val actionFacetId =
             when {
@@ -1196,12 +1201,26 @@ object ActionMapper {
             actionBuilder.setAlternativeSourceZcid(instanceId)
         }
 
+        return configureZoneCastCost(actionBuilder, sa, rail, bound, player, bridge)
+    }
+
+    private fun configureZoneCastCost(
+        actionBuilder: Action.Builder,
+        sa: SpellAbility,
+        rail: ZoneCastRail?,
+        bound: BoundCard?,
+        player: Player,
+        bridge: GameBridge,
+    ): Action.Builder? {
         // A cost granted by another object (an AlternativeCost static, or a
         // keyword such as Blitz added by a static) has no rail and no row on
         // the card itself; the granting object's row identifies the offer.
         // A rail that binds granted keywords takes the shared lookup order.
         val grantedAlternativeGrpId =
             when {
+                // protocol: DynamicAbility.offer, Flashback.offer
+                rail?.kind == AltCostKind.FLASHBACK && sa.keyword?.isIntrinsic == false ->
+                    bridge.dynamicAbilities.flashbackId(sa) ?: return null
                 rail == null ->
                     GrantedAlternativeCosts.abilityGrpId(sa, player, bridge)
                         ?: bridge.abilityIdentities.grantedKeywordAbilityGrpId(sa)?.takeIf { it > 0 }
@@ -1221,6 +1240,7 @@ object ActionMapper {
                 configureZoneCastRailShape(actionBuilder, sa, rail, bound, player, bridge.abilityIdentities.ledger)
             grantedAlternativeGrpId != null -> {
                 actionBuilder.setAlternativeGrpId(grantedAlternativeGrpId)
+                if (rail?.abilityGrpIdMode == AbilityGrpIdMode.EchoAlternative) actionBuilder.setAbilityGrpId(grantedAlternativeGrpId)
                 emitAltCostManaCost(actionBuilder, sa, player, abilityGrpIdEcho = grantedAlternativeGrpId)
             }
             else -> if (!configureZoneCastFallback(actionBuilder, sa, bound, player, bridge)) return null

@@ -365,7 +365,9 @@ class GameEventCollector(
                     .consumeCastingPermission(ForgeCardId(card.id))
             }
         val altCostAbilityGrpId =
-            if (isParadigmCopyCast) {
+            if (choices.flashbackGrpId != null) {
+                choices.flashbackGrpId
+            } else if (isParadigmCopyCast) {
                 149
             } else if (castingPermission != null) {
                 149
@@ -566,6 +568,7 @@ class GameEventCollector(
                 isMdfc = isMdfc,
                 altCostAbilityGrpId = altCostAbilityGrpId,
                 castAbilityGrpId = castAbilityGrpId,
+                isFlashback = keywordId == KeywordAbilityIds.FLASHBACK,
                 activationActionGrpId =
                     eventSa
                         ?.takeIf { isAbility && !isTrigger }

@@ -12,11 +12,15 @@ data class CastChoices(
     /** The ability row of the optional cost the player accepted. */
     val additionalCostGrpId: Int? = null,
     val selectedCost: SelectedAdditionalCost? = null,
+    /** Selected while the graveyard grant is still live, before Forge moves the spell. */
+    val flashbackGrpId: Int? = null,
 )
 
 /** The choices of the cast one seat is making. Engine thread only. */
 internal class ActiveCast {
     private var choices: CastChoices? = null
+
+    val flashbackGrpId: Int? get() = choices?.flashbackGrpId
 
     /** Runs [cast] with its own [choices]; a cast made inside it has its own. */
     fun <T> during(

@@ -43,6 +43,8 @@ data class FrameContext(
     val displayCardAffectors: Set<Int>? = null,
     /** Exile identities eligible to appear under a host. */
     val displayCardExileIds: Set<Int>? = null,
+    /** Drop generated keyword definitions when their graveyard grants end. */
+    val retiredDynamicAbilities: Set<Int> = emptySet(),
     /** Pending-holder iid to live stack-ability iid transitions for delayed effects. */
     val delayedTriggerAffectorReplacements: Map<Int, Int> = emptyMap(),
     /** A new turn replaces registrations scoped to the previous turn. */
@@ -878,6 +880,21 @@ data object InstanceRevealedToOpponentKind : PersistentAnnotationKind {
     override fun identityKey(ann: AnnotationInfo): Any = firstAffectedId(ann)
 }
 
+data object DynamicAbilityKind : PersistentAnnotationKind {
+    override val name = "DynamicAbility"
+    override val pruneStale = false
+    override val collisionStrategy = CollisionStrategy.REPLACE_IF_CHANGED
+
+    override fun matches(ann: AnnotationInfo): Boolean = AnnotationType.DynamicAbility in ann.typeList
+
+    override fun identityKey(ann: AnnotationInfo): Int? = int32Detail(ann, DetailKeys.GRPID)
+
+    override fun shouldExpire(
+        ann: AnnotationInfo,
+        frame: FrameContext,
+    ): Boolean = identityKey(ann) in frame.retiredDynamicAbilities
+}
+
 data object CastingTimeOptionKind : PersistentAnnotationKind {
     override val name = "CastingTimeOption"
     override val pruneStale = false
@@ -953,6 +970,7 @@ object PersistentAnnotationKinds {
             EnteredZoneThisTurnKind,
             EtbReplacementEffectKind,
             CastingTimeOptionKind,
+            DynamicAbilityKind,
             TriggeringObjectKind,
             LinkInfoStackAbilityKind,
             DisplayCardUnderCardKind,

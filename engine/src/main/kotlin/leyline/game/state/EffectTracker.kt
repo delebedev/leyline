@@ -95,8 +95,11 @@ class EffectTracker {
         val counterType: Int = 0,
         /** The recipient's `uniqueAbilities` slot of a tracked grant; null before the grant is tracked. */
         val uniqueAbilityId: Int? = null,
+        val dynamic: DynamicKeyword? = null,
     ) {
         val resolvedAbilityGrpId: Int? get() = abilityGrpId ?: KeywordGrpIds.forKeyword(keyword)
+
+        fun fingerprint(cardIid: Int) = KeywordFingerprint(cardIid, timestamp, staticId, keyword, abilityGrpId.takeIf { dynamic != null })
     }
 
     data class KeywordFingerprint(
@@ -104,6 +107,7 @@ class EffectTracker {
         val timestamp: Long,
         val staticId: Long,
         val keyword: String,
+        val dynamicId: Int? = null,
     )
 
     data class TrackedKeywordEffect(
@@ -116,6 +120,7 @@ class EffectTracker {
         val counterType: Int = 0,
         /** The recipient's `uniqueAbilities` slot for the granted keyword, shared by its object and its grant row. */
         val uniqueAbilityId: Int = 0,
+        val dynamic: DynamicKeyword? = null,
     ) {
         val cardInstanceId: Int get() = fingerprint.cardInstanceId
     }
@@ -227,6 +232,7 @@ class EffectTracker {
                         it.affectorForgeCardId,
                         it.abilityGrpId,
                         uniqueAbilityId = it.uniqueAbilityId,
+                        dynamic = it.dynamic,
                     )
                 }
 
@@ -367,9 +373,7 @@ class EffectTracker {
             diffLifecycle(
                 currentByCard = currentKeywords,
                 active = activeKeywordEffects,
-                fingerprintOf = { cardIid, entry ->
-                    KeywordFingerprint(cardIid, entry.timestamp, entry.staticId, entry.keyword)
-                },
+                fingerprintOf = { cardIid, entry -> entry.fingerprint(cardIid) },
                 createTracked = { fp, entry ->
                     val syntheticId = nextEffectId()
                     TrackedKeywordEffect(
@@ -380,6 +384,7 @@ class EffectTracker {
                         entry.resolvedAbilityGrpId,
                         entry.counterType,
                         uniqueAbilityId = nextEffectId(),
+                        dynamic = entry.dynamic,
                     )
                 },
             )
@@ -403,7 +408,7 @@ class EffectTracker {
     fun withKeywordSlots(current: Map<Int, List<KeywordEntry>>): Map<Int, List<KeywordEntry>> =
         current.mapValues { (cardIid, entries) ->
             entries.map { entry ->
-                val fingerprint = KeywordFingerprint(cardIid, entry.timestamp, entry.staticId, entry.keyword)
+                val fingerprint = entry.fingerprint(cardIid)
                 entry.copy(uniqueAbilityId = activeKeywordEffects[fingerprint]?.uniqueAbilityId)
             }
         }

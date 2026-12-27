@@ -151,12 +151,7 @@ DungeonStatus.completed
 DungeonStatus.current
 DungeonStatus.persistent
 DungeonStatus.same-row
-DynamicAbility.base
-DynamicAbility.cast-marker
-DynamicAbility.cost
-DynamicAbility.offer
 DynamicAbility.per-card
-DynamicAbility.row
 Earthbend.haste
 Earthbend.keeps-instance
 Earthbend.layers
@@ -198,10 +193,6 @@ Firebending.combat-cleanup
 Firebending.full-spend
 Firebending.mana-details
 Firebending.no-prompt
-Flashback.accepted
-Flashback.cast-marker
-Flashback.offer
-Flashback.resolve-exile
 Foretell.accepted-cast
 Foretell.cast-offer
 Foretell.special-cost

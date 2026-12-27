@@ -159,7 +159,7 @@ activation and the emblem's own abilities.
 | [DieRoll](annotations/DieRoll.md) | `AnnotationBuilder.dieRoll`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
 | [DisplayCardUnderCard](annotations/DisplayCardUnderCard.md) | `MechanicAnnotations`, `PersistentFeedFactsCapture`, `PersistentFeedBuilder`, `PersistentAnnotationStore`, `AnnotationBuilder.displayCardUnderCard` | `implemented` (temporary exile includes registered delayed battlefield returns with remembered cards even without a trigger holder) |
 | [DungeonStatus](annotations/DungeonStatus.md) | `AnnotationBuilder.dungeonStatus`, `PersistentFeedBuilder` | `partial` |
-| [DynamicAbility](annotations/DynamicAbility.md) | — | `absent` |
+| [DynamicAbility](annotations/DynamicAbility.md) | `DynamicAbilities`, `EffectTracker`, `MechanicAnnotations`, `DynamicAbilityKind`, `ActionMapper` | `partial` |
 | [EnteredZoneThisTurn](annotations/EnteredZoneThisTurn.md) | `AnnotationBuilder.enteredZoneThisTurn`, `TransferAnnotations.annotationsForTransfer`, `EnteredZoneThisTurnKind` | `partial` |
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
 | [GroupedIds](annotations/GroupedIds.md) | — | `absent` |
@@ -290,7 +290,7 @@ Leyline cannot play at all is `absent`.
 | [Exploit](mechanics/Exploit.md) | `CardSelectWindowMaterializer`, `SelectNEnvelope` | `partial` |
 | [Extort](mechanics/Extort.md) | `CostPaymentCoordinator.requestOwnManaCost` | `implemented` |
 | [Firebending](mechanics/Firebending.md) | `ManaSnapshotCapture`, `ManaDetailsContributor` | `implemented` |
-| [Flashback](mechanics/Flashback.md) | `CastRails`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
+| [Flashback](mechanics/Flashback.md) | `CastRails`, `DynamicAbilities`, `CastChoices`, `TargetingWindowCapture`, `GameEventCollector`, `TransferAnnotations.castSpellEventAnnotations` | `implemented` |
 | Flurry | `AbilityWordScanner`, `AbilityWordTriggerRecognizers` | `implemented` |
 | [Foretell](mechanics/Foretell.md) | `CastRails`, `PersistentFeedBuilder` | `partial` |
 | [Gift](mechanics/Gift.md) | `DeferredCastCostPlanMaterializer`, `CastingTimeOptionsBuilder` | `implemented` |
@@ -2099,17 +2099,17 @@ Accepted, not decisions Leyline makes for the player:
 
 #### DynamicAbility
 
-- **`absent`** — [DynamicAbility](annotations/DynamicAbility.md), the entity
-  - Leyline: publishes no `DynamicAbility` row. A card given flashback or beam
-    me up is offered at the right cost.
-- **`absent`** — [DynamicAbility.offer](annotations/DynamicAbility.md#DynamicAbility.offer),
-  given flashback
-  - Contract: the offer names the generated ability in `abilityGrpId` and
-    `alternativeGrpId`.
-  - Leyline: a flashback given by another card is offered with neither field.
-    When the card also has its own flashback, only one of the two is offered
-    (#1730).
-  - Owner: `ActionMapper`, `CastRails`
+For granted flashback, `DynamicAbilities` names the live Forge keyword on
+each graveyard recipient. On a split card, each half has its own generated
+definition and Forge cost, and the `Cast` offer uses that half's `grpId`.
+Overlapping temporary grants keep their original timestamps through Forge's
+copy of each split face.
+The generated definitions and `AddAbility` rows retire with the grant.
+A selected cast retains its ID through targeting and payment.
+Leyline offers printed and granted flashback separately when both apply
+(`GrantedFlashbackTest`). The native client's presentation of both choices
+is an open point.
+
 - **`diverges`** — [DynamicAbility.offer](annotations/DynamicAbility.md#DynamicAbility.offer),
   given beam me up
   - Contract: each card's own generated ability is named in `abilityGrpId` and
@@ -2637,21 +2637,6 @@ Accepted, not decisions Leyline makes for the player:
     `allowCancel` `No`, the shape it uses for every sacrifice effect.
   - Owner: `CardSelectWindowMaterializer`, `SelectNEnvelope`
   - Pinned by: `MatchCardSelectInteractionRuntimeTest`
-
-#### Flashback
-
-- **`absent`** — [Flashback.offer](mechanics/Flashback.md#Flashback.offer) *(provisional statement)*
-  - Contract: a flashback offer from the graveyard carries the flashback
-    ability in both `abilityGrpId` and `alternativeGrpId`.
-  - Leyline: sets only `alternativeGrpId` on the flashback offer.
-  - Owner: `CastRails`
-- **`diverges`** — [Flashback.accepted](mechanics/Flashback.md#Flashback.accepted) *(provisional statement)*
-  - Contract: an accepted flashback cast is recorded with the flashback
-    ability in both `alternativeGrpId` and `abilityGrpId`.
-  - Leyline: writes `abilityGrpId` `0` whenever the cast ability equals the
-    alternative cost, so the accepted row names the flashback ability only in
-    `alternativeGrpId`.
-  - Owner: `TransferAnnotations.castSpellEventAnnotations`
 
 #### Foretell
 
