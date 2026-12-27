@@ -139,13 +139,9 @@ object ForgeGames {
         people: Set<SeatId> = setOf(SeatId(1)),
     ): Game {
         ForgeCatalog.initializeLocalization()
-        val commander = variant?.let(::isCommanderVariant) == true
-        val gameType =
-            when {
-                commander -> resolveCommanderVariant(checkNotNull(variant))
-                variant == "draft" -> GameType.Draft
-                else -> GameType.Constructed
-            }
+        val commanderType = variant?.takeIf(::isCommanderVariant)?.let(::resolveCommanderVariant)
+        val gameType = commanderType ?: if (variant == "draft") GameType.Draft else GameType.Constructed
+        val commander = commanderType != null
         val rules = GameRules(gameType)
         if (commander) rules.addAppliedVariant(gameType)
         // This local Commander flow grants a free first redraw; generic two-player Commander does not.
