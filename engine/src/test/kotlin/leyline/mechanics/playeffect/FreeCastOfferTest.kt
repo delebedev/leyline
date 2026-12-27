@@ -1,6 +1,7 @@
 package leyline.mechanics.playeffect
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import leyline.game.InMemoryCardRepository
 import leyline.game.codes.SlotKind
@@ -129,8 +130,9 @@ class FreeCastOfferTest :
                 holdNextOptionalAction()
                 resolveSpell(effect.spell) shouldBe true
                 // The Discover trigger can remain on the stack after the permanent resolves.
-                passUntil(maxPasses = 5) { game().stack.isEmpty || pendingFreeCastOffer() != null } shouldBe true
+                val settledOrOffered = passUntil(maxPasses = 5) { game().stack.isEmpty || pendingFreeCastOffer() != null }
                 assertSoftly {
+                    settledOrOffered shouldBe true
                     pendingFreeCastOffer() shouldBe null
                     allMessages.none { it.hasOptionalActionMessage() } shouldBe true
                     game().stack.isEmpty shouldBe true
@@ -155,8 +157,8 @@ class FreeCastOfferTest :
                 val cast = actions.first()
                 assertSoftly {
                     cast.alternativeGrpId shouldBe 149
-                    (cast.sourceId > 0) shouldBe true
-                    (cast.alternativeSourceZcid > 0) shouldBe true
+                    cast.sourceId shouldBeGreaterThan 0
+                    cast.alternativeSourceZcid shouldBeGreaterThan 0
                 }
                 submitAction(cast)
                 passUntilResolved()
@@ -176,8 +178,10 @@ class FreeCastOfferTest :
         ) {
             holdNextOptionalAction()
             resolveSpell(RevealCast.Cascade.spell) shouldBe true
-            pendingFreeCastOffer() shouldBe null
-            human.library.card("Stonecoil Serpent").name shouldBe "Stonecoil Serpent"
+            assertSoftly {
+                pendingFreeCastOffer() shouldBe null
+                human.library.card("Stonecoil Serpent").name shouldBe "Stonecoil Serpent"
+            }
         }
 
         listOf(true, false).forEach { cast ->
