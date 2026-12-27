@@ -676,10 +676,13 @@ grouped by family, then by entity.
 
 #### Activate_Mana
 
-- **`compat`** — [Offer](actions/Activate_Mana.md#offer), activation cost
+- **`compat`** — [Offer](actions/Activate_Mana.md#offer) and
+  [Activate_Mana.batchable-mana-cost](actions/Activate_Mana.md#Activate_Mana.batchable-mana-cost)
   - Leyline: states the mana fee after Forge's cost adjustments on active
     and inactive offers. The fee does not decide whether the offer is active
-    and is separate from the mana the ability is predicted to make.
+    and is separate from the mana the ability is predicted to make. An active
+    battlefield offer with predicted output is batchable only if the adjusted
+    fee is empty; inactive offers are not batchable.
   - Owner: `ActivatedActionEmitter`, `ActionManaCosts.computeEffectiveCost`
 - **`compat`** — [Open points](actions/Activate_Mana.md#open-points), `isBatchable` and single-color `manaSelections`
   - Contract: whether an offer from a source outside the battlefield is

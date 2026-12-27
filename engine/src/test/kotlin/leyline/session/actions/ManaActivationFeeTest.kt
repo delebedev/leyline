@@ -81,6 +81,40 @@ class ManaActivationFeeTest :
             }
         }
 
+        for (taxed in listOf(false, true)) {
+            session(
+                if (taxed) "a mana tax prevents Sol Ring from batching" else "an untaxed Sol Ring can batch",
+                fullControl = true,
+                puzzle = board("Sol Ring", if (taxed) "Skyseer's Chariot|NamedCard:Sol Ring" else ""),
+            ) {
+                // protocol: Activate_Mana.batchable-mana-cost
+                val actions = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList
+                val offer = actions.manaOffer(human.battlefield.iid("Sol Ring"))
+                assertSoftly {
+                    offer.manaCostList.map { it.colorList to it.count } shouldBe
+                        if (taxed) listOf(listOf(ManaColor.Generic) to 2) else emptyList()
+                    offer.isBatchable shouldBe !taxed
+                }
+            }
+        }
+
+        session(
+            "a mana ability can batch when a reduction removes its whole fee",
+            fullControl = true,
+            puzzle = board("Shimmering Grotto;Blossoming Tortoise"),
+        ) {
+            val land = human.battlefield.iid("Shimmering Grotto")
+            val actions = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList
+            val anyColor =
+                actions.single {
+                    it.instanceId == land && it.actionType == ActionType.ActivateMana && it.manaPaymentOptionsCount == 5
+                }
+            assertSoftly {
+                anyColor.manaCostCount shouldBe 0
+                anyColor.isBatchable shouldBe true
+            }
+        }
+
         session(
             "a tapped mana ability still quotes the adjusted fee on the inactive rail",
             fullControl = true,
@@ -95,6 +129,7 @@ class ManaActivationFeeTest :
                 inactive.manaCostList.single().count shouldBe 3
                 inactive.manaPaymentOptionsCount shouldBe 0
                 inactive.manaSelectionsCount shouldBe 0
+                inactive.isBatchable shouldBe false
             }
         }
     })
