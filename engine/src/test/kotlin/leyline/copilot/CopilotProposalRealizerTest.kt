@@ -10,7 +10,6 @@ import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
-import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.EffectCostType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GroupType
@@ -183,14 +182,7 @@ class CopilotProposalRealizerTest :
                 )
             p.intent shouldBe "pay_cost"
             p.responseIds shouldBe listOf(41, 42)
-            val response =
-                ClientToGREMessage.parseFrom(
-                    p.responses
-                        .single()
-                        .chunked(2)
-                        .map { it.toInt(16).toByte() }
-                        .toByteArray(),
-                )
+            val response = p.singleResponse()
             response.effectCostResp.effectCostType shouldBe EffectCostType.Select_a59c
             response.effectCostResp.costSelection.idsList shouldBe listOf(41, 42)
         }
