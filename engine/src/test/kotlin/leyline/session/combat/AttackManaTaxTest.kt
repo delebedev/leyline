@@ -3,6 +3,7 @@ package leyline.session.combat
 import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.copilot.CopilotProposalService
@@ -40,7 +41,7 @@ class AttackManaTaxTest :
                     ailibrary=Plains;Plains;Plains;Plains
                     """.trimIndent(),
             ) {
-                passUntil { allMessages.lastOrNull { it.hasDeclareAttackersReq() } != null } shouldBe true
+                passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
                 val goblin = human.battlefield.iid("Raging Goblin")
                 val bears = human.battlefield.iid("Grizzly Bears")
                 val total = 2 * perAttacker
@@ -102,28 +103,32 @@ class AttackManaTaxTest :
                         val window = allMessages.last { it.hasPayCostsReq() }.payCostsReq
                         respondToActivateMana(window.paymentActions.actionsList.first { it.actionType == ActionType.ActivateMana })
                     }
-                    game()
-                        .phaseHandler.combat.attackers
-                        .map { bridge.instanceId(it) }
-                        .toSet() shouldBe selected
-                    forestCards.count { it.isTapped } shouldBe total
-                    human.hasTappedLandForManaThisTurn() shouldBe true
+                    assertSoftly {
+                        game()
+                            .phaseHandler.combat.attackers
+                            .map { bridge.instanceId(it) }
+                            .toSet() shouldBe selected
+                        forestCards.count { it.isTapped } shouldBe total
+                        human.hasTappedLandForManaThisTurn() shouldBe true
+                    }
                 } else {
                     val paymentPrompt = allMessages.last { it.hasPayCostsReq() }
                     val proposal = CopilotProposalService(bridge, SeatId(1)).propose(paymentPrompt)
                     proposal.intent shouldBe "unrealizable"
                     proposal.reason?.contains("No attack payment plan was offered") shouldBe true
                     respondToPaymentDone()
-                    forestCards.count { it.isTapped } shouldBe 0
-                    game()
-                        .phaseHandler.combat.attackers
-                        .isEmpty() shouldBe true
-                    allMessages
-                        .last { it.hasDeclareAttackersReq() }
-                        .declareAttackersReq.attackersList
-                        .filter { it.hasSelectedDamageRecipient() }
-                        .map { it.attackerInstanceId }
-                        .toSet() shouldBe selected
+                    assertSoftly {
+                        forestCards.count { it.isTapped } shouldBe 0
+                        game()
+                            .phaseHandler.combat.attackers
+                            .shouldBeEmpty()
+                        allMessages
+                            .last { it.hasDeclareAttackersReq() }
+                            .declareAttackersReq.attackersList
+                            .filter { it.hasSelectedDamageRecipient() }
+                            .map { it.attackerInstanceId }
+                            .toSet() shouldBe selected
+                    }
                 }
             }
         }
@@ -171,8 +176,10 @@ class AttackManaTaxTest :
                     ailibrary=Plains;Plains;Plains;Plains
                     """.trimIndent(),
             ) {
-                activateMana("Forest") shouldBe true
-                human.manaPool.totalMana() shouldBe 2
+                assertSoftly {
+                    activateMana("Forest") shouldBe true
+                    human.manaPool.totalMana() shouldBe 2
+                }
                 passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
                 human.manaPool.totalMana() shouldBe 0
                 val attackers = listOf(human.battlefield.iid("Raging Goblin"), human.battlefield.iid("Grizzly Bears"))
@@ -218,9 +225,11 @@ class AttackManaTaxTest :
                     deselected.getManaCost(0).count shouldBe 0
                     val cleared = messageSnapshot()
                     submitAttackers()
-                    passUntil { game().phaseHandler.phase == PhaseType.MAIN2 } shouldBe true
-                    messagesSince(cleared).none { it.hasPayCostsReq() } shouldBe true
-                    ai.life shouldBe 20
+                    assertSoftly {
+                        passUntil { game().phaseHandler.phase == PhaseType.MAIN2 } shouldBe true
+                        messagesSince(cleared).none { it.hasPayCostsReq() } shouldBe true
+                        ai.life shouldBe 20
+                    }
                 }
                 assertSoftly {
                     human.battlefield.card("Mountain").isTapped shouldBe false
@@ -243,8 +252,10 @@ class AttackManaTaxTest :
                 ailibrary=Plains;Plains;Plains;Plains
                 """.trimIndent(),
         ) {
-            activateMana("Mountain") shouldBe true
-            human.manaPool.totalMana() shouldBe 1
+            assertSoftly {
+                activateMana("Mountain") shouldBe true
+                human.manaPool.totalMana() shouldBe 1
+            }
             passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
             human.manaPool.totalMana() shouldBe 1
             val attackers = listOf(human.battlefield.iid("Raging Goblin"), human.battlefield.iid("Grizzly Bears"))

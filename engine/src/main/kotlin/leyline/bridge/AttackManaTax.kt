@@ -9,7 +9,6 @@ import forge.game.cost.CostPartMana
 import forge.game.player.Player
 import forge.game.staticability.StaticAbility
 import forge.game.zone.ZoneType
-import leyline.game.state.GameBridge
 
 /** Translate the plain-mana slice of Forge's attack costs; other costs still use Forge's individual payment. */
 internal object AttackManaTax {
@@ -40,14 +39,5 @@ internal object AttackManaTax {
                 }
             }
         }
-    }
-
-    fun groupId(
-        ability: StaticAbility,
-        bridge: GameBridge,
-    ): Int {
-        val card = ability.hostCard
-        val data = bridge.cardRepository.findByGrpId(bridge.resolveGrpId(card)) ?: return 0
-        return bridge.abilityRegistryFor(card, data)?.forStaticAbility(ability.definitionId) ?: 0
     }
 }

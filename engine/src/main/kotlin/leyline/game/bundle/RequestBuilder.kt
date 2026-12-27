@@ -275,37 +275,7 @@ object RequestBuilder {
                 }
             }
         }
-        val taxes =
-            if (attacker.game.phaseHandler.activePlayers.size == 1 &&
-                (attacker.declaresAttackers == null || attacker.declaresAttackers == attacker)
-            ) {
-                AttackManaTax.quote(
-                    attacker,
-                    selection,
-                    selection.keys.filter {
-                        when (committedAttackAlternatives[bridge.instanceId(it)]) {
-                            KeywordAbilityIds.EXERT, KeywordAbilityIds.ENLIST -> true
-                            else -> false
-                        }
-                    },
-                )
-            } else {
-                emptyMap()
-            }
-        if (taxes.isEmpty()) {
-            builder.addManaCost(ManaRequirement.getDefaultInstance())
-        } else {
-            taxes.forEach { (ability, cost) ->
-                builder.addManaCost(
-                    ManaRequirement
-                        .newBuilder()
-                        .addColor(ManaColor.Generic)
-                        .setCount(cost.totalMana.genericCost)
-                        .setObjectId(bridge.instanceId(ability.hostCard))
-                        .setAbilityGrpId(AttackManaTax.groupId(ability, bridge)),
-                )
-            }
-        }
+        builder.addAllManaCost(attackManaRequirements(attacker, bridge, selection, committedAttackAlternatives))
 
         log.info(
             "buildDeclareAttackersReq: attacker={} attackers={} committed={}",
@@ -314,6 +284,41 @@ object RequestBuilder {
             committedAttackerIds.size,
         )
         return builder.build()
+    }
+
+    private fun attackManaRequirements(
+        attacker: Player,
+        bridge: GameBridge,
+        selection: Map<Card, GameEntity>,
+        alternatives: Map<Int, Int>,
+    ): List<ManaRequirement> {
+        val unquoted = listOf(ManaRequirement.getDefaultInstance())
+        if (attacker.game.phaseHandler.activePlayers.size != 1 ||
+            attacker.declaresAttackers?.let { it != attacker } == true
+        ) {
+            return unquoted
+        }
+        val optional =
+            selection.keys.filter {
+                when (alternatives[bridge.instanceId(it)]) {
+                    KeywordAbilityIds.EXERT, KeywordAbilityIds.ENLIST -> true
+                    else -> false
+                }
+            }
+        return AttackManaTax
+            .quote(attacker, selection, optional)
+            .map { (ability, cost) ->
+                val card = ability.hostCard
+                val data = bridge.cardRepository.findByGrpId(bridge.resolveGrpId(card))
+                val abilityGrpId = data?.let { bridge.abilityRegistryFor(card, it)?.forStaticAbility(ability.definitionId) }
+                ManaRequirement
+                    .newBuilder()
+                    .addColor(ManaColor.Generic)
+                    .setCount(cost.totalMana.genericCost)
+                    .setObjectId(bridge.instanceId(card))
+                    .setAbilityGrpId(abilityGrpId ?: 0)
+                    .build()
+            }.ifEmpty { unquoted }
     }
 
     /**

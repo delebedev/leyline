@@ -171,50 +171,7 @@ internal class ManaSourcePaymentWindowCapture(
         val costBeforePool = ManaColorMapping.manaCostOf(shardCounts(manaCost))
         val cost = manaPayment?.let { (ability, player) -> afterFloatingMana(costBeforePool, ability, player) } ?: costBeforePool
         val displayedCost = if (cost === costBeforePool) manaCost else wireCost(cost)
-        // Forge picks what each creature pays, as it does for the payment itself. A creature that can make mana
-        // comes last: its own mana may be what pays another symbol.
-        val convokeShards =
-            if (kind == ManaSourcePaymentKind.Convoke) {
-                ComputerUtilMana.getConvokeOrImproviseFromList(
-                    cost,
-                    handlesByOption.values.sortedBy { it.manaAbilities.isNotEmpty() }.toMutableList(),
-                    false,
-                    true,
-                )
-            } else {
-                emptyMap()
-            }
-        val candidates =
-            handlesByOption.mapNotNull { (option, card) ->
-                if (kind != ManaSourcePaymentKind.Convoke && cost.genericCost == 0) {
-                    return@mapNotNull null
-                }
-                val shard =
-                    if (kind == ManaSourcePaymentKind.Convoke) {
-                        convokeShards[card]
-                            ?: ComputerUtilMana.getConvokeOrImproviseFromList(cost, mutableListOf(card), false, true)[card]
-                            ?: return@mapNotNull null
-                    } else {
-                        ManaCostShard.GENERIC
-                    }
-                val forgeId = ForgeCardId(card.id)
-                val instanceId =
-                    owner.bridge
-                        .projectionStateSnapshot()
-                        .identities.keyToInstanceId[forgeId]
-                val grpId =
-                    instanceId?.let { owner.bridge.resolveGrpId(card, it.value) }?.takeIf { it != 0 }
-                        ?: owner.bridge.cardRepository.findGrpIdByName(card.name)
-                        ?: 0
-                ManaSourcePaymentCandidateValue(
-                    originalOptionIndex = option,
-                    forgeCardId = forgeId,
-                    grpId = grpId,
-                    fromCreature = card.isCreature,
-                    paymentColor = ManaColorMapping.paymentWireColor(shard, card.color),
-                    costColors = ManaColorMapping.requirementColors(shard),
-                )
-            }
+        val candidates = candidates(kind, handlesByOption, cost)
         val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
         val paymentSourceIds = handlesByOption.values.mapTo(selectedIds.toMutableSet()) { ForgeCardId(it.id) }
         // A permanent can make mana for its own optional payment; a spell being cast cannot.
@@ -281,6 +238,54 @@ internal class ManaSourcePaymentWindowCapture(
                         ),
             )
         return Built(value, offered)
+    }
+
+    private fun candidates(
+        kind: ManaSourcePaymentKind,
+        handlesByOption: Map<Int, Card>,
+        cost: ManaCost,
+    ): List<ManaSourcePaymentCandidateValue> {
+        val convoke = kind == ManaSourcePaymentKind.Convoke
+        if (!convoke && cost.genericCost == 0) return emptyList()
+        // Forge picks the shards; a creature that can make mana comes last so it may pay another symbol.
+        val convokeShards =
+            if (convoke) {
+                ComputerUtilMana.getConvokeOrImproviseFromList(
+                    cost,
+                    handlesByOption.values.sortedBy { it.manaAbilities.isNotEmpty() }.toMutableList(),
+                    false,
+                    true,
+                )
+            } else {
+                emptyMap()
+            }
+        return handlesByOption.mapNotNull { (option, card) ->
+            val shard =
+                if (convoke) {
+                    convokeShards[card]
+                        ?: ComputerUtilMana.getConvokeOrImproviseFromList(cost, mutableListOf(card), false, true)[card]
+                        ?: return@mapNotNull null
+                } else {
+                    ManaCostShard.GENERIC
+                }
+            val forgeId = ForgeCardId(card.id)
+            val instanceId =
+                owner.bridge
+                    .projectionStateSnapshot()
+                    .identities.keyToInstanceId[forgeId]
+            val grpId =
+                instanceId?.let { owner.bridge.resolveGrpId(card, it.value) }?.takeIf { it != 0 }
+                    ?: owner.bridge.cardRepository.findGrpIdByName(card.name)
+                    ?: 0
+            ManaSourcePaymentCandidateValue(
+                originalOptionIndex = option,
+                forgeCardId = forgeId,
+                grpId = grpId,
+                fromCreature = card.isCreature,
+                paymentColor = ManaColorMapping.paymentWireColor(shard, card.color),
+                costColors = ManaColorMapping.requirementColors(shard),
+            )
+        }
     }
 
     private fun chosenCards(
