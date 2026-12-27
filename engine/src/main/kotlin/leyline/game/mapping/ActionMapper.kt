@@ -5,6 +5,7 @@ import forge.card.mana.ManaCost
 import forge.game.card.Card
 import forge.game.player.Player
 import forge.game.spellability.LandAbility
+import forge.game.spellability.OptionalCost
 import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbilityCantBeCast
 import forge.game.staticability.StaticAbilityMode
@@ -891,7 +892,14 @@ object ActionMapper {
             }
         castable.firstOrNull { it.hasParam("WithoutManaCost") }?.let { return it }
         if (!hasAdditionalCostChoice(card)) {
-            return castable.firstOrNull()
+            val first = castable.firstOrNull()
+            // Forge may put the spell's own cheaper cost first. It has a GENERIC offer;
+            // keep the same face's basic spell as the ordinary cast even when it is unaffordable.
+            return if (first != null && first.isOptionalCostPaid(OptionalCost.AltCost)) {
+                castable.firstOrNull { it.isBasicSpell && it.cardStateName == first.cardStateName } ?: first
+            } else {
+                first
+            }
         }
         return castable
             .filter { it.isSpell && it.alternativeCost == null && it.mayPlay == null }
