@@ -280,7 +280,12 @@ object RequestBuilder {
                 AttackManaTax.quote(
                     attacker,
                     selection,
-                    selection.keys.filter { committedAttackAlternatives[bridge.instanceId(it)] == KeywordAbilityIds.EXERT },
+                    selection.keys.filter {
+                        when (committedAttackAlternatives[bridge.instanceId(it)]) {
+                            KeywordAbilityIds.EXERT, KeywordAbilityIds.ENLIST -> true
+                            else -> false
+                        }
+                    },
                 )
             } else {
                 emptyMap()

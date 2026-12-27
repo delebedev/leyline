@@ -4,6 +4,7 @@ import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
+import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.SessionTest
 import leyline.testkit.battlefield
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -61,6 +62,7 @@ class AttackManaTaxTest :
 
                 respondToActivateMana(payment.payCostsReq.paymentActions.actionsList.first { it.actionType == ActionType.ActivateMana })
                 forestCards.count { it.isTapped } shouldBe 1
+                human.hasTappedLandForManaThisTurn() shouldBe true
                 val activated = messageSnapshot()
                 cancelAction()
                 // protocol: DeclareAttackersReq.cost-declined
@@ -74,6 +76,7 @@ class AttackManaTaxTest :
                     undone.declareAttackersReq.getManaCost(0).count shouldBe total
                     forestCards.count { it.isTapped } shouldBe 0
                     human.manaPool.totalMana() shouldBe 0
+                    human.hasTappedLandForManaThisTurn() shouldBe false
                 }
 
                 val retry = messageSnapshot()
@@ -86,6 +89,7 @@ class AttackManaTaxTest :
                     }
                     game().phaseHandler.combat.attackers.map { bridge.instanceId(it) }.toSet() shouldBe selected
                     forestCards.count { it.isTapped } shouldBe total
+                    human.hasTappedLandForManaThisTurn() shouldBe true
                 } else {
                     respondToPaymentDone()
                     forestCards.count { it.isTapped } shouldBe 0
@@ -94,6 +98,31 @@ class AttackManaTaxTest :
                         .filter { it.hasSelectedDamageRecipient() }.map { it.attackerInstanceId }.toSet() shouldBe selected
                 }
             }
+        }
+        session(
+            "an Enlist selection stays on Forge's mixed-cost path rather than showing a plain mana quote",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Benalish Faithbonder;Centaur Courser;Forest;Forest
+                humanlibrary=Forest;Forest;Forest
+                aibattlefield=Ghostly Prison
+                ailibrary=Plains;Plains;Plains
+                """.trimIndent(),
+        ) {
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            val attacker = human.battlefield.iid("Benalish Faithbonder")
+            val normal = toggleAttackers(listOf(attacker)).last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            normal.getManaCost(0).count shouldBe 2
+            val enlist =
+                toggleAttackers(listOf(attacker), mapOf(attacker to KeywordAbilityIds.ENLIST))
+                    .last { it.hasDeclareAttackersReq() }.declareAttackersReq
+            enlist.attackersList.single { it.hasSelectedDamageRecipient() }.alternativeGrpId shouldBe KeywordAbilityIds.ENLIST
+            enlist.getManaCost(0).count shouldBe 0
         }
         for (safeSources in listOf(false, true)) {
             val artifacts = if (safeSources) ";Sol Ring;Worn Powerstone" else ""
@@ -196,6 +225,7 @@ class AttackManaTaxTest :
                 human.battlefield.card("Forest").isTapped shouldBe false
                 human.battlefield.card("Forbidden Orchard").isTapped shouldBe false
                 human.battlefield.card("Mountain").isTapped shouldBe true
+                human.hasTappedLandForManaThisTurn() shouldBe true
                 ai.getZone(ZoneType.Battlefield).cards.any { it.type.hasSubtype("Spirit") } shouldBe false
             }
             val retry = messageSnapshot()

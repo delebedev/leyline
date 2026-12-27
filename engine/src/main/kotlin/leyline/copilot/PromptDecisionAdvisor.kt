@@ -243,9 +243,8 @@ internal class PromptDecisionAdvisor(
             return defaulted(SimDecision.AutoTapPayment(0))
         }
         if (prompt.isAttackManaPayment()) {
-            return defaulted(
-                if (prompt.payCostsReq.manaCostList.none { it.count > 0 }) SimDecision.PassPriority else SimDecision.CancelAction,
-            )
+            if (prompt.payCostsReq.manaCostList.none { it.count > 0 }) return defaulted(SimDecision.PassPriority)
+            return unavailable(PromptUnavailableReason.NoForgeChoice, "No attack payment plan was offered; revise the attack")
         }
         if (isPaidInFull(prompt) || isOwnManaPayment(prompt) && forgeAi.manaPaysRestOf(prompt)) {
             return defaulted(SimDecision.PassPriority)

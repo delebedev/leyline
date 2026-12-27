@@ -292,11 +292,20 @@ class CostPaymentCoordinator(
                 waterbendManaCost = shards,
                 waterbendCostString = ManaCostText.clientText(shards),
             )
-        if (bridge.requestManaSourcePayment(request, emptyList(), ability, player).cancelled) return false
-        return AutomaticPayer.converting(player, matrix) {
-            // Never auto-pay a suffix here: the window already ran the chosen mana abilities.
-            // Forge refunds both these spent units and the window's reversible activations on failure.
-            player.manaPool.payManaCostFromPool(toPay, ability, false, ability.payingMana)
+        val tappedLandBefore = player.hasTappedLandForManaThisTurn()
+        var paid = false
+        try {
+            if (bridge.requestManaSourcePayment(request, emptyList(), ability, player).cancelled) return false
+            paid =
+                AutomaticPayer.converting(player, matrix) {
+                    // Never auto-pay a suffix: the window already ran the chosen mana abilities.
+                    // Forge refunds the spent units and reversible activations on failure.
+                    player.manaPool.payManaCostFromPool(toPay, ability, false, ability.payingMana)
+                }
+            return paid
+        } finally {
+            // Forge's mana refund does not restore the turn-history flag (e.g. Desolation).
+            if (!paid) player.setTappedLandForManaThisTurn(tappedLandBefore)
         }
     }
 
