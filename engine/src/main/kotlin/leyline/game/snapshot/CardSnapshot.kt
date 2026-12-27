@@ -95,7 +95,6 @@ data class CardSnapshot(
      */
     val tokenColorNumbers: List<Int> = emptyList(),
     val changedColors: List<Int>? = null,
-    val changedType: Boolean = false,
     /** Source-card grpId for tokens created by a stack ability. */
     val tokenSourceCardGrpId: Int = 0,
     /** Stack ability iid that created this token. */
@@ -123,12 +122,10 @@ data class CardSnapshot(
      * Stored as proto [CardType] ordinal integers for easy comparison.
      */
     val liveCardTypeNumbers: List<Int> = emptyList(),
-    /**
-     * Live subtypes, read for face-down cards, bestowed cards and clones (whose copy effect can add
-     * subtypes the copied card's catalog row lacks); empty otherwise. Overlaid on the object when they
-     * differ from the catalog row.
-     */
+    /** A live type line replaces both catalog lists, even when an effect removes the last type. */
+    val hasLiveTypeLine: Boolean = false,
     val liveSubtypeNumbers: List<Int> = emptyList(),
+    val liveSupertypeNumbers: List<Int> = emptyList(),
     /** True when the card is double-faced (has an Backside/Original alternate state). */
     val isDoubleFaced: Boolean = false,
     /**
