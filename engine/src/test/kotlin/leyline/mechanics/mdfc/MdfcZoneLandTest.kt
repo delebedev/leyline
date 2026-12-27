@@ -11,8 +11,9 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 private enum class LandSource(
     val zone: ZoneType,
-    val permission: String,
+    val permission: String = "",
 ) {
+    Hand(ZoneType.Hand),
     Library(ZoneType.Library, "Future Sight"),
     Graveyard(ZoneType.Graveyard, "Crucible of Worlds"),
     Exile(ZoneType.Exile, "Yawgmoth's Testament"),
@@ -28,10 +29,10 @@ private fun LandSource.position(
     HumanLife=20
     AILife=20
     humanlandsplayed=${if (spent) 1 else 0}
-    humanhand=Ornithopter${if (this == LandSource.Exile && grant) ";$permission" else ""}
-    humanbattlefield=Swamp;Swamp;Swamp${if (this != LandSource.Exile && grant) ";$permission" else ""}
+    humanhand=Ornithopter${if (this == LandSource.Hand) ";$card" else if (this == LandSource.Exile && grant) ";$permission" else ""}
+    humanbattlefield=Swamp;Swamp;Swamp${if (this in setOf(LandSource.Library, LandSource.Graveyard) && grant) ";$permission" else ""}
     humanlibrary=${if (this == LandSource.Library) "$card;" else ""}Forest;Forest;Forest
-    ${if (this != LandSource.Library) "human${zone.name.lowercase()}=$card" else ""}
+    ${if (this in setOf(LandSource.Graveyard, LandSource.Exile)) "human${zone.name.lowercase()}=$card" else ""}
     ailibrary=Forest;Forest;Forest
     """.trimIndent()
 
@@ -77,7 +78,7 @@ class MdfcZoneLandTest :
                     }
                 }
             }
-            for (spent in listOf(false, true)) {
+            for (spent in if (source == LandSource.Hand) listOf(true) else listOf(false, true)) {
                 session(
                     "no modal land play from ${source.zone} ${if (spent) "after the land drop" else "without permission"}",
                     puzzle = source.position(grant = spent, spent = spent),
