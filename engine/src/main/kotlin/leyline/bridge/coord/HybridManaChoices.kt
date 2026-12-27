@@ -7,7 +7,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /**
  * The player's per-symbol answers to `ManaType` rows applied to a cost: each two-generic hybrid symbol becomes its
- * colour or two generic, each Phyrexian symbol its colour or 2 life. The payment and the check that a combination can
+ * colour or two generic, each Phyrexian symbol a chosen colour or 2 life. The payment and the check that a combination can
  * be paid apply them the same way.
  */
 internal object HybridManaChoices {
@@ -17,6 +17,16 @@ internal object HybridManaChoices {
         val explicit: Boolean = false,
     )
 
+    /** Choices for one Forge shard, in the order shown to the player. */
+    fun options(
+        shard: ManaCostShard,
+        lifeForBlack: Boolean,
+    ): List<ManaColor>? {
+        ManaColorMapping.fromOrTwoGenericShard(shard)?.let { return listOf(ManaColor.TwoGeneric, it) }
+        ManaColorMapping.fromPhyrexianShard(shard)?.let { return if (shard.isMonoColor) it.asReversed() else it }
+        return if (lifeForBlack && shard == ManaCostShard.BLACK) listOf(ManaColor.Phyrexian_afc9, ManaColor.Black_afc9) else null
+    }
+
     /** Rewrites [toPay]'s choice symbols by [choices], in payment order, and returns the life the choices pay. */
     fun apply(
         toPay: ManaCostBeingPaid,
@@ -24,14 +34,16 @@ internal object HybridManaChoices {
         lifeForBlack: Boolean,
     ): LifePayment {
         val shards =
-            toPay.getUnpaidShards().filter {
-                it.isOr2Generic || it.isPhyrexian && it.isMonoColor || (it == ManaCostShard.BLACK && lifeForBlack)
+            toPay.getUnpaidShards().mapNotNull { shard ->
+                options(shard, lifeForBlack)?.let { shard to it }
             }
         var life = 0
         var phyrexianCount = 0
-        for ((index, shard) in shards.withIndex()) {
-            val coloredChoice = colorForTwoGenericShard(shard) ?: ManaColorMapping.paymentWireColor(shard)
-            val choice = choices.getOrNull(index) ?: coloredChoice
+        for ((index, entry) in shards.withIndex()) {
+            val (shard, options) = entry
+            val choice =
+                choices.getOrNull(index)?.takeIf { it in options }
+                    ?: options.first { ManaColorMapping.monoColorShard(it) != null }
             toPay.decreaseShard(shard, 1)
             when {
                 choice == ManaColor.Phyrexian_afc9 && (shard.isPhyrexian || lifeForBlack && shard == ManaCostShard.BLACK) -> {
@@ -42,36 +54,6 @@ internal object HybridManaChoices {
                 else -> ManaColorMapping.monoColorShard(choice)?.let { toPay.increaseShard(it, 1) }
             }
         }
-        return LifePayment(life, phyrexianCount, shards.any { it.isPhyrexian || lifeForBlack && it == ManaCostShard.BLACK })
-    }
-
-    /** Puts answers given in prompt row order into payment order. */
-    fun inPaymentOrder(
-        promptChoices: List<ManaColor>,
-        promptColors: List<ManaColor>,
-        paymentColors: List<ManaColor>,
-    ): List<ManaColor> {
-        val used = BooleanArray(promptChoices.size)
-        return paymentColors.map { paymentColor ->
-            val promptIndex = promptColors.indices.firstOrNull { index -> !used[index] && promptColors[index] == paymentColor }
-            if (promptIndex == null) {
-                paymentColor
-            } else {
-                used[promptIndex] = true
-                promptChoices.getOrNull(promptIndex) ?: paymentColor
-            }
-        }
-    }
-
-    private fun colorForTwoGenericShard(shard: ManaCostShard): ManaColor? {
-        if (!shard.isMonoColor) return null
-        return when {
-            shard.isWhite -> ManaColor.White_afc9
-            shard.isBlue -> ManaColor.Blue_afc9
-            shard.isBlack -> ManaColor.Black_afc9
-            shard.isRed -> ManaColor.Red_afc9
-            shard.isGreen -> ManaColor.Green_afc9
-            else -> null
-        }
+        return LifePayment(life, phyrexianCount, shards.any { ManaColor.Phyrexian_afc9 in it.second })
     }
 }

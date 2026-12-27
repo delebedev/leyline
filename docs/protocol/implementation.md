@@ -1172,13 +1172,13 @@ An unanswered confirmation declines the cost.
     or without the weighted fields, and to accept them unchanged, so what
     `maxSel` means on a weighted request is unconfirmed either way.
   - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `MatchModalChoiceRuntime.admitLocked`, `ModalChoicePromptAdapter`, `ModeBudget`
-- **`diverges`** — [CastingTimeOptionsReq.mana-type-rows](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.mana-type-rows), hybrid Phyrexian symbols
-  - Contract: a hybrid Phyrexian symbol such as `{G/W/P}` gets a `ManaType`
-    row listing both colors, then `ManaColor_Phyrexian`.
-  - Leyline: sends no row for it. Automatic payment pays the symbol with mana
-    while the rest of the cost stays payable with mana, and otherwise with 2
-    life.
-  - Owner: `DeferredCastCostPlanMaterializer`, `HybridManaChoices`, `CostPaymentCoordinator.applyManaToCost`
+- **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), deferred mana choices
+  - Contract: the spell is published on the stack before the request.
+  - Leyline: asks before starting the cast in Forge. Each hybrid Phyrexian
+    symbol gets a required `ManaType` row with both colors in printed order
+    followed by `ManaColor_Phyrexian`. Forge pays the selected color as mana
+    or commits the selected life after the remaining mana is paid.
+  - Owner: `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `HybridManaChoices`, `CostPaymentCoordinator.applyManaToCost`
 - **`compat`** — [CastingTimeOptionsReq.resp-mana-types](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.resp-mana-types), an unpayable hybrid payment answer
   - Contract: the server must accept a hybrid payment answer with one entry
     per `ManaType` row, each naming one of that row's `manaColors`; what it

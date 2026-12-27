@@ -130,7 +130,7 @@ internal class DeferredCastWindowRuntime(
             val optionalSelected: Boolean,
             val reasked: Boolean = false,
         ) : Publication {
-            val ctoIds = request.castingTimeOptionReqList.map { it.ctoId }.checkedIds(plan.promptColors.size)
+            val ctoIds = request.castingTimeOptionReqList.map { it.ctoId }.checkedIds(plan.rows.size)
         }
 
         class Optional(
@@ -355,21 +355,18 @@ internal class DeferredCastWindowRuntime(
             return DeferredCastAdmission.Rejected(DeferredCastRejection.WrongOption)
         }
         val byCtoId = response.options.associateBy { it.ctoId }
+        if (pending.plan.hasLifeChoice && pending.ctoIds.any { byCtoId[it]?.manaColor == null }) {
+            return DeferredCastAdmission.Rejected(DeferredCastRejection.WrongOption)
+        }
         val promptChoices =
             pending.ctoIds.mapIndexed { index, ctoId ->
                 byCtoId[ctoId]?.manaColor ?: response.options.getOrNull(index)?.manaColor
-                    ?: pending.plan.promptColors.getOrNull(index) ?: ManaColor.TwoGeneric
+                    ?: pending.plan.rows[index].last()
             }
-        val alternatives = pending.plan.alternatives
-        if (promptChoices.withIndex().any { (index, choice) ->
-                choice != pending.plan.promptColors[index] && choice != (alternatives.getOrNull(index) ?: ManaColor.TwoGeneric)
-            } ||
-            alternatives.contains(ManaColor.Phyrexian_afc9) &&
-            pending.ctoIds.any { it !in byCtoId }
-        ) {
+        if (promptChoices.withIndex().any { (index, choice) -> choice !in pending.plan.rows[index] }) {
             return DeferredCastAdmission.Rejected(DeferredCastRejection.WrongOption)
         }
-        val choices = HybridManaChoices.inPaymentOrder(promptChoices, pending.plan.promptColors, pending.plan.paymentColors)
+        val choices = pending.plan.inPaymentOrder(promptChoices)
         pending.adopted = true
         // Asked once more only: answers refused again go on to payment, which rolls the cast back.
         if (!pending.reasked && !pending.plan.pays(choices)) {

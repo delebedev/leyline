@@ -2,6 +2,7 @@ package leyline.bridge.coord
 
 import forge.game.cost.Cost
 import forge.game.keyword.Keyword
+import forge.game.mana.ManaCostBeingPaid
 import forge.game.spellability.AlternativeCost
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -379,7 +380,7 @@ class DeferredCastCostPlanMaterializerTest :
             assertSoftly {
                 result.plan.hybrid
                     .shouldNotBeNull()
-                    .paymentColors shouldBe listOf(ManaColor.Black_afc9)
+                    .rows shouldBe listOf(listOf(ManaColor.Phyrexian_afc9, ManaColor.Black_afc9))
                 ability.payCosts.totalMana.toString() shouldBe "{1}{B}"
                 board.human.life shouldBe 20
                 board.human
@@ -434,10 +435,16 @@ class DeferredCastCostPlanMaterializerTest :
                 command.ability shouldBeSameInstanceAs offer.castCandidates[command.abilityId!!]
                 result.plan.hybrid
                     .shouldNotBeNull()
-                    .paymentColors
+                    .paymentOrder
                     .shouldNotBeEmpty()
                 shouldThrow<UnsupportedOperationException> {
-                    (result.plan.hybrid.paymentColors as MutableList<ManaColor>).add(ManaColor.Blue_afc9)
+                    (result.plan.hybrid.paymentOrder as MutableList<Int>).add(0)
+                }
+                shouldThrow<UnsupportedOperationException> {
+                    (
+                        result.plan.hybrid.rows
+                            .first() as MutableList<ManaColor>
+                    ).add(ManaColor.Blue_afc9)
                 }
                 shouldThrow<UnsupportedOperationException> {
                     (
@@ -446,6 +453,50 @@ class DeferredCastCostPlanMaterializerTest :
                             .colors as MutableList<ManaColor>
                     ).add(ManaColor.Blue_afc9)
                 }
+            }
+        }
+
+        test("mixed Phyrexian shards sharing a color keep their printed rows and exact payment order") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Grizzly Bears", human, ZoneType.Hand)
+                    addCard("Forest", human)
+                    addCard("Island", human)
+                    addCard("Plains", human)
+                }
+            val card = board.human.hand.card("Grizzly Bears")
+            val ability = card.spells.first().copyWithDefinedCost(Cost("GWP GP GUP GWP", false))
+            ability.activatingPlayer = board.human
+            val cardId = ForgeCardId(card.id)
+            val offer =
+                GameActionBridge.ActionOffer(
+                    Action
+                        .newBuilder()
+                        .setActionType(ActionType.Cast)
+                        .setInstanceId(board.bridge.getOrAllocInstanceId(cardId).value)
+                        .build(),
+                    PlayerAction.CastSpell(cardId, 0, ability = ability),
+                )
+            val plan =
+                DeferredCastCostPlanMaterializer
+                    .materialize(offer, null, 0) { error("no child token") }
+                    .shouldNotBeNull()
+                    .plan.hybrid
+                    .shouldNotBeNull()
+            val green = ManaColor.Green_afc9
+            val white = ManaColor.White_afc9
+            val blue = ManaColor.Blue_afc9
+            val life = ManaColor.Phyrexian_afc9
+            val answers = plan.inPaymentOrder(listOf(white, life, blue, green))
+            val toPay = ManaCostBeingPaid(ability.payCosts.totalMana)
+            val amount = HybridManaChoices.apply(toPay, answers, lifeForBlack = false)
+            assertSoftly {
+                plan.rows shouldBe
+                    listOf(listOf(green, white, life), listOf(life, green), listOf(green, blue, life), listOf(green, white, life))
+                answers shouldBe listOf(life, blue, white, green)
+                plan.pays(answers) shouldBe true
+                toPay.toManaCost().toString() shouldBe "{W}{U}{G}"
+                amount shouldBe HybridManaChoices.LifePayment(2, 1, explicit = true)
             }
         }
 
