@@ -46,14 +46,22 @@ internal object GrantedAlternativeCosts {
      * 0 when cast this way (CR 107.3b). Forge moves the spell to the stack before targets, so a spell
      * cast from the hand still counts. A grant with no row stays the card's primary cast, as before.
      */
-    private fun freeHandCastGrant(
+    private fun freeHandCastRow(
         option: CardPlayOption,
         card: Card,
         cards: CardRepository,
-    ): StaticAbility? {
+    ): Int? {
         val fromHand = card.isInZone(ZoneType.Hand) || card.castFrom?.zoneType == ZoneType.Hand
         if (option.payManaCost != CardPlayOption.PayManaCost.NO || option.host == card || !fromHand) return null
-        return option.ability.takeIf { grantAbilityGrpId(it, cards) != null }
+        return grantAbilityGrpId(option.ability, cards)
+    }
+
+    fun freeHandCastRow(
+        sa: SpellAbility,
+        cards: CardRepository,
+    ): Int? {
+        val option = sa.mayPlayOption?.takeIf { sa.isSpell } ?: return null
+        return freeHandCastRow(option, sa.hostCard ?: return null, cards)
     }
 
     private fun resourceCostGrant(option: CardPlayOption): StaticAbility? {
@@ -75,7 +83,7 @@ internal object GrantedAlternativeCosts {
         option: CardPlayOption,
         card: Card,
         cards: CardRepository,
-    ): StaticAbility? = resourceCostGrant(option) ?: freeHandCastGrant(option, card, cards)
+    ): StaticAbility? = resourceCostGrant(option) ?: option.ability.takeIf { freeHandCastRow(option, card, cards) != null }
 
     /** Rows for the life- or energy-payment and free-cast permissions that Forge currently grants this card. */
     fun paymentGrantOfferRows(
