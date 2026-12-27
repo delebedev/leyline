@@ -88,8 +88,9 @@ for triggered abilities that carry one.
   battlefield instance and `source_zone` the battlefield. `NEW_OBJECT_ID`
   `MUST` name the graveyard instance created by that death. The ability's
   `parentId` and the affector of `AbilityInstanceCreated` keep the old ID.
-  A later return to play creates a third identity. Afterlife and a different
-  creature watching the death do not carry this detail.
+  A later return to play creates a third identity. A token that ceases to
+  exist has no graveyard successor. Afterlife and a different creature
+  watching the death do not carry this detail.
 
 ## Open points
 

@@ -71,4 +71,44 @@ class SelfReturnTest :
                 }
             }
         }
+
+        session(
+            "persist from a sacrificed token keeps its battlefield source without a graveyard successor",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Kitchen Finks;Viscera Seer;Island;Island;Island
+                humanhand=Quasiduplicate
+                humanlibrary=Island;Island;Island
+                ailibrary=Forest;Forest;Forest
+                """,
+            fullControl = true,
+        ) {
+            castSpellUntilSelectTargetsReq("Quasiduplicate")
+            selectTargets(listOf(human.battlefield.iid("Kitchen Finks")))
+            passUntilResolved()
+            val token = human.creaturesInPlay.single { it.isToken }
+            token.name shouldBe "Kitchen Finks"
+            val old = human.battlefield.iid(token)
+
+            val messages =
+                after {
+                    activateAbility("Viscera Seer") shouldBe true
+                    respondToEffectCost(listOf(old))
+                }.messages
+            val handoff = messages.annotationsOfType(AnnotationType.ObjectIdChanged).single { it.detailInt("orig_id") == old }
+            val birth = messages.annotationsOfType(AnnotationType.AbilityInstanceCreated).single { it.affectorId == old }
+            val ability = birth.affectedIdsList.single()
+            val frame = messages.gameStateMessages().single { birth in it.annotationsList }
+            val row = frame.persistentAnnotationsList.single { it.affectorId == ability && AnnotationType.TriggeringObject in it.typeList }
+            assertSoftly {
+                messages.allGameObjects().none { it.instanceId == handoff.detailInt("new_id") } shouldBe true
+                frame.gameObjectsList.single { it.instanceId == ability }.parentId shouldBe old
+                row.affectedIdsList shouldBe listOf(old)
+                row.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
+                row.detailsList.none { it.key == "NEW_OBJECT_ID" } shouldBe true
+            }
+        }
     })

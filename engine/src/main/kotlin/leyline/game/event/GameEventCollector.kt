@@ -582,7 +582,12 @@ class GameEventCollector(
                 paradigmSourceCardId = paradigmSourceCardId,
                 triggeringObjectCardId = triggeringObjectCardId,
                 triggeringObjectInstanceId = triggeringObjectInstanceId,
-                deathTrigger = if (isTrigger) deathTrigger(eventSa, card.id == forgeTriggeringCard?.id) else null,
+                deathTrigger =
+                    if (isTrigger) {
+                        deathTrigger(eventSa, card.id == forgeTriggeringCard?.takeUnless { it.isToken }?.id)
+                    } else {
+                        null
+                    },
                 wardTargetingAbilityId =
                     if (isTrigger && eventSa?.trigger?.keyword?.keyword == Keyword.WARD) {
                         (eventSa.getTriggeringObject(AbilityKey.SourceSA) as? SpellAbility)?.id
@@ -689,7 +694,7 @@ class GameEventCollector(
 
     private fun deathTrigger(
         sa: SpellAbility?,
-        self: Boolean,
+        ownCardNotToken: Boolean,
     ): GameEvent.DeathTrigger? {
         val trigger = sa?.trigger ?: return null
         if (trigger.getParam("Mode") != "ChangesZone" ||
@@ -699,7 +704,7 @@ class GameEventCollector(
             return null
         }
         val effect = trigger.overridingAbility
-        return if (self &&
+        return if (ownCardNotToken &&
             effect?.api == ApiType.ChangeZone &&
             effect.getParam("Defined") == "TriggeredNewCardLKICopy" &&
             effect.getParam("Origin") == "Graveyard" &&
