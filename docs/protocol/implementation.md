@@ -2530,11 +2530,12 @@ is an open point.
     targeting stack object and the protected permanent when Forge supplies
     the targeting ability and it is still on the stack. Other triggers name
     one object. [Direct self-return](annotations/TriggeringObject.md#TriggeringObject.self-return)
-    carries `NEW_OBJECT_ID` when the same frame contains a unique battlefield
-    to graveyard move for that nontoken card. A disappearing token's transfer
-    does not identify a graveyard object. Other dies triggers keep the
-    battlefield reference alone. Delayed returns and moves across frames
-    remain outside this rule.
+    names the battlefield instance and carries `NEW_OBJECT_ID` when the
+    same frame contains a unique battlefield-to-graveyard move and its
+    graveyard object. Ordinary dies triggers and death watchers still
+    name the moved card's instance without `NEW_OBJECT_ID` (#1900).
+    Vanished tokens have no graveyard successor. Delayed returns and moves
+    across frames remain outside this rule.
   - Owner: `GameEventCollector`, `AnnotationPipeline`, `AnnotationBuilder.triggeringObject`
 
 #### ZoneTransfer

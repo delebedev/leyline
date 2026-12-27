@@ -84,7 +84,8 @@ for triggered abilities that carry one.
 
 - <a id="TriggeringObject.self-return"></a>**TriggeringObject.self-return.**
   *(provisional)* When a dies trigger directly returns its own card from
-  the graveyard (for example, persist), `affectedIds` `MUST` name the old
+  the graveyard (for example, persist) and there is a graveyard successor,
+  `affectedIds` `MUST` name the old
   battlefield instance and `source_zone` the battlefield. `NEW_OBJECT_ID`
   `MUST` name the graveyard instance created by that death. The ability's
   `parentId` and the affector of `AbilityInstanceCreated` keep the old ID.

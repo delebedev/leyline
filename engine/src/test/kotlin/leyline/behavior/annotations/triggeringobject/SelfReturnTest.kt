@@ -11,7 +11,7 @@ class SelfReturnTest :
     SessionTest({
         for (creature in listOf("Kitchen Finks", "Infernal Vessel", "Ministrant of Obligation")) {
             session(
-                "death of $creature keeps its battlefield source distinct from the graveyard card",
+                "death of $creature changes only a direct self-return link",
                 puzzle = """
                     ActivePlayer=Human
                     ActivePhase=Main1
@@ -40,6 +40,7 @@ class SelfReturnTest :
                         ).single { it.detailInt("orig_id") == old }
                         .detailInt("new_id")
                 val created = messages.annotationsOfType(AnnotationType.AbilityInstanceCreated)
+                val graveObject = messages.allGameObjects().first { it.instanceId == grave }
                 // protocol: TriggeringObject.self-return
                 for (source in listOf(old, watcher)) {
                     val birth = created.first { it.affectorId == source }
@@ -50,14 +51,15 @@ class SelfReturnTest :
                             it.affectorId == ability &&
                                 AnnotationType.TriggeringObject in it.typeList
                         }
-                    assertSoftly {
-                        birth.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
-                        messages.allGameObjects().first { it.instanceId == ability }.parentId shouldBe source
-                        row.affectedIdsList shouldBe listOf(old)
-                        row.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
-                    }
                     if (source == old && creature != "Ministrant of Obligation") {
-                        row.detailInt("NEW_OBJECT_ID") shouldBe grave
+                        assertSoftly {
+                            birth.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
+                            frame.gameObjectsList.single { it.instanceId == ability }.parentId shouldBe source
+                            row.affectedIdsList shouldBe listOf(old)
+                            row.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
+                            row.detailInt("NEW_OBJECT_ID") shouldBe graveObject.instanceId
+                            frame.gameObjectsList.singleOrNull { it.instanceId == grave }?.zoneId shouldBe graveObject.zoneId
+                        }
                         val returned =
                             messages
                                 .annotationsOfType(
@@ -66,14 +68,18 @@ class SelfReturnTest :
                                 .detailInt("new_id")
                         messages.allGameObjects().first { it.instanceId == returned }.zoneId shouldBe ZoneIds.BATTLEFIELD
                     } else {
-                        row.detailsList.any { it.key == "NEW_OBJECT_ID" } shouldBe false
+                        assertSoftly {
+                            row.affectedIdsList shouldBe listOf(graveObject.instanceId)
+                            row.detailInt("source_zone") shouldBe graveObject.zoneId
+                            row.detailsList.any { it.key == "NEW_OBJECT_ID" } shouldBe false
+                        }
                     }
                 }
             }
         }
 
         session(
-            "persist from a sacrificed token keeps its battlefield source without a graveyard successor",
+            "persist from a sacrificed token does not publish a graveyard successor",
             puzzle = """
                 ActivePlayer=Human
                 ActivePhase=Main1
@@ -106,7 +112,7 @@ class SelfReturnTest :
             assertSoftly {
                 messages.allGameObjects().none { it.instanceId == handoff.detailInt("new_id") } shouldBe true
                 frame.gameObjectsList.single { it.instanceId == ability }.parentId shouldBe old
-                row.affectedIdsList shouldBe listOf(old)
+                row.affectedIdsList shouldBe listOf(handoff.detailInt("new_id"))
                 row.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
                 row.detailsList.none { it.key == "NEW_OBJECT_ID" } shouldBe true
             }

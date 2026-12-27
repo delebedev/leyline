@@ -585,12 +585,10 @@ class GameEventCollector(
                 paradigmSourceCardId = paradigmSourceCardId,
                 triggeringObjectCardId = triggeringObjectCardId,
                 triggeringObjectInstanceId = triggeringObjectInstanceId,
-                deathTrigger =
-                    if (isTrigger) {
-                        deathTrigger(eventSa, card.id == forgeTriggeringCard?.takeUnless { it.isToken }?.id)
-                    } else {
-                        null
-                    },
+                returnsSelfOnDeath =
+                    isTrigger &&
+                        card.id == forgeTriggeringCard?.takeUnless { it.isToken }?.id &&
+                        returnsSelfOnDeath(eventSa),
                 wardTargetingAbilityId =
                     if (isTrigger && eventSa?.trigger?.keyword?.keyword == Keyword.WARD) {
                         (eventSa.getTriggeringObject(AbilityKey.SourceSA) as? SpellAbility)?.id
@@ -695,28 +693,19 @@ class GameEventCollector(
         return stackIid
     }
 
-    private fun deathTrigger(
-        sa: SpellAbility?,
-        ownCardNotToken: Boolean,
-    ): GameEvent.DeathTrigger? {
-        val trigger = sa?.trigger ?: return null
+    private fun returnsSelfOnDeath(sa: SpellAbility?): Boolean {
+        val trigger = sa?.trigger ?: return false
         if (trigger.getParam("Mode") != "ChangesZone" ||
             trigger.getParam("Origin") != "Battlefield" ||
             trigger.getParam("Destination") != "Graveyard"
         ) {
-            return null
+            return false
         }
         val effect = trigger.overridingAbility
-        return if (ownCardNotToken &&
-            effect?.api == ApiType.ChangeZone &&
+        return effect?.api == ApiType.ChangeZone &&
             effect.getParam("Defined") == "TriggeredNewCardLKICopy" &&
             effect.getParam("Origin") == "Graveyard" &&
             effect.getParam("Destination") == "Battlefield"
-        ) {
-            GameEvent.DeathTrigger.ReturnSelf
-        } else {
-            GameEvent.DeathTrigger.Ordinary
-        }
     }
 
     private fun isParadigmDelayedTrigger(
