@@ -1419,6 +1419,11 @@ An unanswered confirmation declines the cost.
 
 #### OptionalActionMessage
 
+- **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), optional life payment
+  - Leyline: asks only if Forge allows the player to pay. Declining or a
+    refused payment takes the unpaid branch. An entering land gets its
+    replacement preview only when the payment question is asked.
+  - Owner: `CostPaymentCoordinator.payOptionalLife`, `OptionalActionGate`
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), an entering land the card catalog has no row for
   - Leyline: asks the same pay-life prompt without the `ReplacementEffect`
     row and the preview of the entering land, and records a `MissingLabel`
