@@ -76,7 +76,9 @@ class AttackManaTaxTest :
                     human.manaPool.totalMana() shouldBe 0
                 }
 
+                val retry = messageSnapshot()
                 submitAttackers()
+                messagesSince(retry).single { it.hasPayCostsReq() }.payCostsReq.getManaCost(0).count shouldBe total
                 if (forests >= total) {
                     repeat(total) {
                         val window = allMessages.last { it.hasPayCostsReq() }.payCostsReq
@@ -129,7 +131,9 @@ class AttackManaTaxTest :
                 allMessages.last { it.hasDeclareAttackersReq() }.declareAttackersReq.attackersList
                     .count { it.hasSelectedDamageRecipient() } shouldBe 2
                 if (safeSources) {
+                    val retry = messageSnapshot()
                     submitAttackers()
+                    messagesSince(retry).single { it.hasPayCostsReq() }.payCostsReq.getManaCost(0).count shouldBe 4
                     sources.forEach { iid ->
                         val offer = allMessages.last { it.hasPayCostsReq() }.payCostsReq.paymentActions.actionsList
                             .single { it.instanceId == iid }
@@ -137,7 +141,9 @@ class AttackManaTaxTest :
                     }
                     game().phaseHandler.combat.attackers.map { bridge.instanceId(it) }.toSet() shouldBe attackers.toSet()
                 } else {
-                    deselectAttackers(attackers)
+                    val deselected = deselectAttackers(attackers).last { it.hasDeclareAttackersReq() }.declareAttackersReq
+                    deselected.attackersList.none { it.hasSelectedDamageRecipient() } shouldBe true
+                    deselected.getManaCost(0).count shouldBe 0
                     val cleared = messageSnapshot()
                     submitAttackers()
                     passUntil { game().phaseHandler.phase == PhaseType.MAIN2 } shouldBe true
@@ -190,7 +196,9 @@ class AttackManaTaxTest :
                 human.battlefield.card("Mountain").isTapped shouldBe true
                 ai.getZone(ZoneType.Battlefield).cards.any { it.type.hasSubtype("Spirit") } shouldBe false
             }
+            val retry = messageSnapshot()
             submitAttackers()
+            messagesSince(retry).single { it.hasPayCostsReq() }.payCostsReq.getManaCost(0).count shouldBe 3
             for (land in listOf("Forest", "Plains", "Swamp")) {
                 val iid = human.battlefield.iid(land)
                 val offer = allMessages.last { it.hasPayCostsReq() }.payCostsReq.paymentActions.actionsList.single { it.instanceId == iid }

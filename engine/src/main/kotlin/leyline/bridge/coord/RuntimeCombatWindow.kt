@@ -260,7 +260,7 @@ internal class RuntimeCombatWindow(
                     ?.opponents
                     ?.singleOrNull()
                     ?.let { ForgePlayerId(it.id) }
-            return RuntimeCombatWindow(
+            val window = RuntimeCombatWindow(
                 attackerByInstanceId = attackerIds.associateWith(cardByInstanceId::getValue),
                 legalAlternativesByAttacker = legalAlternatives,
                 blockerByInstanceId = blockerIds.associateWith(cardByInstanceId::getValue),
@@ -273,6 +273,14 @@ internal class RuntimeCombatWindow(
                         .orEmpty()
                         .associate { it.blockerInstanceId to it.maxAttackers.coerceAtLeast(1) },
             )
+            // An Undo reopens a declaration with its draft already selected. Submit has no
+            // payload, so the runtime must start from the same rows it published to the client.
+            window.replaceAttackers(
+                attackersReq?.attackersList.orEmpty()
+                    .filter { it.hasSelectedDamageRecipient() }
+                    .associate { it.attackerInstanceId to RuntimeAttackerSelection(it.alternativeGrpId, it.selectedDamageRecipient) },
+            )
+            return window
         }
     }
 }
