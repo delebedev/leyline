@@ -225,9 +225,7 @@ object PersistentAnnotationStore {
                 continue
             }
             if (CounterKind.matches(ann)) {
-                // A counter update in the departure frame must not recreate an expired row.
-                if (CounterKind.shouldExpire(ann, frame)) continue
-                nextId = counterRows.upsert(ann, nextId)
+                nextId = counterRows.upsert(ann, nextId, frame)
                 continue
             }
             val numbered = ann.toBuilder().setId(nextId++).build()
@@ -629,7 +627,10 @@ private class CounterRows(
     fun upsert(
         ann: AnnotationInfo,
         nextId: Int,
+        frame: FrameContext,
     ): Int {
+        // A counter update in the departure frame must not recreate an expired row.
+        if (CounterKind.shouldExpire(ann, frame)) return nextId
         val key = CounterKind.identityKey(ann)
         if (key == null) {
             active[nextId] = ann.toBuilder().setId(nextId).build()

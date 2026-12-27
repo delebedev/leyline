@@ -7,11 +7,13 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.game.codes.DetailKeys
 import leyline.game.event.FrameEventLog
 import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
+import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
 import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -114,7 +116,11 @@ class TokenDiffStabilityTest :
                 allMessages.gameStateMessages().single { state ->
                     state.annotationsList.any { AnnotationType.TokenDeleted in it.typeList && soldier in it.affectedIdsList }
                 }
-            departure.diffDeletedPersistentAnnotationIdsList shouldContain counter.id
+            assertSoftly {
+                counter.affectedIdsList shouldBe listOf(soldier)
+                counter.detailInt(DetailKeys.COUNT) shouldBe 1
+                departure.diffDeletedPersistentAnnotationIdsList shouldContain counter.id
+            }
         }
 
         session("Clue token has Artifact type and Clue subtype in GSM", puzzle = puzzleText) {
