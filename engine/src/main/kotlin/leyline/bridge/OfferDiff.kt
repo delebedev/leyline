@@ -279,7 +279,8 @@ object OfferDiff {
     internal fun signature(sa: SpellAbility): String =
         listOf(
             family(sa),
-            sa.payCosts?.toString().orEmpty(),
+            // Forge's spell text omits mana. Two flashback abilities can differ only in price.
+            sa.payCosts?.let { if (sa.isSpell) it.toSimpleString() else it.toString() }.orEmpty(),
             sa.optionalCosts
                 .map { it.name }
                 .sorted()
