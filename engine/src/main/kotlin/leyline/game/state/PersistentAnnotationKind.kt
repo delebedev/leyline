@@ -43,11 +43,12 @@ data class FrameContext(
     val displayCardAffectors: Set<Int>? = null,
     /** Exile identities eligible to appear under a host. */
     val displayCardExileIds: Set<Int>? = null,
+    /** Drop generated keyword definitions when their graveyard grants end. */
+    val retiredDynamicAbilities: Set<Int> = emptySet(),
     /** Pending-holder iid to live stack-ability iid transitions for delayed effects. */
     val delayedTriggerAffectorReplacements: Map<Int, Int> = emptyMap(),
     /** A new turn replaces registrations scoped to the previous turn. */
     val turnChanged: Boolean = false,
-    val retiredDynamicAbilities: Set<Int> = emptySet(),
 ) {
     companion object {
         /** No-op context — phase=null, empty battlefield, empty stack, empty

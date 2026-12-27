@@ -1196,6 +1196,17 @@ object ActionMapper {
             actionBuilder.setAlternativeSourceZcid(instanceId)
         }
 
+        return configureZoneCastCost(actionBuilder, sa, rail, bound, player, bridge)
+    }
+
+    private fun configureZoneCastCost(
+        actionBuilder: Action.Builder,
+        sa: SpellAbility,
+        rail: ZoneCastRail?,
+        bound: BoundCard?,
+        player: Player,
+        bridge: GameBridge,
+    ): Action.Builder? {
         // A cost granted by another object (an AlternativeCost static, or a
         // keyword such as Blitz added by a static) has no rail and no row on
         // the card itself; the granting object's row identifies the offer.
