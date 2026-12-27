@@ -84,7 +84,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper` | `partial` |
 | [Activate_Mana](actions/Activate_Mana.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
-| [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `SplitCastActions` | `partial` |
+| [Cast](actions/Cast.md) | `ActionMapper`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
@@ -728,6 +728,13 @@ grouped by family, then by entity.
 
 #### Cast
 
+- **`compat`** — [Offer](actions/Cast.md#offer), selecting an alternative cost
+  - Contract: `alternativeGrpId` identifies the alternative cost.
+  - Leyline: a `Cast` reply naming a nonzero `alternativeGrpId` must match an
+    active offer with that cost. An unavailable cost leaves the priority
+    window open. A compact reply may still omit other selectors when the
+    remaining fields identify the offer.
+  - Owner: `MatchActionWindowRuntime.claimPriority`
 - **`compat`** — [Offer](actions/Cast.md#offer), a spell's own conditional cost
   - Contract: `alternativeGrpId` identifies the alternative cost.
   - Leyline: when the spell's own static ability supplies an alternative

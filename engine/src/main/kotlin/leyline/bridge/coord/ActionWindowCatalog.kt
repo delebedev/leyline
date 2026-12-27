@@ -11,6 +11,7 @@ import leyline.bridge.types.SeatId
 import leyline.bridge.types.WubrgColorMapping
 import leyline.game.bundle.BundleBuilder
 import wotc.mtgo.gre.external.messaging.Messages.Action
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -168,7 +169,12 @@ private fun matchesPartialResponse(
         offer.instanceId == response.instanceId &&
         (response.grpId == 0 || offer.grpId == 0 || offer.grpId == response.grpId) &&
         (response.abilityGrpId == 0 || offer.abilityGrpId == 0 || offer.abilityGrpId == response.abilityGrpId) &&
-        (response.alternativeGrpId == 0 || offer.alternativeGrpId == 0 || offer.alternativeGrpId == response.alternativeGrpId)
+        // A Cast reply that names a price must select that price, even when other selectors are omitted.
+        (
+            response.alternativeGrpId == 0 ||
+                offer.alternativeGrpId == response.alternativeGrpId ||
+                (response.actionType != ActionType.Cast && offer.alternativeGrpId == 0)
+        )
 
 internal fun selectedManaColor(action: Action): Byte? {
     val paymentColors =
