@@ -269,7 +269,7 @@ Leyline cannot play at all is `absent`.
 | [Companion](mechanics/Companion.md) | `CompanionAction`, `ActionMapper`, `PersistentFeedBuilder`, `GameEventCollector`, `TransferAnnotations` | `implemented` |
 | [Convoke](mechanics/Convoke.md) | `ManaSourcePaymentMaterializer`, `TransferAnnotations`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `implemented` |
 | CraftWith | `ActivatedActionEmitter`, `PlayerController` | `implemented` |
-| [Crew](mechanics/Crew.md) | `VehicleAttachContributor`, `AnnotationBuilder.crewedThisTurn`, `OneShotPayCostsMaterializer` | `implemented` |
+| [Crew](mechanics/Crew.md) | `TapPaymentDescriptor`, `VehicleAttachContributor`, `AnnotationBuilder.crewedThisTurn`, `OneShotPayCostsMaterializer` | `partial` |
 | [Cycling](mechanics/Cycling.md) | `ActivatedActionEmitter`, `TransferCategoryResolver`, `ZoneMoveLedger` | `implemented` |
 | Dash | `CastRails`, `BoundCard` | `implemented` |
 | [Decayed](mechanics/Decayed.md) | `PersistentTemporaryFeedBuilder`, `ProjectionCardReferences`, `StateMapper` | `implemented` |
@@ -1611,9 +1611,17 @@ An unanswered confirmation declines the cost.
     `maxSel` to `2147483647`, and leaves `minWeight` at the signed 32-bit
     minimum.
   - Leyline: sends collect evidence with the threshold in `minWeight` and
-    the selection-count range in `minSel` and `maxSel`. Total-power tap costs
-    already use the contract's shape.
+    the selection-count range in `minSel` and `maxSel`.
   - Owner: `OneShotPayCostsMaterializer.payCostsRequest`
+- **`partial`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), total-power tap costs
+  - Contract: the payment selection carries the required total power and each
+    candidate's contribution.
+  - Leyline: uses weighted `PayCostsReq` for totals 1 through 6. Totals 5
+    and 6 use prompts `9082` and `9034`; native runtime selection of those
+    IDs is unconfirmed. Unmapped totals, including Crew 8, use an unweighted
+    compatibility selection (or take the sole candidate); Forge still checks
+    whether the chosen creatures can pay.
+  - Owner: `TapPaymentDescriptor`, `OneShotPayCostsMaterializer`
 - **`diverges`** — [PayCostsReq.effect-prompt](prompts/PayCostsReq.md#PayCostsReq.effect-prompt), costs of activated abilities other than tap payments
   - Contract: the `CardId` parameter names the spell or ability being paid
     for, which for an activated ability is the ability on the stack.

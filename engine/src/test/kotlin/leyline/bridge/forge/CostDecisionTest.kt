@@ -312,7 +312,7 @@ class CostDecisionTest :
             val unsupportedCards = CardCollection(unsupported.source)
             assertSoftly {
                 unsupported.controller
-                    .chooseCardsForTapCost(unsupportedCards, unsupported.ability, CostTeamwork("5"), 0, 1, 5, "tap for five power")
+                    .chooseCardsForTapCost(unsupportedCards, unsupported.ability, CostTeamwork("8"), 0, 1, 8, "tap for eight power")
                     .map { it } shouldContainExactly listOf(unsupported.source)
                 unsupported.bridge
                     .promptBridge(SeatId(1))
@@ -330,7 +330,7 @@ class CostDecisionTest :
                     add(mountain)
                 }
 
-            fx.controller.chooseCardsForTapCost(cards, fx.ability, CostTeamwork("5"), 0, cards.size, 5, "tap for five power")
+            fx.controller.chooseCardsForTapCost(cards, fx.ability, CostTeamwork("8"), 0, cards.size, 8, "tap for eight power")
 
             with(
                 fx.bridge
