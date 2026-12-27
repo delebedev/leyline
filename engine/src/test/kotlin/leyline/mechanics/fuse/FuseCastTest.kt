@@ -1,9 +1,11 @@
 package leyline.mechanics.fuse
 
+import forge.game.keyword.Keyword
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import leyline.bridge.getAllCastableAbilities
 import leyline.game.data.CardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.game.mapping.ZoneIds
@@ -125,6 +127,44 @@ class FuseCastTest :
                 centaurs() shouldBe 1
                 human.life shouldBe 20
                 human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped } shouldBe 4
+            }
+        }
+
+        session(
+            "a permission from Light Up the Stage allows a half but not Fuse",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Light Up the Stage
+                humanbattlefield=Mountain;Mountain;Mountain;Forest;Forest;Forest;Forest;Plains
+                humanlibrary=Alive // Well;Forest;Forest
+                ailibrary=Forest;Forest
+                """.trimIndent(),
+        ) {
+            castSpellByName("Light Up the Stage") shouldBe true
+            passUntilResolved()
+            val card = human.exile.card("Alive // Well")
+            val legal = getAllCastableAbilities(card, human)
+            legal.map { it.payCosts.totalMana.cmc } shouldContainExactlyInAnyOrder listOf(1, 4)
+            legal.any { it.isKeyword(Keyword.FUSE) } shouldBe false
+            val iid = human.exile.iid("Alive // Well")
+            val offer =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .first { it.instanceId == iid && it.actionType == ActionType.Cast }
+            val cost = offer.manaCostList.sumOf { it.count }
+            (cost == 1 || cost == 4) shouldBe true
+            submitAction(offer)
+            passUntilResolved()
+            assertSoftly {
+                centaurs() shouldBe if (cost == 4) 1 else 0
+                human.life shouldBe 20
+                human.graveyard.card("Alive // Well").name shouldBe "Alive // Well"
+                human.getCardsIn(ZoneType.Battlefield).count { it.isLand && it.isTapped } shouldBe 3 + cost
             }
         }
     })
