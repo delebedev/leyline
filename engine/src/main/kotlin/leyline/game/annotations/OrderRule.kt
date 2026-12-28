@@ -40,6 +40,7 @@ object OrderRules {
             PhaseOrStepFirstRule,
             ResolutionLifecycleRule,
             AbilityCreationFirstRule,
+            SourceSacrificeCostRule,
             ResolveTransferOrderingRule,
             SubmittedTargetsLeadsFrameRule,
             ShuffleFollowsArrivalRule,
@@ -564,15 +565,6 @@ data object AbilityCreationFirstRule : OrderRule {
                     if (otherIndex != index && (other.affectorId == abilityId || abilityId in other.affectedIdsList)) {
                         add(index to otherIndex)
                     }
-                    if (other.affectorId == abilityId && AnnotationType.TappedUntappedPermanent in other.typeList) {
-                        val change =
-                            annotations.indexOfFirst {
-                                it.affectorId == abilityId &&
-                                    AnnotationType.ObjectIdChanged in it.typeList &&
-                                    it.detailInt(DetailKeys.ORIG_ID) in other.affectedIdsList
-                            }
-                        if (change >= 0) add(otherIndex to change)
-                    }
                     val lifePayment = AnnotationType.ModifiedLife in other.typeList || AnnotationType.SyntheticEvent in other.typeList
                     if (deleted >= 0 && lifePayment && other.affectorId == abilityId) {
                         add(otherIndex to deleted)
@@ -580,6 +572,58 @@ data object AbilityCreationFirstRule : OrderRule {
                 }
             }
         }
+}
+
+/**
+ * A stack activation can tap its own source or spend mana before sacrificing it.
+ * Match both ends of that specific sacrifice so other activations keep their order.
+ */
+data object SourceSacrificeCostRule : OrderRule {
+    override val name = "source_sacrifice_cost"
+
+    override fun edges(annotations: List<AnnotationInfo>): List<Pair<Int, Int>> =
+        buildList {
+            for ((move, transfer) in annotations.withIndex()) {
+                if (AnnotationType.ZoneTransfer_af5a !in transfer.typeList) continue
+                if (transfer.detailString(DetailKeys.CATEGORY) != "Sacrifice") continue
+                val ability = transfer.affectorId.takeIf { it != 0 } ?: continue
+                val change =
+                    annotations.indexOfFirst {
+                        it.affectorId == ability &&
+                            AnnotationType.ObjectIdChanged in it.typeList &&
+                            it.detailInt(DetailKeys.NEW_ID) in transfer.affectedIdsList
+                    }
+                if (change < 0) continue
+                val source = annotations[change].detailInt(DetailKeys.ORIG_ID)
+                val selfSacrifice =
+                    annotations.any {
+                        it.affectorId == source && AnnotationType.AbilityInstanceCreated in it.typeList && ability in it.affectedIdsList
+                    }
+                if (!selfSacrifice) continue
+                for ((i, row) in annotations.withIndex()) {
+                    val tapsSource = row.affectorId == ability && source in row.affectedIdsList
+                    when {
+                        AnnotationType.TappedUntappedPermanent in row.typeList && tapsSource ->
+                            add(i to change)
+                        AnnotationType.ManaPaid in row.typeList && ability in row.affectedIdsList ->
+                            add(paymentEnd(annotations, i) to change)
+                        AnnotationType.UserActionTaken in row.typeList && ability in row.affectedIdsList ->
+                            add(move to i)
+                    }
+                }
+            }
+        }
+
+    // A freshly activated mana source closes its payment bracket immediately after the last
+    // unit. Mana from the pool has no such bracket.
+    private fun paymentEnd(
+        annotations: List<AnnotationInfo>,
+        index: Int,
+    ): Int {
+        val next = annotations.getOrNull(index + 1) ?: return index
+        val closes = AnnotationType.AbilityInstanceDeleted in next.typeList && next.affectorId == annotations[index].affectorId
+        return if (closes) index + 1 else index
+    }
 }
 
 /**

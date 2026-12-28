@@ -32,6 +32,7 @@ Current contracts cover:
 | `force-of-negation/normal-cost` | Printed cast payment from each of three tapped Islands, exact payment amounts and consumer identity, and no alternative-cost marker. |
 | `warmup/land-spell-face` | Land offer and play identity, stackless mana-source activation and consumer binding, cast and resolution framing, source and target identity, exact damage count and typed detail values, object reallocation, target-row retirement. |
 | `mechanics-warmup/reconfigure-attach-unattach` | Ability and targeting order, target-group cardinality and bounds, prompt flags, source binding, submitted target identity, target-row retirement, attach payment and action, source-owned attachment/layer resolution, and a repeated attach opening a new ability instance without renaming the ended one. |
+| `cost-selection-warmup/fountainport-bell` | Swamp pays for the Bell activation before the sacrifice. The draw belongs to that activation and the mana ability stays off the stack. |
 | `cost-selection-warmup/sacrifice-source-cost` | Evolving Wilds taps before sacrifice. Its activation keeps the prior source through the search, puts the chosen land onto the battlefield tapped and retires the link. |
 | `mechanics-protocol/blossoming-sands` | The land enters tapped under a new identity. Its entry trigger owns the life gain during resolution and names the battlefield land through retirement. |
 | `mechanics-protocol/evoke-mulldrifter` | Selected paid cost, entry trigger parent, draw count, sacrifice resolution and identity, and marker lifetime. |

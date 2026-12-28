@@ -44,7 +44,7 @@ Rows are grouped by family and sorted by entity name.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [AnnotationOrdering](stream/annotation-ordering.md) | `OrderRules`, `ObjectIdChangedFirstRule`, `SameCardIncrementalRule`, `ResolutionLifecycleRule`, `ResolveTransferOrderingRule`, `PhaseOrStepFirstRule`, `DamageLifetimeRule`, `AnnotationPipeline`, `ZoneTransferDetector` | `partial` |
+| [AnnotationOrdering](stream/annotation-ordering.md) | `OrderRules`, `ObjectIdChangedFirstRule`, `SameCardIncrementalRule`, `ResolutionLifecycleRule`, `ResolveTransferOrderingRule`, `PhaseOrStepFirstRule`, `DamageLifetimeRule`, `SourceSacrificeCostRule`, `AnnotationPipeline`, `ZoneTransferDetector` | `partial` |
 | [Enums](model/enums.md) | `PlayerMapper.mapPhase`, `PlayerMapper.mapStep`, `AnnotationBuilder.userActionTaken` | `implemented` |
 | [IdentityAndZones](model/identity-and-zones.md) | `ZoneIds`, `ZoneMapper`, `StateZoneProjection`, `ZoneHandoffProjection`, `StateMapper`, `StateProjectionCompiler` | `partial` |
 | [Messages](stream/messages.md) | `InvariantChecker`, `RecipientStateChain`, `BundleBuilder`, `GsmBuilder`, `PhaseSnapshot`, `StateMapper`, `LifecycleMessageMaterializer`, `MatchLifecycleRuntime`, `SettledPromptOwner`, `MatchConnection` | `partial` |
@@ -192,7 +192,7 @@ activation and the emblem's own abilities.
 | [Scry](annotations/Scry.md) | `AnnotationBuilder.scry`, `MechanicAnnotations` | `partial` |
 | [Shuffle](annotations/Shuffle.md) | `AnnotationBuilder.shuffle`, `StateMapper.planShuffleIdentities`, `StateMapper.applyShuffleIdentityPlans`, `LibraryArrivalShufflePlanner`, `ShuffleFollowsArrivalRule` | `partial` |
 | [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
-| [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `AbilityCreationFirstRule`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
+| [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `SourceSacrificeCostRule`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
 | [TargetSpec](annotations/TargetSpec.md) | `TargetGroupShapes`, `TargetingCoordinator.recordCompletedTargetSpec`, `TargetingCoordinator.isSpellTargeting` (source card identity), `AnnotationContext.stackEntryIidByAbilityId`, `AnnotationContext.targetSpecStackAbilityIid`, `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection`, `ZoneTransferDetector` (source zone) | `partial` |

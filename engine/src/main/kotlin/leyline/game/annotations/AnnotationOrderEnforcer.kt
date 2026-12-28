@@ -93,6 +93,7 @@ object AnnotationOrderEnforcer {
                     DamageLifetimeRule,
                     TokenCreatedFirstRule,
                     AbilityCreationFirstRule,
+                    SourceSacrificeCostRule,
                     ResolveTransferOrderingRule,
                     SubmittedTargetsLeadsFrameRule,
                     ShuffleFollowsArrivalRule,
