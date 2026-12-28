@@ -111,8 +111,10 @@ class SimultaneousTriggerOrderTest :
             hosts.values shouldContainExactlyInAnyOrder listOf("Blossoming Sands", "Kazandu Nectarpot")
             respondToSelectN(listOf(hosts.entries.single { it.value == "Blossoming Sands" }.key))
             passUntil(maxPasses = 3) { stackHosts().size == 2 } shouldBe true
-            hostsOf(request, start) shouldBe hosts
-            assertAnnouncedOnceWithOneId(start, hosts.keys)
+            assertSoftly {
+                hostsOf(request, start) shouldBe hosts
+                assertAnnouncedOnceWithOneId(start, hosts.keys)
+            }
         }
 
         for (picked in listOf("Soul Warden", "Impassioned Orator")) {
