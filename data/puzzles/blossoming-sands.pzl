@@ -1,0 +1,18 @@
+[metadata]
+Name:Blossoming Sands entry
+Goal:None
+Turns:3
+Difficulty:Easy
+Description:Play Blossoming Sands and resolve its life gain.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Blossoming Sands;Grizzly Bears
+humanbattlefield=Forest
+humanlibrary=Forest;Forest;Forest
+aibattlefield=Forest
+ailibrary=Forest;Forest;Forest
