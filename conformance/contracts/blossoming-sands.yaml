@@ -46,7 +46,7 @@ frames:
       - id: start
         type: ResolutionStart
         lane: transient
-        equals: {affectorId: ability.affectorId}
+        equals: {affectorId: ability.affectorId, 'details.grpid[0]': ability.raw.grpId}
       - id: gain
         type: ModifiedLife
         lane: transient
@@ -55,7 +55,7 @@ frames:
       - id: complete
         type: ResolutionComplete
         lane: transient
-        equals: {affectorId: ability.affectorId}
+        equals: {affectorId: ability.affectorId, 'details.grpid[0]': ability.raw.grpId}
       - id: deleted
         type: AbilityInstanceDeleted
         lane: transient
