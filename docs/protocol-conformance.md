@@ -26,6 +26,8 @@ Current contracts cover:
 | `combat-warmup/instant-before-attack` | No action request between the main phase and the attackers request when an instant is the only thing to play. |
 | `core-actions/opponent-land-play` | Opponent seat attribution and the played land's battlefield identity. |
 | `core-actions/counterspell-response` | Visible priority reference, offered hand identity, stack target binding, countered target retirement inside resolution and ordinary resolving-spell exit. Two contracts share one execution. |
+| `core-actions/signet-spell-response` | Active response while the opponent spell is on the stack, seed and filter taps, white mana from the filter paying for that response, and countered-spell retirement. |
+| `core-actions/signet-spell-response-no-seed` | No response request between the opponent cast and its damage when the filter's only seed source is tapped. |
 | `force-of-negation/alternative-cost` | Competing cast offers, selected hand payment identity, accepted alternative cost and marker, no Island tap or mana payment, and the targeted spell's move to exile. |
 | `force-of-negation/normal-cost` | Printed cast payment from each of three tapped Islands, exact payment amounts and consumer identity, and no alternative-cost marker. |
 | `warmup/land-spell-face` | Land offer and play identity, mana-source activation and consumer binding, cast and resolution framing, source and target identity, exact damage count and typed detail values, object reallocation, target-row retirement. |

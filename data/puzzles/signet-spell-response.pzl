@@ -1,0 +1,26 @@
+# Mechanic: Mana Tithe uses white mana produced by Boros Signet.
+# Forcing: The untapped Swamp only supplies the Signet's seed mana.
+# AI behavior: Lightning Bolt is the opponent's only spell and the player is its only opposing target.
+# Failure modes: No response window, unaffordable cast, or Lightning Bolt resolves.
+# Card roles: Swamp pays for Boros Signet. Mana Tithe counters Lightning Bolt.
+# Protocol path: Opponent cast, visible action offer, target, payment and counter.
+
+[metadata]
+Name:Signet Response
+Goal:Survive
+Turns:3
+Difficulty:Tutorial
+Description:Fund Mana Tithe through Boros Signet and counter Lightning Bolt.
+
+[state]
+ActivePlayer=AI
+ActivePhase=Main1
+HumanLife=4
+AILife=20
+
+humanhand=Mana Tithe
+humanbattlefield=Boros Signet;Swamp
+humanlibrary=Swamp;Swamp;Swamp
+aibattlefield=Mountain
+aihand=Lightning Bolt
+ailibrary=Mountain;Mountain;Mountain
