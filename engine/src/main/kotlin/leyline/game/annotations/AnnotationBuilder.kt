@@ -1628,7 +1628,7 @@ object AnnotationBuilder {
     // protocol: CopiedObject.layered
     fun copiedObject(
         affected: InstanceId,
-        source: InstanceId,
+        source: InstanceId?,
         copiedGrpId: GrpId,
         effectId: EffectId,
         sourceAbility: GrpId?,
@@ -1637,7 +1637,7 @@ object AnnotationBuilder {
             .newBuilder()
             .addType(AnnotationType.CopiedObject)
             .addType(AnnotationType.LayeredEffect)
-            .setAffectorId(source.value)
+            .setOptionalAffector(source)
             .addAffectedIds(affected.value)
             .addDetails(int32Detail(DetailKeys.COPY_FROM_GRPID, copiedGrpId.value))
             .addDetails(typedStringDetail(DetailKeys.LAYERED_EFFECT_TYPE, "CopyObject"))

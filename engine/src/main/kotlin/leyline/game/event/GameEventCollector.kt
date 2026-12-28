@@ -507,6 +507,7 @@ class GameEventCollector(
         if (abilityGrpId == KeywordAbilityIds.ENLIST && triggeringObjectCardId != null) {
             pendingEnlistAffectors[triggeringObjectCardId] = ForgeCardId(card.id)
         }
+        val sourceInstanceIdAtCast = if (isAbility) bridge.peekInstanceId(cardId) else null
         if (isTrigger && abilityForgeId != 0) {
             pendingStackAbilities.recordTrigger(
                 abilityForgeId,
@@ -515,7 +516,7 @@ class GameEventCollector(
                 paradigmSourceCardId,
             )
         } else if (isAbility && abilityForgeId != 0) {
-            pendingStackAbilities.recordActivation(abilityForgeId, ForgeCardId(card.id), abilityIdentity)
+            pendingStackAbilities.recordActivation(abilityForgeId, cardId, abilityIdentity, sourceInstanceIdAtCast)
         }
         abilityIdentity?.let { bridge.recordStackAbilityIdentity(abilityForgeId, it) }
         // Inherent speed and delayed Paradigm triggers use their published source zones.
@@ -576,7 +577,7 @@ class GameEventCollector(
                         ?.let { sa -> AbilityRegistry.activationOfferGrpId(sa, 0) }
                         ?: 0,
                 stackInstanceId = paradigmCopyStackIid,
-                sourceInstanceIdAtCast = speedHolder ?: if (isAbility) bridge.peekInstanceId(cardId) else null,
+                sourceInstanceIdAtCast = speedHolder ?: sourceInstanceIdAtCast,
                 isAbility = isAbility,
                 isTrigger = isTrigger,
                 abilityForgeId = abilityForgeId,
@@ -956,6 +957,7 @@ class GameEventCollector(
                 stackInstanceId = paradigmCopyStackIid,
                 rootAbilityForgeId = ev.cause()?.rootAbilityId() ?: 0,
                 stackAbilityForgeId = ev.cause()?.stackAbilityId() ?: 0,
+                sourceInstanceIdAtCast = context?.sourceInstanceIdAtCast,
             ),
         )
         log.debug(

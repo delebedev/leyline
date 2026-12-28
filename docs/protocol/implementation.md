@@ -2122,7 +2122,9 @@ Suppression changes the public row without ending the installed effect.
 
 - **`partial`** — [CopiedObject](annotations/CopiedObject.md), an activated copy on a face-up nontoken permanent
   - Leyline: publishes the effective Forge copy layer with the permanent's original
-    identity and the copied definition. The row retires with the layer. Copy-as-enters,
+    face and the copied definition, including a copied token. For a resolving ability
+    the row keeps the source instance at activation, even if it left the battlefield.
+    The row retires with the layer. Copy-as-enters,
     spell- and trigger-created effects, copy name exceptions and overlapping copy layers
     are not covered. The optional `Duration` encoding is unconfirmed and omitted.
   - Owner: `PermanentCopy`, `ObjectMapper`, `PermanentCopyEffects`

@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import leyline.UnitTag
 import leyline.bridge.types.AbilityDefinitionRef
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.InstanceId
 import leyline.bridge.types.ResolvedAbilityIdentity
 
 class PendingStackAbilityRegistryTest :
@@ -31,11 +32,11 @@ class PendingStackAbilityRegistryTest :
             }
         }
 
-        test("activation context preserves ability grpId") {
+        test("activation context preserves ability grpId and source instance") {
             val registry = PendingStackAbilityRegistry()
 
             val identity = ResolvedAbilityIdentity(AbilityDefinitionRef.SpellAbility(6), 202)
-            registry.recordActivation(9, ForgeCardId(77), identity)
+            registry.recordActivation(9, ForgeCardId(77), identity, InstanceId(100))
 
             assertSoftly {
                 registry.isTriggerResolving(9) shouldBe false
@@ -44,6 +45,7 @@ class PendingStackAbilityRegistryTest :
                         kind = PendingStackAbilityKind.Activation,
                         sourceCardId = ForgeCardId(77),
                         identity = identity,
+                        sourceInstanceIdAtCast = InstanceId(100),
                     )
             }
         }
@@ -53,7 +55,7 @@ class PendingStackAbilityRegistryTest :
 
             val activation = ResolvedAbilityIdentity(AbilityDefinitionRef.SpellAbility(5), 777)
             val trigger = ResolvedAbilityIdentity(AbilityDefinitionRef.Trigger(5), 777)
-            registry.recordActivation(8, ForgeCardId(42), activation)
+            registry.recordActivation(8, ForgeCardId(42), activation, sourceInstanceIdAtCast = null)
             registry.recordTrigger(9, ForgeCardId(42), trigger)
 
             registry.abilityIdFor(ForgeCardId(42), 777, PendingStackAbilityKind.Trigger) shouldBe 9

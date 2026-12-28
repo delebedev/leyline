@@ -30,10 +30,16 @@ data class PermanentCopy(
                 return null
             }
 
-            val original = card.getOriginalState(card.currentStateName) ?: card.getOriginalState(CardStateName.Original)
+            // The effective clone can be in Forge's Original slot even when the physical card is on its back face.
+            val physicalFace =
+                when {
+                    card.isBackSide -> card.rules?.splitType?.changedStateName ?: CardStateName.Backside
+                    card.isFlipped -> CardStateName.Flipped
+                    else -> card.currentStateName
+                }
+            val original = card.getOriginalState(physicalFace) ?: card.getOriginalState(CardStateName.Original)
             val originalGrpId = original?.name?.let(cards::findGrpIdByNameAnyFace) ?: return null
-            // Use the resulting copiable state's name, not the live origin card, which can change or leave.
-            val copiedGrpId = cards.findGrpIdByNameAnyFace(card.currentState.name) ?: return null
+            val copiedGrpId = GrpIdResolver.resolveCopiedFace(card.currentState, layer.origin, cards) ?: return null
             return PermanentCopy(timestamp, GrpId(originalGrpId), GrpId(copiedGrpId), ForgeCardId(source.hostCard.id), root.id)
         }
     }

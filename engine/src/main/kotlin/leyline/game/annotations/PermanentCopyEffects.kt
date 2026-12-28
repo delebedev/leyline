@@ -26,17 +26,18 @@ internal object PermanentCopyEffects {
             val allocation = lifecycle.getOrAlloc(key)
             if (!allocation.created) continue
             val effectId = EffectId(allocation.effectId)
-            val source =
-                ctx.snap.boundCards[copy.sourceCardId]
-                    ?.snapshot
-                    ?.takeIf { it.isOnBattlefield && !it.isFaceDown }
-                    ?.let { ctx.frameIds.cardIid(copy.sourceCardId) } ?: affected
             val resolution =
                 ctx.events.filterIsInstance<GameEvent.SpellResolved>().lastOrNull {
                     it.cardId == copy.sourceCardId &&
                         !it.hasFizzled &&
                         (it.rootAbilityForgeId == copy.rootAbilityId || it.abilityForgeId == copy.rootAbilityId)
                 }
+            val source =
+                resolution?.sourceInstanceIdAtCast
+                    ?: ctx.snap.boundCards[copy.sourceCardId]
+                        ?.snapshot
+                        ?.takeIf { it.isOnBattlefield && !it.isFaceDown }
+                        ?.let { ctx.frameIds.cardIid(copy.sourceCardId) }
             val resolvingIid = resolution?.let { InstanceId(ctx.stackAbilityIid(it.abilityForgeId, it.cardId)) }
             val sourceAbility = resolution?.abilityGrpId?.takeIf { it > 0 }?.let(::GrpId)
             transient.add(AnnotationBuilder.layeredEffectCreated(effectId, resolvingIid ?: source))

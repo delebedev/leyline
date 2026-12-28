@@ -235,15 +235,18 @@ object SnapshotCapture {
     internal fun resolveOthersideGrpId(
         card: Card,
         cards: CardRepository,
+        permanentCopy: PermanentCopy? = null,
     ): Int {
         if (!card.isDoubleFaced) return 0
+        val onBack = if (permanentCopy != null) card.isBackSide else card.currentState.stateName == forge.card.CardStateName.Backside
         val otherStateName =
-            if (card.currentState.stateName == forge.card.CardStateName.Backside) {
+            if (onBack) {
                 forge.card.CardStateName.Original
             } else {
                 forge.card.CardStateName.Backside
             }
-        val otherState = card.getState(otherStateName) ?: return 0
+        val otherState =
+            (if (permanentCopy != null) card.getOriginalState(otherStateName) else card.getState(otherStateName)) ?: return 0
         return cards.findGrpIdByName(otherState.name)
             ?: cards.findGrpIdByNameAnyFace(otherState.name)
             ?: 0
@@ -691,7 +694,8 @@ object SnapshotCapture {
         // DFC fields — pre-resolve the other face's grpId here, so the
         // projection step ([ObjectMapper.buildFromSnapshot]) reads from
         // [CardSnapshot.othersideGrpId] without bridge access.
-        val othersideGrpId = resolveOthersideGrpId(card, bridge.cardRepository)
+        val permanentCopy = if (onBf) PermanentCopy.capture(card, bridge.cardRepository) else null
+        val othersideGrpId = resolveOthersideGrpId(card, bridge.cardRepository, permanentCopy)
         val currentStateNameIsBackside =
             card.currentState?.stateName == forge.card.CardStateName.Backside
 
@@ -702,7 +706,6 @@ object SnapshotCapture {
         // (EFFECT → 0, tokens via registry/preparedCopy/copyPermanent/standard,
         // foretold via original-state name, regular via primary/any-face).
         val instanceId = bridge.getOrAllocInstanceId(ownForgeId).value
-        val permanentCopy = if (onBf) PermanentCopy.capture(card, bridge.cardRepository) else null
         val grpId =
             permanentCopy?.copiedGrpId?.value ?: GrpIdResolver.resolve(
                 card,
