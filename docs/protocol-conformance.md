@@ -26,10 +26,13 @@ Current contracts cover:
 | `combat-warmup/instant-before-attack` | No action request between the main phase and the attackers request when an instant is the only thing to play. |
 | `core-actions/opponent-land-play` | Opponent seat attribution and the played land's battlefield identity. |
 | `core-actions/counterspell-response` | Visible priority reference, offered hand identity, stack target binding, countered target retirement inside resolution and ordinary resolving-spell exit. Two contracts share one execution. |
+| `core-actions/signet-spell-response` | Active response while the opponent spell is on the stack, seed and filter taps, white mana from the filter paying for that response, and countered-spell retirement. |
+| `core-actions/signet-spell-response-no-seed` | No response request between the opponent cast and its damage when the filter's only seed source is tapped. |
 | `force-of-negation/alternative-cost` | Competing cast offers, selected hand payment identity, accepted alternative cost and marker, no Island tap or mana payment, and the targeted spell's move to exile. |
 | `force-of-negation/normal-cost` | Printed cast payment from each of three tapped Islands, exact payment amounts and consumer identity, and no alternative-cost marker. |
 | `warmup/land-spell-face` | Land offer and play identity, mana-source activation and consumer binding, cast and resolution framing, source and target identity, exact damage count and typed detail values, object reallocation, target-row retirement. |
 | `mechanics-warmup/reconfigure-attach-unattach` | Ability and targeting order, target-group cardinality and bounds, prompt flags, source binding, submitted target identity, target-row retirement, attach payment and action, source-owned attachment/layer resolution, and a repeated attach opening a new ability instance without renaming the ended one. |
+| `mechanics-protocol/blossoming-sands` | A hand land changes identity. Its entry trigger names the battlefield land through retirement. |
 | `mechanics-protocol/evoke-mulldrifter` | Selected paid cost, entry trigger parent, draw count, sacrifice resolution and identity, and marker lifetime. |
 | `modal-warmup/heraldic-banner-static-choice` | Heraldic Banner introduces its layer after resolution completes and before the same object enters the battlefield. |
 | `mechanics-protocol/enchantment-count-hallowed-haunting` | Pacifism keeps its stack ID through resolution and attaches to the targeted creature after battlefield entry. |
@@ -41,6 +44,7 @@ Current contracts cover:
 | `mechanics-protocol/boast-usher-of-the-fallen` | Activation identity, exhaustion keys and remaining uses, token parent and source identity, resolution and ability retirement. |
 | `modal-warmup/shock-land-temple-garden` | Optional prompt source and incoming identity, life payment, land-entry identity and replacement-row retirement. |
 | `modal-warmup/pay-three-life-land-shatterskull` | A land entry that costs 3 life asks for 3 life, and the payment names the same replacement identity. |
+| `chosen-mana/lush-portico-white` | A land with two basic land types offers one mana ability per type, and neither offer names the land's printed trigger. |
 | `modal-warmup/charming-prince-flicker` | A modal entry trigger's mode-request instance named by the target request, the selecting and submitted targets and its resolution, with no second instance before it resolves. |
 | `cost-selection-warmup/sacrifice-mana-source` | A mana ability that sacrifices another creature: one activation bracket naming the source, the sacrificed creature's identity change and `Sacrifice` transfer inside it by the activation, the action, two `ManaPaid` rows naming the spell, and the activation's retirement. |
 | `cost-selection-warmup/sacrifice-after-target` | A targeted activated ability's instance named by its target request, kept through a sacrifice cost chosen after the target, and named by the submitted targets and its resolution, with no second instance before it resolves. |
@@ -74,7 +78,7 @@ Current contracts cover:
 | `mechanics-protocol/ordered-modal-trigger` | A modal trigger the game ordered with another is shown on the stack in the state its mode request follows, and the request names that instance. |
 | `modal-warmup/goblin-cratermaker-cancel` | A modal activated ability is shown on the stack in the state its mode request follows, and the request names that instance. |
 | `mechanics-protocol/tireless-provisioner-landfall` | A trigger that chooses while it resolves keeps one stack object: its choice request names it and no second Ability object is created before it resolves. |
-| `mechanics-protocol/three-trigger-order` | The trigger-order request fields (outer prompt `23`, `TriggeredAbility`/`Stacking`, `Dynamic`, instance IDs, `minSel` 1, `maxSel` 3), and one request when the automatic answer orders the abilities. |
+| `mechanics-protocol/three-trigger-order` | Elvish Visionary’s trigger keeps one ID and parent through Pending, the choice, Stack and retirement. The trigger-order request fields (outer prompt `23`, `TriggeredAbility`/`Stacking`, `Dynamic`, instance IDs, `minSel` 1, `maxSel` 3), and one request when the automatic answer orders the abilities. |
 | `selection-cardinality/discard-unless-type-refused` | One hand selection with `minSel` 1 and `maxSel` 2 for a discard-unless-type effect, the same selection asked again after a refused answer, and one discard. |
 | `mechanics-protocol/prepared-prudent-fateseer` | A prepared copy whose spell other creatures also carry: the designation names it, its parent is the prepared creature, its spell face is known in exile and the same on the stack, and the cast ends the designation. |
 | `mechanics-protocol/ward-tax` | Ward trigger identity, source-row lifetime, and no premature ability retirement. |

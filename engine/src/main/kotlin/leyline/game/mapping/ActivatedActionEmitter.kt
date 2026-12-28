@@ -215,7 +215,7 @@ internal object ActivatedActionEmitter {
                     .setGrpId(grpId)
                     .setFacetId(instanceId)
             if (abilityGrpId != 0) actionBuilder.setAbilityGrpId(abilityGrpId)
-            identity.uniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
+            identity.listedUniqueAbilityId?.let(actionBuilder::setUniqueAbilityId)
             sa.perTurnActivationLimit()?.takeIf { it > 0 }?.let(actionBuilder::setMaxActivations)
             actionBuilder.addManaActivationFee(sa)
             // Only a battlefield activation whose output is known and whose adjusted fee is empty can be batched.
@@ -349,7 +349,7 @@ internal object ActivatedActionEmitter {
         actionBuilder
             .apply {
                 if (abilityGrpId != 0) setAbilityGrpId(abilityGrpId)
-                identity.uniqueAbilityId?.let(::setUniqueAbilityId)
+                identity.listedUniqueAbilityId?.let(::setUniqueAbilityId)
             }
         actionBuilder.addManaActivationFee(sa)
         onInactive(sa)

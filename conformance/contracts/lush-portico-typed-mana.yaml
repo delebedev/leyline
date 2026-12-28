@@ -1,0 +1,31 @@
+# protocol: Activate_Mana.offer-identity, Activate_Mana.occurrence-row
+name: Lush Portico offers one mana ability per land type, and neither names its trigger
+scenario: {suite: chosen-mana, id: lush-portico-white}
+frames:
+  - id: source
+    events:
+      - id: land
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 28, "raw.cardTypes[0]": Land}}
+  - id: offered
+    events:
+      - id: white
+        type: Action
+        lane: action
+        op: offer
+        where:
+          fields: {raw.actionType: ActivateMana, raw.abilityGrpId: 1001}
+          equals: {raw.instanceId: land.affectorId}
+        fields: {raw.uniqueAbilityId: 0}
+        equals: {raw.grpId: land.raw.grpId}
+      - id: green
+        type: Action
+        lane: action
+        op: offer
+        where:
+          fields: {raw.actionType: ActivateMana, raw.abilityGrpId: 1005}
+          equals: {raw.instanceId: land.affectorId}
+        fields: {raw.uniqueAbilityId: 0}
+        equals: {raw.grpId: land.raw.grpId}

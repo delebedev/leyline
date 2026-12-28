@@ -1,0 +1,92 @@
+# protocol: Priority.opponent-stack-response, Priority.request-to-holder, Cast.accepted
+# protocol: ManaPaid.source-affector, ManaPaid.single-consumer, ZoneTransfer.post-transfer-id
+name: A payable Signet response keeps priority
+scenario: {suite: core-actions, id: signet-spell-response}
+frames:
+  - id: before-response
+    events:
+      - id: in-hand
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 31, raw.controllerSeatId: 1}}
+      - id: filter
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 1, 'raw.cardTypes[0]': Artifact}}
+      - id: seed
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 1, 'raw.cardTypes[0]': Land}}
+        fields: {raw.isTapped: false}
+  - id: response-state
+    events:
+      - id: opponent-spell
+        type: Card
+        lane: object
+        op: update
+        where: {fields: {raw.zoneId: 27, raw.controllerSeatId: 2}}
+        fields: {state.turnInfo.activePlayer: 2, state.turnInfo.priorityPlayer: 1}
+  - id: response-offer
+    events:
+      - id: response-request
+        type: ActionsAvailableReq
+        lane: prompt
+        fields: {raw.systemSeatIds: [1]}
+        equals: {gameStateId: opponent-spell.gameStateId}
+      - id: response
+        type: Action
+        lane: action
+        op: offer
+        where: {fields: {raw.actionType: Cast}}
+        equals: {raw.instanceId: in-hand.affectorId}
+  - id: cast
+    events:
+      - id: cast-id
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {'details.orig_id[0]': response.raw.instanceId}}
+      - id: cast
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [CastSpell], details.zone_src: [31], details.zone_dest: [27]}
+        equals: {affectedIds: cast-id.details.new_id}
+  - id: payment
+    events:
+      - id: seed-tap
+        type: TappedUntappedPermanent
+        lane: transient
+        where: {equals: {'affectedIds[0]': seed.affectorId}}
+        fields: {details.tapped: [1]}
+      - id: filter-tap
+        type: TappedUntappedPermanent
+        lane: transient
+        where: {equals: {'affectedIds[0]': filter.affectorId}}
+        fields: {details.tapped: [1]}
+      - id: paid
+        type: ManaPaid
+        lane: transient
+        where: {equals: {affectorId: filter.affectorId}}
+        fields: {details.color: [1]}
+        equals: {affectedIds: cast-id.details.new_id}
+      - id: accepted
+        type: UserActionTaken
+        lane: transient
+        fields: {details.actionType: [1], affectorId: 1}
+        equals: {affectedIds: cast-id.details.new_id}
+  - id: counter
+    events:
+      - id: retired-target-id
+        type: ObjectIdChanged
+        lane: transient
+        where: {equals: {'details.orig_id[0]': opponent-spell.affectorId}}
+      - id: countered
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Countered], details.zone_src: [27]}
+        equals: {affectorId: 'cast-id.details.new_id[0]', affectedIds: retired-target-id.details.new_id}
+counts:
+  - match: {type: DamageDealt, lane: transient, equals: {affectorId: opponent-spell.affectorId}}
+    exactly: 0
+accepts:
+  - mutation: "drop in-hand"
+    reason: the next full state repeats the same hand object before the response offer

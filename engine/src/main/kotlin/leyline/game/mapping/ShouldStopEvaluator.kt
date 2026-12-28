@@ -8,8 +8,8 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
  * false on Pass/FloatMana/ActivateMana.
  */
 object ShouldStopEvaluator {
-    fun shouldStop(actionType: ActionType): Boolean =
-        when (actionType) {
+    private val stoppingActions =
+        setOf(
             ActionType.Cast,
             ActionType.CastLeft,
             ActionType.CastRight,
@@ -23,7 +23,7 @@ object ShouldStopEvaluator {
             ActionType.PlayMdfc,
             ActionType.Activate_add3,
             ActionType.SpecialTurnFaceUp_add3,
-            -> true
-            else -> false
-        }
+        )
+
+    fun shouldStop(actionType: ActionType): Boolean = actionType in stoppingActions
 }

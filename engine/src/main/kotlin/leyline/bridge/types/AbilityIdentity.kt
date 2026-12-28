@@ -124,9 +124,6 @@ enum class AbilityIdentitySource(
 
     /** The card of a spell on the stack: a spell is identified by its card, not by an ability row. */
     SpellCard("spell-card"),
-
-    /** The caller's fallback row, such as a basic land's mana row. */
-    CallerFallback("caller-fallback"),
 }
 
 /**
@@ -154,4 +151,7 @@ enum class AbilityLookupMiss(
 
     /** A spell whose card has no spell-effect row, such as a creature spell: the card itself identifies it. */
     NoSpellEffectRow("no-spell-effect-row", expected = true),
+
+    /** A mana ability a land has from its basic land type, without a printed slot of its own. */
+    TypeDerivedMana("type-derived-mana", expected = true),
 }

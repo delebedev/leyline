@@ -1,0 +1,26 @@
+# Mechanic: A tapped Swamp leaves Boros Signet without seed mana.
+# Forcing: Mana Tithe is the only potential response and requires white mana.
+# AI behavior: Lightning Bolt is the opponent's only spell and the player is its only opposing target.
+# Failure modes: A response request stops the game before Lightning Bolt reduces life to one.
+# Card roles: Boros Signet cannot pay its activation. Mana Tithe stays in hand.
+# Protocol path: Opponent cast, automatic pass, damage and spell retirement.
+
+[metadata]
+Name:Signet Response Without Seed Mana
+Goal:Survive
+Turns:3
+Difficulty:Tutorial
+Description:Watch Lightning Bolt resolve with no seed mana for Boros Signet.
+
+[state]
+ActivePlayer=AI
+ActivePhase=Main1
+HumanLife=4
+AILife=20
+
+humanhand=Mana Tithe
+humanbattlefield=Boros Signet;Swamp|Tapped
+humanlibrary=Swamp;Swamp;Swamp
+aibattlefield=Mountain
+aihand=Lightning Bolt
+ailibrary=Mountain;Mountain;Mountain

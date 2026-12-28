@@ -1,0 +1,49 @@
+# protocol: Ability.parent, AbilityInstanceCreated.single-instance, TriggeringObject.ability-affector
+# protocol: ZoneTransfer.post-transfer-id, AbilityInstanceDeleted.no-details
+name: Blossoming Sands entry trigger belongs to the battlefield land
+scenario: {suite: mechanics-protocol, id: blossoming-sands}
+frames:
+  - id: hand
+    events:
+      - id: land
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 31, 'raw.cardTypes[0]': Land}}
+  - id: entry
+    events:
+      - id: change
+        type: ObjectIdChanged
+        lane: transient
+        equals: {'details.orig_id[0]': land.affectorId}
+      - id: permanent
+        type: Card
+        lane: object
+        fields: {raw.zoneId: 28}
+        equals: {affectorId: 'change.details.new_id[0]'}
+      - id: ability
+        type: Ability
+        lane: object
+        fields: {raw.zoneId: 27}
+        equals: {raw.parentId: permanent.affectorId}
+      - id: created
+        type: AbilityInstanceCreated
+        lane: transient
+        fields: {details.source_zone: [28], affectedIds.length: 1}
+        equals: {affectorId: permanent.affectorId, 'affectedIds[0]': ability.affectorId}
+      - id: cause
+        type: TriggeringObject
+        lane: persistent
+        op: create
+        equals: {affectorId: ability.affectorId, 'affectedIds[0]': permanent.affectorId}
+  - id: retirement
+    events:
+      - id: deleted
+        type: AbilityInstanceDeleted
+        lane: transient
+        keys: []
+        equals: {affectorId: permanent.affectorId, 'affectedIds[0]': ability.affectorId}
+counts:
+  - match: {type: AbilityInstanceCreated, lane: transient}
+    exactly: 1
+  - match: {type: AbilityInstanceDeleted, lane: transient}
+    exactly: 1

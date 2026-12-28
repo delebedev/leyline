@@ -1,4 +1,3 @@
-Ability.zone
 AbilityInstanceCreated.mana-stackless
 ActionsAvailableReq.follows-state
 ActionsAvailableReq.resp-single

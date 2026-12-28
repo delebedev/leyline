@@ -1,4 +1,4 @@
-# protocol: Activate_Mana.offer-identity, Activate_Mana.chosen-color-count
+# protocol: Activate_Mana.offer-identity, Activate_Mana.occurrence-row, Activate_Mana.chosen-color-count
 name: Shimmerdrift Vale offers the color chosen as it entered
 scenario: {suite: chosen-mana, id: shimmerdrift-vale-blue}
 frames:
