@@ -49,7 +49,9 @@ class AbilityIdentityLifecycleTest :
             val created =
                 messages.annotationsOfType(AnnotationType.AbilityInstanceCreated).single { ability.instanceId in it.affectedIdsList }
             created.affectorId shouldBe observer
-            messages.persistentAnnotationsOfType(AnnotationType.TriggeringObject).first { it.affectorId == ability.instanceId }
+            messages
+                .persistentAnnotationsOfType(AnnotationType.TriggeringObject)
+                .first { it.affectorId == ability.instanceId }
                 .affectedIdsList shouldContain human.battlefield.iid("Forest")
         }
 
