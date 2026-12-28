@@ -1,5 +1,6 @@
 # protocol: Ability.parent, AbilityInstanceCreated.single-instance, TriggeringObject.ability-affector
 # protocol: ZoneTransfer.post-transfer-id, AbilityInstanceDeleted.no-details
+# protocol: ZoneTransfer.play-land, ModifiedLife.affector, ResolutionComplete.after-start
 name: Blossoming Sands entry trigger belongs to the battlefield land
 scenario: {suite: mechanics-protocol, id: blossoming-sands}
 frames:
@@ -18,13 +19,18 @@ frames:
       - id: permanent
         type: Card
         lane: object
-        fields: {raw.zoneId: 28}
+        fields: {raw.zoneId: 28, raw.isTapped: true}
         equals: {affectorId: 'change.details.new_id[0]'}
       - id: ability
         type: Ability
         lane: object
         fields: {raw.zoneId: 27}
         equals: {raw.parentId: permanent.affectorId}
+      - id: played
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.zone_src: [31], details.zone_dest: [28], details.category: [PlayLand]}
+        equals: {'affectedIds[0]': permanent.affectorId}
       - id: created
         type: AbilityInstanceCreated
         lane: transient
@@ -37,6 +43,19 @@ frames:
         equals: {affectorId: ability.affectorId, 'affectedIds[0]': permanent.affectorId}
   - id: retirement
     events:
+      - id: start
+        type: ResolutionStart
+        lane: transient
+        equals: {affectorId: ability.affectorId}
+      - id: gain
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [1], details.life: [1]}
+        equals: {affectorId: ability.affectorId}
+      - id: complete
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: ability.affectorId}
       - id: deleted
         type: AbilityInstanceDeleted
         lane: transient
