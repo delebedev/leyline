@@ -11,7 +11,6 @@ import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
 import leyline.game.event.abilityShuffling
 import leyline.game.event.combatDamageFact
-import leyline.game.event.nextResolvedAbility
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PersistentFeedSet
 import leyline.game.mapping.StateZoneProjection
@@ -497,7 +496,7 @@ object AnnotationPipeline {
                     if (delta == 0) return@forEachIndexed
                     // protocol: ModifiedLife.affector. One loss can cover several hits, but each
                     // gain keeps the source Forge supplied, even when the creature dies.
-                    val hitSource = event.gainSource?.takeIf { event.lifelink }?.let(combat.hitSources::get)
+                    val hitSource = event.source?.takeIf { event.lifelink }?.let(combat.hitSources::get)
                     if (hitSource != null) {
                         val gain = AnnotationBuilder.modifiedLife(event.seatId, delta, hitSource)
                         if (damageOwner != null) gainsAfterDamage.add(gain) else damageResiduals.add(gain)
@@ -623,22 +622,24 @@ object AnnotationPipeline {
 
     /**
      * Life paid as a land enters names its offer's replacement row. A land without a catalog row
-     * has no such row, so a loss nothing else explains names the land itself.
+     * has no such row, so its payment names the land itself.
      */
     private fun etbLifePaymentReplacement(
         ctx: AnnotationContext,
         event: GameEvent.LifeChanged,
     ): Pair<InstanceId, AppliedTransfer>? {
-        val transfer = ctx.transferResult?.transfers?.singleOrNull { it.category == TransferCategory.PlayLand } ?: return null
+        if (event.newLife >= event.oldLife || event.paidFor != null || event.sourceAbilityForgeId != 0) return null
+        val transfer =
+            ctx.transferResult?.transfers?.singleOrNull {
+                it.category == TransferCategory.PlayLand && it.forgeCardId == event.source
+            } ?: return null
         val row =
             ctx.editor.persistentAnnotations.activeAnnotations.values.singleOrNull { annotation ->
                 annotation.typeList.any { it.number == 62 } &&
                     transfer.newId in annotation.affectedIdsList &&
                     annotation.detailInt(DetailKeys.REPLACEMENT_SOURCE_ZCID) == transfer.origId
             }
-        val unexplainedLoss =
-            event.newLife < event.oldLife && event.paidFor == null && event.lossSpell == null && event.lossAbilityForgeId == 0
-        val affector = row?.affectorId ?: transfer.newId.takeIf { unexplainedLoss } ?: return null
+        val affector = row?.affectorId ?: transfer.newId
         return InstanceId(affector) to transfer
     }
 
@@ -658,20 +659,8 @@ object AnnotationPipeline {
         index: Int,
         event: GameEvent.LifeChanged,
     ): Int {
-        event.gainSource?.let { source ->
-            val ability = events.nextResolvedAbility(index)?.takeIf { it.cardId == source }
-            return ability?.let { ctx.stackAbilityIid(it.abilityForgeId, source) }
-                ?: resolvingAffector(ctx, 0, source)
-        }
-        if (event.lossSpell != null || event.lossAbilityForgeId != 0) {
-            return resolvingAffector(ctx, event.lossAbilityForgeId, event.lossSpell)
-        }
-        val payer = event.paidFor
-        return payer?.let { costPaidAffector(ctx, events, index, it) }
-            ?: events.nextResolvedAbility(index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
-            ?: payer?.let { ctx.frameIds.cardIid(it.cardId).value }
-            ?: previousActivatedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
-            ?: 0
+        val payment = event.paidFor?.let { costPaidAffector(ctx, events, index, it) }
+        return payment ?: resolvingAffector(ctx, event.sourceAbilityForgeId, event.source)
     }
 
     /** The resolving spell or ability, or the affector fixed before a split cut, else the source card. */
@@ -753,16 +742,6 @@ object AnnotationPipeline {
                 .firstOrNull { it.cardId == payer.cardId && !it.isTrigger }
         return cast?.let(ctx::castStackIid)?.value
     }
-
-    private fun previousActivatedAbility(
-        events: List<GameEvent>,
-        beforeIndex: Int,
-    ): GameEvent.SpellCast? =
-        events
-            .asSequence()
-            .take(beforeIndex)
-            .filterIsInstance<GameEvent.SpellCast>()
-            .lastOrNull { it.isAbility || it.isTrigger }
 
     /**
      * Emit AbilityInstanceCreated / TriggeringObject / ResolutionStart-Complete /

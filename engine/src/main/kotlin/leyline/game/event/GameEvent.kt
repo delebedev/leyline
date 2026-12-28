@@ -325,14 +325,14 @@ sealed interface GameEvent {
         val newLife: Int,
         /** The spell or ability whose cost paid this life, when it was paid as a cost. */
         val paidFor: CostPayer? = null,
-        /** The open cost part is itself a life payment, so no hit caused this loss. A pain land hits under a mana part. */
-        val paidAsLifeCost: Boolean = false,
-        val gainSource: ForgeCardId? = null,
-        /** The gain is the lifelink of [gainSource]'s own hit, not a separate effect of the same card. */
+        /** The hits before this loss caused it. A life payment, or an effect's own loss, is not damage. */
+        val damage: Boolean = false,
+        /** The card whose spell or ability changed the life total, or that gained it by lifelink. */
+        val source: ForgeCardId? = null,
+        /** The resolving ability that changed the life total; 0 for a spell or when nothing resolves. */
+        val sourceAbilityForgeId: Int = 0,
+        /** The gain is the lifelink of [source]'s own hit, not a separate effect of the same card. */
         val lifelink: Boolean = false,
-        /** Direct loss during resolution, before a spell changes zones or another trigger resolves. */
-        val lossSpell: ForgeCardId? = null,
-        val lossAbilityForgeId: Int = 0,
     ) : GameEvent
 
     /** The spell or ability, possibly a mana ability, whose open cost payment paid life or a tap. */

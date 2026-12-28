@@ -9,7 +9,6 @@ import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.card.CardView
 import forge.game.card.CounterEnumType
-import forge.game.cost.CostPayLife
 import forge.game.event.*
 import forge.game.event.GameEventDieResult
 import forge.game.event.GameEventManaAbilityActivated
@@ -1432,38 +1431,36 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventPlayerLivesChanged) {
         val seat = bridge.seatOf(ev.player()) ?: return
-        // Forge holds a cost-payment entry while a cost is paid; a loss then is life paid by its ability.
-        val payer =
-            openCostPayment()?.takeIf { ev.newLives() < ev.oldLives() && it.activatingPlayer?.id == ev.player().id }
-        val gainSource = ev.gainSourceId().takeIf { it > 0 }?.let(::ForgeCardId)
-        val lifelink = gainSource != null && isLifelinkGain(gainSource)
+        val cause = ev.cause()
+        val source = (ev.gainSourceId().takeIf { it > 0 } ?: cause?.sourceCardId()?.takeIf { it > 0 })?.let(::ForgeCardId)
+        val lifelink = ev.gainSourceId() > 0 && source != null && isLifelinkGain(source)
         lastHit = null
-        val cause =
-            bridge
-                .getGame()
-                ?.stack
-                ?.resolvingAbility
-                ?.takeIf { payer == null && ev.newLives() < ev.oldLives() }
+        val payer = openCostPayment()?.takeIf { ev.newLives() < ev.oldLives() && it.rootAbility.id == cause?.rootAbilityId() }
         frame.add(
             GameEvent.LifeChanged(
                 seatId = seat,
                 oldLife = ev.oldLives(),
                 newLife = ev.newLives(),
-                gainSource = gainSource,
+                damage = ev.damage(),
+                source = source,
+                sourceAbilityForgeId = cause?.let(::resolvingAbilityId) ?: 0,
                 lifelink = lifelink,
-                lossSpell = cause?.takeIf { it.isSpell }?.hostCard?.let { ForgeCardId(it.id) },
-                lossAbilityForgeId = cause?.takeUnless { it.isSpell }?.id ?: 0,
                 paidFor =
                     payer?.hostCard?.let { GameEvent.CostPayer(ForgeCardId(it.id), payer.isManaAbility) },
-                paidAsLifeCost =
-                    payer != null &&
-                        bridge
-                            .getGame()
-                            ?.costPaymentStack
-                            ?.peek()
-                            ?.cost() is CostPayLife,
             ),
         )
+    }
+
+    /** The stack ID of the ability [cause] belongs to while it resolves, else 0. A trigger's own ID is its wrapper's. */
+    private fun resolvingAbilityId(cause: GameEventZoneChangeCause): Int {
+        val resolving =
+            bridge
+                .getGame()
+                ?.stack
+                ?.resolvingAbility
+                ?.takeUnless { it.isSpell } ?: return 0
+        val root = (resolving as? WrappedAbility)?.wrappedAbility ?: resolving
+        return if (root.rootAbility.id == cause.rootAbilityId()) resolving.id else 0
     }
 
     private fun ForgeDamageSourceKind.toLeyline(): DamageSourceKind =

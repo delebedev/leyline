@@ -134,9 +134,8 @@ object CombatAnnotations {
                 is GameEvent.LifeChanged -> {
                     // Forge processes simultaneous hits once per player. A replacement can change
                     // the amount lost without changing the damage dealt (Bloodletter of Aclazotz).
-                    // A pain land's hit lands while the spell's cost is still open, so paidFor does not exclude it.
                     // A hit that cost no life must not claim a later payment (Archon of Coronation).
-                    if (event.newLife < event.oldLife && pendingHits.remove(event.seatId) && !event.paidAsLifeCost) {
+                    if (event.damage && pendingHits.remove(event.seatId)) {
                         losses.merge(event.seatId, event.newLife - event.oldLife, Int::plus)
                         damageLifeEvents[index] = event.seatId
                     }
