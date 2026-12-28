@@ -1,7 +1,6 @@
 Ability.zone
 AbilityInstanceCreated.mana-stackless
 ActionsAvailableReq.follows-state
-ActionsAvailableReq.resp-offered
 ActionsAvailableReq.resp-single
 Activate.should-stop-default
 Activate_Mana.color-in-option

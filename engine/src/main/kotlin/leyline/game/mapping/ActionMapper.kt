@@ -17,6 +17,7 @@ import leyline.bridge.CompanionAction
 import leyline.bridge.OfferAccounting
 import leyline.bridge.OfferSuppression
 import leyline.bridge.PriorityActionCandidates
+import leyline.bridge.ProhibitedCast
 import leyline.bridge.buildMdfcBackLandAbility
 import leyline.bridge.canActivate
 import leyline.bridge.getAllCastableAbilities
@@ -644,6 +645,11 @@ object ActionMapper {
                 } else {
                     emitInactiveCast(inactiveActions, action.build(), submitted, accounting)
                 }
+            } else if (!cardSnap.isLand && !cardSnap.isFaceDown && fid in snap.zones[handZoneId]?.contents.orEmpty()) {
+                candidates
+                    ?.prohibitedCasts(forgeCard)
+                    ?.firstNotNullOfOrNull { buildProhibitedHandCast(it, player, snap, bridge) }
+                    ?.let(inactiveActions::add)
             }
             if (!preferAltCostFirst) addAlternatives()
             addLinkedFaceCasts()
@@ -845,6 +851,40 @@ object ActionMapper {
             return ordinary.firstOrNull() ?: classified.singleOrNull { it.kind == HandCastKind.OnlySelfPrice }?.ability
         }
         return ordinary.filter { it.mayPlay == null }.minByOrNull { it.payCosts?.totalMana?.cmc ?: Int.MAX_VALUE } ?: ordinary.firstOrNull()
+    }
+
+    /** The reason is the matched source itself, never an alias, originating card, or newly allocated object. */
+    private fun buildProhibitedHandCast(
+        cast: ProhibitedCast,
+        player: Player,
+        snap: GsmSnapshot,
+        bridge: GameBridge,
+    ): Action? {
+        val source = ForgeCardId(cast.source.id)
+        val sourceSnap = snap.objects[source] ?: return null
+        if (!sourceSnap.isOnBattlefield ||
+            !sourceSnap.isProjectable ||
+            sourceSnap.isFaceDown ||
+            sourceSnap.isPhasedOut ||
+            sourceSnap.mergedToInstanceId != null
+        ) {
+            return null
+        }
+        if (source !in snap.zones[ZoneIds.BATTLEFIELD]?.contents.orEmpty() || bridge.findCard(source) !== cast.source) return null
+        val sourceIid = bridge.peekInstanceId(source)?.takeIf { bridge.getForgeCardId(it) == source } ?: return null
+        val spellId = ForgeCardId(cast.spell.hostCard.id)
+        val spell = snap.boundCards[spellId] ?: return null
+        val spellIid = bridge.peekInstanceId(spellId) ?: return null
+        if (ActionAvailability.affordability(cast.spell, player, allowPreTargetChoices = false) != Affordability.Affordable) return null
+        return Action
+            .newBuilder()
+            .setActionType(ActionType.Cast)
+            .setInstanceId(spellIid.value)
+            .setFacetId(spellIid.value)
+            .setGrpId(spell.snapshot.grpId)
+            .setDisqualifyingSourceId(sourceIid.value)
+            .addAllManaCost(CastDisplayCost.requirements(cast.spell, player, spell.data))
+            .build()
     }
 
     /**

@@ -2,6 +2,7 @@ package leyline.behavior.cards
 
 import forge.card.MagicColor
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldNotBeZero
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
@@ -55,10 +56,24 @@ class SpiritGuideManaTest :
                             true
                     }
                     if (!red) {
-                        // Codie's "you can't cast permanent spells" withholds the floating-mana cast of Elvish Mystic.
                         val mystic = human.hand.iid("Elvish Mystic")
                         afterActivation.actionsList.any { it.actionType == ActionType.Cast && it.instanceId == mystic } shouldBe
                             !withCodie
+                        val inactive =
+                            afterActivation.inactiveActionsList.filter {
+                                it.actionType == ActionType.Cast &&
+                                    it.instanceId == mystic
+                            }
+                        inactive.shouldHaveSize(if (withCodie) 1 else 0)
+                        if (withCodie) {
+                            inactive.single().disqualifyingSourceId shouldBe human.battlefield.iid("Codie, Vociferous Codex")
+                            val pending = checkNotNull(bridge.actionBridge(seatId).getPending())
+                            bridge.cutCoordinator.actions
+                                .actionOffersForTest(
+                                    pending.actionId,
+                                ).none { it.action.instanceId == mystic } shouldBe
+                                true
+                        }
                     }
                     castSpellByName(spell) shouldBe true
                     if (red) selectTargets(listOf(OPPONENT_SEAT))
@@ -100,6 +115,29 @@ class SpiritGuideManaTest :
                     playLand("Forest") shouldBe true
                     "Forest" should beOnBattlefieldOf(human)
                 }
+            }
+        }
+
+        session(
+            "floating green pays for Elvish Mystic without Codie",
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Elvish Spirit Guide;Elvish Mystic
+                humanlibrary=Forest;Forest;Forest
+                ailibrary=Forest;Forest;Forest
+            """,
+        ) {
+            check(activateMana("Elvish Spirit Guide")) { "Elvish Spirit Guide's mana action was not offered" }
+            human.manaPool.getAmountOfColor(MagicColor.GREEN) shouldBe 1
+            castSpellByName("Elvish Mystic") shouldBe true
+            passUntilResolved()
+            assertSoftly {
+                "Elvish Mystic" should beOnBattlefieldOf(human)
+                human.manaPool.totalMana() shouldBe 0
             }
         }
 

@@ -3,6 +3,7 @@ package leyline.game.mapping
 import forge.game.ability.AbilityFactory
 import forge.game.ability.AbilityKey
 import forge.game.ability.AbilityUtils
+import forge.game.phase.PhaseType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
@@ -88,6 +89,33 @@ class ActivatedActionEmitterTest :
                     board.ai.battlefield.iid("Pithing Needle")
                 request.actionsList.single { it.instanceId == stone }.actionType shouldBe ActionType.ActivateMana
                 request.inactiveActionsList.single { it.instanceId == forest }.disqualifyingSourceId shouldBe 0
+            }
+        }
+
+        test("an unfunded equip lists no source and timing alone does not list equip") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Silver-Inlaid Dagger", human, ZoneType.Battlefield)
+                    addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                }
+            val dagger = board.human.battlefield.iid("Silver-Inlaid Dagger")
+            val unfunded = board.actions()
+            assertSoftly {
+                unfunded.actionsList.none { it.instanceId == dagger } shouldBe true
+                unfunded.inactiveActionsList.single { it.instanceId == dagger }.disqualifyingSourceId shouldBe 0
+            }
+
+            repeat(2) { board.addCard("Forest", board.human) }
+            board
+                .actions()
+                .actionsList
+                .single { it.instanceId == dagger }
+                .actionType shouldBe ActionType.Activate_add3
+            board.game.phaseHandler.devModeSet(PhaseType.UPKEEP, board.human)
+            val untimely = board.actions()
+            assertSoftly {
+                untimely.actionsList.none { it.instanceId == dagger } shouldBe true
+                untimely.inactiveActionsList.none { it.instanceId == dagger } shouldBe true
             }
         }
 
