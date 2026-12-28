@@ -594,7 +594,7 @@ class GameEventCollectorTest :
             assertSoftly {
                 attached.size shouldBe 1
                 attached[0].cardId shouldBe ForgeCardId(aura.id)
-                attached[0].targetCardId shouldBe ForgeCardId(creature.id)
+                attached[0].target shouldBe AttachmentTarget.Permanent(ForgeCardId(creature.id))
             }
         }
 
@@ -620,8 +620,11 @@ class GameEventCollectorTest :
             game.fireEvent(GameEventCardAttachment(aura, creature, null))
 
             val detached = collector.closeFrame().events.filterIsInstance<GameEvent.CardDetached>()
-            detached.size shouldBe 1
-            detached[0].cardId shouldBe ForgeCardId(aura.id)
+            assertSoftly {
+                detached.size shouldBe 1
+                detached[0].cardId shouldBe ForgeCardId(aura.id)
+                detached[0].target shouldBe AttachmentTarget.Permanent(ForgeCardId(creature.id))
+            }
         }
 
         // -- Counters --

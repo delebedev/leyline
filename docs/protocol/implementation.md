@@ -206,8 +206,8 @@ the table above when its page is written.
 | Type | Owner | Emission |
 |---|---|---|
 | `AbilityExhausted` | `AbilityExhaustionFactsCapture`, `AnnotationBuilder.abilityExhausted` | emitted for Boast, Exhaust, Power-Up and battlefield abilities with a scripted per-turn activation limit |
-| `Attachment` | `AnnotationBuilder.attachment` | emitted |
-| `AttachmentCreated` | `AnnotationBuilder.attachmentCreated`, `ResolutionLifecycleRule` (permanent entry) | emitted |
+| `Attachment` | `GameBridge.seedAttachmentAnnotations`, `MechanicAnnotations`, `AnnotationBuilder.attachment` (card instances and player seats) | emitted |
+| `AttachmentCreated` | `GameEventCollector`, `MechanicAnnotations`, `AnnotationBuilder.attachmentCreated`, `ResolutionLifecycleRule` (permanent entry) | emitted |
 | `ColorProduction` | `AnnotationBuilder.colorProduction` | emitted |
 | `ControllerChanged` | `AnnotationBuilder.controllerChanged`, `AnnotationBuilder.controllerChangedEffect` | emitted |
 | `CrewedThisTurn` | `AnnotationBuilder.crewedThisTurn` | emitted |

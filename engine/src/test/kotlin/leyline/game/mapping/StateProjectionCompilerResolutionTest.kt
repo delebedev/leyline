@@ -8,6 +8,7 @@ import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
+import leyline.game.event.AttachmentTarget
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.state.EffectProjectionFacts
@@ -24,10 +25,11 @@ class StateProjectionCompilerResolutionTest :
             val target = ForgeCardId(20)
             val resolving = stackAbility(source, 31)
             val snapshot = stackAbilitySnapshot(1, source, listOf(resolving, stackAbility(source, 30)), target)
+            val attachment = GameEvent.CardAttached(source, AttachmentTarget.Permanent(target), SeatId(1))
             val opened =
                 StateProjectionCompiler.compileOneViewer(
                     compilerEnvironment(),
-                    compilerInput(snapshot, events = FrameEventLog(listOf(GameEvent.CardAttached(source, target, SeatId(1))))).copy(
+                    compilerInput(snapshot, events = FrameEventLog(listOf(attachment))).copy(
                         effectFacts =
                             EffectProjectionFacts(
                                 boostEntries =
@@ -105,7 +107,7 @@ class StateProjectionCompilerResolutionTest :
                         snapshot,
                         FrameEventLog(
                             listOf(
-                                GameEvent.CardAttached(source, target, SeatId(1)),
+                                GameEvent.CardAttached(source, AttachmentTarget.Permanent(target), SeatId(1)),
                                 GameEvent.SpellResolved(
                                     source,
                                     false,
