@@ -37,8 +37,8 @@ class CoordinatorDrainBudgetTest :
             val board = startWithBoard { _, _, _ -> }
             val bridge = board.bridge
             bridge.cutCoordinator.registerViewer(SeatId(1))
-            // Each stop advances the fake clock 30 s. Below the stop limit only the 1000 s ceiling
-            // applies, so every real wait is priorityWaitMs; the fifth stop is past the 50 s total.
+            // Each stop advances the fake clock 30 s, the most one clock gap is charged. Below the stop
+            // limit only the 1000 s ceiling applies; the fifth stop is past the 50 s total.
             bridge.priorityWaitMs = 30_000
             val clock = AtomicLong()
             val engineFailure = AtomicReference<Throwable>()
@@ -143,16 +143,13 @@ class CoordinatorDrainBudgetTest :
             }
         }
 
-        // In this test and the ceiling test, fake steps are scaled to seconds so every remaining
-        // budget the drain waits on strictly exceeds priorityWaitMs: each real horizon wait stays
-        // at priorityWaitMs whatever the fake clock reads.
         test("a slow synchronization chain below the stop limit continues past the total drain time") {
             val board = startWithBoard { _, _, _ -> }
             val bridge = board.bridge
             bridge.cutCoordinator.registerViewer(SeatId(1))
             bridge.priorityWaitMs = 10_000
             val clock = AtomicLong()
-            val stepNanos = TimeUnit.SECONDS.toNanos(40)
+            val stepNanos = TimeUnit.SECONDS.toNanos(30)
             val engine =
                 Thread {
                     runCatching {
