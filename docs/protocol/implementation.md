@@ -58,7 +58,7 @@ Rows are grouped by family and sorted by entity name.
 | [Ability](object_types/Ability.md) | `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot` | `partial` |
 | [Adventure](object_types/Adventure.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
 | [Boon](object_types/Boon.md) | — | `absent` |
-| [Card](object_types/Card.md) | `SnapshotCapture` (live colors, subtypes and type-derived mana), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
+| [Card](object_types/Card.md) | `GrpIdResolver` (face definition), `SnapshotCapture` (live colors, subtypes, type-derived mana and catalog titles for overwritten names), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
 | [DisturbBack](object_types/DisturbBack.md) | `ZoneMapper.addDisturbBackObject`, `ObjectMapper.buildDisturbBackObject`, `StateMapper` | `partial` |
 | [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot`, `ForgeCardRepository` | `implemented` |
 | [MDFCBack](object_types/MDFCBack.md) | `LinkedFaceCompanionProjector` | `absent` |
@@ -68,7 +68,7 @@ Rows are grouped by family and sorted by entity name.
 | [RoomRight](object_types/RoomRight.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [SplitLeft](object_types/SplitLeft.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [SplitRight](object_types/SplitRight.md) | `LinkedFaceCompanionProjector` | `absent` |
-| [Token](object_types/Token.md) | `ObjectMapper.buildFromSnapshot`, `AnnotationBuilder.tokenCreated`, `AnnotationBuilder.tokenDeleted` | `implemented` |
+| [Token](object_types/Token.md) | `SnapshotCapture` (live type line, including types chosen at creation), `ObjectMapper.buildFromSnapshot`, `AnnotationBuilder.tokenCreated`, `AnnotationBuilder.tokenDeleted` | `implemented` |
 | [TriggerHolder](object_types/TriggerHolder.md) | `ObjectMapper.buildTriggerHolderObject`, `StateMapper` | `implemented` |
 
 For an emblem made by a granted ability, `EmblemSnapshot` uses the creating
@@ -142,7 +142,7 @@ activation and the emblem's own abilities.
 | [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordValueRecognizers`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
-| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `StateMapper` (layered keyword grant visibility), `KeywordGrpIds` (a keyword's shared row) | `partial` |
+| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `StateMapper` (layered keyword grant visibility), `GameBridge.grantedKeywordAbilityGrpId` and `KeywordGrpIds` (source and shared rows, including resolving Defender grants) | `partial` |
 | [BoonInfo](annotations/BoonInfo.md) | — | `absent` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
@@ -206,8 +206,8 @@ the table above when its page is written.
 | Type | Owner | Emission |
 |---|---|---|
 | `AbilityExhausted` | `AbilityExhaustionFactsCapture`, `AnnotationBuilder.abilityExhausted` | emitted for Boast, Exhaust, Power-Up and battlefield abilities with a scripted per-turn activation limit |
-| `Attachment` | `AnnotationBuilder.attachment` | emitted |
-| `AttachmentCreated` | `AnnotationBuilder.attachmentCreated`, `ResolutionLifecycleRule` (permanent entry) | emitted |
+| `Attachment` | `GameBridge.seedAttachmentAnnotations`, `MechanicAnnotations`, `AnnotationBuilder.attachment` (card instances and player seats) | emitted |
+| `AttachmentCreated` | `GameEventCollector`, `MechanicAnnotations`, `AnnotationBuilder.attachmentCreated`, `ResolutionLifecycleRule` (permanent entry) | emitted |
 | `ColorProduction` | `AnnotationBuilder.colorProduction` | emitted |
 | `ControllerChanged` | `AnnotationBuilder.controllerChanged`, `AnnotationBuilder.controllerChangedEffect` | emitted |
 | `CrewedThisTurn` | `AnnotationBuilder.crewedThisTurn` | emitted |

@@ -1,6 +1,9 @@
 package leyline.game.mapping
 
+import forge.game.card.Card
 import forge.game.zone.ZoneType
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.ForgeCardId
 import leyline.game.snapshot.SnapshotCapture
@@ -10,6 +13,52 @@ import leyline.testkit.humanPlayer
 
 class ObjectMapperTest :
     BoardTest({
+
+        test("overwriting a name changes the title without replacing the permanent or its abilities") {
+            lateinit var angel: Card
+            val board =
+                startWithBoard { _, human, ai ->
+                    angel = addCard("Serra Angel", human)
+                    addCard("Grizzly Bears", ai)
+                }
+            val instanceId = board.instanceId(angel.id)
+            val repo = board.bridge.cardRepository
+            val angelGrpId = checkNotNull(repo.findGrpIdByName("Serra Angel"))
+            val bearGrpId = checkNotNull(repo.findGrpIdByName("Grizzly Bears"))
+            val angelTitle = checkNotNull(repo.findByGrpId(angelGrpId)).titleId
+            val bearTitle = checkNotNull(repo.findByGrpId(bearGrpId)).titleId
+            val printedAbilities = board.bridge.cardProto.staticAbilityGrpIds(angelGrpId)
+            printedAbilities.shouldNotBeEmpty()
+
+            val timestamp = board.game.nextTimestamp
+            angel.addChangedName("Grizzly Bears", false, timestamp, 0)
+            angel.name shouldBe "Grizzly Bears"
+
+            val renamed =
+                board
+                    .bundleBuilder()
+                    .prepareFullState(board.game, board.counter.nextGsId())
+                    .result.gsm.gameObjectsList
+                    .single { it.instanceId == instanceId }
+            assertSoftly {
+                renamed.grpId shouldBe angelGrpId
+                renamed.overlayGrpId shouldBe angelGrpId
+                renamed.name shouldBe bearTitle
+                renamed.uniqueAbilitiesList.map { it.grpId } shouldBe printedAbilities
+            }
+
+            val restored =
+                board
+                    .snapshotDiff {
+                        angel.removeChangedName(timestamp, 0) shouldBe true
+                    }.gameObjectsList
+                    .single { it.instanceId == instanceId }
+            assertSoftly {
+                restored.grpId shouldBe angelGrpId
+                restored.name shouldBe angelTitle
+                restored.uniqueAbilitiesList.map { it.grpId } shouldBe printedAbilities
+            }
+        }
 
         test("DFC card has othersideGrpId set") {
             // Register back face in test card DB (startWithBoard only registers board cards)

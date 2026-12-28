@@ -641,14 +641,21 @@ object SnapshotCapture {
             if (isFaceDownInExile) card.getOriginalState(forge.card.CardStateName.Original) else null
         val type = originalState?.type ?: card.type
         val resolvedName = originalState?.name?.takeIf { it.isNotEmpty() } ?: card.name
+        val renamedTitleId =
+            resolvedName
+                .takeIf { onBf && card.hasNameOverwrite() }
+                ?.let(bridge.cardRepository::findGrpIdByNameAnyFace)
+                ?.let(bridge.cardRepository::findByGrpId)
+                ?.titleId
+                ?.takeIf { it > 0 }
 
-        // Copy tokens can have exceptions to the copied type line without a clone effect.
+        // Tokens can start with a chosen subtype or copy exceptions without a type-changing effect.
         val copyToken = card.isToken && card.copiedPermanent != null
         val hasLiveTypeLine =
             card.isFaceDown ||
                 card.isCloned ||
                 card.isBestowed ||
-                (onBf && (copyToken || card.changedCardTypes.iterator().hasNext()))
+                (onBf && (card.isToken || card.changedCardTypes.iterator().hasNext()))
         val liveTypeNumbers =
             type.coreTypes
                 .mapNotNull { coreTypeToProto[it] }
@@ -800,6 +807,7 @@ object SnapshotCapture {
             chosenColorIds = chosenColorIds,
             hasNonManaActivatedAbilities = hasNonManaActivatedAbilities,
             isOnBattlefield = onBf,
+            renamedTitleId = renamedTitleId,
             abilityRemovals = abilityRemovals,
             isPhasedOut = card.isPhasedOut,
             // Face-down exile inspection retains catalog P/T instead of the live 2/2 stencil.

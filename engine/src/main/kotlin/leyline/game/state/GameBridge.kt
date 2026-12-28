@@ -3,10 +3,12 @@ package leyline.game.state
 import forge.ai.LobbyPlayerAi
 import forge.game.Game
 import forge.game.GameEntity
+import forge.game.GameEntityView
 import forge.game.GameType
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.card.CardCollectionView
+import forge.game.card.CardView
 import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.player.Player
@@ -60,6 +62,7 @@ import leyline.game.data.CardProtoBuilder
 import leyline.game.data.CardRepository
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.OPENING_HAND_ABILITY_CATEGORY
+import leyline.game.event.AttachmentTarget
 import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.GameEventCollector
@@ -1466,6 +1469,13 @@ class GameBridge(
         return players.entries.firstOrNull { (_, candidate) -> candidate.id == player.id }?.let { SeatId(it.key) }
     }
 
+    internal fun attachmentTarget(entity: GameEntityView?): AttachmentTarget? =
+        when (entity) {
+            is CardView -> AttachmentTarget.Permanent(ForgeCardId(entity.id))
+            is PlayerView -> seatOf(entity)?.let(AttachmentTarget::Player)
+            else -> null
+        }
+
     /**
      * Look up or lazily build the [AbilityRegistry] for a Forge card.
      *
@@ -2170,27 +2180,28 @@ class GameBridge(
     /**
      * Seed persistent [AnnotationType.Attachment] annotations for cards that start
      * pre-attached in a puzzle. No [GameEventCardAttachment] fires for these — the
-     * attachment relationship exists only in Forge's [Card.attachedTo] field.
+     * attachment relationship comes from Forge's [Card.getEntityAttachedTo].
      */
     private fun seedAttachmentAnnotations(game: Game) {
         for (player in game.players) {
             for (card in player.getZone(ZoneType.Battlefield).cards) {
-                val target = card.attachedTo ?: continue
+                val entity = card.entityAttachedTo ?: continue
+                val target = attachmentTarget(entity.view) ?: continue
                 val auraIid = instance(card)
-                val targetIid = instance(target)
+                val targetId = target.affectedId(::getOrAllocInstanceId)
                 val ann =
                     AnnotationBuilder
-                        .attachment(auraIid, targetIid)
+                        .attachment(auraIid, targetId)
                         .toBuilder()
                         .setId(nextPersistentAnnotationId())
                         .build()
                 addPersistentAnnotation(ann)
                 log.debug(
-                    "seedAttachment: {} (iid={}) → {} (iid={})",
+                    "seedAttachment: {} (iid={}) → {} (id={})",
                     card.name,
                     auraIid.value,
-                    target.name,
-                    targetIid.value,
+                    entity.name,
+                    targetId,
                 )
             }
         }
@@ -2460,12 +2471,16 @@ class GameBridge(
     internal fun grantedKeywordAbilityGrpId(
         keyword: KeywordInterface,
         grpIdOf: (Card) -> Int?,
-    ): Int? =
-        KeywordGrpIds.forKeyword(keyword.title, keyword.keyword.toString())
+    ): Int? {
+        val sharedRow = KeywordGrpIds.forKeyword(keyword.title, keyword.keyword.toString())
+        // Static Defender grants can already have a catalog row on their granting source.
+        return sharedRow?.takeUnless { keyword.keyword == Keyword.DEFENDER && keyword.static != null }
             ?: keyword.static
                 ?.hostCard
                 ?.let(grpIdOf)
                 ?.let { cardRepository.findGrantedKeywordAbilityGrpId(it, keyword.original) }
+            ?: sharedRow
+    }
 
     /** First battlefield owner for each live static ability, in player/zone order. */
     private fun keywordAffectorByStaticId(cards: List<Card>): Map<Long, ForgeCardId> =

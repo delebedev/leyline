@@ -1566,17 +1566,18 @@ class GameEventCollector(
         val seat = bridge.seatOf(card.controller) ?: return
         val newTarget = ev.newTarget()
         if (newTarget != null) {
-            frame.add(GameEvent.CardAttached(ForgeCardId(card.id), ForgeCardId(newTarget.id), seat))
+            val target = bridge.attachmentTarget(newTarget) ?: return
+            frame.add(GameEvent.CardAttached(ForgeCardId(card.id), target, seat))
             log.debug("event: CardAttached card={} target={} seat={}", card.name, newTarget.name, seat)
         } else {
-            val oldTargetId = (ev.oldEntity() as? CardView)?.id?.let(::ForgeCardId)
+            val oldTarget = bridge.attachmentTarget(ev.oldEntity())
             val invalidatingGrpId =
                 if (isResolvingReconfigureUnattach(card.id)) {
                     KeywordAbilityIds.RECONFIGURE_UNATTACH
                 } else {
                     0
                 }
-            frame.add(GameEvent.CardDetached(ForgeCardId(card.id), seat, oldTargetId, invalidatingGrpId))
+            frame.add(GameEvent.CardDetached(ForgeCardId(card.id), seat, oldTarget, invalidatingGrpId))
             log.debug("event: CardDetached card={} seat={}", card.name, seat)
         }
     }

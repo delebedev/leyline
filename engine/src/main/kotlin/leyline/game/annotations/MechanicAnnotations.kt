@@ -7,6 +7,7 @@ import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.game.codes.CounterTypes
 import leyline.game.codes.KeywordQualifications
+import leyline.game.event.AttachmentTarget
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.game.state.EffectTracker
@@ -287,14 +288,14 @@ object MechanicAnnotations {
                 }
                 is GameEvent.CardAttached -> {
                     val auraIid = idResolver(ev.cardId)
-                    val targetIid = idResolver(ev.targetCardId)
-                    annotations.add(AnnotationBuilder.attachmentCreated(auraIid, targetIid))
-                    persistent.add(AnnotationBuilder.attachment(auraIid, targetIid))
-                    log.debug("mechanic: attachment aura={} target={}", auraIid.value, targetIid.value)
+                    val targetId = ev.target.affectedId(idResolver)
+                    annotations.add(AnnotationBuilder.attachmentCreated(auraIid, targetId))
+                    persistent.add(AnnotationBuilder.attachment(auraIid, targetId))
+                    log.debug("mechanic: attachment aura={} target={}", auraIid.value, targetId)
                 }
                 is GameEvent.CardDetached -> {
                     val auraIid = idResolver(ev.cardId)
-                    val targetIid = ev.targetCardId?.let(idResolver)
+                    val targetIid = (ev.target as? AttachmentTarget.Permanent)?.cardId?.let(idResolver)
                     annotations.add(
                         AnnotationBuilder.removeAttachment(
                             auraIid = auraIid,
