@@ -216,7 +216,7 @@ class ClientGuiGame(
         message: String,
         choices: List<T>,
     ): T? {
-        if (choices.isNullOrEmpty()) return null
+        if (choices.isEmpty()) return null
         val labels = choices.map { it?.toString() ?: "(none)" }
         val stackTargetOptions = stackTargetOptions(choices)
         val targetingCandidates = stackTargetOptions.candidates

@@ -495,9 +495,10 @@ object AnnotationPipeline {
                     if (delta == 0) return@forEachIndexed
                     // protocol: ModifiedLife.affector. One loss can cover several hits, but each
                     // gain keeps the source Forge supplied, even when the creature dies.
-                    val attacker = event.gainSource?.let(combat.combatSources::get)
-                    if (attacker != null) {
-                        damageResiduals.add(AnnotationBuilder.modifiedLife(event.seatId, delta, attacker))
+                    val hitSource = event.gainSource?.takeIf { event.lifelink }?.let(combat.hitSources::get)
+                    if (hitSource != null) {
+                        val gain = AnnotationBuilder.modifiedLife(event.seatId, delta, hitSource)
+                        if (damageOwner != null) gainsAfterDamage.add(gain) else damageResiduals.add(gain)
                         return@forEachIndexed
                     }
                     if (coverage.coveredLoss == 0) {
@@ -508,14 +509,12 @@ object AnnotationPipeline {
                             return@forEachIndexed
                         }
                     }
-                    val affector = lifeAffector(ctx, events, index, event, combat.effectSources)
+                    val affector = lifeAffector(ctx, events, index, event)
                     val annotation =
                         AnnotationBuilder.modifiedLife(event.seatId, delta, InstanceId(affector).takeIf { affector != 0 })
-                    // A lifelink creature's own hit caused this gain, even when a fight's other hit follows it.
-                    val ownHit = affector != damageOwner && event.gainSource?.let(combat.effectSources::get)?.value == affector
-                    if (damageOwner != null && delta > 0 && (ownHit || damageOwner == affector && index > lastHit)) {
+                    if (delta > 0 && damageOwner == affector && index > lastHit) {
                         gainsAfterDamage.add(annotation)
-                    } else if (ownHit || coverage.coveredLoss > 0) {
+                    } else if (coverage.coveredLoss > 0) {
                         damageResiduals.add(annotation)
                     } else {
                         lifeCostCue(event, affector, delta)?.let { addPayload(affector, it) }
@@ -637,12 +636,10 @@ object AnnotationPipeline {
         events: List<GameEvent>,
         index: Int,
         event: GameEvent.LifeChanged,
-        effectSources: Map<ForgeCardId, InstanceId>,
     ): Int {
         event.gainSource?.let { source ->
             val ability = events.nextResolvedAbility(index)?.takeIf { it.cardId == source }
             return ability?.let { ctx.stackAbilityIid(it.abilityForgeId, source) }
-                ?: effectSources[source]?.value
                 ?: resolvingAffector(ctx, 0, source)
         }
         val payer = event.paidFor

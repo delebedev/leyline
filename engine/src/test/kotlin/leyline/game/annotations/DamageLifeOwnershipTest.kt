@@ -326,7 +326,7 @@ class DamageLifeOwnershipTest :
                 damageFrame(
                     listOf(
                         hit(20, 30),
-                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 21, gainSource = ForgeCardId(20)),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 21, gainSource = ForgeCardId(20), lifelink = true),
                         hit(30, 20),
                     ),
                     listOf(resolvingSpellTransfer(), death),
@@ -341,27 +341,25 @@ class DamageLifeOwnershipTest :
             }
         }
 
-        test("a resolving spell deals damage before its own gain, both under the stack ID") {
+        // protocol: ModifiedLife.affector
+        test("an ability's own life gain names the ability beside the lifelink of its hit") {
+            val creature = ForgeCardId(20)
             val rows =
                 damageFrame(
                     listOf(
-                        GameEvent.DamageDealtToPlayer(
-                            ForgeCardId(10),
-                            SeatId(2),
-                            amount = 3,
-                            sourceKind = DamageSourceKind.SpellOrAbility,
-                            changesLife = true,
-                        ),
-                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 17),
-                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 23, gainSource = ForgeCardId(10)),
+                        GameEvent.DamageDealtToCard(creature, ForgeCardId(30), amount = 2, sourceKind = DamageSourceKind.SpellOrAbility),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 22, gainSource = creature, lifelink = true),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 22, newLife = 25, gainSource = creature),
+                        GameEvent.SpellResolved(creature, false, isTrigger = true, abilityForgeId = 91, abilityGrpId = 100),
                     ),
-                    listOf(resolvingSpellTransfer().copy(newId = 201)),
                 )
-            val life = rows.filter { AnnotationType.ModifiedLife in it.typeList }
+            val hit = rows.single { AnnotationType.DamageDealt_af5a in it.typeList }
+            val start = rows.single { AnnotationType.ResolutionStart in it.typeList }
+            val gains = rows.filter { AnnotationType.ModifiedLife in it.typeList }
             assertSoftly {
-                life.map { it.detailInt("life") } shouldBe listOf(-3, 3)
-                life.map { it.affectorId } shouldBe listOf(200, 200)
-                rows.indexOfFirst { AnnotationType.ResolutionComplete in it.typeList } shouldBeGreaterThan rows.indexOf(life.last())
+                gains.map { it.detailInt("life") } shouldBe listOf(2, 3)
+                gains.map { it.affectorId } shouldBe listOf(hit.affectorId, start.affectorId)
+                rows.indexOf(gains.first()) shouldBeGreaterThan rows.indexOf(hit)
             }
         }
 

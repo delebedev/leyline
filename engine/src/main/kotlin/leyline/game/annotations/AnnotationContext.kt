@@ -201,9 +201,8 @@ class AnnotationContext(
     ): InstanceId? {
         if (CounterTypes.counterTypeId(ev.counterType) == 0) return null
         for (next in events.asSequence().drop(eventIndex + 1)) {
-            when (next) {
-                is GameEvent.SpellResolved -> return InstanceId(stackAbilityIid(next.abilityForgeId, next.cardId))
-                else -> Unit
+            if (next is GameEvent.SpellResolved) {
+                return InstanceId(stackAbilityIid(next.abilityForgeId, next.cardId))
             }
         }
         return null

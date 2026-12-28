@@ -1912,3 +1912,31 @@ scenarios:
             - our_life: 23
             - opponent_life: 17
             - stack_empty: true
+||||||| ebf84e2f949
+  - id: blossoming-sands
+    puzzle: blossoming-sands
+    run: play Blossoming Sands from hand and resolve its entry trigger
+    expect: the land gains us one life and its trigger leaves the stack
+    steps:
+      - play_land: Blossoming Sands
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Blossoming Sands }
+            - our_life: 21
+            - stack_empty: true
+  - id: cat-gator-enters
+    puzzle: cat-gator-enters
+    run: cast Cat-Gator and aim its enters trigger at the opponent
+    expect: the opponent loses three life and lifelink gains three
+    steps:
+      - cast: Cat-Gator
+      - resolve_stack: {}
+      - target: opponent
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 23
+            - opponent_life: 17
+            - zone_contains: { side: ours, zone: battlefield, card: Cat-Gator }
+            - stack_empty: true

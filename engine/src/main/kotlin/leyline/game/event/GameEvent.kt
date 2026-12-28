@@ -323,6 +323,8 @@ sealed interface GameEvent {
         /** The spell or ability whose cost paid this life, when it was paid as a cost. */
         val paidFor: CostPayer? = null,
         val gainSource: ForgeCardId? = null,
+        /** The gain is the lifelink of [gainSource]'s own hit, not a separate effect of the same card. */
+        val lifelink: Boolean = false,
     ) : GameEvent
 
     /** The spell or ability, possibly a mana ability, whose open cost payment paid life or a tap. */

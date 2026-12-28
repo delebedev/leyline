@@ -787,13 +787,11 @@ class GameEventCollector(
         //    the discard fires before SpellAbilityCast in Forge's event order.
         val target = ForgeCardId(cardId)
         for (ev in frame.asReversed()) {
-            when (ev) {
-                is GameEvent.CardDiscarded -> if (ev.cardId == target) return ZoneIds.handOf(seat)
-                is GameEvent.ZoneChanged ->
-                    if (ev.cardId == target) {
-                        return zoneToProtocolId(ev.from, seat)
-                    }
-                else -> {}
+            if (ev is GameEvent.CardDiscarded && ev.cardId == target) {
+                return ZoneIds.handOf(seat)
+            }
+            if (ev is GameEvent.ZoneChanged && ev.cardId == target) {
+                return zoneToProtocolId(ev.from, seat)
             }
         }
         // 2-3. SA-driven resolution.
@@ -1388,7 +1386,15 @@ class GameEventCollector(
         return bridge.resolveAbilityIdentity(card, ability)?.abilityGrpId ?: 0
     }
 
+    /** A source with lifelink that just dealt damage. Forge gains its life before any other life change. */
+    private var lifelinkHit: ForgeCardId? = null
+
+    private fun noteLifelinkHit(source: CardView) {
+        lifelinkHit = ForgeCardId(source.id).takeIf { source.currentState.hasKeyword(Keyword.LIFELINK) }
+    }
+
     override fun visit(ev: GameEventCardDamaged) {
+        noteLifelinkHit(ev.source())
         frame.add(
             GameEvent.DamageDealtToCard(
                 sourceCardId = ForgeCardId(ev.source().id),
@@ -1404,6 +1410,7 @@ class GameEventCollector(
     override fun visit(ev: GameEventPlayerDamaged) {
         val seat = bridge.seatOf(ev.target()) ?: return
         val source = ev.source() ?: return
+        noteLifelinkHit(source)
         frame.add(
             GameEvent.DamageDealtToPlayer(
                 sourceCardId = ForgeCardId(source.id),
@@ -1421,12 +1428,16 @@ class GameEventCollector(
         // Forge holds a cost-payment entry while a cost is paid; a loss then is life paid by its ability.
         val payer =
             openCostPayment()?.takeIf { ev.newLives() < ev.oldLives() && it.activatingPlayer?.id == ev.player().id }
+        val gainSource = ev.gainSourceId().takeIf { it > 0 }?.let(::ForgeCardId)
+        val lifelink = gainSource != null && gainSource == lifelinkHit
+        lifelinkHit = null
         frame.add(
             GameEvent.LifeChanged(
                 seatId = seat,
                 oldLife = ev.oldLives(),
                 newLife = ev.newLives(),
-                gainSource = ev.gainSourceId().takeIf { it > 0 }?.let(::ForgeCardId),
+                gainSource = gainSource,
+                lifelink = lifelink,
                 paidFor =
                     payer?.hostCard?.let { GameEvent.CostPayer(ForgeCardId(it.id), payer.isManaAbility) },
             ),

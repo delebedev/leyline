@@ -1,0 +1,33 @@
+# protocol: Priority.opponent-stack-no-action, DamageDealt.noncombat-type, DamageDealt.spell-source
+name: An unfunded Signet does not hold the response window
+scenario: {suite: core-actions, id: signet-spell-response-no-seed}
+frames:
+  - id: opponent-cast
+    events:
+      - id: seed
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 1, 'raw.cardTypes[0]': Land}}
+        fields: {raw.isTapped: true}
+      - id: opponent-spell
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 27, raw.controllerSeatId: 2}}
+        fields: {state.turnInfo.activePlayer: 2, state.turnInfo.priorityPlayer: 1}
+      - id: entered-stack
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [CastSpell], details.zone_dest: [27]}
+        equals: {'affectedIds[0]': opponent-spell.affectorId}
+  - id: resolution
+    events:
+      - id: damage
+        type: DamageDealt
+        lane: transient
+        fields: {affectedIds: [1], details.damage: [3], details.type: [2]}
+        equals: {affectorId: opponent-spell.affectorId}
+windows:
+  - id: skips-unfunded-response
+    after: entered-stack
+    before: damage
+    absent: {type: ActionsAvailableReq, lane: prompt}

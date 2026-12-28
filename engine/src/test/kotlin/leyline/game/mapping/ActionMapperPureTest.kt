@@ -136,7 +136,7 @@ class ActionMapperPureTest :
             activateMana.uniqueAbilityId shouldBe 50
         }
 
-        test("unmatched ability ids only use the unique-id fallback when requested") {
+        test("only a matching definition can name a printed slot") {
             val cardData =
                 CardData(
                     grpId = 1,
@@ -153,7 +153,7 @@ class ActionMapperPureTest :
 
             assertSoftly {
                 AbilityRegistry.uniqueAbilityIdFor(cardData, abilityGrpId = 100) shouldBe null
-                AbilityRegistry.uniqueAbilityIdFor(cardData, abilityGrpId = 100, fallbackWhenUnmapped = true) shouldBe 50
+                AbilityRegistry.uniqueAbilityIdFor(cardData, abilityGrpId = 99) shouldBe 50
             }
         }
 

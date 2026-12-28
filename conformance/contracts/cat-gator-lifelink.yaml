@@ -1,0 +1,23 @@
+# protocol: ModifiedLife.affector
+# protocol: AnnotationOrdering.resolution-bracket
+name: Lifelink from a creature's own trigger names the creature, not the trigger
+scenario: {suite: mechanics-protocol, id: cat-gator-enters}
+frames:
+  - id: result
+    events:
+      - id: start
+        type: ResolutionStart
+        lane: transient
+      - id: hit
+        type: DamageDealt
+        lane: transient
+        fields: {affectedIds: [2], details.damage: [3]}
+      - id: gain
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [1], details.life: [3]}
+        equals: {affectorId: hit.affectorId}
+      - id: done
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: start.affectorId}

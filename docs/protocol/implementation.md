@@ -48,14 +48,14 @@ Rows are grouped by family and sorted by entity name.
 | [Enums](model/enums.md) | `PlayerMapper.mapPhase`, `PlayerMapper.mapStep`, `AnnotationBuilder.userActionTaken` | `implemented` |
 | [IdentityAndZones](model/identity-and-zones.md) | `ZoneIds`, `ZoneMapper`, `StateZoneProjection`, `ZoneHandoffProjection`, `StateMapper`, `StateProjectionCompiler` | `partial` |
 | [Messages](stream/messages.md) | `InvariantChecker`, `RecipientStateChain`, `BundleBuilder`, `GsmBuilder`, `PhaseSnapshot`, `StateMapper`, `LifecycleMessageMaterializer`, `MatchLifecycleRuntime`, `SettledPromptOwner`, `MatchConnection` | `partial` |
-| [Priority](stream/priority.md) | `PriorityPolicyRuntime`, `PriorityLoopCoordinator`, `MatchCutCoordinator`, `MatchActionWindowRuntime` | `partial` |
+| [Priority](stream/priority.md) | `PriorityPolicyRuntime`, `PriorityLoopCoordinator`, `PriorityActionCandidates.hasLegalNonManaAction`, `MatchCutCoordinator`, `MatchActionWindowRuntime` | `partial` |
 | [Timers](stream/timers.md) | `SeatClock`, `TurnTime`, `MatchClocks`, `RecipientTimers`, `PlayerMapper.buildTimers` | `partial` |
 
 ### Objects
 
 | Entity | Owner | Status |
 |---|---|---|
-| [Ability](object_types/Ability.md) | `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot` | `partial` |
+| [Ability](object_types/Ability.md) | `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot`, `ZoneTransferDetector.detectStackAbilityAppearances` | `partial` |
 | [Adventure](object_types/Adventure.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
 | [Boon](object_types/Boon.md) | — | `absent` |
 | [Card](object_types/Card.md) | `GrpIdResolver` (face definition), `SnapshotCapture` (live colors, subtypes, type-derived mana and catalog titles for overwritten names), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
@@ -83,7 +83,7 @@ activation and the emblem's own abilities.
 | Entity | Owner | Status |
 |---|---|---|
 | [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper`, `RuntimeActionWindow.resolveOfferedSelection` (reply binding) | `partial` |
-| [Activate_Mana](actions/Activate_Mana.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
+| [Activate_Mana](actions/Activate_Mana.md) | `AbilityRegistry.resolveActivated`, `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
 | [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildProhibitedHandCast`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
@@ -139,7 +139,7 @@ activation and the emblem's own abilities.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
+| [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `ZoneTransferDetector.detectStackAbilityAppearances`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordValueRecognizers`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
 | [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `StateMapper` (layered keyword grant visibility), `GameBridge.grantedKeywordAbilityGrpId` and `KeywordGrpIds` (source and shared rows, including resolving Defender grants) | `partial` |
@@ -266,7 +266,7 @@ Leyline cannot play at all is `absent`.
 | [Casualty](mechanics/Casualty.md) | `DeferredCastCostPlanMaterializer`, `TransferCategoryResolver` | `partial` |
 | [Cleave](mechanics/Cleave.md) | `CastRails`, `BoundCard`, `AnnotationBuilder.castingTimeOption` | `implemented` |
 | [CollectEvidence](mechanics/CollectEvidence.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedFactsCapture`, `TransferCategoryResolver` | `implemented` |
-| [Companion](mechanics/Companion.md) | `CompanionAction`, `ActionMapper`, `PersistentFeedBuilder`, `GameEventCollector`, `TransferAnnotations` | `implemented` |
+| [Companion](mechanics/Companion.md) | `GsmBuilder.buildDealHand`, `CompanionAction`, `ActionMapper`, `PersistentFeedBuilder`, `GameEventCollector`, `TransferAnnotations` | `implemented` |
 | [Convoke](mechanics/Convoke.md) | `ManaSourcePaymentMaterializer`, `TransferAnnotations`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `implemented` |
 | CraftWith | `ActivatedActionEmitter`, `PlayerController` | `implemented` |
 | [Crew](mechanics/Crew.md) | `TapPaymentDescriptor`, `VehicleAttachContributor`, `AnnotationBuilder.crewedThisTurn`, `OneShotPayCostsMaterializer` | `partial` |
@@ -675,6 +675,13 @@ grouped by family, then by entity.
   - Owner: `ObjectMapper.planActivationOccurrences`, `ActivatedActionEmitter`, `ActionMapper`, `AbilityIdentityLedger`, `RuntimeActionWindow.resolveOfferedSelection`
 
 #### Activate_Mana
+
+- **`compat`** — [Activate_Mana.occurrence-row](actions/Activate_Mana.md#Activate_Mana.occurrence-row)
+  - Leyline: a basic land type supplies the definition even when it has no
+    printed slot. In that case the offer omits the occurrence ID. So does the
+    offer of a mana ability that a resolved effect granted, because the
+    object lists no row for it. A static's grant keeps its listed row.
+  - Owner: `AbilityRegistry.resolveActivated`, `ActivatedActionEmitter`
 
 - **`compat`** — [Offer](actions/Activate_Mana.md#offer) and
   [Activate_Mana.batchable-mana-cost](actions/Activate_Mana.md#Activate_Mana.batchable-mana-cost)
@@ -1925,7 +1932,7 @@ prompt timeout or a non-interactive probe are not listed.
 | Decision | Leyline answer | Cards reached | Prompt shape | Owner | Disposition |
 |---|---|---|---|---|---|
 | Order of several spells or copies put on the stack at once | Forge's order | storm, replicate and multi-copy effects, about 80 cards | `OrderReq` (grounded for triggers only) | `ClientGuiGame.order` | accepted: copies of one spell; order changes only which copy resolves first |
-| Companion: which eligible companion, and whether to reveal it | the companion the deck names, revealed (none when that card is not eligible); for a deck that names none, the first eligible card, revealed, on either seat | 10 | none: the deck names its companion before the game, which reveals it ([Companion](mechanics/Companion.md)) | `chooseDesignatedCompanion` (`PlayerController`, `RevealTrackingAiController`) | accepted for a named companion; for a deck that names none, open: Web decks cannot name one yet, #1045 |
+| Companion: which eligible companion, and whether to reveal it | the companion the deck names, revealed (none when that card is not eligible); for a deck that names none, the first eligible card, revealed, on either seat | 10 | none: the deck names its companion before the game, which reveals it ([Companion](mechanics/Companion.md)) | `chooseDesignatedCompanion` (`PlayerController`, `RevealTrackingAiController`) | accept the exact eligible match when named; retain the first-eligible fallback only when unnamed |
 | Commander colour chosen before the game | the deck's most prominent offered colour | 3 (Faceless One, Prismatic Piper, Clara Oswald) | none: Forge asks only while it builds the command zone at match setup, before anything reaches the player | `PlayerController.chooseColor` | accepted rule on both heads: the Arena client carries none of these cards, and three cards do not justify changing when Forge asks (#1045) |
 
 Announcements of a decision's result reach the player through no prompt
@@ -2355,8 +2362,9 @@ is an open point.
   - Leyline uses the gain's source card from Forge. A combat gain uses the
     same battlefield instance as the hit. A matching ability uses its stack
     instance and a spell uses its stack identity before the move. Lifelink
-    from a fight or other noncombat hit names the creature as its hit does,
-    after the damage and inside the resolution. See
+    from any noncombat hit, including one by the creature's own ability,
+    names the creature as its hit does, after the damage and inside the
+    resolution. See
     [life gain checks](../protocol-conformance.md#life-gain).
   - When a prompt ends the frame before an ability finishes resolving, a
     gain before that prompt names the source card, not the ability instance.
@@ -2640,6 +2648,14 @@ handoffs.
   - Leyline: emits no casualty row; casualty is paid as a binary keyword cost
     without a casting-time-option annotation.
   - Owner: `AnnotationBuilder.castingTimeOption`
+
+#### Companion
+
+- **`diverges`** — [Companion.designations](mechanics/Companion.md#Companion.designations)
+  - Contract: paired seat and card designations are present from the first GSM.
+  - Leyline: the opening deal reveals the public Sideboard card without the
+    paired annotations. The regular game-state feed emits the designation pair.
+  - Owner: `GsmBuilder.buildDealHand`, `PersistentFeedBuilder`
 
 #### Delve
 

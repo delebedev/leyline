@@ -76,6 +76,29 @@ class GameEventCollectorDamageTest :
             }
         }
 
+        test("only the gain that a lifelink hit causes is a lifelink gain") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Healer's Hawk", human, ZoneType.Battlefield)
+                    addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                }
+            val collector = b.eventCollector!!
+            collector.closeFrame()
+            val human = game.humanPlayer
+            val (hawk, bears) = human.getZone(ZoneType.Battlefield).cards.toList()
+
+            for (source in listOf(hawk, bears)) {
+                game.fireEvent(GameEventPlayerDamaged(PlayerView.get(human), CardView.get(source), 1, false, true))
+                repeat(2) { game.fireEvent(GameEventPlayerLivesChanged(PlayerView.get(human), 20, 21, source.id)) }
+            }
+
+            collector
+                .closeFrame()
+                .events
+                .filterIsInstance<GameEvent.LifeChanged>()
+                .map { it.lifelink } shouldBe listOf(true, false, false, false)
+        }
+
         test("infect damage is not classified as a life change") {
             val (b, game, _) =
                 startWithBoard { _, human, _ ->
