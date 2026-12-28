@@ -468,9 +468,36 @@ class HumanMatchFlowTest :
                     }
                 assertSoftly {
                     moves.size shouldBe 1
+                    val move = moves.single()
+                    val row = move.persistentAnnotationsList.single { AnnotationType.CardRevealed in it.typeList }
+                    val view = move.gameObjectsList.single { it.instanceId == row.affectedIdsList.single() }
+                    view.type shouldBe GameObjectType.RevealedCard
+                    view.visibility shouldBe Visibility.Public
+                    view.grpId shouldBe TestCardRegistry.repo.findGrpIdByName("Forest")
                     moves.flatMap { it.persistentAnnotationsList }.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe
                         true
                 }
+            }
+        }
+
+        test("a search without a reveal gives the opponent no public view of the result") {
+            HumanMatchFixture("30 Swamp\n30 Demonic Tutor", "60 Forest", dieRollWinner = 1).use { match ->
+                match.keepAll()
+                val spell = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Demonic Tutor"))
+                val search = match.castSpell(1, spell) { it.hasSearchReq() }
+                match.reply(1, search, searchResp(listOf(search.searchReq.itemsSoughtList.first())))
+                match.awaitGre { it.hasActionsAvailableReq() }
+                val states = match.greHistory(2).map { it.gameStateMessage }
+                states.flatMap { it.annotationsList }.any {
+                    AnnotationType.ZoneTransfer_af5a in it.typeList &&
+                        it.detailInt("zone_src") == ZoneIds.P1_LIBRARY &&
+                        it.detailString("category") == "Put"
+                } shouldBe true
+                val knowledge = states.flatMap { it.persistentAnnotationsList }
+                knowledge.none {
+                    AnnotationType.CardRevealed in it.typeList || AnnotationType.InstanceRevealedToOpponent in it.typeList
+                } shouldBe true
+                match.revealedTo(2).shouldBeEmpty()
             }
         }
 

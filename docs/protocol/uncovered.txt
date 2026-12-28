@@ -32,7 +32,6 @@ BoonInfo.persistent
 Card.ability-handles
 Card.companion-parent
 Card.composite-member
-CardRevealed.one-row-per-view
 CardRevealed.retired-with-view
 Cascade.ability
 Cascade.accepted
