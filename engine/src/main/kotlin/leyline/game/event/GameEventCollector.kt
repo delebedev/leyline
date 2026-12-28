@@ -9,6 +9,7 @@ import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.card.CardView
 import forge.game.card.CounterEnumType
+import forge.game.cost.CostPayLife
 import forge.game.event.*
 import forge.game.event.GameEventDieResult
 import forge.game.event.GameEventManaAbilityActivated
@@ -1454,6 +1455,13 @@ class GameEventCollector(
                 lossAbilityForgeId = cause?.takeUnless { it.isSpell }?.id ?: 0,
                 paidFor =
                     payer?.hostCard?.let { GameEvent.CostPayer(ForgeCardId(it.id), payer.isManaAbility) },
+                paidAsLifeCost =
+                    payer != null &&
+                        bridge
+                            .getGame()
+                            ?.costPaymentStack
+                            ?.peek()
+                            ?.cost() is CostPayLife,
             ),
         )
     }

@@ -504,6 +504,7 @@ class PurePipelineTest :
                         sourceKind = DamageSourceKind.Combat,
                         changesLife = true,
                     ),
+                    GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 15),
                 )
 
             val result =

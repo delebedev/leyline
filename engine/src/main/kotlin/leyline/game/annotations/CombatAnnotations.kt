@@ -135,7 +135,8 @@ object CombatAnnotations {
                     // Forge processes simultaneous hits once per player. A replacement can change
                     // the amount lost without changing the damage dealt (Bloodletter of Aclazotz).
                     // A pain land's hit lands while the spell's cost is still open, so paidFor does not exclude it.
-                    if (event.newLife < event.oldLife && pendingHits.remove(event.seatId)) {
+                    // A hit that cost no life must not claim a later payment (Archon of Coronation).
+                    if (event.newLife < event.oldLife && pendingHits.remove(event.seatId) && !event.paidAsLifeCost) {
                         losses.merge(event.seatId, event.newLife - event.oldLife, Int::plus)
                         damageLifeEvents[index] = event.seatId
                     }
@@ -144,7 +145,7 @@ object CombatAnnotations {
             }
         }
 
-        appendPlayerLosses(annotations, playerDamage, firstLifeSource, losses)
+        appendPlayerLosses(annotations, firstLifeSource, losses)
 
         val damagedThisTurnPersistent =
             if (victims.isNotEmpty()) {
@@ -169,14 +170,12 @@ object CombatAnnotations {
 
     private fun appendPlayerLosses(
         annotations: MutableList<AnnotationInfo>,
-        playerDamage: List<GameEvent.DamageDealtToPlayer>,
         firstLifeSource: Map<SeatId, InstanceId>,
         losses: Map<SeatId, Int>,
     ) {
         // protocol: ModifiedLife.affector
-        for ((seat, hits) in playerDamage.groupBy { it.targetSeatId }) {
-            val source = firstLifeSource[seat] ?: continue
-            val delta = losses[seat] ?: -hits.filter { it.changesLife }.sumOf { it.amount }
+        for ((seat, delta) in losses) {
+            val source = firstLifeSource.getValue(seat)
             annotations.add(AnnotationBuilder.syntheticEvent(source, seat))
             annotations.add(AnnotationBuilder.modifiedLife(seat, delta, affectorId = source))
         }

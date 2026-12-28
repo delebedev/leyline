@@ -397,10 +397,12 @@ class DamageLifeOwnershipTest :
                 sourceKind = DamageSourceKind.Combat,
                 changesLife = life,
             )
-            val rows = damageFrame(listOf(hit(10, 2, false), hit(11, 1, true), hit(12, 2, true), hit(13, 1, true)))
-            val hits = rows.filter { AnnotationType.DamageDealt_af5a in it.typeList }
+            val hits = listOf(hit(10, 2, false), hit(11, 1, true), hit(12, 2, true), hit(13, 1, true))
+            val lost = listOf(GameEvent.LifeChanged(SeatId(1), 20, 18), GameEvent.LifeChanged(SeatId(2), 20, 19))
+            val rows = damageFrame(hits + lost)
+            val hitRows = rows.filter { AnnotationType.DamageDealt_af5a in it.typeList }
             val losses = rows.filter { AnnotationType.ModifiedLife in it.typeList }
-            val owners = listOf(hits[1].affectorId, hits[2].affectorId)
+            val owners = listOf(hitRows[1].affectorId, hitRows[2].affectorId)
             assertSoftly {
                 losses.sortedBy { it.getAffectedIds(0) }.map { it.affectorId } shouldBe owners
                 losses.sortedBy { it.getAffectedIds(0) }.map { it.detailInt("life") } shouldBe listOf(-2, -1)
@@ -468,6 +470,30 @@ class DamageLifeOwnershipTest :
                 loss.detailInt("life") shouldBe -1
                 loss.affectorId shouldBe hit.affectorId
                 rows.single { AnnotationType.SyntheticEvent in it.typeList }.affectorId shouldBe hit.affectorId
+            }
+        }
+
+        // protocol: ModifiedLife.affector
+        test("a hit that costs no life leaves the next life payment to its own source") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(ForgeCardId(10), SeatId(1), 1, DamageSourceKind.SpellOrAbility, changesLife = true),
+                        GameEvent.LifeChanged(
+                            SeatId(1),
+                            20,
+                            19,
+                            paidFor = GameEvent.CostPayer(ForgeCardId(12), manaAbility = true),
+                            paidAsLifeCost = true,
+                        ),
+                    ),
+                )
+            val hit = rows.single { AnnotationType.DamageDealt_af5a in it.typeList }
+            val payment = rows.single { AnnotationType.ModifiedLife in it.typeList }
+            assertSoftly {
+                payment.detailInt("life") shouldBe -1
+                payment.affectorId shouldNotBe hit.affectorId
+                rows.single { AnnotationType.SyntheticEvent in it.typeList }.affectorId shouldBe payment.affectorId
             }
         }
 
