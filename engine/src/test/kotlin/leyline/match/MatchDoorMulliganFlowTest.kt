@@ -49,6 +49,7 @@ import wotc.mtgo.gre.external.messaging.Messages.MulliganResp
 import wotc.mtgo.gre.external.messaging.Messages.PerformActionResp
 import wotc.mtgo.gre.external.messaging.Messages.SubZoneType
 import wotc.mtgo.gre.external.messaging.Messages.TeamType
+import wotc.mtgo.gre.external.messaging.Messages.Visibility
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -707,6 +708,27 @@ class MatchDoorMulliganFlowTest :
                     dealHand.gameStateMessage.actionsList
                         .filter { it.action.actionType == ActionType.Cast }
                         .shouldBeEmpty()
+                }
+            } finally {
+                local.close()
+                familiar.close()
+            }
+        }
+
+        test("the opening deal reveals both companions and keeps the opposing sideboard private") {
+            val deck = "[Commander]\n1 Elas il-Kor, Sadistic Pilgrim\n[Deck]\n99 Plains\n[Sideboard]\n1 Lurrus of the Dream-Den\n1 Swamp"
+            val (local, familiar) =
+                connectPair(MatchRegistry(), "companion-deal", deckList = deck, gameVariant = "commander", drainInitial = false)
+            try {
+                val messages = greOutbound(local)
+                val deal = messages.takeWhile { !it.hasMulliganReq() }.flatMap { it.gameStateMessage.gameObjectsList }
+                messages.any { it.hasMulliganReq() } shouldBe true
+                val own = deal.filter { it.zoneId == ZoneIds.P1_SIDEBOARD }
+                val other = deal.single { it.zoneId == ZoneIds.sideboardOf(2) }
+                assertSoftly {
+                    own.single { it.visibility == Visibility.Private }.grpId shouldNotBe other.grpId
+                    own.single { it.visibility == Visibility.Public }.grpId shouldBe other.grpId
+                    other.visibility shouldBe Visibility.Public
                 }
             } finally {
                 local.close()

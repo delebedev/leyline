@@ -266,7 +266,7 @@ Leyline cannot play at all is `absent`.
 | [Casualty](mechanics/Casualty.md) | `DeferredCastCostPlanMaterializer`, `TransferCategoryResolver` | `partial` |
 | [Cleave](mechanics/Cleave.md) | `CastRails`, `BoundCard`, `AnnotationBuilder.castingTimeOption` | `implemented` |
 | [CollectEvidence](mechanics/CollectEvidence.md) | `PersistentAbilityWordFeedBuilder`, `PersistentFeedFactsCapture`, `TransferCategoryResolver` | `implemented` |
-| [Companion](mechanics/Companion.md) | `CompanionAction`, `ActionMapper`, `PersistentFeedBuilder`, `GameEventCollector`, `TransferAnnotations` | `implemented` |
+| [Companion](mechanics/Companion.md) | `GsmBuilder.buildDealHand`, `CompanionAction`, `ActionMapper`, `PersistentFeedBuilder`, `GameEventCollector`, `TransferAnnotations` | `implemented` |
 | [Convoke](mechanics/Convoke.md) | `ManaSourcePaymentMaterializer`, `TransferAnnotations`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `implemented` |
 | CraftWith | `ActivatedActionEmitter`, `PlayerController` | `implemented` |
 | [Crew](mechanics/Crew.md) | `TapPaymentDescriptor`, `VehicleAttachContributor`, `AnnotationBuilder.crewedThisTurn`, `OneShotPayCostsMaterializer` | `partial` |
