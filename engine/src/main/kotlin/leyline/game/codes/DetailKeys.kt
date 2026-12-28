@@ -50,6 +50,8 @@ object DetailKeys {
     const val COUNT = "count"
     const val MAX_HAND_SIZE = "MaxHandSize"
     const val EFFECT_ID = "effect_id"
+    const val COPY_FROM_GRPID = "copyFromGrpid"
+    const val LAYERED_EFFECT_TYPE = "LayeredEffectType"
     const val UNIQUE_ABILITY_ID = "UniqueAbilityId"
     const val ORIGINAL_ABILITY_OBJECT_ZCID = "originalAbilityObjectZcid"
     const val ABILITY_GRP_ID_UPPER = "AbilityGrpId"

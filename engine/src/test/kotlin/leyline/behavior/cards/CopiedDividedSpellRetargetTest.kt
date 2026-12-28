@@ -5,6 +5,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
+import leyline.testkit.allPersistentAnnotations
 import wotc.mtgo.gre.external.messaging.Messages.*
 import forge.game.zone.ZoneType as ForgeZoneType
 
@@ -52,6 +53,7 @@ class CopiedDividedSpellRetargetTest :
                 bears.getCounters(CounterEnumType.P1P1) shouldBe 2
                 runeclaw.getCounters(CounterEnumType.P1P1) shouldBe 2
                 human.getZone(ForgeZoneType.Exile).cards.any { it.name == "Elusive Otter" } shouldBe true
+                allMessages.allPersistentAnnotations().none { AnnotationType.CopiedObject in it.typeList } shouldBe true
             }
         }
 

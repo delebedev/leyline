@@ -149,7 +149,7 @@ activation and the emblem's own abilities.
 | [ChoiceResult](annotations/ChoiceResult.md) | `AnnotationBuilder.choiceResult`, `AnnotationPipeline`, `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`, `PlayerController.notifyOfValue`, `RevealTrackingAiController.notifyOfValue`, `PlayerController.chooseNumber`, `RevealTrackingAiController.chooseNumber` | `partial` |
 | [ClassLevel](annotations/ClassLevel.md) | `SnapshotCapture`, `PersistentFeedBuilder`, `AnnotationBuilder.classLevel`, `ClassLevelKind` | `implemented` |
 | [CoinFlip](annotations/CoinFlip.md) | `AnnotationBuilder.coinFlip`, `AnnotationPipeline`, `BundleBuilder`, `GameEventCollector` | `partial` |
-| [CopiedObject](annotations/CopiedObject.md) | — | `absent` |
+| [CopiedObject](annotations/CopiedObject.md) | `PermanentCopy`, `ObjectMapper`, `PermanentCopyEffects` | `partial` |
 | [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `CounterKind` (expiry on zone handoff or token deletion), `MechanicAnnotations`; `AnnotationPipeline` resolves the target's identity at the counter event. `CounterTypes` maps Forge enum constants or keyword titles to GRE counter types, also used by `GameBridge` for seeded counters. Types without a GRE equivalent produce no annotation. Embedding hosts can opt into `ForgeCounterSnapshot` totals on public object and player state through `ObjectMapper` and `PlayerMapper`; each updated object or player replaces its own list, which is empty after the last such counter is removed. | `partial` |
 | [CounterAdded](annotations/Counter.md) | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded`; same event-time target identity and numeric type as the persistent counter row. Types without a GRE equivalent produce no row. | `partial` |
 | [CounterRemoved](annotations/Counter.md) | `AnnotationBuilder.counterRemoved`, `AnnotationBuilder.playerCounterRemoved`; same event-time target identity and numeric type as the persistent counter row, or `CombatAnnotations` for loyalty or defense loss caused by damage. Types without a GRE equivalent produce no row. | `partial` |
@@ -2120,8 +2120,12 @@ Suppression changes the public row without ending the installed effect.
 
 #### CopiedObject
 
-- **`absent`** — [CopiedObject](annotations/CopiedObject.md), the entity
-  - Leyline: publishes no `CopiedObject` row for any copy effect.
+- **`partial`** — [CopiedObject](annotations/CopiedObject.md), an activated copy on a face-up nontoken permanent
+  - Leyline: publishes the effective Forge copy layer with the permanent's original
+    identity and the copied definition. The row retires with the layer. Copy-as-enters,
+    spell- and trigger-created effects, copy name exceptions and overlapping copy layers
+    are not covered. The optional `Duration` encoding is unconfirmed and omitted.
+  - Owner: `PermanentCopy`, `ObjectMapper`, `PermanentCopyEffects`
 
 #### Counter
 

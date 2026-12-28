@@ -702,8 +702,9 @@ object SnapshotCapture {
         // (EFFECT → 0, tokens via registry/preparedCopy/copyPermanent/standard,
         // foretold via original-state name, regular via primary/any-face).
         val instanceId = bridge.getOrAllocInstanceId(ownForgeId).value
+        val permanentCopy = if (onBf) PermanentCopy.capture(card, bridge.cardRepository) else null
         val grpId =
-            GrpIdResolver.resolve(
+            permanentCopy?.copiedGrpId?.value ?: GrpIdResolver.resolve(
                 card,
                 bridge.cardRepository,
                 instanceId = instanceId,
@@ -809,6 +810,7 @@ object SnapshotCapture {
             hasNonManaActivatedAbilities = hasNonManaActivatedAbilities,
             isOnBattlefield = onBf,
             renamedTitleId = renamedTitleId,
+            permanentCopy = permanentCopy,
             abilityRemovals = abilityRemovals,
             isPhasedOut = card.isPhasedOut,
             // Face-down exile inspection retains catalog P/T instead of the live 2/2 stencil.
