@@ -19,6 +19,7 @@ enum class InvariantCheck(
     NextStep("next_step"),
     TriggeringObjectZone("triggering_object_zone"),
     ResolutionTransferOrdering("resolution_transfer_ordering"),
+    ModifiedLifeAffector("modified_life_affector"),
     AidAffector("aid_affector"),
     PersistentPacket("persistent_packet"),
     ZoneTransitionIdentity("zone_transition_identity"),

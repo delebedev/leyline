@@ -1437,6 +1437,12 @@ class GameEventCollector(
         val gainSource = ev.gainSourceId().takeIf { it > 0 }?.let(::ForgeCardId)
         val lifelink = gainSource != null && isLifelinkGain(gainSource)
         lastHit = null
+        val cause =
+            bridge
+                .getGame()
+                ?.stack
+                ?.resolvingAbility
+                ?.takeIf { payer == null && ev.newLives() < ev.oldLives() }
         frame.add(
             GameEvent.LifeChanged(
                 seatId = seat,
@@ -1444,6 +1450,8 @@ class GameEventCollector(
                 newLife = ev.newLives(),
                 gainSource = gainSource,
                 lifelink = lifelink,
+                lossSpell = cause?.takeIf { it.isSpell }?.hostCard?.let { ForgeCardId(it.id) },
+                lossAbilityForgeId = cause?.takeUnless { it.isSpell }?.id ?: 0,
                 paidFor =
                     payer?.hostCard?.let { GameEvent.CostPayer(ForgeCardId(it.id), payer.isManaAbility) },
             ),

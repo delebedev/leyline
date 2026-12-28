@@ -307,3 +307,24 @@ trigger deals the damage, and `mechanics-protocol/firebrand-granted-lifelink`
 when the creature was sacrificed for the ability and its lifelink was granted.
 `DamageLifeOwnershipTest` separates a gain unrelated to combat. Keep the
 loss and gain in effect order inside the same resolution.
+
+## Life loss
+
+The stream check `modified_life_affector` rejects a missing source on
+every transient life change. To distinguish a wrong source from a missing
+one, compare the stack object with the loss in these scenarios.
+
+| Scenario | What must match |
+|---|---|
+| `core-turns/lethal-spell` | Lightning Bolt owns both the hit and the loss of three before the match result. |
+| `combat-warmup/bloodletter` | Two damage from Bloodletter causes one loss of four naming that attacker. |
+| `optional-interactions/kederekt-consecutive-optional-actions` | Sign in Blood owns the loss of two even though Kederekt Parasite later deals one damage. |
+| `resolution-choice/life-bid-raise` | Pain's Reward still owns the loss of fourteen after bidding. |
+| `resolution-choice/extort-paid` | The extort ability owns the opponent's loss of one as well as the gain. |
+
+`DamageLifeOwnershipTest` checks the source of each seat's combined loss
+and its cue. Damage that leaves life unchanged cannot own that loss.
+A two-damage hit followed by a loss of four must produce one loss of
+four with the same source. A separate life event remains separate.
+A pain land's damage while it pays for a spell belongs to the land, not
+to the spell's cost; `PainLandPaymentTest` casts with Caves of Koilos.

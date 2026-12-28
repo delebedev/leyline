@@ -1,0 +1,21 @@
+# Mechanic: A replacement doubles the opponent's life loss without increasing damage.
+# Forcing: Only Bloodletter can attack. Its own hit tests the replacement on its controller's turn.
+# AI behavior: No blocker or response.
+# Failure modes: A total of 18 misses the replacement. Two separate losses hide the correct source.
+# Card roles: Bloodletter deals two. Swamp keeps second main actionable.
+[metadata]
+Name:Bloodletter doubles life loss
+Goal:Win
+Turns:2
+Difficulty:Easy
+Description:Attack with Bloodletter and check the opponent's life total in second main.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Bloodletter of Aclazotz
+humanhand=Swamp
+humanlibrary=Swamp
+ailibrary=Mountain

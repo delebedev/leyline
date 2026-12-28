@@ -4,6 +4,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
@@ -383,11 +384,91 @@ class DamageLifeOwnershipTest :
             annotations.last().detailInt("life") shouldBe -3
         }
 
+        // protocol: ModifiedLife.affector
+        test("each seat's loss and cue name its first life-changing hit") {
+            fun hit(
+                id: Int,
+                seat: Int,
+                life: Boolean,
+            ) = GameEvent.DamageDealtToPlayer(
+                ForgeCardId(id),
+                SeatId(seat),
+                amount = 1,
+                sourceKind = DamageSourceKind.Combat,
+                changesLife = life,
+            )
+            val rows = damageFrame(listOf(hit(10, 2, false), hit(11, 1, true), hit(12, 2, true), hit(13, 1, true)))
+            val hits = rows.filter { AnnotationType.DamageDealt_af5a in it.typeList }
+            val losses = rows.filter { AnnotationType.ModifiedLife in it.typeList }
+            val owners = listOf(hits[1].affectorId, hits[2].affectorId)
+            assertSoftly {
+                losses.sortedBy { it.getAffectedIds(0) }.map { it.affectorId } shouldBe owners
+                losses.sortedBy { it.getAffectedIds(0) }.map { it.detailInt("life") } shouldBe listOf(-2, -1)
+                rows.filter { AnnotationType.SyntheticEvent in it.typeList }.map { it.affectorId }.toSet() shouldBe owners.toSet()
+            }
+        }
+
         test("life loss without damage keeps generic narration") {
             val annotations = damageFrame(listOf(GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 18)))
 
             annotations.map { it.getType(0) } shouldBe listOf(AnnotationType.ModifiedLife)
             annotations.single().detailInt("life") shouldBe -2
+        }
+
+        // protocol: ModifiedLife.affector
+        test("a replacement doubles the loss without changing the hit or splitting attribution") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(ForgeCardId(10), SeatId(2), 2, DamageSourceKind.Combat, changesLife = true),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 16),
+                    ),
+                )
+            val hit = rows.single { AnnotationType.DamageDealt_af5a in it.typeList }
+            val loss = rows.single { AnnotationType.ModifiedLife in it.typeList }
+            assertSoftly {
+                hit.detailInt("damage") shouldBe 2
+                loss.detailInt("life") shouldBe -4
+                loss.affectorId shouldBe hit.affectorId
+            }
+        }
+
+        test("a payment after doubled damage keeps its own cue and source") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(ForgeCardId(10), SeatId(2), 2, DamageSourceKind.Combat, changesLife = true),
+                        GameEvent.DamageDealtToPlayer(ForgeCardId(11), SeatId(2), 2, DamageSourceKind.Combat, changesLife = true),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 12),
+                        GameEvent.LifeChanged(SeatId(2), 12, 11, paidFor = GameEvent.CostPayer(ForgeCardId(12), manaAbility = true)),
+                    ),
+                )
+            val hit = rows.first { AnnotationType.DamageDealt_af5a in it.typeList }
+            val losses = rows.filter { AnnotationType.ModifiedLife in it.typeList }
+            val payment = losses.single { it.detailInt("life") == -1 }
+            assertSoftly {
+                losses.single { it.detailInt("life") == -8 }.affectorId shouldBe hit.affectorId
+                payment.affectorId shouldNotBe hit.affectorId
+                rows.count { AnnotationType.SyntheticEvent in it.typeList && it.affectorId == payment.affectorId } shouldBe 1
+            }
+        }
+
+        // protocol: ModifiedLife.affector
+        test("a pain land's damage during a cost payment owns its loss once") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(ForgeCardId(10), SeatId(1), 1, DamageSourceKind.SpellOrAbility, changesLife = true),
+                        GameEvent.LifeChanged(SeatId(1), 20, 19, paidFor = GameEvent.CostPayer(ForgeCardId(12), manaAbility = false)),
+                    ),
+                )
+            val hit = rows.single { AnnotationType.DamageDealt_af5a in it.typeList }
+            val loss = rows.single { AnnotationType.ModifiedLife in it.typeList }
+            assertSoftly {
+                loss.detailInt("life") shouldBe -1
+                loss.affectorId shouldBe hit.affectorId
+                rows.single { AnnotationType.SyntheticEvent in it.typeList }.affectorId shouldBe hit.affectorId
+            }
         }
 
         test("damage and unrelated life loss keep separate owned narration") {
@@ -401,7 +482,8 @@ class DamageLifeOwnershipTest :
                             sourceKind = DamageSourceKind.Combat,
                             changesLife = true,
                         ),
-                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 15),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 17),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 17, newLife = 15, lossSpell = ForgeCardId(11)),
                     ),
                 )
 

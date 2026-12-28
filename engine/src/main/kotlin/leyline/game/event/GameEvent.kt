@@ -328,6 +328,9 @@ sealed interface GameEvent {
         val gainSource: ForgeCardId? = null,
         /** The gain is the lifelink of [gainSource]'s own hit, not a separate effect of the same card. */
         val lifelink: Boolean = false,
+        /** Direct loss during resolution, before a spell changes zones or another trigger resolves. */
+        val lossSpell: ForgeCardId? = null,
+        val lossAbilityForgeId: Int = 0,
     ) : GameEvent
 
     /** The spell or ability, possibly a mana ability, whose open cost payment paid life or a tap. */

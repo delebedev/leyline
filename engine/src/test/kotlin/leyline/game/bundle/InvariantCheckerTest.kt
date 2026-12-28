@@ -135,6 +135,15 @@ class InvariantCheckerTest :
             vararg checks: InvariantCheck,
         ) = InvariantChecker(InvariantSelection.only(reason, *checks))
 
+        // protocol: ModifiedLife.affector
+        test("a life change must name its source even beside a credited change") {
+            val checker = checkerFor("life source", InvariantCheck.ModifiedLifeAffector)
+            val gain = AnnotationBuilder.modifiedLife(SeatId(1), 1, InstanceId(101))
+            val loss = AnnotationBuilder.modifiedLife(SeatId(2), -1, null)
+            checker.process(greMessage(1, gsm(1, listOf(gain, loss))))
+            checker.violations.single().check shouldBe "modified_life_affector"
+        }
+
         // --- Persistent packet boundaries ---
 
         val persistentRow = annotation(42, AnnotationType.DamagedThisTurn)
