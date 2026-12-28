@@ -298,6 +298,7 @@ and `mechanics-warmup/learn-lesson` checks the resolving spell.
 gain, and `mechanics-protocol/fight-lifelink-dies` binds the gain of a
 creature that dies in a fight to its battlefield ID.
 `mechanics-protocol/cat-gator-enters` does the same when the creature's own
-trigger deals the damage.
+trigger deals the damage, and `mechanics-protocol/firebrand-granted-lifelink`
+when the creature was sacrificed for the ability and its lifelink was granted.
 `DamageLifeOwnershipTest` separates a gain unrelated to combat. Keep the
 loss and gain in effect order inside the same resolution.

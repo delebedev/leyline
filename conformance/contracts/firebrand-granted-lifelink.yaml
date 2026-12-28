@@ -1,0 +1,28 @@
+# protocol: ModifiedLife.affector
+# protocol: AnnotationOrdering.resolution-bracket
+name: Granted lifelink names the creature that left to pay for its ability
+scenario: {suite: mechanics-protocol, id: firebrand-granted-lifelink}
+frames:
+  - id: result
+    events:
+      - id: start
+        type: ResolutionStart
+        lane: transient
+      - id: hit
+        type: DamageDealt
+        lane: transient
+        fields: {affectedIds: [2], details.damage: [1]}
+      - id: loss
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [2], details.life: [-1]}
+        equals: {affectorId: hit.affectorId}
+      - id: gain
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [1], details.life: [1]}
+        equals: {affectorId: hit.affectorId}
+      - id: done
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: start.affectorId}

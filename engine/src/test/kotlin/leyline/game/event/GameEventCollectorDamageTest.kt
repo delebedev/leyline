@@ -1,5 +1,7 @@
 package leyline.game.event
 
+import forge.game.GameEntityCounterTable
+import forge.game.card.CardDamageTable
 import forge.game.card.CardView
 import forge.game.combat.Combat
 import forge.game.event.*
@@ -88,15 +90,17 @@ class GameEventCollectorDamageTest :
             val (hawk, bears) = human.getZone(ZoneType.Battlefield).cards.toList()
 
             for (source in listOf(hawk, bears)) {
-                game.fireEvent(GameEventPlayerDamaged(PlayerView.get(human), CardView.get(source), 1, false, true))
-                repeat(2) { game.fireEvent(GameEventPlayerLivesChanged(PlayerView.get(human), 20, 21, source.id)) }
+                val damage = CardDamageTable().apply { put(source, human, 1) }
+                game.action.dealDamage(false, damage, CardDamageTable(), GameEntityCounterTable(), null)
+                human.gainLife(3, source, null)
             }
 
             collector
                 .closeFrame()
                 .events
                 .filterIsInstance<GameEvent.LifeChanged>()
-                .map { it.lifelink } shouldBe listOf(true, false, false, false)
+                .map { it.newLife - it.oldLife to it.lifelink } shouldBe
+                listOf(1 to true, -1 to false, 3 to false, -1 to false, 3 to false)
         }
 
         test("infect damage is not classified as a life change") {
