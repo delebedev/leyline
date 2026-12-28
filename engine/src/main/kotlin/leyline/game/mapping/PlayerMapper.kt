@@ -1,6 +1,7 @@
 package leyline.game.mapping
 
 import forge.game.phase.PhaseType
+import leyline.game.snapshot.ForgeCounterSnapshot
 import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.SeatSnapshot
 import leyline.game.timer.SeatClock
@@ -40,6 +41,7 @@ object PlayerMapper {
                 .setLifeTotal(seat.life)
                 .setStartingLifeTotal(seat.startingLife)
                 .setMaxHandSize(seat.maxHandSize)
+                .addAllForgeCounters(seat.forgeCounters.map(ForgeCounterSnapshot::toProto))
             for (mana in seat.manaPool) {
                 val manaBuilder =
                     ManaInfo

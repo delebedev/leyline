@@ -137,3 +137,16 @@ s/\tSneak = 55;/\tPlaceholder55 = 55;/
 
 # --- TurnStep collision ---
 s/\tStop = 7;/\tStop_2117 = 7;/
+
+# Opt-in embedded match state. The native projection never populates these fields.
+/^message GameObjectInfo {$/a\
+	repeated ForgeCounterInfo forgeCounters = 50001;
+/^message PlayerInfo {$/a\
+	repeated ForgeCounterInfo forgeCounters = 50001;
+$a\
+\
+message ForgeCounterInfo {\
+	string key = 1;\
+	string name = 2;\
+	uint32 count = 3;\
+}

@@ -6,6 +6,7 @@ import forge.game.card.CounterKeywordType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import leyline.config.EngineSettings
 import leyline.testkit.BoardTest
 import leyline.testkit.detail
 import leyline.testkit.detailInt
@@ -35,6 +36,7 @@ class PermanentCounterAnnotationTest :
                         val persistentRows = added.persistentAnnotationsList.filter { AnnotationType.Counter_803b in it.typeList }
                         addedRows.map { it.detail("counter_type")?.valueInt32List } shouldBe expectedValues
                         persistentRows.map { it.detail("counter_type")?.valueInt32List } shouldBe expectedValues
+                        added.gameObjectsList.sumOf { it.forgeCountersCount } shouldBe 0
                         val removed = board.snapshotDiff { creature.subtractCounter(forgeCounter, 2, board.human) }
                         creature.getCounters(forgeCounter) shouldBe 0
                         removed.annotationsList
@@ -99,6 +101,65 @@ class PermanentCounterAnnotationTest :
                 bear.getCounters(CounterEnumType.ODOR) shouldBe 1
                 rows.map { it.affectedIdsList.single() } shouldBe listOf(board.instanceId(bear.id))
                 rows.map { it.detailInt("counter_type") to it.detailInt("count") } shouldBe listOf(CounterType.P1P0.number to 2)
+            }
+        }
+
+        test("embedded counter totals track public objects and seats without disclosing hidden objects") {
+            val board =
+                startPuzzleAtMain1(
+                    """
+                    [metadata]
+                    Name:Embedded counter totals
+                    Goal:Survive
+                    Turns:2
+                    [state]
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanbattlefield=Grizzly Bears
+                    humanlibrary=Forest;Forest
+                    aihand=Shivan Dragon
+                    ailibrary=Mountain;Mountain
+                    """.trimIndent(),
+                    EngineSettings(publishForgeCounters = true),
+                )
+            val bear = board.human.battlefield.card("Grizzly Bears")
+            val hidden = board.ai.hand.card("Shivan Dragon")
+            val bearId = board.instanceId(bear.id)
+            val hiddenId = board.instanceId(hidden.id)
+            val added =
+                board.snapshotDiff {
+                    bear.addCounterInternal(CounterEnumType.P1P1, 1, board.human, true, null, AbilityKey.newMap())
+                    bear.addCounterInternal(CounterEnumType.ODOR, 1, board.human, true, null, AbilityKey.newMap())
+                    bear.addCounterInternal(CounterEnumType.P2P0, 2, board.human, true, null, AbilityKey.newMap())
+                    hidden.addCounterInternal(CounterEnumType.ODOR, 3, board.human, true, null, AbilityKey.newMap())
+                    board.human.setCounters(CounterEnumType.RAD, 2, board.human, true)
+                }
+            val counters = added.gameObjectsList.single { it.instanceId == bearId }.forgeCountersList
+            val seat = added.playersList.single { it.systemSeatNumber == 1 }
+            assertSoftly {
+                hidden.getCounters(CounterEnumType.ODOR) shouldBe 3
+                added.gameObjectsList.none { it.instanceId == hiddenId && it.forgeCountersCount > 0 } shouldBe true
+                counters.map { Triple(it.key, it.name, it.count) } shouldBe
+                    listOf(Triple("enum:ODOR", "Odor", 1), Triple("enum:P2P0", "+2/+0", 2))
+                seat.forgeCountersList.single().let { it.key to it.count } shouldBe ("enum:RAD" to 2)
+            }
+            val faceDown = board.snapshotDiff { bear.turnFaceDown() shouldBe true }
+            assertSoftly {
+                val obj = faceDown.gameObjectsList.single { it.instanceId == bearId }
+                obj.isFacedown shouldBe true
+                obj.forgeCountersList shouldBe counters
+            }
+            val cleared =
+                board.snapshotDiff {
+                    bear.subtractCounter(CounterEnumType.ODOR, 1, board.human)
+                    bear.subtractCounter(CounterEnumType.P2P0, 2, board.human)
+                    board.human.setCounters(CounterEnumType.RAD, 0, board.human, true)
+                }
+            assertSoftly {
+                cleared.gameObjectsList.single { it.instanceId == bearId }.forgeCountersList shouldBe emptyList()
+                cleared.playersList.single { it.systemSeatNumber == 1 }.forgeCountersList shouldBe emptyList()
             }
         }
     })

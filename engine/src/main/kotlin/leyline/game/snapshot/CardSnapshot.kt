@@ -88,6 +88,8 @@ data class CardSnapshot(
     val hasSickness: Boolean = false,
     /** Combat damage marked on this creature. */
     val damage: Int = 0,
+    /** Standing non-GRE counter totals for the embedded view. */
+    val forgeCounters: List<ForgeCounterSnapshot> = emptyList(),
     /** Current loyalty counter value for planeswalkers. */
     val currentLoyalty: Int = 0,
     /** Remaining uses of the shared loyalty allowance, if displayable. */

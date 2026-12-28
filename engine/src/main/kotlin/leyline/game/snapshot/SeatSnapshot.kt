@@ -31,6 +31,7 @@ data class SeatSnapshot(
     val designations: Set<SeatDesignation> = emptySet(),
     val isMonarch: Boolean = false,
     val manaPool: List<ManaPoolEntry> = emptyList(),
+    val forgeCounters: List<ForgeCounterSnapshot> = emptyList(),
     val companion: CompanionSnapshot? = null,
     /** Seat making this player's decisions under a player-control effect (CR 723); null while self-controlled. */
     val controllingSeat: SeatId? = null,
