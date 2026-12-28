@@ -32,15 +32,9 @@ object SpellAbilityShapes {
         viewer: Player,
     ): Boolean {
         if (ability == null) return false
-        val toActivator =
-            ability.api == ApiType.LookAt ||
-                ability.api == ApiType.PeekAndReveal &&
-                ability.hasParam("NoReveal") ||
-                ability.api == ApiType.Dig &&
-                ability.hasParam("ForceRevealToController")
-        return toActivator &&
-            ability.activatingPlayer == viewer ||
-            looksInChain(ability.subAbility, viewer) ||
+        val showsActivatorOnly = ability.api == ApiType.LookAt || LOOK_PARAMS[ability.api]?.let(ability::hasParam) == true
+        if (showsActivatorOnly && ability.activatingPlayer == viewer) return true
+        return looksInChain(ability.subAbility, viewer) ||
             ability.additionalAbilities.values.any { looksInChain(it, viewer) }
     }
 
@@ -70,6 +64,9 @@ object SpellAbilityShapes {
         val valid = sa.getParam("Valid") ?: return false
         return valid.split(',').all(IDENTIFIED_VALID::containsMatchIn)
     }
+
+    /** The parameter that turns each of these effects into a look by the player who activated it. */
+    private val LOOK_PARAMS = mapOf(ApiType.PeekAndReveal to "NoReveal", ApiType.Dig to "ForceRevealToController")
 
     private val IDENTIFIED_DEFINED =
         setOf("Remembered", "RememberedLKI", "DelayTriggerRemembered", "Imprinted", "ChosenCard")
