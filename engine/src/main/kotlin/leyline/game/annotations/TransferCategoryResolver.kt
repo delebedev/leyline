@@ -82,11 +82,11 @@ object TransferCategoryResolver {
         events: List<GameEvent>,
     ): ForgeCardId? =
         events.firstNotNullOfOrNull { event ->
-            when (event) {
-                is GameEvent.CardMilled -> event.sourceCardId.takeIf { event.cardId == forgeCardId }
-                is GameEvent.CardSurveiled -> event.sourceCardId.takeIf { event.cardId == forgeCardId }
-                is GameEvent.CardDestroyed -> event.sourceCardId.takeIf { event.cardId == forgeCardId }
-                is GameEvent.CardSacrificed -> event.sourceCardId.takeIf { event.cardId == forgeCardId }
+            when {
+                event is GameEvent.CardMilled && event.cardId == forgeCardId -> event.sourceCardId
+                event is GameEvent.CardSurveiled && event.cardId == forgeCardId -> event.sourceCardId
+                event is GameEvent.CardDestroyed && event.cardId == forgeCardId -> event.sourceCardId
+                event is GameEvent.CardSacrificed && event.cardId == forgeCardId -> event.sourceCardId
                 else -> null
             }
         }
