@@ -5,6 +5,7 @@
 # protocol: TargetSpec.persistent
 # protocol: UserActionTaken.play-land, ResolutionComplete.before-resolve-transfer
 # protocol: DamageDealt.noncombat-type, DamageDealt.spell-source
+# protocol: Ability.mana-no-object
 name: Lightning Bolt cast and resolution
 scenario: {suite: warmup, id: land-spell-face}
 frames:
@@ -154,6 +155,8 @@ frames:
         op: delete
         sameRow: target
 counts:
+  - match: {type: Ability, lane: object, fields: {raw.zoneId: 27}}
+    exactly: 0
   - match: {type: DamageDealt, lane: transient}
     exactly: 1
   - match: {type: TargetSpec, lane: persistent, op: delete, sameRow: target}

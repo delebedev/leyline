@@ -1,0 +1,76 @@
+# protocol: TargetSpec.persistent, DamageDealt.noncombat-type, DamageDealt.spell-source
+# protocol: ZoneTransfer.post-transfer-id, ZoneTransfer.sba-no-affector, ResolutionComplete.before-resolve-transfer
+name: Shock deals lethal damage to a creature
+scenario: {suite: mechanics-protocol, id: ability-word-void}
+frames:
+  - id: battlefield
+    events:
+      - id: bears
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 2}}
+  - id: cast
+    events:
+      - id: shock
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 27}}
+      - id: choosing
+        type: PlayerSelectingTargets
+        lane: transient
+        equals: {'affectedIds[0]': shock.affectorId}
+  - id: submitted
+    events:
+      - id: chosen
+        type: PlayerSubmittedTargets
+        lane: transient
+        equals: {'affectedIds[0]': shock.affectorId}
+      - id: target
+        type: TargetSpec
+        lane: persistent
+        op: create
+        fields: {affectedIds.length: 1}
+        equals: {affectorId: shock.affectorId, 'affectedIds[0]': bears.affectorId}
+  - id: resolution
+    events:
+      - id: start
+        type: ResolutionStart
+        lane: transient
+        equals: {affectorId: shock.affectorId}
+      - id: damage
+        type: DamageDealt
+        lane: transient
+        fields: {details.damage: [2], details.type: [2], details.markDamage: [1]}
+        equals: {affectorId: shock.affectorId, affectedIds: target.affectedIds}
+      - id: complete
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: shock.affectorId}
+      - id: spell-change
+        type: ObjectIdChanged
+        lane: transient
+        equals: {'details.orig_id[0]': shock.affectorId}
+      - id: resolved
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Resolve], details.zone_src: [27], details.zone_dest: [33]}
+        equals: {affectedIds: spell-change.details.new_id}
+      - id: retired
+        type: TargetSpec
+        lane: persistent
+        op: delete
+        sameRow: target
+  - id: lethal
+    events:
+      - id: creature-change
+        type: ObjectIdChanged
+        lane: transient
+        equals: {'details.orig_id[0]': bears.affectorId}
+      - id: death
+        type: ZoneTransfer
+        lane: transient
+        fields: {affectorId: 0, details.zone_src: [28], details.zone_dest: [37], details.category: [SBA_Damage]}
+        equals: {affectedIds: creature-change.details.new_id}
+counts:
+  - match: {type: DamageDealt, lane: transient, equals: {affectorId: shock.affectorId}}
+    exactly: 1

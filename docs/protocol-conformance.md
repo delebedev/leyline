@@ -30,16 +30,17 @@ Current contracts cover:
 | `core-actions/signet-spell-response-no-seed` | No response request between the opponent cast and its damage when the filter's only seed source is tapped. |
 | `force-of-negation/alternative-cost` | Competing cast offers, selected hand payment identity, accepted alternative cost and marker, no Island tap or mana payment, and the targeted spell's move to exile. |
 | `force-of-negation/normal-cost` | Printed cast payment from each of three tapped Islands, exact payment amounts and consumer identity, and no alternative-cost marker. |
-| `warmup/land-spell-face` | Land offer and play identity, mana-source activation and consumer binding, cast and resolution framing, source and target identity, exact damage count and typed detail values, object reallocation, target-row retirement. |
+| `warmup/land-spell-face` | Land offer and play identity, stackless mana-source activation and consumer binding, cast and resolution framing, source and target identity, exact damage count and typed detail values, object reallocation, target-row retirement. |
 | `mechanics-warmup/reconfigure-attach-unattach` | Ability and targeting order, target-group cardinality and bounds, prompt flags, source binding, submitted target identity, target-row retirement, attach payment and action, source-owned attachment/layer resolution, and a repeated attach opening a new ability instance without renaming the ended one. |
-| `mechanics-protocol/blossoming-sands` | A hand land changes identity. Its entry trigger names the battlefield land through retirement. |
+| `mechanics-protocol/blossoming-sands` | The land enters tapped under a new identity. Its entry trigger owns the life gain during resolution and names the battlefield land through retirement. |
 | `mechanics-protocol/evoke-mulldrifter` | Selected paid cost, entry trigger parent, draw count, sacrifice resolution and identity, and marker lifetime. |
 | `modal-warmup/heraldic-banner-static-choice` | Heraldic Banner introduces its layer after resolution completes and before the same object enters the battlefield. |
 | `mechanics-protocol/enchantment-count-hallowed-haunting` | Pacifism keeps its stack ID through resolution and attaches to the targeted creature after battlefield entry. |
 | `mechanics-protocol/loyalty-oath-after-second-use` | Both Veil grants restore one use on the same planeswalker. The last grant follows the second Veil activation and retires with the third loyalty activation. |
 | `mechanics-protocol/loyalty-oath-before-second-use` | Applying Oath earlier allows the count to rise to two on the same planeswalker and return to one after the next activation. |
 | `mechanics-protocol/llanowar-elves-mana` | Creature-source binding, activation and tap order, payment detail types, source and spell-consumer identity, accepted cast, exact payment and retirement counts. |
-| `mechanics-protocol/investigate-novice-inspector` | Trigger-source row introduction and retirement, token parent and source identity, resolution framing. |
+| `mechanics-protocol/investigate-novice-inspector` | The creature keeps its spell ID as it enters and becomes the parent of a distinct investigate trigger. The trigger creates the Clue and retires. Trigger-source row introduction and retirement, token parent and source identity, resolution framing. |
+| `mechanics-protocol/ability-word-void` | Shock targets a creature and deals lethal damage. The spell resolves, its target row retires and the creature moves under a state-based action. |
 | `mechanics-protocol/same-name-tokens-wurmcoil-engine` | Two tokens that share a name and a parent carry different definitions. |
 | `mechanics-protocol/boast-usher-of-the-fallen` | Activation identity, exhaustion keys and remaining uses, token parent and source identity, resolution and ability retirement. |
 | `modal-warmup/shock-land-temple-garden` | Optional prompt source and incoming identity, life payment, land-entry identity and replacement-row retirement. |

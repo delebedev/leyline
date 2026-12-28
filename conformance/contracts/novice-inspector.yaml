@@ -1,22 +1,45 @@
 # protocol: TriggeringObject.persistent, TriggeringObject.ability-affector
 # protocol: TriggeringObject.born-with-instance
 # protocol: Token.created
+# protocol: Ability.parent, ZoneTransfer.resolve-affector, ResolutionComplete.before-resolve-transfer
 name: Novice Inspector investigate trigger
 scenario: {suite: mechanics-protocol, id: investigate-novice-inspector}
 frames:
+  - id: cast
+    events:
+      - id: spell
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 27}}
+        fields: {'raw.cardTypes[0]': Creature}
   - id: trigger
     events:
+      - id: inspector
+        type: Card
+        lane: object
+        where: {equals: {affectorId: spell.affectorId}}
+        fields: {raw.zoneId: 28}
+      - id: spell-complete
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: spell.affectorId}
+      - id: entered
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.zone_src: [27], details.zone_dest: [28], details.category: [Resolve], affectorId: 1}
+        equals: {'affectedIds[0]': inspector.affectorId}
       - id: ability
         type: Ability
         lane: object
         op: create
         fields: {raw.zoneId: 27}
+        equals: {raw.parentId: inspector.affectorId, raw.objectSourceGrpId: inspector.raw.grpId}
       - id: created
         type: AbilityInstanceCreated
         lane: transient
         keys: [source_zone]
         fields: {details.source_zone: [28], affectedIds.length: 1}
-        equals: {"affectedIds[0]": ability.affectorId}
+        equals: {affectorId: inspector.affectorId, "affectedIds[0]": ability.affectorId}
       - id: source
         type: TriggeringObject
         lane: persistent
