@@ -35,8 +35,11 @@ row with a color choice.
 | `manaPaymentOptions` | One option per mana the ability can make. |
 | `manaSelections` | The color menu for an ability that makes one of several colors. |
 
-The minimal offer, for a basic land, is `instanceId` and `abilityGrpId`. A
-multi-color ability adds a payment option per color and one selection:
+A land with two basic land types has two independent mana abilities. For
+example, Lush Portico offers white (`1001`) and green (`1005`) on the same
+source. Each offer can omit `uniqueAbilityId` even when both abilities
+appear on the object. A single ability with a color choice instead adds a
+payment option per color and one selection:
 
 ```text
 instanceId   = <source>
@@ -135,7 +138,9 @@ mana abilities; it is not how a multi-color ability is offered.
 
 - <a id="Activate_Mana.offer-identity"></a>**Activate_Mana.offer-identity.**
   Every `ActivateMana` offer `MUST` carry the source's `instanceId` and the
-  mana ability's `abilityGrpId`.
+  mana ability's `abilityGrpId`. If `uniqueAbilityId` is present, it
+  `MUST` name a row in that source's `uniqueAbilities` with the same `grpId`
+  as the offer's `abilityGrpId`.
 - <a id="Activate_Mana.color-in-option"></a>**Activate_Mana.color-in-option.**
   When a submitted `ActivateMana` action's `manaPaymentOptions` name exactly
   one color, the server `MUST` read that color as the player's choice, even

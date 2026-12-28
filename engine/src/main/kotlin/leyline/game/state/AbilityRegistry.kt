@@ -280,7 +280,7 @@ class AbilityRegistry private constructor(
                         ?.get(original.definitionId)
                         ?.takeIf { cardData?.abilityIds?.getOrNull(it)?.first == abilityGrpId }
                         ?.let { AbilityLookup.Resolved(INITIAL_UNIQUE_ABILITY_ID + it, AbilityIdentitySource.KeywordSlot) }
-                        ?: occurrenceFor(cardData, abilityGrpId, abilityGrpId == fallbackAbilityGrpId)
+                        ?: cardData?.let { occurrenceFor(it, abilityGrpId) }
                 } ?: AbilityLookup.Missing(if (abilityGrpId == 0) AbilityLookupMiss.NoRow else AbilityLookupMiss.NoOccurrence)
             recipientRegistry?.ledger?.record(AbilityIdentityLedger.Site.Activated, occurrence)
             val uniqueAbilityId = occurrence.valueOrNull()
@@ -350,22 +350,18 @@ class AbilityRegistry private constructor(
         internal fun uniqueAbilityIdFor(
             cardData: CardData?,
             abilityGrpId: Int,
-            fallbackWhenUnmapped: Boolean = false,
-        ): Int? = occurrenceFor(cardData, abilityGrpId, fallbackWhenUnmapped)?.value
+        ): Int? = occurrenceFor(cardData, abilityGrpId)?.value
 
         private fun occurrenceFor(
             cardData: CardData?,
             abilityGrpId: Int,
-            fallbackWhenUnmapped: Boolean,
         ): AbilityLookup.Resolved<Int>? {
             if (abilityGrpId == 0) return null
             if (cardData == null) return AbilityLookup.Resolved(INITIAL_UNIQUE_ABILITY_ID, AbilityIdentitySource.CallerFallback)
             val index = cardData.abilityIds.indexOfFirst { it.first == abilityGrpId }
-            return when {
-                index >= 0 -> AbilityLookup.Resolved(INITIAL_UNIQUE_ABILITY_ID + index, AbilityIdentitySource.PrintedSlot)
-                fallbackWhenUnmapped -> AbilityLookup.Resolved(INITIAL_UNIQUE_ABILITY_ID, AbilityIdentitySource.CallerFallback)
-                else -> null
-            }
+            // A type-derived mana definition need not occupy a printed slot on this land.
+            if (index < 0) return null
+            return AbilityLookup.Resolved(INITIAL_UNIQUE_ABILITY_ID + index, AbilityIdentitySource.PrintedSlot)
         }
 
         /** Empty registry — no mappings. */
