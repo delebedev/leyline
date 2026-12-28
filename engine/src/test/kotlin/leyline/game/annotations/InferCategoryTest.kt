@@ -64,6 +64,11 @@ class InferCategoryTest :
             ZoneTransferDetector.inferCategory(dummyObj(), ZoneIds.EXILE, ZoneIds.STACK) shouldBe TransferCategory.CastSpell
         }
 
+        test("libraryToBattlefieldIsPut") {
+            ZoneTransferDetector.inferCategory(dummyObj(), ZoneIds.P1_LIBRARY, ZoneIds.BATTLEFIELD) shouldBe TransferCategory.Put
+            ZoneTransferDetector.inferCategory(dummyObj(), ZoneIds.P2_LIBRARY, ZoneIds.BATTLEFIELD) shouldBe TransferCategory.Put
+        }
+
         test("sideboardToHandIsPut") {
             ZoneTransferDetector.inferCategory(dummyObj(), ZoneIds.P1_SIDEBOARD, ZoneIds.P1_HAND) shouldBe TransferCategory.Put
             ZoneTransferDetector.inferCategory(dummyObj(), ZoneIds.P2_SIDEBOARD, ZoneIds.P2_HAND) shouldBe TransferCategory.Put

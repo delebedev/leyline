@@ -278,3 +278,17 @@ scenarios:
           winner: ours
           loser: opponent
           max_passes: 8
+  - id: fountainport-bell
+    puzzle: fountainport-bell
+    run: pay one mana and sacrifice Fountainport Bell to draw a Forest
+    expect: the Bell is in the graveyard and the Forest is in hand
+    steps:
+      - expect:
+          action: { type: activate, card: Fountainport Bell }
+      - activate: Fountainport Bell
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Fountainport Bell }
+            - zone_contains: { side: ours, zone: hand, card: Forest }
+            - stack_empty: true

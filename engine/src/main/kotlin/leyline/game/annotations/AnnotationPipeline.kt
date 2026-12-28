@@ -340,6 +340,11 @@ object AnnotationPipeline {
                 )
             }
         }
+        val discovers = transferResult.stackAbilityAppearances.filter { it.isActivatedDiscover }.map { it.abilityInstanceId }
+        for (abilityId in transferResult.transfers.map { it.affectorId }.distinct() - discovers) {
+            val sacrificed = transferResult.sacrificedSource(abilityId, events, annotationJournal) ?: continue
+            transferPersistent.add(AnnotationBuilder.linkInfoActivatedAbility(InstanceId(abilityId), InstanceId(sacrificed.origId)))
+        }
         val snapshotDisappearanceIids = transferResult.stackAbilityDisappearances.map { it.abilityInstanceId }.toSet()
         // Event-driven trigger lifecycle. With auto-pass on the local turn the
         // trigger can fire and resolve between two snapshots so the snap-diff
@@ -614,6 +619,28 @@ object AnnotationPipeline {
                     ?: ability?.let { InstanceId(ctx.stackAbilityIid(it.abilityForgeId, cardId)) }
                     ?: ctx.frameIds.cardIid(cardId)
             }
+
+    /**
+     * This activation's own source, sacrificed as its cost, wherever the card went. Excludes
+     * other permanents paid as costs. A targeted activation appears a frame before its costs,
+     * so its source can come from the journal.
+     */
+    private fun TransferResult.sacrificedSource(
+        abilityId: Int,
+        events: List<GameEvent>,
+        journal: AnnotationProjectionState.Planner,
+    ): AppliedTransfer? {
+        val source =
+            stackAbilityAppearances.firstOrNull { it.abilityInstanceId == abilityId }?.sourceCardInstanceId
+                ?: journal.ability(abilityId)?.sourceIidAtCreate
+        val transfer = transfers.firstOrNull { it.affectorId == abilityId && it.origId == source } ?: return null
+        return transfer.takeIf {
+            events.any { event -> event is GameEvent.CardSacrificed && event.costPayment && event.cardId == it.forgeCardId } &&
+                events.any { event ->
+                    event is GameEvent.SpellCast && event.isAbility && !event.isTrigger && event.cardId == it.forgeCardId
+                }
+        }
+    }
 
     /** A tap paid as an activation cost names that activation's ability; any other tap names its cause. */
     private fun tapAffector(
@@ -1096,6 +1123,12 @@ object AnnotationPipeline {
                 },
                 damageCounterLossEvents = combatResult.damageCounterLossEvents,
                 playerCounterAffectorResolver = { eventIndex, ev -> ctx.playerCounterAffectorFor(eventIndex, ev) },
+                tapSubjectResolver = { ev, affector ->
+                    transferResult
+                        .sacrificedSource(affector.value, events, annotationJournal)
+                        ?.takeIf { ev.tapped && it.forgeCardId == ev.cardId }
+                        ?.let { InstanceId(it.origId) }
+                },
                 tapAffectorResolver = { eventIndex, ev ->
                     tapAffector(ctx, events, eventIndex, ev, resolvingStackIidsByCard, castStackIidsByCard)
                 },

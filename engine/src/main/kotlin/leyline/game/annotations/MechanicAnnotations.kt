@@ -97,6 +97,7 @@ object MechanicAnnotations {
         counterIdsResolver: (Int, GameEvent.CountersChanged) -> Pair<InstanceId, InstanceId?> = { _, ev -> idResolver(ev.cardId) to null },
         damageCounterLossEvents: Set<Int> = emptySet(),
         playerCounterAffectorResolver: (Int, GameEvent.PlayerCountersChanged) -> InstanceId? = { _, _ -> null },
+        tapSubjectResolver: (GameEvent.CardTapped, InstanceId) -> InstanceId? = { _, _ -> null },
         tapAffectorResolver: (Int, GameEvent.CardTapped) -> InstanceId? = { _, _ -> null },
         shuffleAffectorResolver: (Int, GameEvent.LibraryShuffled) -> InstanceId? = { _, _ -> null },
         tokenAffectorResolver: (GameEvent.TokenCreated) -> InstanceId? = { null },
@@ -248,14 +249,9 @@ object MechanicAnnotations {
                     if (ev.tapped && ev.cardId in bracketTapForgeCardIds) {
                         log.debug("mechanic: bracket owns tap for forgeId={}", ev.cardId)
                     } else {
-                        val instanceId = idResolver(ev.cardId)
-                        annotations.add(
-                            AnnotationBuilder.tappedUntappedPermanent(
-                                instanceId,
-                                tapAffectorResolver(eventIndex, ev) ?: ev.affectorCardId?.let(idResolver) ?: instanceId,
-                                ev.tapped,
-                            ),
-                        )
+                        val affector = tapAffectorResolver(eventIndex, ev) ?: ev.affectorCardId?.let(idResolver)
+                        val instanceId = affector?.let { tapSubjectResolver(ev, it) } ?: idResolver(ev.cardId)
+                        annotations.add(AnnotationBuilder.tappedUntappedPermanent(instanceId, affector ?: instanceId, ev.tapped))
                         log.debug("mechanic: tapped={} iid={}", ev.tapped, instanceId.value)
                     }
                 }

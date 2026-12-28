@@ -49,8 +49,9 @@ or already in Limbo. Its zone at the time is reported by the
 
 For a permanent's own entry trigger, use the battlefield instance after
 `ObjectIdChanged` for `parentId` and for the affector of both creation and
-deletion. A separate permanent triggering on the entry keeps its own
-identity. [TriggeringObject](../annotations/TriggeringObject.md)
+deletion. An activation that sacrifices its source keeps the battlefield
+instance it was activated from. A separate permanent triggering on the entry
+keeps its own identity. [TriggeringObject](../annotations/TriggeringObject.md)
 identifies what caused the trigger and can differ from the parent.
 
 A mana ability does not use the stack (CR 605.3b). Its

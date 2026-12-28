@@ -228,7 +228,6 @@ LayeredEffectCreated.single-effect
 Learn.prompt
 LinkInfo.choice-with-result
 LinkInfo.persistent
-LinkInfo.sacrificed-prior-id
 LoopCount.count
 LoopCount.limit
 LoopCount.resolution-start
@@ -387,7 +386,6 @@ SearchFromGroupsReq.no-cancel
 SearchFromGroupsReq.resp-across-groups
 SearchFromGroupsReq.resp-find-nothing
 SearchReq.no-cancel
-SearchReq.source-card
 SelectCountersReq.optional
 SelectCountersReq.pairs
 SelectCountersReq.source

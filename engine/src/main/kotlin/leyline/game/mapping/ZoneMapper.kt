@@ -404,6 +404,7 @@ object ZoneMapper {
     internal fun addStackAbilitiesFromSnapshot(
         snap: GsmSnapshot,
         instanceIdLookup: (ProjectionKey) -> InstanceId,
+        activatedSourceLookup: (Int) -> Int?,
         paradigmSourceStackIidLookup: (ForgeCardId) -> Int?,
         zones: MutableList<ZoneInfo>,
         gameObjects: MutableList<GameObjectInfo>,
@@ -430,16 +431,19 @@ object ZoneMapper {
                     )
                     grpId
                 }
+            val abilityId = instanceIdLookup(abilityKey).value
+            // An activation keeps its parent even if a cost has moved the source since creation.
             val parentInstanceId =
-                if (grpId == KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER) {
-                    paradigmSourceStackIidLookup(entry.forgeCardId) ?: 0
-                } else {
-                    entry.sourceTriggerHolderId?.value ?: instanceIdLookup(entry.forgeCardId).value
+                when {
+                    grpId == KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER -> paradigmSourceStackIidLookup(entry.forgeCardId) ?: 0
+                    entry.sourceTriggerHolderId != null -> entry.sourceTriggerHolderId.value
+                    entry.isActivatedAbility -> activatedSourceLookup(abilityId) ?: instanceIdLookup(entry.forgeCardId).value
+                    else -> instanceIdLookup(entry.forgeCardId).value
                 }
             return ObjectMapper.buildAbilityObject(
                 grpId = grpId,
                 sourceCardGrpId = sourceCardGrpId,
-                instanceId = instanceIdLookup(abilityKey).value,
+                instanceId = abilityId,
                 ownerSeatId = entry.owner.value,
                 parentInstanceId = parentInstanceId,
                 zoneId = zoneId,

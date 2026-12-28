@@ -456,6 +456,7 @@ object ZoneTransferDetector {
         // Post-pass: detect token sacrifices invisible to the main loop.
         detectDisappearedSacrifices(
             projection,
+            context,
             events,
             previousZones,
             transfers,
@@ -1067,7 +1068,7 @@ object ZoneTransferDetector {
                 }
             srcZone in ZoneIds.libraries ->
                 when (destZone) {
-                    ZoneIds.BATTLEFIELD -> TransferCategory.Search
+                    ZoneIds.BATTLEFIELD -> TransferCategory.Put
                     else -> TransferCategory.ZoneTransfer
                 }
             srcZone in ZoneIds.sideboards ->
@@ -1833,6 +1834,7 @@ object ZoneTransferDetector {
 
     private fun detectDisappearedSacrifices(
         projection: ZoneHandoffProjection,
+        context: ZoneTransferContext,
         events: List<GameEvent>,
         previousZones: Map<Int, Int>,
         transfers: MutableList<AppliedTransfer>,
@@ -1882,6 +1884,8 @@ object ZoneTransferDetector {
                 }
 
             projection.apply(handoff)
+            // A replacement effect can exile the token instead, so any departure of this token is its sacrifice.
+            val intent = pendingLedgerIntents.removeFirstOrNull { it.move.cardId == forgeCardId && it.move.from == Zone.Battlefield }
 
             transfers.add(
                 AppliedTransfer(
@@ -1892,12 +1896,9 @@ object ZoneTransferDetector {
                     destZoneId = destZone,
                     forgeCardId = forgeCardId,
                     grpId = resolvedGrpId,
+                    affectorId = intent?.let { moveAffectorId(it, events, context) } ?: 0,
                     ownerSeatId = ownerSeat.value,
-                    moveOrder =
-                        pendingLedgerIntents
-                            .removeFirstOrNull { it.matches(forgeCardId, ZoneIds.BATTLEFIELD, destZone) }
-                            ?.move
-                            ?.order,
+                    moveOrder = intent?.move?.order,
                 ),
             )
             log.debug("disappeared token: iid {} → {} category=Sacrifice", origId, newId)

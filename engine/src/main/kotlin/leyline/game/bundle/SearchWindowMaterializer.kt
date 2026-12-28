@@ -70,6 +70,8 @@ internal class SearchWindowMaterializer(
                             .build()
                 }
             } else {
+                val promptCardId =
+                    if (sourceId == hostId) hostId else context.projectedObject(sourceId)?.parentId?.takeIf { it != 0 } ?: hostId
                 context.message(GREMessageType.SearchReq_695e) {
                     it.searchReq =
                         RequestBuilder
@@ -90,7 +92,7 @@ internal class SearchWindowMaterializer(
                         Prompt
                             .newBuilder()
                             .setPromptId(promptId)
-                            .addParameters(cardIdPromptParameter(hostId))
+                            .addParameters(cardIdPromptParameter(promptCardId))
                             .addParameters(cardIdPromptParameter(window.searchedSeatId.value))
                             .build()
                 }
