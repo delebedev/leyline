@@ -1,7 +1,9 @@
 package leyline.bridge.interaction
 
+import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
+import forge.game.player.Player
 import forge.game.spellability.AlternativeCost
 import forge.game.spellability.SpellAbility
 
@@ -13,6 +15,41 @@ object SpellAbilityShapes {
         sa?.isCastFromPlayEffect == true && sa.hasParam("WithoutManaCost") && isParadigmCopyCard(sa.hostCard)
 
     fun isParadigmCopyCard(card: Card?): Boolean = card?.isToken == true && card.copiedPermanent?.hasKeyword("Paradigm") == true
+
+    /**
+     * Whether the resolving [sa] shows cards to [viewer] alone. Forge tells a player about a look and
+     * about a public reveal through the same call, so the effect itself has to say which one it is.
+     */
+    fun isPrivateLook(
+        sa: SpellAbility?,
+        viewer: Player,
+    ): Boolean {
+        val ability = (sa as? forge.game.trigger.WrappedAbility)?.wrappedAbility ?: sa
+        return isPrivateHandLook(ability) || looksInChain(ability, viewer)
+    }
+
+    private fun looksInChain(
+        ability: SpellAbility?,
+        viewer: Player,
+    ): Boolean {
+        if (ability == null) return false
+        return lookingPlayer(ability) == viewer ||
+            looksInChain(ability.subAbility, viewer) ||
+            ability.additionalAbilities.values.any { looksInChain(it, viewer) }
+    }
+
+    private fun lookingPlayer(ability: SpellAbility): Player? =
+        when (ability.api) {
+            ApiType.LookAt -> ability.activatingPlayer
+            ApiType.PeekAndReveal -> ability.activatingPlayer.takeIf { ability.hasParam("NoReveal") }
+            ApiType.Dig ->
+                if (ability.hasParam("ForceReveal")) {
+                    AbilityUtils.getDefinedPlayers(ability.hostCard, ability.getParam("ForceReveal"), ability).firstOrNull()
+                } else {
+                    ability.activatingPlayer.takeIf { ability.hasParam("ForceRevealToController") || ability.hasParam("WithMayLook") }
+                }
+            else -> null
+        }
 
     fun isPrivateHandLook(sa: SpellAbility?): Boolean {
         val ability = (sa as? forge.game.trigger.WrappedAbility)?.wrappedAbility ?: sa

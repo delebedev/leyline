@@ -469,12 +469,14 @@ class PlayerController(
         messagePrefix: String?,
         addMsgSuffix: Boolean,
     ) {
-        targetingCoordinator.captureReveal(cards, zone, owner, game.players, lookOnly = resolvingPrivateLook(), look = resolvingLook())
+        // Library cards in this form are always one player's look. A hand can be a public reveal.
+        val lookOnly = zone == ZoneType.Library || resolvingPrivateLook()
+        targetingCoordinator.captureReveal(cards, zone, owner, game.players, lookOnly = lookOnly, look = resolvingLook())
     }
 
     private fun resolvingLook(): Boolean = RevealKnowledge.isLook(game.stack.firstOrNull()?.spellAbility)
 
-    private fun resolvingPrivateLook(): Boolean = SpellAbilityShapes.isPrivateHandLook(game.stack.firstOrNull()?.spellAbility)
+    private fun resolvingPrivateLook(): Boolean = SpellAbilityShapes.isPrivateLook(game.stack.firstOrNull()?.spellAbility, player)
 
     // -- Sacrifice / Destroy ----------------------------------------------
     // PCHuman uses InputSelectCardsFromList

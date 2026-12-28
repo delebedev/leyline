@@ -468,8 +468,76 @@ class HumanMatchFlowTest :
                     }
                 assertSoftly {
                     moves.size shouldBe 1
+                    val move = moves.single()
+                    val row = move.persistentAnnotationsList.single { AnnotationType.CardRevealed in it.typeList }
+                    val view = move.gameObjectsList.single { it.instanceId == row.affectedIdsList.single() }
+                    view.type shouldBe GameObjectType.RevealedCard
+                    view.visibility shouldBe Visibility.Public
+                    view.grpId shouldBe TestCardRegistry.repo.findGrpIdByName("Forest")
                     moves.flatMap { it.persistentAnnotationsList }.any { AnnotationType.InstanceRevealedToOpponent in it.typeList } shouldBe
                         true
+                }
+            }
+        }
+
+        test("a search without a reveal gives the opponent no public view of the result") {
+            HumanMatchFixture("30 Swamp\n30 Demonic Tutor", "60 Forest", dieRollWinner = 1).use { match ->
+                match.keepAll()
+                val spell = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Demonic Tutor"))
+                val search = match.castSpell(1, spell) { it.hasSearchReq() }
+                match.reply(1, search, searchResp(listOf(search.searchReq.itemsSoughtList.first())))
+                match.awaitGre { it.hasActionsAvailableReq() }
+                val states = match.greHistory(2).map { it.gameStateMessage }
+                states.flatMap { it.annotationsList }.any {
+                    AnnotationType.ZoneTransfer_af5a in it.typeList &&
+                        it.detailInt("zone_src") == ZoneIds.P1_LIBRARY &&
+                        it.detailString("category") == "Put"
+                } shouldBe true
+                val knowledge = states.flatMap { it.persistentAnnotationsList }
+                assertSoftly {
+                    knowledge.none {
+                        AnnotationType.CardRevealed in it.typeList || AnnotationType.InstanceRevealedToOpponent in it.typeList
+                    } shouldBe true
+                    match.revealedTo(2).shouldBeEmpty()
+                    states.flatMap { it.gameObjectsList }.filter { it.zoneId == ZoneIds.P1_HAND && it.grpId != 0 }.shouldBeEmpty()
+                }
+            }
+        }
+
+        test("a look at the top of the other player's library stays with the player who looked") {
+            HumanMatchFixture("60 Mishra's Bauble", "60 Forest", dieRollWinner = 1).use { match ->
+                match.keepAll()
+                val bauble = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Mishra's Bauble"))
+                val offer =
+                    match.castSpell(1, bauble) { gre ->
+                        gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Activate_add3 }
+                    }
+                val look = offer.actionsAvailableReq.actionsList.first { it.actionType == ActionType.Activate_add3 }
+                match.reply(1, offer, performAction(look))
+                val (_, targets) = match.awaitGre(1) { it.hasSelectTargetsReq() }
+                match.reply(1, targets, selectTargetsResp(listOf(2)))
+                val (_, chosen) = match.awaitGre(1) { it.hasSelectTargetsReq() }
+                match.reply(1, chosen, submitTargetsReq())
+                match.playUntil(play = { _, _ -> null }, stop = { _, _ -> match.revealedTo(1).isNotEmpty() })
+                assertSoftly {
+                    match.revealViewsBySeat() shouldBe mapOf(1 to setOf(Visibility.Private), 2 to emptySet())
+                    match.revealRows().shouldBeEmpty()
+                }
+            }
+        }
+
+        test("a look into the other player's library before exiling a card stays private") {
+            HumanMatchFixture("20 Gonti, Lord of Luxury\n40 Swamp", "60 Forest", dieRollWinner = 1).use { match ->
+                match.keepAll()
+                val gonti = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Gonti, Lord of Luxury"))
+                val targets = match.castSpell(1, gonti) { it.hasSelectTargetsReq() }
+                match.reply(1, targets, selectTargetsResp(listOf(2)))
+                val (_, chosen) = match.awaitGre(1) { it.hasSelectTargetsReq() }
+                match.reply(1, chosen, submitTargetsReq())
+                match.playUntil(play = { _, _ -> null }, stop = { _, _ -> match.revealedTo(1).isNotEmpty() })
+                assertSoftly {
+                    match.revealViewsBySeat() shouldBe mapOf(1 to setOf(Visibility.Private), 2 to emptySet())
+                    match.revealRows().shouldBeEmpty()
                 }
             }
         }
@@ -574,3 +642,10 @@ class HumanMatchFlowTest :
             }
         }
     })
+
+private fun HumanMatchFixture.revealViewsBySeat() = (1..2).associateWith { seat -> revealedTo(seat).map { it.visibility }.toSet() }
+
+private fun HumanMatchFixture.revealRows() =
+    (1..2).flatMap { seat -> greHistory(seat).flatMap { it.gameStateMessage.persistentAnnotationsList } }.filter {
+        AnnotationType.CardRevealed in it.typeList || AnnotationType.InstanceRevealedToOpponent in it.typeList
+    }
