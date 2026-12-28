@@ -2084,6 +2084,13 @@ class PlayerController(
         title: String,
         min: Int,
         max: Int,
+    ): Int = chooseNumericInput(sa, min, max)
+
+    private fun chooseNumericInput(
+        sa: SpellAbility,
+        min: Int,
+        max: Int,
+        instruction: String? = null,
     ): Int =
         when {
             // PCHuman short-circuits when the range is degenerate; preserve that
@@ -2098,6 +2105,7 @@ class PlayerController(
                     max = max,
                     defaultOnTimeout = min,
                     logContext = "chooseNumber",
+                    instruction = instruction,
                     sourceAbilityIds = numericSourceAbilityIds(sa),
                 )
         }.also { bridge.recordChosenNumber(player, sa, it, seating) }
@@ -2142,7 +2150,7 @@ class PlayerController(
      * `getGui().getInteger`, which the headless `ClientGuiGame` shim resolves to a
      * silent `0` (the choose_one path never lands a `NumericInputReq` on the wire).
      *
-     * Override redirects both branches through `chooseNumber` so the gate fires
+     * Override redirects both branches through the numeric gate so it fires
      * for "you may pay {X}" triggers (e.g. Wildborn Preserver's ImmediateTrigger).
      */
     override fun announceRequirements(
@@ -2165,14 +2173,14 @@ class PlayerController(
 
         if (min > effectiveMax) return null
 
-        val announceTitle =
-            if ("X" == announce) {
-                ability.getParamOrDefault("XAnnounceTitle", announce)
+        val instruction =
+            if (announce == "X") {
+                null
             } else {
-                ability.getParamOrDefault("AnnounceTitle", announce)
+                val title = ability.getParamOrDefault("AnnounceTitle", announce)
+                "Choose $title for ${host?.translatedName ?: "spell"}"
             }
-        val title = "Choose $announceTitle for ${host?.translatedName ?: "spell"}"
-        return chooseNumber(ability, title, min, effectiveMax)
+        return chooseNumericInput(ability, min, effectiveMax, instruction)
     }
 
     // -- Play spell --------------------------------------------------------
