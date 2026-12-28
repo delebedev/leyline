@@ -58,11 +58,12 @@ internal class MatchResolutionCastCostRuntime(
                 .abilityRegistryFor(card, cardData)
                 ?.slotLayout
                 ?.keywordCount ?: 0
+        val effectComparison = DeferredCastCostPlanMaterializer.optionalEffectComparison(spell, costs)
         val value =
             ResolutionCastCostWindowValue(
                 ForgeCardId(card.id),
                 costs.mapIndexed { index, cost ->
-                    DeferredCastCostPlanMaterializer.optionalCostEntry(card, cardData, keywordCount, index, cost)
+                    DeferredCastCostPlanMaterializer.optionalCostEntry(card, cardData, keywordCount, index, cost, effectComparison)
                 },
                 cardData?.manaCost.orEmpty(),
             )

@@ -7,6 +7,7 @@ import io.kotest.matchers.shouldNotBe
 import leyline.bridge.coord.GameLoopPoller
 import leyline.bridge.handoff.PromptCallStatus
 import leyline.bridge.types.SeatId
+import leyline.config.CostChoicePresentation
 import leyline.config.EngineSettings
 import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
@@ -63,7 +64,12 @@ private fun MatchFlowHarness.castCascadedSpell() {
 class CascadeOptionalCostTest :
     SessionTest({
 
-        session("cascaded spell asks for its kicker; kicked it deals 4", forgeCatalog = true, puzzleFile = PUZZLE) {
+        session(
+            "cascaded spell asks for its kicker; kicked it deals 4",
+            forgeCatalog = true,
+            puzzleFile = PUZZLE,
+            costChoicePresentation = CostChoicePresentation.ForgeText,
+        ) {
             castCascadedSpell()
             val message = allMessages.last { it.hasCastingTimeOptionsReq() }
             val cto = message.castingTimeOptionsReq
@@ -76,6 +82,12 @@ class CascadeOptionalCostTest :
                 cto.castingTimeOptionReqList[1].castingTimeOptionType shouldBe CastingTimeOptionType.Done
                 cto.castingTimeOptionReqList[1].isRequired shouldBe true
                 cto.castingTimeOptionReqList[0].grpId shouldNotBe 0
+                val source = cto.castingTimeOptionReqList[0].affectedId
+                cto.castingTimeOptionReqList.map { option ->
+                    option.prompt.parametersList
+                        .single { it.parameterName == "CastEffectV1" }
+                        .stringValue
+                } shouldBe listOf("$source:4:0", "$source:2:0")
             }
             respondToOptionalCost(cto.castingTimeOptionReqList[0].ctoId)
             selectTargets(listOf(OPPONENT_SEAT))

@@ -13,6 +13,7 @@ import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.keyword.KeywordWithCostInterface
 import forge.game.mana.ManaCostBeingPaid
+import forge.game.spellability.CastOfferEffect
 import forge.game.spellability.OptionalCost
 import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
@@ -72,13 +73,14 @@ internal object DeferredCastCostPlanMaterializer {
         val optionalCosts =
             GameActionUtil.getOptionalCostValues(ability).filterNot { ability.isOptionalCostPaid(it.type) }
         val keywordCosts = card.binaryKeywordCosts()
+        val effectComparison = if (keywordCosts.isEmpty()) optionalEffectComparison(ability, optionalCosts) else null
         val optional =
             if (optionalCosts.isEmpty() && keywordCosts.isEmpty()) {
                 null
             } else {
                 val entries =
                     optionalCosts.mapIndexed { index, cost ->
-                        optionalCostEntry(card, cardData, keywordCount, index, cost)
+                        optionalCostEntry(card, cardData, keywordCount, index, cost, effectComparison)
                             .copy(manaPlan = materializeManaPlan(GameActionUtil.addOptionalCosts(ability, listOf(cost)), player))
                     } +
                         keywordCosts.map { keyword ->
@@ -145,6 +147,7 @@ internal object DeferredCastCostPlanMaterializer {
         keywordCount: Int,
         index: Int,
         cost: OptionalCostValue,
+        effectComparison: DeferredCastCostPlan.CastEffectComparison? = null,
     ): DeferredCastCostPlan.OptionalCostEntry {
         val type =
             when (cost.type) {
@@ -160,8 +163,22 @@ internal object DeferredCastCostPlanMaterializer {
             } else {
                 cardData?.abilityIds?.getOrNull(keywordCount + index)?.first ?: 0
             }
-        return DeferredCastCostPlan.OptionalCostEntry(type, abilityGrpId, keywordName = null, description = cost.toString())
+        return DeferredCastCostPlan.OptionalCostEntry(
+            type,
+            abilityGrpId,
+            keywordName = null,
+            description = cost.toString(),
+            effectComparison = effectComparison,
+        )
     }
+
+    fun optionalEffectComparison(
+        ability: SpellAbility,
+        costs: List<OptionalCostValue>,
+    ): DeferredCastCostPlan.CastEffectComparison? =
+        CastOfferEffect.inspect(ability, costs)?.let {
+            DeferredCastCostPlan.CastEffectComparison(it.damageWithoutCost(), it.damageWithCost(), it.scryWithCost())
+        }
 
     /** An activated ability defers only its per-symbol mana-or-alternative choices; it has no cast-time options. */
     private fun materializeActivation(offer: GameActionBridge.ActionOffer): Result? {
