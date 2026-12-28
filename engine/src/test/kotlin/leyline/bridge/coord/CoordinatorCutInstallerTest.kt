@@ -256,7 +256,12 @@ class CoordinatorCutInstallerTest :
             val prior = board.bridge.projectionStateSnapshot()
             val materialization =
                 shouldThrow<PlaybackTerminalFailure> {
-                    coordinator.cardSelect.awaitSelection(request(board, Int.MAX_VALUE), options(board), 3_000)
+                    // a stack ability nothing has published has no instance id to put in the request
+                    coordinator.cardSelect.awaitSelection(
+                        request(board).copy(forgeAbilityId = Int.MAX_VALUE),
+                        options(board),
+                        3_000,
+                    )
                 }
             assertSoftly {
                 materialization.promptMaterializationDiagnostic
