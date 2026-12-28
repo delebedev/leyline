@@ -21,3 +21,14 @@ scenarios:
       - resolve_stack: {}
       - expect:
           zone_contains: { side: ours, zone: battlefield, card: Pteramander }
+  - id: lush-portico-white
+    puzzle: typed-land-mana
+    headless: { full_control: true }
+    run: tap Lush Portico for white, then cast Sacred Cat
+    expect: Lush Portico offers white and green, and its white mana pays for Sacred Cat
+    steps:
+      - activate_mana: { card: Lush Portico, color: white }
+      - cast: Sacred Cat
+      - resolve_stack: {}
+      - expect:
+          zone_contains: { side: ours, zone: battlefield, card: Sacred Cat }

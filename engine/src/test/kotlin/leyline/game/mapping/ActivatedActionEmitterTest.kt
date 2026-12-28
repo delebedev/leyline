@@ -162,7 +162,9 @@ class ActivatedActionEmitterTest :
                 printed.abilityGrpId shouldBe 1005
                 granted.abilityGrpId shouldNotBe 0
                 granted.abilityGrpId shouldNotBe printed.abilityGrpId
-                granted.uniqueAbilityId shouldNotBe printed.uniqueAbilityId
+                // The granted ability has no row on the object, so its offer names none.
+                granted.uniqueAbilityId shouldBe 0
+                printed.uniqueAbilityId shouldNotBe 0
             }
             val grantedAbility = checkNotNull(byAmount["2"]?.command?.shouldBeInstanceOf<PlayerAction.ActivateMana>()?.ability)
             val stackCopy = grantedAbility.copy().also { it.setOriginalAbility(grantedAbility) }

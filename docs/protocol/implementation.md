@@ -83,7 +83,7 @@ activation and the emblem's own abilities.
 | Entity | Owner | Status |
 |---|---|---|
 | [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper`, `RuntimeActionWindow.resolveOfferedSelection` (reply binding) | `partial` |
-| [Activate_Mana](actions/Activate_Mana.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
+| [Activate_Mana](actions/Activate_Mana.md) | `AbilityRegistry.resolveActivated`, `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
 | [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildProhibitedHandCast`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
@@ -675,6 +675,13 @@ grouped by family, then by entity.
   - Owner: `ObjectMapper.planActivationOccurrences`, `ActivatedActionEmitter`, `ActionMapper`, `AbilityIdentityLedger`, `RuntimeActionWindow.resolveOfferedSelection`
 
 #### Activate_Mana
+
+- **`compat`** — [Activate_Mana.occurrence-row](actions/Activate_Mana.md#Activate_Mana.occurrence-row)
+  - Leyline: a basic land type supplies the definition even when it has no
+    printed slot. In that case the offer omits the occurrence ID. So does the
+    offer of a mana ability that a resolved effect granted, because the
+    object lists no row for it. A static's grant keeps its listed row.
+  - Owner: `AbilityRegistry.resolveActivated`, `ActivatedActionEmitter`
 
 - **`compat`** — [Offer](actions/Activate_Mana.md#offer) and
   [Activate_Mana.batchable-mana-cost](actions/Activate_Mana.md#Activate_Mana.batchable-mana-cost)
