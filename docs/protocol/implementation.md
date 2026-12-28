@@ -2124,6 +2124,7 @@ Suppression changes the public row without ending the installed effect.
   - Leyline: publishes the effective Forge copy layer with the permanent's original
     face and the copied definition, including a copied token. For a resolving ability
     the row keeps the source instance at activation, even if it left the battlefield.
+    A copied Room keeps its parent as the copied definition while its doors open.
     The row retires with the layer. Copy-as-enters,
     spell- and trigger-created effects, copy name exceptions and overlapping copy layers
     are not covered. The optional `Duration` encoding is unconfirmed and omitted.

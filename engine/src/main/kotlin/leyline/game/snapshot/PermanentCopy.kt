@@ -30,16 +30,20 @@ data class PermanentCopy(
                 return null
             }
 
-            // The effective clone can be in Forge's Original slot even when the physical card is on its back face.
+            val printed = card.getOriginalState(CardStateName.Original) ?: return null
+            // The cloned face can be in Original, a door slot or the synthetic EmptyRoom slot.
             val physicalFace =
                 when {
                     card.isBackSide -> card.rules?.splitType?.changedStateName ?: CardStateName.Backside
                     card.isFlipped -> CardStateName.Flipped
+                    printed.type.hasSubtype("Room") || card.currentStateName == CardStateName.EmptyRoom -> CardStateName.Original
                     else -> card.currentStateName
                 }
-            val original = card.getOriginalState(physicalFace) ?: card.getOriginalState(CardStateName.Original)
-            val originalGrpId = original?.name?.let(cards::findGrpIdByNameAnyFace) ?: return null
-            val copiedGrpId = GrpIdResolver.resolveCopiedFace(card.currentState, layer.origin, cards) ?: return null
+            val original = if (physicalFace == CardStateName.Original) printed else card.getOriginalState(physicalFace) ?: printed
+            val originalGrpId = cards.findGrpIdByNameAnyFace(original.name) ?: return null
+            val copied =
+                layer.get(CardStateName.Original).takeIf { it.type.hasSubtype("Room") } ?: card.currentState
+            val copiedGrpId = GrpIdResolver.resolveCopiedFace(copied, layer.origin, cards) ?: return null
             return PermanentCopy(timestamp, GrpId(originalGrpId), GrpId(copiedGrpId), ForgeCardId(source.hostCard.id), root.id)
         }
     }

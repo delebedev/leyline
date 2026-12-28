@@ -380,6 +380,7 @@ object SnapshotHydration {
             objects
                 .filter { zoneTypeOf(it) == ZoneType.Battlefield }
                 .mapTo(mutableSetOf()) { it.instanceId }
+        val copies = SnapshotCopies.from(gsm, battlefieldIds)
         val allAttachmentTargetsByIid =
             gsm.persistentAnnotationsList
                 .filter { AnnotationType.Attachment in it.typeList }
@@ -394,7 +395,7 @@ object SnapshotHydration {
             objects
                 .filter {
                     it.instanceId in battlefieldIds &&
-                        (it.isFacedown || cardRepository.findNameByGrpId(it.grpId) != null)
+                        (it.isFacedown || copies.definitionName(it, cardRepository) != null)
                 }.mapTo(mutableSetOf()) { it.instanceId }
         val attachmentTargetsByIid =
             allAttachmentTargetsByIid.filter { (sourceId, targetId) ->
@@ -447,7 +448,7 @@ object SnapshotHydration {
                 if (obj.isFacedown) {
                     tokenEntry(obj, FACE_DOWN_CARD_NAME)
                 } else {
-                    cardRepository.findNameByGrpId(obj.grpId)?.let { name ->
+                    copies.definitionName(obj, cardRepository)?.let { name ->
                         when {
                             obj.type == GameObjectType.Token &&
                                 obj.isCopy &&
@@ -466,7 +467,7 @@ object SnapshotHydration {
                 unresolvedIds += obj.instanceId
                 log.warn(
                     "No card name for grpId={} (iid={}), dropping from snapshot",
-                    obj.grpId,
+                    copies.grpId(obj),
                     obj.instanceId,
                 )
                 return null
@@ -475,6 +476,7 @@ object SnapshotHydration {
             return buildString {
                 append(entry)
                 append("|Id:").append(obj.instanceId)
+                copies.unlockedDoors(obj.instanceId).forEach { append("|UnlockedRoom:").append(it) }
                 if (obj.isTapped) append("|Tapped")
                 if (obj.hasSummoningSickness) append("|SummonSick")
                 append(commanders.puzzleOptions(obj))
