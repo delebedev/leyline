@@ -114,7 +114,8 @@ object GsmBuilder {
         val zones = mutableListOf<ZoneInfo>()
         val gameObjects = mutableListOf<GameObjectInfo>()
 
-        for ((seat) in snap.seats) {
+        for (player in snap.seats) {
+            val seat = player.seatId
             ZoneMapper.addPlayerZonesFromSnapshot(
                 seat,
                 snap,
@@ -124,6 +125,8 @@ object GsmBuilder {
                 gameObjects,
                 ZoneIds.handOf(seat),
                 ZoneIds.libraryOf(seat),
+                // protocol: Companion. Reveal the chosen card to every viewer before the keep decision.
+                sbZoneId = ZoneIds.sideboardOf(seat).takeIf { player.companion?.available == true },
                 viewingSeatId = seatId,
             )
         }
