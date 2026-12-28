@@ -40,6 +40,8 @@ data class CombatAnnotationResult(
     val damageCounterLossEvents: Set<Int> = emptySet(),
     /** A gain from a combat source uses the same battlefield identity as its damage. */
     val combatSources: Map<ForgeCardId, InstanceId> = emptyMap(),
+    /** The ID each noncombat source had at its last hit, kept when that source leaves in the same frame. */
+    val effectSources: Map<ForgeCardId, InstanceId> = emptyMap(),
 )
 
 /**
@@ -93,6 +95,7 @@ object CombatAnnotations {
 
         val victims = linkedSetOf<InstanceId>()
         val combatSources = mutableMapOf<ForgeCardId, InstanceId>()
+        val effectSources = mutableMapOf<ForgeCardId, InstanceId>()
         var firstPlayerDamageAttacker: InstanceId? = null
         var playerDamageSeat: SeatId? = null
         // Forge removes a planeswalker's loyalty or a battle's defense counters just before it reports the damage.
@@ -107,7 +110,8 @@ object CombatAnnotations {
                 }
                 is GameEvent.DamageDealtToCard -> {
                     val source = idResolver(event.sourceCardId, event.precedingZoneMoves)
-                    if (event.combatDamageFact() == true) combatSources[event.sourceCardId] = source
+                    val sources = if (event.combatDamageFact() == true) combatSources else effectSources
+                    sources[event.sourceCardId] = source
                     val target = idResolver(event.targetCardId, event.precedingZoneMoves)
                     annotations.add(AnnotationBuilder.damageDealt(source, target.toWireId(), event.amount, event.sourceKind))
                     victims.add(target)
@@ -120,7 +124,8 @@ object CombatAnnotations {
                 }
                 is GameEvent.DamageDealtToPlayer -> {
                     val source = idResolver(event.sourceCardId, event.precedingZoneMoves)
-                    if (event.combatDamageFact() == true) combatSources[event.sourceCardId] = source
+                    val sources = if (event.combatDamageFact() == true) combatSources else effectSources
+                    sources[event.sourceCardId] = source
                     annotations.add(AnnotationBuilder.damageDealt(source, event.targetSeatId.toWireId(), event.amount, event.sourceKind))
                     if (firstPlayerDamageAttacker == null) firstPlayerDamageAttacker = source
                     playerDamageSeat = event.targetSeatId
@@ -166,6 +171,7 @@ object CombatAnnotations {
             clearDamagedThisTurn = clearOnUpkeep,
             damageCounterLossEvents = counterLossEvents,
             combatSources = combatSources,
+            effectSources = effectSources,
         )
     }
 

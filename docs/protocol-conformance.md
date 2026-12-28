@@ -68,7 +68,7 @@ Current contracts cover:
 | `mechanics-protocol/stock-up-bottom-order` | Resolution begins before selection, exact selection bounds, Put transfers, bottom-order domain and source, and no repeated selection. |
 | `resolution-choice/alter-reality-color-words` | Complete color list for the replaced word, then a restricted card-color list holding exactly the four other colors for the replacement, from the same source. |
 | `search-owner/own-revealed-split` | Cultivate's split of its revealed lands as one single-pick choice with the split prompt naming the spell and no unfiltered list. |
-| `resolution-choice/extort-paid` | One declinable payment and a life gain naming the extort trigger on the stack. |
+| `resolution-choice/extort-paid` | One declinable payment and a life gain naming the extort trigger on the stack, with no yes/no question while the trigger is there. |
 | `resolution-choice/rals-dispersal-search-zones` | One zone choice over the searcher's library and graveyard zone IDs, with no per-zone yes/no question. |
 | `optional-interactions/optional-action-recipients` | An optional action whose prompt names a card lists that card as its one recipient; one whose prompt names a count lists none. |
 | `resolution-choice/swampcycling-search-prompt` | A swampcycling search carries the prompt of a search for a Swamp card (`3926`). |
@@ -283,6 +283,8 @@ of different amounts to the battlefield IDs of blockers that die.
 
 For comparison, `resolution-choice/extort-paid` checks the ability instance
 and `mechanics-warmup/learn-lesson` checks the resolving spell.
-`DamageLifeOwnershipTest` distinguishes a spell that deals damage then
-gains life from a gain unrelated to combat. Keep the loss and gain in
-effect order inside the same resolution.
+`mechanics-protocol/lightning-helix-life` orders a spell's damage, loss and
+gain, and `mechanics-protocol/fight-lifelink-dies` binds the gain of a
+creature that dies in a fight to its battlefield ID.
+`DamageLifeOwnershipTest` separates a gain unrelated to combat. Keep the
+loss and gain in effect order inside the same resolution.

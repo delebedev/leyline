@@ -2354,8 +2354,12 @@ is an open point.
   - Contract: every row names what changed the life total.
   - Leyline uses the gain's source card from Forge. A combat gain uses the
     same battlefield instance as the hit. A matching ability uses its stack
-    instance and a spell uses its stack identity before the move. See
+    instance and a spell uses its stack identity before the move. Lifelink
+    from a fight or other noncombat hit names the creature as its hit does,
+    after the damage and inside the resolution. See
     [life gain checks](../protocol-conformance.md#life-gain).
+  - When a prompt ends the frame before an ability finishes resolving, a
+    gain before that prompt names the source card, not the ability instance.
   - Changes without a supplied source can still omit the affector or take
     an unrelated ability in the same frame. Combat loss names the first
     source that damaged any player for every damaged seat. Life paid as a cost before a

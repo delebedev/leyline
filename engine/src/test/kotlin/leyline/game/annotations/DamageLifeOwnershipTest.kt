@@ -305,6 +305,42 @@ class DamageLifeOwnershipTest :
             gain.affectorId shouldBe 200
         }
 
+        // protocol: ModifiedLife.affector, AnnotationOrdering.resolution-bracket
+        test("a lifelink creature that dies in a fight owns its gain inside the spell's resolution") {
+            fun hit(
+                from: Int,
+                to: Int,
+            ) = GameEvent.DamageDealtToCard(ForgeCardId(from), ForgeCardId(to), amount = 1, sourceKind = DamageSourceKind.Fight)
+            val death =
+                AppliedTransfer(
+                    origId = 300,
+                    newId = 301,
+                    category = TransferCategory.SbaDamage,
+                    srcZoneId = ZoneIds.BATTLEFIELD,
+                    destZoneId = ZoneIds.P1_GRAVEYARD,
+                    forgeCardId = ForgeCardId(20),
+                    grpId = 75504,
+                    ownerSeatId = 1,
+                )
+            val rows =
+                damageFrame(
+                    listOf(
+                        hit(20, 30),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 21, gainSource = ForgeCardId(20)),
+                        hit(30, 20),
+                    ),
+                    listOf(resolvingSpellTransfer(), death),
+                )
+            val hits = rows.filter { AnnotationType.DamageDealt_af5a in it.typeList }
+            val gain = rows.single { AnnotationType.ModifiedLife in it.typeList }
+            assertSoftly {
+                hits.size shouldBe 2
+                gain.affectorId shouldBe hits.first().affectorId
+                rows.indexOf(gain) shouldBeGreaterThan rows.indexOf(hits.last())
+                rows.indexOfFirst { AnnotationType.ResolutionComplete in it.typeList } shouldBeGreaterThan rows.indexOf(gain)
+            }
+        }
+
         test("a resolving spell deals damage before its own gain, both under the stack ID") {
             val rows =
                 damageFrame(

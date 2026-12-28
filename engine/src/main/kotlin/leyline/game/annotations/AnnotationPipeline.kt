@@ -517,11 +517,15 @@ object AnnotationPipeline {
                         if (playIndex >= 0) annotations.addAll(playIndex, payment) else unmatched.addAll(payment)
                         return@forEachIndexed
                     }
-                    val affector = lifeAffector(ctx, events, index, event)
+                    val affector = lifeAffector(ctx, events, index, event, combat.effectSources)
                     val annotation =
                         AnnotationBuilder.modifiedLife(event.seatId, delta, InstanceId(affector).takeIf { affector != 0 })
-                    if (damageOwner == affector && delta > 0 && index > lastHit) {
+                    // A lifelink creature's own hit caused this gain, even when a fight's other hit follows it.
+                    val ownHit = affector != damageOwner && event.gainSource?.let(combat.effectSources::get)?.value == affector
+                    if (damageOwner != null && delta > 0 && (ownHit || damageOwner == affector && index > lastHit)) {
                         gainsAfterDamage.add(annotation)
+                    } else if (ownHit) {
+                        damageResiduals.add(annotation)
                     } else if (coverage.coveredLoss > 0) {
                         damageResiduals.add(annotation)
                     } else {
@@ -616,10 +620,13 @@ object AnnotationPipeline {
         events: List<GameEvent>,
         index: Int,
         event: GameEvent.LifeChanged,
+        effectSources: Map<ForgeCardId, InstanceId>,
     ): Int {
         event.gainSource?.let { source ->
             val ability = events.nextResolvedAbility(index)?.takeIf { it.cardId == source }
-            return ability?.let { ctx.stackAbilityIid(it.abilityForgeId, source) } ?: resolvingAffector(ctx, 0, source)
+            return ability?.let { ctx.stackAbilityIid(it.abilityForgeId, source) }
+                ?: effectSources[source]?.value
+                ?: resolvingAffector(ctx, 0, source)
         }
         val payer = event.paidFor
         return payer?.let { costPaidAffector(ctx, events, index, it) }
