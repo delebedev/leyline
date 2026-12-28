@@ -2460,12 +2460,16 @@ class GameBridge(
     internal fun grantedKeywordAbilityGrpId(
         keyword: KeywordInterface,
         grpIdOf: (Card) -> Int?,
-    ): Int? =
-        KeywordGrpIds.forKeyword(keyword.title, keyword.keyword.toString())
+    ): Int? {
+        val sharedRow = KeywordGrpIds.forKeyword(keyword.title, keyword.keyword.toString())
+        // Static Defender grants can already have a catalog row on their granting source.
+        return sharedRow?.takeUnless { keyword.keyword == Keyword.DEFENDER && keyword.static != null }
             ?: keyword.static
                 ?.hostCard
                 ?.let(grpIdOf)
                 ?.let { cardRepository.findGrantedKeywordAbilityGrpId(it, keyword.original) }
+            ?: sharedRow
+    }
 
     /** First battlefield owner for each live static ability, in player/zone order. */
     private fun keywordAffectorByStaticId(cards: List<Card>): Map<Long, ForgeCardId> =
