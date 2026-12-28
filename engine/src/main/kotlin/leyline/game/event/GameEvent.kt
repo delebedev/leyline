@@ -478,7 +478,7 @@ sealed interface GameEvent {
         val rootAbilityForgeId: Int,
     )
 
-    /** Counters added or removed on a card (+1/+1, loyalty, poison, stun, etc.). */
+    /** Counters added or removed on a card. [counterType] is the Forge enum name or a keyword title. */
     data class CountersChanged(
         val cardId: ForgeCardId,
         val counterType: String,
@@ -490,7 +490,7 @@ sealed interface GameEvent {
         val zoneId: Int? = null,
     ) : GameEvent
 
-    /** Counters added or removed on a player. */
+    /** Counters added or removed on a player. [counterType] uses the same names as [CountersChanged]. */
     data class PlayerCountersChanged(
         val seatId: SeatId,
         val counterType: String,

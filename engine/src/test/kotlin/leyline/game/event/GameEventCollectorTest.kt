@@ -648,7 +648,7 @@ class GameEventCollectorTest :
             assertSoftly {
                 cc.size shouldBe 1
                 cc[0].cardId shouldBe ForgeCardId(creature.id)
-                cc[0].counterType shouldBe "+1/+1"
+                cc[0].counterType shouldBe "P1P1"
                 cc[0].oldCount shouldBe 0
                 cc[0].newCount shouldBe 2
             }

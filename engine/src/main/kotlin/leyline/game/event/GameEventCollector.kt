@@ -32,6 +32,7 @@ import leyline.bridge.types.SeatId
 import leyline.bridge.types.SelectedAdditionalCost
 import leyline.bridge.types.StackAbilityKey
 import leyline.bridge.types.WubrgColorMapping
+import leyline.game.codes.CounterTypes
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.MonarchCatalog
 import leyline.game.mapping.CastRails
@@ -1622,7 +1623,7 @@ class GameEventCollector(
         frame.add(
             GameEvent.CountersChanged(
                 cardId = cardId,
-                counterType = ev.type().name,
+                counterType = CounterTypes.forgeName(ev.type()),
                 oldCount = ev.oldValue(),
                 newCount = ev.newValue(),
                 affectorAbilityForgeId = affectorAbilityForgeId,
@@ -1670,7 +1671,7 @@ class GameEventCollector(
         frame.add(
             GameEvent.PlayerCountersChanged(
                 seatId = seat,
-                counterType = type.name,
+                counterType = CounterTypes.forgeName(type),
                 oldCount = ev.oldValue(),
                 newCount = ev.amount(),
             ),

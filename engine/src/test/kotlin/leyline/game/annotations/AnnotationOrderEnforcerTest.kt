@@ -20,6 +20,7 @@ import leyline.game.wid
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.CounterType
 
 class AnnotationOrderEnforcerTest :
     FunSpec({
@@ -395,7 +396,7 @@ class AnnotationOrderEnforcerTest :
 
         test("Rule 2: CounterAdded before LayeredEffectCreated on same card") {
             val cardId = 500.iid
-            val counter = AnnotationBuilder.counterAdded(instanceId = cardId, counterType = "+1/+1", amount = 1)
+            val counter = AnnotationBuilder.counterAdded(instanceId = cardId, counterType = CounterType.P1P1.number, amount = 1)
             val effect = AnnotationBuilder.layeredEffectCreated(effectId = 7002.eid, affectorId = cardId)
 
             // Wrong order
@@ -565,7 +566,7 @@ class AnnotationOrderEnforcerTest :
 
         test("Rule 4: reorders so PhaseOrStepModified leads") {
             val aic = AnnotationBuilder.abilityInstanceCreated(abilityInstanceId = 900.iid, sourceZoneId = 31)
-            val counter = AnnotationBuilder.counterAdded(instanceId = 500.iid, counterType = "+1/+1", amount = 1)
+            val counter = AnnotationBuilder.counterAdded(instanceId = 500.iid, counterType = CounterType.P1P1.number, amount = 1)
             val posm = AnnotationBuilder.phaseOrStepModified(activeSeat = 1.sid, phase = 3, step = 0)
 
             val result = AnnotationOrderEnforcer.enforce(listOf(aic, counter, posm))
@@ -609,7 +610,7 @@ class AnnotationOrderEnforcerTest :
 
         test("Rule 4: no-op when PhaseOrStepModified absent") {
             val aic = AnnotationBuilder.abilityInstanceCreated(abilityInstanceId = 900.iid, sourceZoneId = 31)
-            val counter = AnnotationBuilder.counterAdded(instanceId = 500.iid, counterType = "+1/+1", amount = 1)
+            val counter = AnnotationBuilder.counterAdded(instanceId = 500.iid, counterType = CounterType.P1P1.number, amount = 1)
 
             val input = listOf(aic, counter)
             val result = AnnotationOrderEnforcer.enforce(input)

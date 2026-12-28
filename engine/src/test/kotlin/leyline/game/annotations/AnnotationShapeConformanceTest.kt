@@ -17,6 +17,7 @@ import leyline.game.sid
 import leyline.game.wid
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
+import wotc.mtgo.gre.external.messaging.Messages.CounterType
 
 /**
  * Annotation detail-key shape conformance tests.
@@ -117,12 +118,12 @@ class AnnotationShapeConformanceTest :
         }
 
         test("CounterAdded shape: {counter_type, transaction_amount}") {
-            val ann = AnnotationBuilder.counterAdded(1.iid, "P1P1", 2)
+            val ann = AnnotationBuilder.counterAdded(1.iid, CounterType.P1P1.number, 2)
             detailKeys(ann) shouldBe setOf("counter_type", "transaction_amount")
         }
 
         test("CounterRemoved shape: {counter_type, transaction_amount}") {
-            val ann = AnnotationBuilder.counterRemoved(1.iid, "LOYALTY", 1)
+            val ann = AnnotationBuilder.counterRemoved(1.iid, CounterType.Loyalty_a40e.number, 1)
             detailKeys(ann) shouldBe setOf("counter_type", "transaction_amount")
         }
 
@@ -322,7 +323,7 @@ class AnnotationShapeConformanceTest :
                 "TokenCreated" to detailKeys(AnnotationBuilder.tokenCreated(1.iid)),
                 "AttachmentCreated" to detailKeys(AnnotationBuilder.attachmentCreated(1.iid, 2.iid)),
                 "Attachment" to detailKeys(AnnotationBuilder.attachment(1.iid, 2.iid)),
-                "CounterAdded" to detailKeys(AnnotationBuilder.counterAdded(1.iid, "P1P1", 2)),
+                "CounterAdded" to detailKeys(AnnotationBuilder.counterAdded(1.iid, CounterType.P1P1.number, 2)),
                 "TokenDeleted" to detailKeys(AnnotationBuilder.tokenDeleted(1.iid)),
                 "Counter" to detailKeys(AnnotationBuilder.counter(1.iid, 1, 1)),
                 "AddAbility" to detailKeys(AnnotationBuilder.addAbility(1.iid, 1.grp, 1.eid, 1, 1)),
