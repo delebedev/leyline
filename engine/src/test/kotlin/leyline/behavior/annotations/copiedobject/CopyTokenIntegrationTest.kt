@@ -20,6 +20,7 @@ import leyline.game.snapshot.GsmSnapshot
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.TestCardRegistry
+import leyline.testkit.allPersistentAnnotations
 import leyline.testkit.detailInt
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -178,6 +179,7 @@ class CopyTokenIntegrationTest :
                 shown.subtypesList shouldNotContain SubType.Shapeshifter
                 shown.colorList shouldBe listOf(CardColor.White_a3b0)
                 shown.uniqueAbilitiesList.map { it.grpId } shouldBe emptyList()
+                allMessages.allPersistentAnnotations().none { AnnotationType.CopiedObject in it.typeList } shouldBe true
             }
         }
 

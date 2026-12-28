@@ -80,10 +80,6 @@ Convoke.mana-paid
 Convoke.no-cast-option
 Convoke.payment-action
 Convoke.payment-bracket
-CopiedObject.effect-introduced
-CopiedObject.ends-with-destroyed
-CopiedObject.layered
-CopiedObject.overlay
 Crew.cost-source
 Crew.crewed-this-turn
 Crew.tap-affector
