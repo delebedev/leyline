@@ -1,13 +1,34 @@
 # protocol: SelectNReq.trigger-order
 # protocol: SelectNReq.trigger-order-arbitrary
+# protocol: Ability.parent, Ability.zone, Ability.created, AbilityInstanceDeleted.matches-created
 name: Three simultaneous triggers are ordered through one trigger-order choice over Pending
 scenario: {suite: mechanics-protocol, id: three-trigger-order}
 frames:
+  - id: spell
+    events:
+      - id: visionary
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 27}}
+  - id: entry
+    events:
+      - id: pending
+        type: Ability
+        lane: object
+        where: {equals: {raw.parentId: visionary.affectorId}}
+        fields: {raw.zoneId: 25}
+        equals: {raw.parentId: visionary.affectorId}
+      - id: created
+        type: AbilityInstanceCreated
+        lane: transient
+        where: {equals: {'affectedIds[0]': pending.affectorId}}
+        equals: {affectorId: visionary.affectorId}
   - id: order
     events:
       - id: order
         type: SelectNReq
         lane: prompt
+        contains: {raw.selectNReq.ids: pending.affectorId}
         fields:
           raw.prompt.promptId: 23
           raw.selectNReq.context: TriggeredAbility
@@ -16,6 +37,26 @@ frames:
           raw.selectNReq.idType: InstanceId
           raw.selectNReq.minSel: 1
           raw.selectNReq.maxSel: 3
+  - id: stack
+    events:
+      - id: promoted
+        type: Ability
+        lane: object
+        where: {equals: {affectorId: pending.affectorId}}
+        fields: {raw.zoneId: 27}
+        equals: {raw.parentId: visionary.affectorId}
+  - id: retirement
+    events:
+      - id: deleted
+        type: AbilityInstanceDeleted
+        lane: transient
+        where: {equals: {'affectedIds[0]': pending.affectorId}}
+        equals: {affectorId: visionary.affectorId}
 counts:
+  - match: {type: AbilityInstanceCreated, lane: transient, equals: {affectorId: visionary.affectorId}}
+    exactly: 1
   - match: {type: SelectNReq, lane: prompt, fields: {raw.selectNReq.context: TriggeredAbility}}
     exactly: 1
+accepts:
+  - mutation: "drop promoted"
+    reason: Later stack updates repeat the same ability while the other triggers resolve. Any one proves its identity on the stack.
