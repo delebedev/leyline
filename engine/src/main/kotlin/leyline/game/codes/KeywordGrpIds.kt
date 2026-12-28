@@ -13,6 +13,7 @@ object KeywordGrpIds {
     private val table =
         mapOf(
             "Deathtouch" to 1,
+            "Defender" to 2,
             "Double Strike" to 3,
             "First Strike" to 6,
             "Flying" to 8,
@@ -33,7 +34,6 @@ object KeywordGrpIds {
      */
     private val printedOnly =
         mapOf(
-            "Defender" to 2,
             "Flash" to 7,
             "Intimidate" to 11,
             "Shroud" to 22,

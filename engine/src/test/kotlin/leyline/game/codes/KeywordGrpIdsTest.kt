@@ -12,9 +12,10 @@ class KeywordGrpIdsTest :
         tags(UnitTag)
         test("trample resolves to 14") { KeywordGrpIds.forKeyword("Trample") shouldBe 14 }
         test("flying resolves to 8") { KeywordGrpIds.forKeyword("Flying") shouldBe 8 }
+        test("defender resolves to its shared row 2") { KeywordGrpIds.forKeyword("Defender") shouldBe 2 }
         test("unknown keyword returns null") { KeywordGrpIds.forKeyword("Flanking").shouldBeNull() }
         test("a keyword known only on printed rows does not resolve a grant") {
-            for (keyword in listOf("Defender", "Flash", "Intimidate", "Shroud", "Prowess", "Ward", "Toxic", "Annihilator")) {
+            for (keyword in listOf("Flash", "Intimidate", "Shroud", "Prowess", "Ward", "Toxic", "Annihilator")) {
                 withClue(keyword) { KeywordGrpIds.forKeyword(keyword).shouldBeNull() }
             }
         }
