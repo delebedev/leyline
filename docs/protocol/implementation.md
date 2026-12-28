@@ -48,7 +48,7 @@ Rows are grouped by family and sorted by entity name.
 | [Enums](model/enums.md) | `PlayerMapper.mapPhase`, `PlayerMapper.mapStep`, `AnnotationBuilder.userActionTaken` | `implemented` |
 | [IdentityAndZones](model/identity-and-zones.md) | `ZoneIds`, `ZoneMapper`, `StateZoneProjection`, `ZoneHandoffProjection`, `StateMapper`, `StateProjectionCompiler` | `partial` |
 | [Messages](stream/messages.md) | `InvariantChecker`, `RecipientStateChain`, `BundleBuilder`, `GsmBuilder`, `PhaseSnapshot`, `StateMapper`, `LifecycleMessageMaterializer`, `MatchLifecycleRuntime`, `SettledPromptOwner`, `MatchConnection` | `partial` |
-| [Priority](stream/priority.md) | `PriorityPolicyRuntime`, `PriorityLoopCoordinator`, `MatchCutCoordinator`, `MatchActionWindowRuntime` | `partial` |
+| [Priority](stream/priority.md) | `PriorityPolicyRuntime`, `PriorityLoopCoordinator`, `PriorityActionCandidates.hasLegalNonManaAction`, `MatchCutCoordinator`, `MatchActionWindowRuntime` | `partial` |
 | [Timers](stream/timers.md) | `SeatClock`, `TurnTime`, `MatchClocks`, `RecipientTimers`, `PlayerMapper.buildTimers` | `partial` |
 
 ### Objects

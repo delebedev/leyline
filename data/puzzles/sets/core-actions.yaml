@@ -18,6 +18,33 @@ scenarios:
             - zone_contains: { side: ours, zone: graveyard, card: Counterspell }
             - zone_contains: { side: opponent, zone: graveyard, card: Lightning Bolt }
             - stack_empty: true
+  - id: signet-spell-response
+    puzzle: signet-spell-response
+    run: use Boros Signet to pay for Mana Tithe in response to Lightning Bolt
+    expect: the response is offered with default priority settings, and neither player takes damage
+    steps:
+      - expect:
+          action: { type: cast, card: Mana Tithe }
+      - cast: Mana Tithe
+      - target: { side: opponent, zone: stack, card: Lightning Bolt }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 4
+            - zone_contains: { side: ours, zone: graveyard, card: Mana Tithe }
+            - zone_contains: { side: opponent, zone: graveyard, card: Lightning Bolt }
+            - stack_empty: true
+  - id: signet-spell-response-no-seed
+    puzzle: signet-spell-response-no-seed
+    run: let Lightning Bolt resolve while the only source of seed mana for Boros Signet is tapped
+    expect: the opponent spell resolves before any response is needed
+    steps:
+      - expect:
+          all:
+            - our_life: 1
+            - zone_contains: { side: ours, zone: hand, card: Mana Tithe }
+            - zone_contains: { side: opponent, zone: graveyard, card: Lightning Bolt }
+            - stack_empty: true
   - id: x-dependent-target
     puzzle: x-dependent-target
     run: cast Repeal when only mana value 2 permanents can be targeted, announcing X=2
