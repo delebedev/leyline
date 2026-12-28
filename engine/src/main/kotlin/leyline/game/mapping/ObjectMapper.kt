@@ -548,6 +548,8 @@ object ObjectMapper {
         cardSnap: CardSnapshot,
         parentLinkage: ParentLinkage? = null,
     ): GameObjectInfo.Builder {
+        cardSnap.renamedTitleId?.let { setName(it) }
+
         // Live card types — overlay when they differ from DB (same logic as overlayCardTypes)
         overlayCardTypesFromSnapshot(cardSnap)
 

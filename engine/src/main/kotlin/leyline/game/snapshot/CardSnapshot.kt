@@ -68,6 +68,8 @@ data class CardSnapshot(
     // --- ObjectMapper live state ---
     /** True when the card is in the Battlefield zone. */
     val isOnBattlefield: Boolean = false,
+    /** Catalog title of an overwritten battlefield name, independent of the card's definition. */
+    val renamedTitleId: Int? = null,
     /** Continuous effects removing abilities from this battlefield permanent, in timestamp order. */
     val abilityRemovals: List<AbilityRemoval> = emptyList(),
     /** Phasing status preserves battlefield membership and object identity. */
