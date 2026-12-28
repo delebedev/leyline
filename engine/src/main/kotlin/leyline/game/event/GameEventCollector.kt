@@ -787,13 +787,11 @@ class GameEventCollector(
         //    the discard fires before SpellAbilityCast in Forge's event order.
         val target = ForgeCardId(cardId)
         for (ev in frame.asReversed()) {
-            when (ev) {
-                is GameEvent.CardDiscarded -> if (ev.cardId == target) return ZoneIds.handOf(seat)
-                is GameEvent.ZoneChanged ->
-                    if (ev.cardId == target) {
-                        return zoneToProtocolId(ev.from, seat)
-                    }
-                else -> {}
+            if (ev is GameEvent.CardDiscarded && ev.cardId == target) {
+                return ZoneIds.handOf(seat)
+            }
+            if (ev is GameEvent.ZoneChanged && ev.cardId == target) {
+                return zoneToProtocolId(ev.from, seat)
             }
         }
         // 2-3. SA-driven resolution.
