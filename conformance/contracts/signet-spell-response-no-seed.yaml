@@ -1,4 +1,4 @@
-# protocol: Priority.opponent-stack-response, DamageDealt.noncombat-type, DamageDealt.spell-source
+# protocol: Priority.opponent-stack-no-action, DamageDealt.noncombat-type, DamageDealt.spell-source
 name: An unfunded Signet does not hold the response window
 scenario: {suite: core-actions, id: signet-spell-response-no-seed}
 frames:

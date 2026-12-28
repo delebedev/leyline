@@ -167,8 +167,13 @@ including the opponent's main phases and the seat's own stack objects.
 - <a id="Priority.opponent-stack-response"></a>**Priority.opponent-stack-response.**
   With ordinary automatic passing and an opponent's spell or ability on top
   of the stack, the server `MUST` send an `ActionsAvailableReq` when the
-  seat can do something besides passing or producing mana. Without such an
-  action, an explicit stop or a hold, the server passes the window.
+  seat can do something besides passing or producing mana.
+- <a id="Priority.opponent-stack-no-action"></a>**Priority.opponent-stack-no-action.**
+  *(provisional)* Grounded for ordinary automatic passing with an opponent's
+  spell on top of the stack, no transient stop for the step, no pending
+  `autoPassPriority=No` hold, and no mana ability activated by the seat since
+  it last received priority: when the seat can do nothing besides passing or
+  producing mana, the server `MUST NOT` send it an `ActionsAvailableReq`.
 - <a id="Priority.own-combat-spells-only"></a>**Priority.own-combat-spells-only.**
   *(provisional)* Grounded for the current option `Clear` with no transient
   stop or hold, while no player has acted and no spell or ability, triggered
