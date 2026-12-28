@@ -124,6 +124,10 @@ transfer. Phasing in or out carries no `ZoneTransfer`.
 - <a id="ZoneTransfer.library-put"></a>**ZoneTransfer.library-put.**
   A card that an effect moves into a library from a hand, the battlefield, a
   graveyard or exile `MUST` carry `category` `Put`.
+- <a id="ZoneTransfer.search-to-battlefield"></a>**ZoneTransfer.search-to-battlefield.**
+  When a search puts a basic land directly from the library onto the
+  battlefield, its transfer `MUST` carry `category` `Put`. The
+  [SearchReq](../prompts/SearchReq.md) describes the selection.
 - <a id="ZoneTransfer.resolve-affector"></a>**ZoneTransfer.resolve-affector.**
   *(provisional)* For a spell resolving from the stack whose controller owns
   it, a `ZoneTransfer` with `category` `Resolve` `MUST` carry `affectorId`

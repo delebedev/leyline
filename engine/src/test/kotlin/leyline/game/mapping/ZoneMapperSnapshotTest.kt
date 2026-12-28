@@ -68,9 +68,10 @@ class ZoneMapperSnapshotTest :
                 ZoneMapper.addStackAbilitiesFromSnapshot(
                     GsmSnapshot.forTest(stack = StackSnapshot(case.entries)),
                     { ids.getValue(it) },
-                    { null },
-                    zones,
-                    objects,
+                    activatedSourceLookup = { null },
+                    paradigmSourceStackIidLookup = { null },
+                    zones = zones,
+                    gameObjects = objects,
                 )
                 zones.single().objectInstanceIdsList shouldContainExactly case.expected
                 objects.map { it.instanceId } shouldContainExactly

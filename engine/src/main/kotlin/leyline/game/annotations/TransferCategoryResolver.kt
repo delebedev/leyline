@@ -67,7 +67,7 @@ object TransferCategoryResolver {
             from == Zone.Battlefield && to == Zone.Graveyard -> TransferCategory.Destroy
             from == Zone.Battlefield && to == Zone.Hand -> TransferCategory.Bounce
             from == Zone.Library && to == Zone.Hand -> TransferCategory.Draw
-            from == Zone.Library && to == Zone.Battlefield -> TransferCategory.Search
+            from == Zone.Library && to == Zone.Battlefield -> TransferCategory.Put
             from == Zone.Library && to == Zone.Graveyard -> TransferCategory.Mill
             from == Zone.Sideboard && to == Zone.Hand -> TransferCategory.Put
             from in setOf(Zone.Graveyard, Zone.Exile) && to in setOf(Zone.Hand, Zone.Battlefield) ->

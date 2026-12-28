@@ -331,7 +331,7 @@ object AnnotationPipeline {
                     ),
                 )
             }
-            if (a.isActivatedDiscover) {
+            if (a.isActivatedDiscover || transferResult.sacrificedSource(a.abilityInstanceId) != null) {
                 transferPersistent.add(
                     AnnotationBuilder.linkInfoActivatedAbility(
                         abilityInstanceId = InstanceId(a.abilityInstanceId),
@@ -614,6 +614,16 @@ object AnnotationPipeline {
                     ?: ability?.let { InstanceId(ctx.stackAbilityIid(it.abilityForgeId, cardId)) }
                     ?: ctx.frameIds.cardIid(cardId)
             }
+
+    /** A sacrifice for this activation, excluding other permanents paid as costs. */
+    private fun TransferResult.sacrificedSource(abilityId: Int): AppliedTransfer? {
+        val activation = stackAbilityAppearances.firstOrNull { it.isActivatedAbility && it.abilityInstanceId == abilityId } ?: return null
+        return transfers.firstOrNull {
+            it.category == TransferCategory.Sacrifice &&
+                it.affectorId == abilityId &&
+                it.origId == activation.sourceCardInstanceId
+        }
+    }
 
     /** A tap paid as an activation cost names that activation's ability; any other tap names its cause. */
     private fun tapAffector(
@@ -1096,6 +1106,12 @@ object AnnotationPipeline {
                 },
                 damageCounterLossEvents = combatResult.damageCounterLossEvents,
                 playerCounterAffectorResolver = { eventIndex, ev -> ctx.playerCounterAffectorFor(eventIndex, ev) },
+                tapSubjectResolver = { ev, affector ->
+                    transferResult
+                        .sacrificedSource(affector.value)
+                        ?.takeIf { ev.tapped && it.forgeCardId == ev.cardId }
+                        ?.let { InstanceId(it.origId) }
+                },
                 tapAffectorResolver = { eventIndex, ev ->
                     tapAffector(ctx, events, eventIndex, ev, resolvingStackIidsByCard, castStackIidsByCard)
                 },

@@ -564,6 +564,15 @@ data object AbilityCreationFirstRule : OrderRule {
                     if (otherIndex != index && (other.affectorId == abilityId || abilityId in other.affectedIdsList)) {
                         add(index to otherIndex)
                     }
+                    if (other.affectorId == abilityId && AnnotationType.TappedUntappedPermanent in other.typeList) {
+                        val change =
+                            annotations.indexOfFirst {
+                                it.affectorId == abilityId &&
+                                    AnnotationType.ObjectIdChanged in it.typeList &&
+                                    it.detailInt(DetailKeys.ORIG_ID) in other.affectedIdsList
+                            }
+                        if (change >= 0) add(otherIndex to change)
+                    }
                     val lifePayment = AnnotationType.ModifiedLife in other.typeList || AnnotationType.SyntheticEvent in other.typeList
                     if (deleted >= 0 && lifePayment && other.affectorId == abilityId) {
                         add(otherIndex to deleted)

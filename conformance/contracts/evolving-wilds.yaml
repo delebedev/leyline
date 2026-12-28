@@ -1,0 +1,96 @@
+# protocol: Ability.parent, AbilityInstanceDeleted.matches-created, UserActionTaken.activate
+# protocol: TappedUntappedPermanent.activation-cost-affector, LinkInfo.sacrificed-prior-id
+# protocol: SearchReq.source-card, ZoneTransfer.post-transfer-id, ResolutionComplete.after-start
+# protocol: ZoneTransfer.search-to-battlefield
+name: Evolving Wilds keeps its battlefield identity through search
+scenario: {suite: cost-selection-warmup, id: sacrifice-source-cost}
+frames:
+  - id: ready
+    events:
+      - id: land
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, raw.controllerSeatId: 1}}
+  - id: activation
+    events:
+      - id: ability
+        type: Ability
+        lane: object
+        fields: {raw.zoneId: 27}
+        equals: {raw.parentId: land.affectorId}
+      - id: created
+        type: AbilityInstanceCreated
+        lane: transient
+        fields: {details.source_zone: [28]}
+        equals: {affectorId: land.affectorId, 'affectedIds[0]': ability.affectorId}
+      - id: tap
+        type: TappedUntappedPermanent
+        lane: transient
+        fields: {details.tapped: [1]}
+        equals: {affectorId: ability.affectorId, 'affectedIds[0]': land.affectorId}
+      - id: sacrificed
+        type: ObjectIdChanged
+        lane: transient
+        equals: {affectorId: ability.affectorId, 'details.orig_id[0]': land.affectorId}
+      - id: cost
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.zone_src: [28], details.zone_dest: [33], details.category: [Sacrifice]}
+        equals: {affectorId: ability.affectorId, affectedIds: sacrificed.details.new_id}
+      - id: action
+        type: UserActionTaken
+        lane: transient
+        fields: {details.actionType: [2], affectorId: 1}
+        equals: {affectedIds: created.affectedIds}
+      - id: link
+        type: LinkInfo
+        lane: persistent
+        op: create
+        fields: {details.LinkType: [2]}
+        equals: {affectorId: ability.affectorId, affectedIds: sacrificed.details.orig_id}
+  - id: resolving
+    events:
+      - id: start
+        type: ResolutionStart
+        lane: transient
+        equals: {affectorId: ability.affectorId}
+  - id: search
+    events:
+      - id: search
+        type: SearchReq
+        lane: prompt
+        equals: {raw.searchReq.sourceId: ability.affectorId, 'raw.prompt.parameters[0].numberValue': land.affectorId}
+  - id: result
+    events:
+      - id: selected
+        type: ObjectIdChanged
+        lane: transient
+        equals: {affectorId: ability.affectorId, 'details.orig_id[0]': 'search.raw.searchReq.itemsSought[0]'}
+      - id: put
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.zone_src: [32], details.zone_dest: [28], details.category: [Put]}
+        equals: {affectorId: ability.affectorId, affectedIds: selected.details.new_id}
+      - id: forest
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28}}
+        fields: {raw.isTapped: true}
+        equals: {affectorId: 'selected.details.new_id[0]'}
+  - id: completion
+    events:
+      - id: complete
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: ability.affectorId}
+      - id: deleted
+        type: AbilityInstanceDeleted
+        lane: transient
+        equals: {affectorId: land.affectorId, affectedIds: created.affectedIds}
+windows:
+  - {id: linked-through-search, retires: link, at: complete}
+counts:
+  - match: {type: Ability, lane: object, equals: {affectorId: ability.affectorId, raw.parentId: 'sacrificed.details.new_id[0]'}}
+    exactly: 0
+  - match: {type: AbilityInstanceCreated, lane: transient, equals: {affectorId: land.affectorId}}
+    exactly: 1

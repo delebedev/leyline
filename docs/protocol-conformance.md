@@ -32,6 +32,7 @@ Current contracts cover:
 | `force-of-negation/normal-cost` | Printed cast payment from each of three tapped Islands, exact payment amounts and consumer identity, and no alternative-cost marker. |
 | `warmup/land-spell-face` | Land offer and play identity, stackless mana-source activation and consumer binding, cast and resolution framing, source and target identity, exact damage count and typed detail values, object reallocation, target-row retirement. |
 | `mechanics-warmup/reconfigure-attach-unattach` | Ability and targeting order, target-group cardinality and bounds, prompt flags, source binding, submitted target identity, target-row retirement, attach payment and action, source-owned attachment/layer resolution, and a repeated attach opening a new ability instance without renaming the ended one. |
+| `cost-selection-warmup/sacrifice-source-cost` | Evolving Wilds taps before sacrifice. Its activation keeps the prior source through the search, puts the chosen land onto the battlefield tapped and retires the link. |
 | `mechanics-protocol/blossoming-sands` | The land enters tapped under a new identity. Its entry trigger owns the life gain during resolution and names the battlefield land through retirement. |
 | `mechanics-protocol/evoke-mulldrifter` | Selected paid cost, entry trigger parent, draw count, sacrifice resolution and identity, and marker lifetime. |
 | `modal-warmup/heraldic-banner-static-choice` | Heraldic Banner introduces its layer after resolution completes and before the same object enters the battlefield. |
@@ -230,6 +231,10 @@ candidate in an endpoint message’s different field also fails rather than bein
 silently excluded. Choose a bound witness on the relevant wire list when that
 list’s exact boundary is the obligation. Snapshot disappearance also breaks a
 hold, including disappearance at its endpoint message.
+Use `{id: lifetime, retires: link, at: complete}` when membership must end in
+the message that carries an event. The first removal of the bound row must be
+in that message, by explicit deletion or omission from a full replacement.
+Require `op: delete` separately if an explicit deletion is part of the contract.
 Unknown, equal, or backwards anchors and malformed clauses fail loading.
 
 ```yaml

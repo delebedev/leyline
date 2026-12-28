@@ -1067,7 +1067,7 @@ object ZoneTransferDetector {
                 }
             srcZone in ZoneIds.libraries ->
                 when (destZone) {
-                    ZoneIds.BATTLEFIELD -> TransferCategory.Search
+                    ZoneIds.BATTLEFIELD -> TransferCategory.Put
                     else -> TransferCategory.ZoneTransfer
                 }
             srcZone in ZoneIds.sideboards ->
