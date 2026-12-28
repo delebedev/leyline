@@ -1539,7 +1539,7 @@ object ZoneTransferDetector {
                 }
             val arrival =
                 if (!isActivated && sourceHolder == null && !isParadigmTrigger && selfReturn == null) {
-                    enteringTriggerSource(sourceCardForgeId, originalSource, transfers, patchedObjects)
+                    enteringTriggerSource(sourceCardForgeId, obj.parentId, originalSource, transfers, patchedObjects)
                 } else {
                     null
                 }
@@ -1603,15 +1603,20 @@ object ZoneTransferDetector {
      */
     private fun enteringTriggerSource(
         card: ForgeCardId,
-        original: Int,
+        parent: Int,
+        source: Int,
         transfers: List<AppliedTransfer>,
         objects: List<GameObjectInfo>,
     ): Int? {
         val arrival =
             transfers.singleOrNull {
-                it.forgeCardId == card && it.origId == original &&
-                    it.srcZoneId != ZoneIds.BATTLEFIELD && it.destZoneId == ZoneIds.BATTLEFIELD
+                it.forgeCardId == card &&
+                    it.origId == parent &&
+                    it.srcZoneId != ZoneIds.BATTLEFIELD &&
+                    it.destZoneId == ZoneIds.BATTLEFIELD
             } ?: return null
+        // Pending can precede the cast event. The registry may already name the successor.
+        if (source != parent && source != arrival.newId) return null
         return arrival.newId.takeIf { id -> objects.any { it.instanceId == id && it.zoneId == ZoneIds.BATTLEFIELD } }
     }
 

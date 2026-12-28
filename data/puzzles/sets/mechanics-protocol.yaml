@@ -1883,3 +1883,15 @@ scenarios:
             - zone_contains: { side: ours, zone: exile, card: Shock }
             - action_not_available: { type: play_land, card: Forest, zone: exile }
             - action: { type: play_land, card: Forest, zone: hand }
+  - id: blossoming-sands
+    puzzle: blossoming-sands
+    run: play Blossoming Sands from hand and resolve its entry trigger
+    expect: the land gains us one life and its trigger leaves the stack
+    steps:
+      - play_land: Blossoming Sands
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Blossoming Sands }
+            - our_life: 21
+            - stack_empty: true

@@ -98,6 +98,23 @@ class SimultaneousTriggerOrderTest :
             }
         }
 
+        session(
+            "a land and its landfall observer have distinct live parents while ordering triggers",
+            puzzle = puzzle("Kazandu Nectarpot", "Blossoming Sands"),
+            fullControl = true,
+        ) {
+            val start = messageSnapshot()
+            playLand("Blossoming Sands") shouldBe true
+            passUntil(maxPasses = 5) { messagesSince(start).any { it.isTriggerOrder() } } shouldBe true
+            val request = messagesSince(start).last { it.isTriggerOrder() }
+            val hosts = hostsOf(request, start)
+            hosts.values shouldContainExactlyInAnyOrder listOf("Blossoming Sands", "Kazandu Nectarpot")
+            respondToSelectN(listOf(hosts.entries.single { it.value == "Blossoming Sands" }.key))
+            passUntil(maxPasses = 3) { stackHosts().size == 2 } shouldBe true
+            hostsOf(request, start) shouldBe hosts
+            assertAnnouncedOnceWithOneId(start, hosts.keys)
+        }
+
         for (picked in listOf("Soul Warden", "Impassioned Orator")) {
             session(
                 "picking $picked puts it on the stack beneath the other trigger",
