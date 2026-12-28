@@ -138,9 +138,10 @@ mana abilities; it is not how a multi-color ability is offered.
 
 - <a id="Activate_Mana.offer-identity"></a>**Activate_Mana.offer-identity.**
   Every `ActivateMana` offer `MUST` carry the source's `instanceId` and the
-  mana ability's `abilityGrpId`. If `uniqueAbilityId` is present, it
-  `MUST` name a row in that source's `uniqueAbilities` with the same `grpId`
-  as the offer's `abilityGrpId`.
+  mana ability's `abilityGrpId`.
+- <a id="Activate_Mana.occurrence-row"></a>**Activate_Mana.occurrence-row.**
+  An offer's `uniqueAbilityId`, when present, `MUST` name a row in the
+  source's `uniqueAbilities` whose `grpId` is the offer's `abilityGrpId`.
 - <a id="Activate_Mana.color-in-option"></a>**Activate_Mana.color-in-option.**
   When a submitted `ActivateMana` action's `manaPaymentOptions` name exactly
   one color, the server `MUST` read that color as the player's choice, even

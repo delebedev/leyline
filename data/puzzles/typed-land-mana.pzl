@@ -1,0 +1,23 @@
+# Mechanic: a land with two basic land types offers one mana ability per type.
+# Forcing: Lush Portico is the only mana source, and Sacred Cat needs its white mana.
+# AI behavior: none; the opponent has no permanents or hand.
+# Failure modes: without a white offer the activation step stops.
+# Card roles: Lush Portico is a Forest Plains whose only printed ability is a trigger.
+
+[metadata]
+Name:Typed Land Mana
+Goal:Demo
+Turns:1
+Difficulty:Easy
+Description:Tap Lush Portico for white and cast Sacred Cat.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Sacred Cat
+humanbattlefield=Lush Portico
+humanlibrary=Plains;Plains;Plains
+ailibrary=Mountain;Mountain;Mountain

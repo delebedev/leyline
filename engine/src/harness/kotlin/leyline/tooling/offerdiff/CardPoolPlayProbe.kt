@@ -460,7 +460,7 @@ internal class CardPoolPlayProbe(
 
         /** Identity sources that answer only when the ability's own row could not be found. */
         private val FALLBACK_SOURCES =
-            listOf(AbilityIdentitySource.SpawningSoleTrigger, AbilityIdentitySource.CallerFallback).map { it.label }
+            listOf(AbilityIdentitySource.SpawningSoleTrigger.label)
 
         /** Counters of each type a counter-removal cost may ask for at least. */
         private const val COST_COUNTERS = 3

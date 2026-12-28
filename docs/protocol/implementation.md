@@ -676,10 +676,11 @@ grouped by family, then by entity.
 
 #### Activate_Mana
 
-- **`compat`** — [Activate_Mana.offer-identity](actions/Activate_Mana.md#Activate_Mana.offer-identity)
+- **`compat`** — [Activate_Mana.occurrence-row](actions/Activate_Mana.md#Activate_Mana.occurrence-row)
   - Leyline: a basic land type supplies the definition even when it has no
-    printed slot. In that case the offer omits the occurrence ID. Granted
-    abilities keep their allocated occurrences.
+    printed slot. In that case the offer omits the occurrence ID. So does the
+    offer of a mana ability that a resolved effect granted, because the
+    object lists no row for it. A static's grant keeps its listed row.
   - Owner: `AbilityRegistry.resolveActivated`, `ActivatedActionEmitter`
 
 - **`compat`** — [Offer](actions/Activate_Mana.md#offer) and

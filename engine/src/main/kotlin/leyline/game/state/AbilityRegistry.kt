@@ -238,7 +238,11 @@ class AbilityRegistry private constructor(
             val abilityGrpId: Int,
             val uniqueAbilityId: Int?,
             val grant: EffectProjectionFacts.GrantedAbilityEntry?,
-        )
+        ) {
+            /** The occurrence a mana offer can name. An ability granted by a resolved effect has no row on the object. */
+            val listedUniqueAbilityId: Int?
+                get() = uniqueAbilityId?.takeIf { grant != null || it < GrantedAbilityIds.FIRST_GRANTED_ID }
+        }
 
         /** Resolve definition, catalog row, recipient ordinal, and current grant lifetime together. */
         fun resolveActivated(
@@ -281,7 +285,13 @@ class AbilityRegistry private constructor(
                         ?.takeIf { cardData?.abilityIds?.getOrNull(it)?.first == abilityGrpId }
                         ?.let { AbilityLookup.Resolved(INITIAL_UNIQUE_ABILITY_ID + it, AbilityIdentitySource.KeywordSlot) }
                         ?: cardData?.let { occurrenceFor(it, abilityGrpId) }
-                } ?: AbilityLookup.Missing(if (abilityGrpId == 0) AbilityLookupMiss.NoRow else AbilityLookupMiss.NoOccurrence)
+                } ?: AbilityLookup.Missing(
+                    when {
+                        abilityGrpId == 0 -> AbilityLookupMiss.NoRow
+                        BasicLandAbilities.byTypeDerivedManaAbility(card, original) == abilityGrpId -> AbilityLookupMiss.TypeDerivedMana
+                        else -> AbilityLookupMiss.NoOccurrence
+                    },
+                )
             recipientRegistry?.ledger?.record(AbilityIdentityLedger.Site.Activated, occurrence)
             val uniqueAbilityId = occurrence.valueOrNull()
             val grant =
@@ -348,16 +358,15 @@ class AbilityRegistry private constructor(
         }
 
         internal fun uniqueAbilityIdFor(
-            cardData: CardData?,
+            cardData: CardData,
             abilityGrpId: Int,
         ): Int? = occurrenceFor(cardData, abilityGrpId)?.value
 
         private fun occurrenceFor(
-            cardData: CardData?,
+            cardData: CardData,
             abilityGrpId: Int,
         ): AbilityLookup.Resolved<Int>? {
             if (abilityGrpId == 0) return null
-            if (cardData == null) return AbilityLookup.Resolved(INITIAL_UNIQUE_ABILITY_ID, AbilityIdentitySource.CallerFallback)
             val index = cardData.abilityIds.indexOfFirst { it.first == abilityGrpId }
             // A type-derived mana definition need not occupy a printed slot on this land.
             if (index < 0) return null
