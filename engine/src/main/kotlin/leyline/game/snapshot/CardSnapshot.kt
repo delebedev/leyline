@@ -33,6 +33,10 @@ data class CardSnapshot(
     val emblem: EmblemSnapshot? = null,
     /** Implicit client mana-ability grpId for a basic land; 0 otherwise. */
     val basicLandManaAbilityGrpId: Int = 0,
+    /** Live type-derived mana definitions on a battlefield object; null outside the battlefield. */
+    val liveBasicLandManaAbilityGrpIds: List<Int>? = null,
+    /** Forge removes the permanent's intrinsic abilities when a land-type effect replaces them. */
+    val landTypesRemoveIntrinsicAbilities: Boolean = false,
     /** Forge identity of the effect source observed at snapshot capture. */
     val effectSourceForgeCardId: ForgeCardId? = null,
     /** Exact live Paradigm keyword membership observed at snapshot capture. */

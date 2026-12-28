@@ -3,6 +3,7 @@ package leyline.game.mapping
 import forge.game.card.Card
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
+import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardProtoBuilder
 import leyline.game.snapshot.ActivatedAbilityOccurrence
 import leyline.game.snapshot.CardSnapshot
@@ -461,6 +462,22 @@ object ObjectMapper {
             componentRows = extrinsicKeywordRows until extrinsicKeywordRows + cardSnap.mergedComponentAbilityGrpIds.size,
             originsLeadRows = cardSnap.isMergedPermanent && !hasEarthbend,
         )
+        appendLiveBasicLandAbilities(cardSnap.liveBasicLandManaAbilityGrpIds.orEmpty(), printedRows)
+    }
+
+    private fun GameObjectInfo.Builder.appendLiveBasicLandAbilities(
+        liveGrpIds: List<Int>,
+        printedRows: Int,
+    ) {
+        if (liveGrpIds.isEmpty()) return
+        val present = uniqueAbilitiesList.mapTo(mutableSetOf()) { it.grpId }
+        val occupiedSlots = uniqueAbilitiesList.mapTo(mutableSetOf()) { it.id }
+        var slot = 50 + printedRows
+        for (grpId in liveGrpIds) {
+            if (grpId in present) continue
+            while (!occupiedSlots.add(slot)) slot++
+            addUniqueAbilities(UniqueAbilityInfo.newBuilder().setId(slot).setGrpId(grpId))
+        }
     }
 
     /**
@@ -476,15 +493,21 @@ object ObjectMapper {
         originsLeadRows: Boolean = false,
     ) {
         val removed = snapshot.abilityRemovals.flatMapTo(mutableSetOf()) { it.removedAbilityGrpIds }
+        snapshot.liveBasicLandManaAbilityGrpIds?.let { live ->
+            uniqueAbilitiesList
+                .map { it.grpId }
+                .filterTo(removed) { BasicLandAbilities.isTypeDerivedGrpId(it) && it !in live }
+        }
         snapshot.roomState?.let { room ->
             name = room.titleId
             room.locked.values.forEach { removed.addAll(it) }
         }
-        if (removed.isEmpty()) return
+        if (removed.isEmpty() && !snapshot.landTypesRemoveIntrinsicAbilities) return
         val abilities = uniqueAbilitiesList.toList()
         val dropped =
             abilities.indices.filterTo(mutableSetOf()) { index ->
-                (index < printedRows || index - printedRows in componentRows) && abilities[index].grpId in removed
+                (index < printedRows || index - printedRows in componentRows) &&
+                    (snapshot.landTypesRemoveIntrinsicAbilities || abilities[index].grpId in removed)
             }
         if (dropped.isEmpty()) return
         clearUniqueAbilities().addAllUniqueAbilities(abilities.filterIndexed { index, _ -> index !in dropped })

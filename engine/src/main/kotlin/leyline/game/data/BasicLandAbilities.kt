@@ -46,6 +46,8 @@ object BasicLandAbilities {
         return entry.abilityGrpId.takeIf { generated.definitionId == ability.definitionId }
     }
 
+    fun isTypeDerivedGrpId(grpId: Int): Boolean = entries.any { it.abilityGrpId == grpId }
+
     /** Returns the implicit mana ability grpId for proto SubType ordinals. */
     fun byProtoSubtypeOrdinals(subtypes: Iterable<Int>): Int? {
         val values = subtypes.toSet()
