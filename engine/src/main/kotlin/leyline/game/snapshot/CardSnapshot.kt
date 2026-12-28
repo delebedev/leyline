@@ -74,6 +74,7 @@ data class CardSnapshot(
     val isOnBattlefield: Boolean = false,
     /** Catalog title of an overwritten battlefield name, independent of the card's definition. */
     val renamedTitleId: Int? = null,
+    val permanentCopy: PermanentCopy? = null,
     /** Continuous effects removing abilities from this battlefield permanent, in timestamp order. */
     val abilityRemovals: List<AbilityRemoval> = emptyList(),
     /** Phasing status preserves battlefield membership and object identity. */

@@ -1193,6 +1193,8 @@ object AnnotationPipeline {
         annotations.addAll(removalTransient)
         val handLimits = HandLimitEffects.diff(ctx, persistSnapshot.values)
         annotations.addAll(handLimits.transient)
+        val permanentCopies = PermanentCopyEffects.diff(ctx)
+        annotations.addAll(permanentCopies.transient)
 
         // TargetSpec pAnn for each targeted spell/ability on the stack
         val pendingTargetSpecs = ctx.promptFacts.targetSpecs
@@ -1247,12 +1249,13 @@ object AnnotationPipeline {
                     frameContext.copy(
                         retiredDynamicAbilities = keywordDiff.destroyed.mapNotNullTo(mutableSetOf()) { it.fingerprint.dynamicId },
                     ),
-                effectPersistent = effectPersistent + removalPersistent + handLimits.persistent + earthbend.effectPersistent,
+                effectPersistent =
+                    effectPersistent + removalPersistent + handLimits.persistent + permanentCopies.persistent + earthbend.effectPersistent,
                 effectDiff = storeEffectDiff,
                 destroyedEffectIds =
                     keywordDiff.destroyed.map { it.syntheticId } +
                         grantedAbilityDiff.destroyed.map { it.syntheticId } +
-                        removalDiff.destroyed.map { it.syntheticId } + handLimits.destroyed,
+                        removalDiff.destroyed.map { it.syntheticId } + handLimits.destroyed + permanentCopies.destroyed,
                 transferPersistent = transferPersistent,
                 mechanicResult = enrichedMechanicResult,
                 combatResult = combatResult,

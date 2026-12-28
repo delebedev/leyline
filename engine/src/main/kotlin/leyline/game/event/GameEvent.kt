@@ -264,6 +264,8 @@ sealed interface GameEvent {
         val rootAbilityForgeId: Int = 0,
         /** Wrapped/effected Forge ability id for exact operation-to-stack joins. */
         val stackAbilityForgeId: Int = 0,
+        /** Published source at activation, retained even if its permanent left before resolution. */
+        val sourceInstanceIdAtCast: InstanceId? = null,
     ) : GameEvent
 
     /** A card changed zones (generic — covers destroy, exile, sacrifice, bounce, etc.). */

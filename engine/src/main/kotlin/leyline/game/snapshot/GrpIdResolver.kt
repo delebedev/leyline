@@ -3,6 +3,7 @@ package leyline.game.snapshot
 import forge.ImageKeys
 import forge.card.GamePieceType
 import forge.game.card.Card
+import forge.game.card.CardState
 import leyline.DevCheck
 import leyline.game.data.CardRepository
 import leyline.game.state.GameBridge
@@ -254,8 +255,15 @@ object GrpIdResolver {
     private fun resolveTokenGrpId(
         card: Card,
         cards: CardRepository,
+    ): Int? = resolveLinkedTokenGrpId(card.tokenSpawningAbility?.hostCard, card.currentState.name, tokenScript(card), cards)
+
+    private fun resolveLinkedTokenGrpId(
+        sourceCard: Card?,
+        tokenName: String,
+        script: String?,
+        cards: CardRepository,
     ): Int? {
-        val sourceCard = card.tokenSpawningAbility?.hostCard ?: return null
+        if (sourceCard == null) return null
         // Try current state name first (e.g. "Pest Problem" for adventure on stack),
         // then primary face name as fallback. Token mappings in Arena DB can be on
         // either face — adventure tokens map from the adventure face grpId.
@@ -263,15 +271,30 @@ object GrpIdResolver {
             resolveByCardName(sourceCard, cards)
                 ?: return null
         // One card can make several tokens of one name (Wurmcoil Engine), so the script decides before the name.
-        val script = tokenScript(card)
         return cards
             .findByGrpId(sourceGrpId)
             ?.tokenGrpIds
             ?.values
             ?.firstOrNull { script != null && cards.findTokenScript(it) == script }
-            ?: cards.tokenGrpIdForCard(sourceGrpId, card.currentState.name)?.takeIf {
+            ?: cards.tokenGrpIdForCard(sourceGrpId, tokenName)?.takeIf {
                 script == null || cards.findTokenScript(it) == null
             }
+    }
+
+    /** The cloned state retains the copied definition even if its origin changes zones or characteristics. */
+    internal fun resolveCopiedFace(
+        state: CardState,
+        origin: Card,
+        cards: CardRepository,
+    ): Int? {
+        val script = tokenScript(state.imageKey)
+        return if (script != null) {
+            resolveLinkedTokenGrpId(origin.tokenSpawningAbility?.hostCard, state.name, script, cards)
+                ?: cards.findTokenGrpIdByScript(script)
+                ?: cards.findTokenGrpIdByName(state.name)
+        } else {
+            resolveByName(state.name, cards) ?: state.flavorName?.let { resolveByName(it, cards) }
+        }
     }
 
     private fun resolveByCardName(
@@ -344,5 +367,7 @@ object GrpIdResolver {
             ?: cards.findTokenGrpIdByName(card.currentState.name)
             ?: card.currentState.flavorName?.let(cards::findTokenGrpIdByName)
 
-    private fun tokenScript(card: Card): String? = ImageKeys.getTokenImageName(card.imageKey)?.substringBefore('|')
+    private fun tokenScript(card: Card): String? = tokenScript(card.imageKey)
+
+    private fun tokenScript(imageKey: String): String? = ImageKeys.getTokenImageName(imageKey)?.substringBefore('|')
 }

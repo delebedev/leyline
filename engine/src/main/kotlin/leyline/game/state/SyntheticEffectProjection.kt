@@ -17,6 +17,7 @@ data class SyntheticEffectProjection(
     val reconfigure: SyntheticEffectLifecycle.State<ForgeCardId>,
     val mutate: SyntheticEffectLifecycle.State<Pair<Int, Int>>,
     val earthbend: EarthbendTracker.State,
+    val permanentCopies: SyntheticEffectLifecycle.State<Pair<Int, Long>> = SyntheticEffectLifecycle.State(emptyMap()),
 ) {
     companion object {
         fun initial(): SyntheticEffectProjection {
@@ -36,6 +37,9 @@ data class SyntheticEffectProjection(
         val reconfigure = SyntheticEffectLifecycle<ForgeCardId> { effects.nextEffectId() }.also { it.load(state.reconfigure) }
         val mutate = SyntheticEffectLifecycle<Pair<Int, Int>> { effects.nextEffectId() }.also { it.load(state.mutate) }
         val earthbend = EarthbendTracker().also { it.load(state.earthbend) }
+        val permanentCopies =
+            SyntheticEffectLifecycle<Pair<Int, Long>> { effects.nextEffectId() }
+                .also { it.load(state.permanentCopies) }
 
         fun freeze(): SyntheticEffectProjection =
             SyntheticEffectProjection(
@@ -44,6 +48,7 @@ data class SyntheticEffectProjection(
                 reconfigure = reconfigure.freeze(),
                 mutate = mutate.freeze(),
                 earthbend = earthbend.freeze(),
+                permanentCopies = permanentCopies.freeze(),
             )
     }
 }
