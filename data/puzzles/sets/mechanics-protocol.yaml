@@ -1912,7 +1912,6 @@ scenarios:
             - our_life: 23
             - opponent_life: 17
             - stack_empty: true
-||||||| ebf84e2f949
   - id: blossoming-sands
     puzzle: blossoming-sands
     run: play Blossoming Sands from hand and resolve its entry trigger
