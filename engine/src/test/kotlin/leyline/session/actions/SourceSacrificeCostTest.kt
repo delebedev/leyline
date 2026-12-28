@@ -31,6 +31,7 @@ class SourceSacrificeCostTest :
 
         for (case in listOf(
             Case("Food Token", "T:c_a_food_sac;Swamp;Swamp", taps = true, mana = 2),
+            Case("Food Token", "T:c_a_food_sac;Swamp;Swamp;Rest in Peace", taps = true, mana = 2),
             Case("Clue Token", "T:c_a_clue_draw;Swamp;Swamp", taps = false, mana = 2),
             Case("Aether Spellbomb", "Aether Spellbomb;Island", taps = false, mana = 1),
             Case("Mogg Fanatic", "Mogg Fanatic", taps = false, mana = 0),
@@ -38,7 +39,7 @@ class SourceSacrificeCostTest :
             Case("Fountainport Bell", "Fountainport Bell;Swamp;Rest in Peace", taps = false, mana = 1, ZoneIds.EXILE, "Exile"),
         )) {
             session(
-                "${case.source} pays its costs before it leaves as ${case.category}",
+                "${case.battlefield} pays its costs before ${case.source} leaves as ${case.category}",
                 forgeCatalog = true,
                 puzzle = """
                     ActivePlayer=Human

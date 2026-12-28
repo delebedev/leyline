@@ -1884,7 +1884,8 @@ object ZoneTransferDetector {
                 }
 
             projection.apply(handoff)
-            val intent = pendingLedgerIntents.removeFirstOrNull { it.matches(forgeCardId, ZoneIds.BATTLEFIELD, destZone) }
+            // A replacement effect can exile the token instead, so any departure of this token is its sacrifice.
+            val intent = pendingLedgerIntents.removeFirstOrNull { it.move.cardId == forgeCardId && it.move.from == Zone.Battlefield }
 
             transfers.add(
                 AppliedTransfer(
