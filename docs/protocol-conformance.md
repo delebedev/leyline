@@ -45,7 +45,7 @@ Current contracts cover:
 | `mechanics-protocol/llanowar-elves-mana` | Creature-source binding, activation and tap order, payment detail types, source and spell-consumer identity, accepted cast, exact payment and retirement counts. |
 | `mechanics-protocol/investigate-novice-inspector` | The creature keeps its spell ID as it enters and becomes the parent of a distinct investigate trigger. The trigger creates the Clue and retires. Trigger-source row introduction and retirement, token parent and source identity, resolution framing. |
 | `mechanics-protocol/ability-word-void` | Shock targets a creature and deals lethal damage. The spell resolves, its target row retires and the creature moves under a state-based action. |
-| `mechanics-protocol/same-name-tokens-wurmcoil-engine` | Two tokens that share a name and a parent carry different definitions. |
+| `mechanics-protocol/same-name-tokens-wurmcoil-engine` | The dies trigger names the battlefield instance at the transfer. Its two tokens share a name and a parent and carry different definitions. |
 | `mechanics-protocol/boast-usher-of-the-fallen` | Activation identity, exhaustion keys and remaining uses, token parent and source identity, resolution and ability retirement. |
 | `modal-warmup/shock-land-temple-garden` | Optional prompt source and incoming identity, life payment, land-entry identity and replacement-row retirement. |
 | `modal-warmup/pay-three-life-land-shatterskull` | A land entry that costs 3 life asks for 3 life, and the payment names the same replacement identity. |
@@ -79,7 +79,7 @@ Current contracts cover:
 | `resolution-choice/rals-dispersal-search-zones` | One zone choice over the searcher's library and graveyard zone IDs, with no per-zone yes/no question. |
 | `optional-interactions/optional-action-recipients` | An optional action whose prompt names a card lists that card as its one recipient; one whose prompt names a count lists none. |
 | `resolution-choice/swampcycling-search-prompt` | A swampcycling search carries the prompt of a search for a Swamp card (`3926`). |
-| `resolution-choice/sylvan-ranger-search-prompt` | A tutor to hand for a basic land card carries the basic land search prompt (`1065`). |
+| `resolution-choice/sylvan-ranger-search-prompt` | Sylvan Ranger asks for a basic land (`1065`). One persistent reveal names a newly created public view in the result update. |
 | `mechanics-protocol/ordered-modal-trigger` | A modal trigger the game ordered with another is shown on the stack in the state its mode request follows, and the request names that instance. |
 | `modal-warmup/goblin-cratermaker-cancel` | A modal activated ability is shown on the stack in the state its mode request follows, and the request names that instance. |
 | `mechanics-protocol/tireless-provisioner-landfall` | A trigger that chooses while it resolves keeps one stack object: its choice request names it and no second Ability object is created before it resolves. |
@@ -272,6 +272,11 @@ or [`rabbit-battery-target-selection.yaml`](../conformance/contracts/rabbit-batt
 Add one bounded interaction at a time and bind it to an existing scripted scenario.
 
 The Quantum Riddler exile-cast definition checks cast permission, stable battlefield identity, the entry draw bracket, and row lifetimes across updates. Entry-trigger creation shares the spell-resolution update before the trigger resolves.
+
+The Sylvan Ranger contract checks the searcher's stream. `HumanMatchFlowTest`
+checks the other seat independently. Lay of the Land publishes a Forest view
+in the update that moves the card. Demonic Tutor also moves a card but
+publishes neither a reveal view nor lasting opponent knowledge.
 
 Foretell's immediate face-down row cleanup remains an implementation regression
 in `ForetellLifecycleTest`; the contracts own cast identities and offers.

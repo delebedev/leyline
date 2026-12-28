@@ -2577,14 +2577,15 @@ is an open point.
   - Leyline: [ward](mechanics/Ward.md#Ward.triggering-object) names the
     targeting stack object and the protected permanent when Forge supplies
     the targeting ability and it is still on the stack. Other triggers name
-    one object. [Direct self-return](annotations/TriggeringObject.md#TriggeringObject.self-return)
-    names the battlefield instance and carries `NEW_OBJECT_ID` when the
-    same frame contains a unique battlefield-to-graveyard move and its
-    graveyard object. Ordinary dies triggers and death watchers still
-    name the moved card's instance without `NEW_OBJECT_ID` (#1900).
+    one object. A [same-frame death](annotations/TriggeringObject.md#TriggeringObject.same-frame-death)
+    names the battlefield instance when the frame contains one matching
+    move and its graveyard object. [Direct self-return](annotations/TriggeringObject.md#TriggeringObject.self-return)
+    also carries `NEW_OBJECT_ID` for that graveyard object.
     Vanished tokens have no graveyard successor. Delayed returns and moves
-    across frames remain outside this rule.
-  - Owner: `GameEventCollector`, `AnnotationPipeline`, `AnnotationBuilder.triggeringObject`
+    across frames remain outside this rule. A trigger on a sacrifice or
+    destruction event, rather than on the move, still names the graveyard
+    instance and zone.
+  - Owner: `GameEventCollector`, `TriggeringObjectProjection`, `ZoneTransferDetector`, `AnnotationPipeline`, `AnnotationBuilder.triggeringObject`
 
 #### ZoneTransfer
 

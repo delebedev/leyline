@@ -7,26 +7,31 @@ import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 
 /** Single projection decision for the selective TriggeringObject annotation. */
 internal object TriggeringObjectProjection {
-    // protocol: TriggeringObject.self-return
-    // Match the actual death in this frame. A subsequent return has another ID.
-    data class SelfReturn(
+    data class DeathCause(
         val battlefieldId: Int,
-        val successor: Int,
+        val successor: Int?,
+        /** The dead permanent owns the trigger. Its instance at cast can predate the battlefield. */
+        val ownsTrigger: Boolean,
     )
 
-    fun selfReturn(
+    /** A single battlefield death in this frame, with a projected graveyard object. */
+    fun deathInFrame(
         cast: GameEvent.SpellCast?,
         transfers: List<AppliedTransfer>,
         objects: List<GameObjectInfo>,
-    ): SelfReturn? {
-        if (cast?.returnsSelfOnDeath != true) return null
+    ): DeathCause? {
+        if (cast?.triggeringBattlefieldMove != true) return null
         val card = cast.triggeringObjectCardId ?: return null
         val move =
             transfers.singleOrNull {
-                it.forgeCardId == card && it.srcZoneId == ZoneIds.BATTLEFIELD && it.destZoneId in ZoneIds.graveyards
+                it.forgeCardId == card &&
+                    it.srcZoneId == ZoneIds.BATTLEFIELD &&
+                    it.destZoneId in ZoneIds.graveyards &&
+                    it.origId != it.newId
             } ?: return null
         if (objects.none { it.instanceId == move.newId && it.zoneId == move.destZoneId }) return null
-        return SelfReturn(move.origId, move.newId)
+        // protocol: TriggeringObject.same-frame-death, TriggeringObject.self-return
+        return DeathCause(move.origId, move.newId.takeIf { cast.returnsSelfOnDeath }, ownsTrigger = cast.cardId == card)
     }
 
     fun shouldEmit(

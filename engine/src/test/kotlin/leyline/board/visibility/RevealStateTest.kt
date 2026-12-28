@@ -1,6 +1,8 @@
 package leyline.board.visibility
 
 import forge.game.card.CardCollection
+import forge.game.card.CardView
+import forge.game.player.PlayerView
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContain
@@ -328,6 +330,25 @@ class RevealStateTest :
                 record.sourceCardId shouldBe sourceCardId
                 record.lookOnly shouldBe true
             }
+        }
+
+        test("a library the AI looks through before choosing is not a public reveal") {
+            val board = startWithBoard { _, human, _ -> addCard("Forest", human, ZoneType.Library) }
+            val human = board.game.humanPlayer
+            val library = human.getZone(ZoneType.Library).cards
+            val controller =
+                RevealTrackingAiController(
+                    board.game,
+                    board.game.aiPlayer,
+                    board.bridge.promptBridge(SeatId(1)),
+                    SeatId(2),
+                    board.bridge.seating,
+                )
+
+            controller.reveal(library.map { CardView.get(it) }, ZoneType.Library, PlayerView.get(human), null, true)
+            controller.reveal(CardCollection(library), ZoneType.Library, human, null, true)
+
+            board.bridge.drainReveals().map { it.lookOnly } shouldBe listOf(true, false)
         }
 
         test("non-reveal path emits neither contract") {

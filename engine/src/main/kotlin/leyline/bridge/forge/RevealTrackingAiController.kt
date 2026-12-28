@@ -37,7 +37,7 @@ class RevealTrackingAiController(
     /** The seat that starts, when the match's die roll decides it; null leaves the choice to Forge's AI. */
     private val startingPlayer: (() -> Player)? = null,
     private val privateLook: () -> Boolean = {
-        SpellAbilityShapes.isPrivateHandLook(trackedGame.stack.firstOrNull()?.spellAbility)
+        SpellAbilityShapes.isPrivateLook(trackedGame.stack.firstOrNull()?.spellAbility, player)
     },
     private val currentSourceCardId: () -> ForgeCardId? = {
         trackedGame.stack
@@ -82,7 +82,8 @@ class RevealTrackingAiController(
         cards.groupBy { RevealKnowledge.knowerId(it, zone, resolvingLook()) ?: owner.id }.forEach { (knowerId, known) ->
             val knowerSeat =
                 seating.playerSeats[knowerId] ?: trackedGame.players.firstOrNull { it.id == knowerId }?.let(seating::seatOf)
-            if (knowerSeat != null) record(known.map { ForgeCardId(it.id) }, zone, knowerSeat)
+            // Library cards in this form are always one player's look. A hand can be a public reveal.
+            if (knowerSeat != null) record(known.map { ForgeCardId(it.id) }, zone, knowerSeat, zone == ZoneType.Library || privateLook())
         }
     }
 
@@ -140,8 +141,9 @@ class RevealTrackingAiController(
         cardIds: List<ForgeCardId>,
         zone: ZoneType,
         ownerSeatId: SeatId,
+        lookOnly: Boolean = privateLook(),
     ) {
-        promptBridge.recordReveal(cardIds, ownerSeatId, viewerSeatId, revealZone(zone), currentSourceCardId(), lookOnly = privateLook())
+        promptBridge.recordReveal(cardIds, ownerSeatId, viewerSeatId, revealZone(zone), currentSourceCardId(), lookOnly)
     }
 
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
