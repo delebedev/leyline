@@ -2,6 +2,7 @@ package leyline.game.state
 
 import leyline.bridge.types.ForgeCardId
 import leyline.game.codes.KeywordGrpIds
+import leyline.game.snapshot.RoomState
 import kotlin.collections.iterator
 
 /**
@@ -170,6 +171,7 @@ class EffectTracker {
         val staticId: Long,
         val removedAbilityGrpIds: List<Int>?,
         val sourceForgeCardId: ForgeCardId? = null,
+        val door: RoomState.Door? = null,
     )
 
     /** Removal identity. [removedAbilityGrpIds] is part of it, so a changed payload retires and replaces the effect. */
@@ -178,6 +180,7 @@ class EffectTracker {
         val timestamp: Long,
         val staticId: Long,
         val removedAbilityGrpIds: List<Int>? = null,
+        val door: RoomState.Door? = null,
     )
 
     data class TrackedRemoval(
@@ -457,7 +460,7 @@ class EffectTracker {
                     cardIid,
                     entry,
                     ->
-                    RemovalFingerprint(cardIid, entry.timestamp, entry.staticId, entry.removedAbilityGrpIds)
+                    RemovalFingerprint(cardIid, entry.timestamp, entry.staticId, entry.removedAbilityGrpIds, entry.door)
                 },
                 createTracked = { fp, entry ->
                     TrackedRemoval(nextEffectId(), fp, entry.removedAbilityGrpIds, entry.sourceForgeCardId)

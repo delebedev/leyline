@@ -1042,7 +1042,13 @@ object StateMapper {
                         sourceForgeCardId = removal.sourceForgeCardId,
                     )
                 }
-            if (removals.isNotEmpty()) entries[identities.getOrAlloc(card.forgeCardId).value] = removals
+            val doors = card.roomState?.locked.orEmpty()
+            if (removals.isNotEmpty() || doors.isNotEmpty()) {
+                entries[identities.getOrAlloc(card.forgeCardId).value] = removals +
+                    doors.map { (door, ids) ->
+                        EffectTracker.RemovalEntry(0L, 0L, ids, card.forgeCardId, door)
+                    }
+            }
         }
         return entries
     }

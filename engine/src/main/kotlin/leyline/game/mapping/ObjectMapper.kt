@@ -476,6 +476,10 @@ object ObjectMapper {
         originsLeadRows: Boolean = false,
     ) {
         val removed = snapshot.abilityRemovals.flatMapTo(mutableSetOf()) { it.removedAbilityGrpIds }
+        snapshot.roomState?.let { room ->
+            name = room.titleId
+            room.locked.values.forEach { removed.addAll(it) }
+        }
         if (removed.isEmpty()) return
         val abilities = uniqueAbilitiesList.toList()
         val dropped =
