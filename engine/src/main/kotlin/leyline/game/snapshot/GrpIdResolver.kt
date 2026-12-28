@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory
  *    the projection layer drops via `(gamePieceType==EFFECT && grpId==0)`.
  * 2. Token piece-typed cards (`isToken==true`):
  *    - A token that has become a copy of another card (`isCloned`) resolves by the
- *      copied name, unregistered.
+ *      copied face's definition, unregistered.
  *    - Cached entry in [TokenIdentityRegistry] wins (stable across diff ticks).
  *    - Prepared-spell exile copy ([PreparedSpell.isCopy]) — TOKEN-piece-typed but
  *      represents a normal castable spell; resolve as its creature's spell face.
@@ -33,8 +33,8 @@ import org.slf4j.LoggerFactory
  *    - Token-script or name fallback when the source mapping is absent or mismatched.
  * 3. Face-down alternate-state cards (Foretell / Disguise) — `card.name` is
  *    empty while face-down. Resolve via the Original state's name.
- * 4. Standard non-token — `findGrpIdByName` (primary) → `findGrpIdByNameAnyFace`
- *    (DFC back faces with `IsPrimaryCard=0`).
+ * 4. Standard non-token — look up the active face's definition, independently of
+ *    any name-changing effect. Use the any-face lookup for DFC back faces.
  *
  * Token grpIds get registered in [TokenIdentityRegistry] on first resolve so the
  * chain self-stabilizes across reallocation of `Card.id` through zone moves.
@@ -145,7 +145,7 @@ object GrpIdResolver {
             // registered identity is the token it entered as, so this runs first and registers
             // nothing: when the copy effect ends, the token shows its own identity again.
             if (card.isCloned) {
-                (resolveByName(card.name, cards) ?: resolveTokenByName(card, cards))?.let { return it }
+                (resolveByName(card.currentState.name, cards) ?: resolveTokenByName(card, cards))?.let { return it }
             }
 
             // 1. Registry cache — stable across diff ticks
@@ -218,7 +218,7 @@ object GrpIdResolver {
             val parentName = card.getOriginalState(forge.card.CardStateName.Original)?.name
             val parentGrpId = parentName?.let(cards::findGrpIdByName)
             parentGrpId
-                ?.let { cards.findLinkedFaceByName(it, card.name) }
+                ?.let { cards.findLinkedFaceByName(it, card.currentState.name) }
                 ?.let { return it }
         }
 
@@ -232,7 +232,7 @@ object GrpIdResolver {
         if (card.isRoom && !card.isInZone(forge.game.zone.ZoneType.Stack)) {
             val originalName =
                 card.getOriginalState(forge.card.CardStateName.Original)?.name?.takeIf { it.isNotEmpty() }
-                    ?: card.name
+                    ?: card.currentState.name
             resolveByName(originalName, cards)?.let { return it }
         }
 
@@ -269,15 +269,17 @@ object GrpIdResolver {
             ?.tokenGrpIds
             ?.values
             ?.firstOrNull { script != null && cards.findTokenScript(it) == script }
-            ?: cards.tokenGrpIdForCard(sourceGrpId, card.name)?.takeIf { script == null || cards.findTokenScript(it) == null }
+            ?: cards.tokenGrpIdForCard(sourceGrpId, card.currentState.name)?.takeIf {
+                script == null || cards.findTokenScript(it) == null
+            }
     }
 
     private fun resolveByCardName(
         card: Card,
         cards: CardRepository,
     ): Int? =
-        resolveByName(card.name, cards)
-            ?: card.displayName.takeIf { it != card.name }?.let { resolveByName(it, cards) }
+        resolveByName(card.currentState.name, cards)
+            ?: card.currentState.flavorName?.let { resolveByName(it, cards) }
             ?: card.getOriginalState(forge.card.CardStateName.Original)?.name?.takeIf { it.isNotEmpty() }?.let {
                 resolveByName(it, cards)
             }
@@ -339,8 +341,8 @@ object GrpIdResolver {
     ): Int? =
         tokenScript(card)
             ?.let(cards::findTokenGrpIdByScript)
-            ?: cards.findTokenGrpIdByName(card.name)
-            ?: card.displayName.takeIf { it != card.name }?.let { cards.findTokenGrpIdByName(it) }
+            ?: cards.findTokenGrpIdByName(card.currentState.name)
+            ?: card.currentState.flavorName?.let(cards::findTokenGrpIdByName)
 
     private fun tokenScript(card: Card): String? = ImageKeys.getTokenImageName(card.imageKey)?.substringBefore('|')
 }
