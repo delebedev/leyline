@@ -141,6 +141,8 @@ object CastingTimeOptionsBuilder {
                     .build()
             }
         val ctoReqBuilder = CastingTimeOptionsReq.newBuilder()
+        val comparison =
+            optionalCosts.singleOrNull()?.effectComparison.takeIf { presentation == CostChoicePresentation.ForgeText }
         for ((i, cost) in optionalCosts.withIndex()) {
             val ctoId = i + 1
             ctoReqBuilder.addCastingTimeOptionReq(
@@ -155,17 +157,18 @@ object CastingTimeOptionsBuilder {
                     .addAllManaCost(manaRequirements)
                     .apply {
                         if (presentation == CostChoicePresentation.ForgeText) {
+                            val row = Prompt.newBuilder()
                             cost.description?.takeIf { it.isNotBlank() }?.let { text ->
-                                setPrompt(
-                                    Prompt.newBuilder().addParameters(
-                                        PromptParameter
-                                            .newBuilder()
-                                            .setParameterName("Cost")
-                                            .setType(ParameterType.NonLocalizedString)
-                                            .setStringValue(text),
-                                    ),
+                                row.addParameters(
+                                    PromptParameter
+                                        .newBuilder()
+                                        .setParameterName("Cost")
+                                        .setType(ParameterType.NonLocalizedString)
+                                        .setStringValue(text),
                                 )
                             }
+                            comparison?.let { row.addParameters(castEffectParameter(instanceId, it.paidDamage, it.paidScry)) }
+                            if (row.parametersCount > 0) setPrompt(row)
                         }
                     },
             )
@@ -177,10 +180,26 @@ object CastingTimeOptionsBuilder {
                 .setCastingTimeOptionType(CastingTimeOptionType.Done)
                 .setIsRequired(true)
                 .setPlayerIdToPrompt(playerIdToPrompt)
-                .addAllManaCost(manaRequirements),
+                .addAllManaCost(manaRequirements)
+                .apply {
+                    comparison?.let {
+                        setPrompt(Prompt.newBuilder().addParameters(castEffectParameter(instanceId, it.plainDamage, 0)))
+                    }
+                },
         )
         return ctoReqBuilder.build()
     }
+
+    private fun castEffectParameter(
+        sourceId: Int,
+        damage: Int,
+        scry: Int,
+    ): PromptParameter.Builder =
+        PromptParameter
+            .newBuilder()
+            .setParameterName("CastEffectV1")
+            .setType(ParameterType.NonLocalizedString)
+            .setStringValue("$sourceId:$damage:$scry")
 
     fun buildManaTypeCastingTimeOptionsReq(
         instanceId: Int,

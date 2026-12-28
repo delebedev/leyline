@@ -17,6 +17,7 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import leyline.bridge.PriorityActionCandidates
 import leyline.bridge.handoff.DeferredCastCostPlan.AdditionalCostKind
+import leyline.bridge.handoff.DeferredCastCostPlan.CastEffectComparison
 import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.types.ForgeCardId
@@ -26,6 +27,7 @@ import leyline.game.mapping.ActionMapper
 import leyline.testkit.BoardTest
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 
@@ -155,6 +157,28 @@ class DeferredCastCostPlanMaterializerTest :
                 original shouldContain "4"
                 entry.description shouldBe original
                 entry.abilityGrpId shouldBe 0
+                entry.effectComparison shouldBe CastEffectComparison(2, 4, 0)
+
+                fun request(
+                    presentation: CostChoicePresentation,
+                    effect: CastEffectComparison?,
+                ) = CastingTimeOptionsBuilder.buildOptionalCostCastingTimeOptionsReq(
+                    iid,
+                    listOf(entry.copy(effectComparison = effect)),
+                    1,
+                    emptyList(),
+                    presentation,
+                )
+                val shown = request(CostChoicePresentation.ForgeText, entry.effectComparison).castingTimeOptionReqList
+                shown.map { it.ctoId } shouldBe listOf(1, 0)
+                shown.map { it.castingTimeOptionType } shouldBe listOf(CastingTimeOptionType.Kicker, CastingTimeOptionType.Done)
+                shown[0].prompt.parametersList.map { it.parameterName to it.stringValue } shouldBe
+                    listOf("Cost" to original, "CastEffectV1" to "$iid:4:0")
+                shown[1]
+                    .prompt.parametersList
+                    .single()
+                    .stringValue shouldBe "$iid:2:0"
+                request(CostChoicePresentation.Native, entry.effectComparison) shouldBe request(CostChoicePresentation.Native, null)
             }
         }
 

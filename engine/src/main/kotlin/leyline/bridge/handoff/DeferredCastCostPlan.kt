@@ -77,6 +77,14 @@ internal data class DeferredCastCostPlan private constructor(
         val keywordName: String?,
         val description: String? = null,
         val manaPlan: HybridManaPlan? = null,
+        val effectComparison: CastEffectComparison? = null,
+    )
+
+    /** A literal instruction comparison, independent of payment and resolution. */
+    data class CastEffectComparison(
+        val plainDamage: Int,
+        val paidDamage: Int,
+        val paidScry: Int,
     )
 
     @ConsistentCopyVisibility

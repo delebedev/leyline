@@ -3061,6 +3061,14 @@ match. The default, `Native`, uses the client's prompt IDs and enum lists.
 The text is a label. It is not a recomputed total cost, and the row identity,
 `ctoId` and response handling are the same in both modes.
 
+For exactly one supported optional effect and its existing `Done` row,
+`ForgeText` can also put a `CastEffectV1` non-localized parameter on each
+row. Its decimal `sourceInstanceId:damage:scry` fields describe that row's
+literal instructions, not its targets, a payment, or a committed effect.
+The `Done` parameter identifies the same source without changing the
+otherwise absent `Done` identity fields. This is available for both priority
+and resolution-time offers. No `Native` row or reply changes.
+
 A type choice, such as choosing a creature type, is a restricted
 `StaticList_SubTypes` or `StaticList_CardTypes` list when every offered type
 has an enum value. When at least one does not, such as `Dalek`, the two
