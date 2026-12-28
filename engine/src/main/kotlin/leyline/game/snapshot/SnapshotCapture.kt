@@ -737,7 +737,13 @@ object SnapshotCapture {
             card.hasState(forge.card.CardStateName.Secondary) &&
                 card.getState(forge.card.CardStateName.Secondary).type.hasSubtype("Omen")
         val isRoom = card.isRoom
-        val hasManaAbilities = card.manaAbilities.isNotEmpty()
+        val manaAbilities = card.manaAbilities
+        val liveBasicLandManaAbilityGrpIds =
+            if (onBf) {
+                if (isLand) manaAbilities.mapNotNull { BasicLandAbilities.byTypeDerivedManaAbility(card, it) }.distinct() else emptyList()
+            } else {
+                null
+            }
         val manaProductionColors = ManaSnapshotCapture.captureProductionColors(card, onBf)
         val chosenType = card.chosenType.takeIf { onBf && it.isNotBlank() }
         val chosenColorIds =
@@ -783,6 +789,8 @@ object SnapshotCapture {
                     card.isToken,
             emblem = emblem,
             basicLandManaAbilityGrpId = BasicLandAbilities.byForgeSubtypeNames(type.subtypes) ?: 0,
+            liveBasicLandManaAbilityGrpIds = liveBasicLandManaAbilityGrpIds,
+            landTypesRemoveIntrinsicAbilities = onBf && card.hasRemoveIntrinsic(),
             effectSourceForgeCardId = card.effectSource?.let { ForgeCardId(it.id) },
             hasParadigmKeyword = card.hasKeyword("Paradigm"),
             imprintedCardIds = if (onBf) card.imprintedCards.map { ForgeCardId(it.id) } else emptyList(),
@@ -792,7 +800,7 @@ object SnapshotCapture {
             isRoom = isRoom,
             roomState = if (onBf && isRoom && !card.isFaceDown) RoomState.capture(card, grpId, bridge.cardRepository) else null,
             isSaga = card.isSaga,
-            hasManaAbilities = hasManaAbilities,
+            hasManaAbilities = manaAbilities.isNotEmpty(),
             manaProductionColors = manaProductionColors,
             chosenType = chosenType,
             chosenName = if (onBf && !card.isFaceDown) card.namedCards.distinct().singleOrNull() else null,
