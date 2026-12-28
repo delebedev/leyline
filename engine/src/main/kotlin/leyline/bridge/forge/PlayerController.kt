@@ -469,12 +469,14 @@ class PlayerController(
         messagePrefix: String?,
         addMsgSuffix: Boolean,
     ) {
-        targetingCoordinator.captureReveal(cards, zone, owner, game.players, lookOnly = resolvingPrivateLook(), look = resolvingLook())
+        // Forge uses this form only for cards one player looks at before choosing.
+        val lookOnly = zone == ZoneType.Library || resolvingPrivateLook()
+        targetingCoordinator.captureReveal(cards, zone, owner, game.players, lookOnly = lookOnly, look = resolvingLook())
     }
 
     private fun resolvingLook(): Boolean = RevealKnowledge.isLook(game.stack.firstOrNull()?.spellAbility)
 
-    private fun resolvingPrivateLook(): Boolean = SpellAbilityShapes.isPrivateHandLook(game.stack.firstOrNull()?.spellAbility)
+    private fun resolvingPrivateLook(): Boolean = SpellAbilityShapes.isPrivateLook(game.stack.firstOrNull()?.spellAbility, player)
 
     // -- Sacrifice / Destroy ----------------------------------------------
     // PCHuman uses InputSelectCardsFromList

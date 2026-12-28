@@ -3,6 +3,7 @@ package leyline.bridge.interaction
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.spellability.AlternativeCost
+import forge.game.player.Player
 import forge.game.spellability.SpellAbility
 
 object SpellAbilityShapes {
@@ -13,6 +14,32 @@ object SpellAbilityShapes {
         sa?.isCastFromPlayEffect == true && sa.hasParam("WithoutManaCost") && isParadigmCopyCard(sa.hostCard)
 
     fun isParadigmCopyCard(card: Card?): Boolean = card?.isToken == true && card.copiedPermanent?.hasKeyword("Paradigm") == true
+
+    /**
+     * Whether the resolving [sa] shows cards to [viewer] alone. Forge tells a player about a look and
+     * about a public reveal through the same call, so the effect itself has to say which one it is.
+     */
+    fun isPrivateLook(
+        sa: SpellAbility?,
+        viewer: Player,
+    ): Boolean {
+        val ability = (sa as? forge.game.trigger.WrappedAbility)?.wrappedAbility ?: sa
+        return isPrivateHandLook(ability) || looksInChain(ability, viewer)
+    }
+
+    private fun looksInChain(
+        ability: SpellAbility?,
+        viewer: Player,
+    ): Boolean {
+        if (ability == null) return false
+        val toActivator =
+            ability.api == ApiType.LookAt ||
+                ability.api == ApiType.PeekAndReveal && ability.hasParam("NoReveal") ||
+                ability.api == ApiType.Dig && ability.hasParam("ForceRevealToController")
+        return toActivator && ability.activatingPlayer == viewer ||
+            looksInChain(ability.subAbility, viewer) ||
+            ability.additionalAbilities.values.any { looksInChain(it, viewer) }
+    }
 
     fun isPrivateHandLook(sa: SpellAbility?): Boolean {
         val ability = (sa as? forge.game.trigger.WrappedAbility)?.wrappedAbility ?: sa

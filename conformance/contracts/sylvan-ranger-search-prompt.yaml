@@ -13,6 +13,10 @@ frames:
           raw.prompt.promptId: 1065
   - id: result
     events:
+      - id: move
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Put], details.zone_src: [32], details.zone_dest: [31]}
       - id: view
         type: RevealedCard
         lane: object

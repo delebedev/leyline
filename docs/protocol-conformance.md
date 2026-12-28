@@ -263,8 +263,7 @@ The Quantum Riddler exile-cast definition checks cast permission, stable battlef
 The Sylvan Ranger contract checks the searcher's stream. `HumanMatchFlowTest`
 checks the other seat independently. Lay of the Land publishes a Forest view
 in the update that moves the card. Demonic Tutor also moves a card but
-publishes neither a reveal view nor lasting opponent knowledge. A client
-can remember a public reveal without tracking a private hand object.
+publishes neither a reveal view nor lasting opponent knowledge.
 
 Foretell's immediate face-down row cleanup remains an implementation regression
 in `ForetellLifecycleTest`; the contracts own cast identities and offers.

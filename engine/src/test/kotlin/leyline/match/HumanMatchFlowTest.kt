@@ -494,10 +494,37 @@ class HumanMatchFlowTest :
                         it.detailString("category") == "Put"
                 } shouldBe true
                 val knowledge = states.flatMap { it.persistentAnnotationsList }
-                knowledge.none {
-                    AnnotationType.CardRevealed in it.typeList || AnnotationType.InstanceRevealedToOpponent in it.typeList
-                } shouldBe true
-                match.revealedTo(2).shouldBeEmpty()
+                assertSoftly {
+                    knowledge.none {
+                        AnnotationType.CardRevealed in it.typeList || AnnotationType.InstanceRevealedToOpponent in it.typeList
+                    } shouldBe true
+                    match.revealedTo(2).shouldBeEmpty()
+                    states.flatMap { it.gameObjectsList }.filter { it.zoneId == ZoneIds.P1_HAND && it.grpId != 0 }.shouldBeEmpty()
+                }
+            }
+        }
+
+        test("a look at the top of the other player's library stays with the player who looked") {
+            HumanMatchFixture("60 Mishra's Bauble", "60 Forest", dieRollWinner = 1).use { match ->
+                match.keepAll()
+                val bauble = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Mishra's Bauble"))
+                val offer =
+                    match.castSpell(1, bauble) { gre -> gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Activate_add3 } }
+                val look = offer.actionsAvailableReq.actionsList.first { it.actionType == ActionType.Activate_add3 }
+                match.reply(1, offer, performAction(look))
+                val (_, targets) = match.awaitGre(1) { it.hasSelectTargetsReq() }
+                match.reply(1, targets, selectTargetsResp(listOf(2)))
+                val (_, chosen) = match.awaitGre(1) { it.hasSelectTargetsReq() }
+                match.reply(1, chosen, submitTargetsReq())
+                match.playUntil(play = { _, _ -> null }, stop = { _, _ -> match.revealedTo(1).isNotEmpty() })
+                val rows = (1..2).flatMap { seat -> match.greHistory(seat).flatMap { it.gameStateMessage.persistentAnnotationsList } }
+                assertSoftly {
+                    match.revealedTo(1).map { it.visibility }.toSet() shouldBe setOf(Visibility.Private)
+                    match.revealedTo(2).shouldBeEmpty()
+                    rows.none {
+                        AnnotationType.CardRevealed in it.typeList || AnnotationType.InstanceRevealedToOpponent in it.typeList
+                    } shouldBe true
+                }
             }
         }
 
