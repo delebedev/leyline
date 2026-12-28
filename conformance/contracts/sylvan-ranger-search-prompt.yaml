@@ -1,6 +1,7 @@
 # protocol: SearchReq.general-prompts
 # protocol: SearchReq.prompt-by-sought
-name: Sylvan Ranger's tutor to hand asks a search for a basic land card
+# protocol: CardRevealed.view-affected, CardRevealed.one-row-per-view
+name: Sylvan Ranger searches for a basic land and reveals the result
 scenario: {suite: resolution-choice, id: sylvan-ranger-search-prompt}
 frames:
   - id: search
@@ -10,6 +11,24 @@ frames:
         lane: prompt
         fields:
           raw.prompt.promptId: 1065
+  - id: result
+    events:
+      - id: move
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Put], details.zone_src: [32], details.zone_dest: [31]}
+      - id: view
+        type: RevealedCard
+        lane: object
+        op: create
+        fields: {raw.visibility: Public}
+      - id: reveal
+        type: CardRevealed
+        lane: persistent
+        op: create
+        equals: {'affectedIds[0]': view.affectorId}
 counts:
+  - match: {type: CardRevealed, lane: persistent, op: create}
+    exactly: 1
   - match: {type: SearchReq, lane: prompt}
     exactly: 1
