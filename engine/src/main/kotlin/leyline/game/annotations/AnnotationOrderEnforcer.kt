@@ -38,8 +38,9 @@ object AnnotationOrderEnforcer {
         frameEntryStep: Step? = null,
         resolutionSourceOwners: Map<Int, Int> = emptyMap(),
         sagaInstanceIds: Set<Int> = emptySet(),
+        persistentAnnotations: List<AnnotationInfo> = emptyList(),
     ): List<AnnotationInfo> {
-        val edges = ruleEdges(annotations, frameEntryStep, resolutionSourceOwners, sagaInstanceIds)
+        val edges = ruleEdges(annotations, frameEntryStep, resolutionSourceOwners, sagaInstanceIds, persistentAnnotations)
         val violationCount = edges.count { it.from > it.to }
         if (violationCount == 0) return annotations
         val order = topologicalOrder(annotations.size, edges)
@@ -64,8 +65,9 @@ object AnnotationOrderEnforcer {
         frameEntryStep: Step? = null,
         resolutionSourceOwners: Map<Int, Int> = emptyMap(),
         sagaInstanceIds: Set<Int> = emptySet(),
+        persistentAnnotations: List<AnnotationInfo> = emptyList(),
     ): OrderCycle? {
-        val edges = ruleEdges(annotations, frameEntryStep, resolutionSourceOwners, sagaInstanceIds)
+        val edges = ruleEdges(annotations, frameEntryStep, resolutionSourceOwners, sagaInstanceIds, persistentAnnotations)
         // An order that satisfies every edge already exists, so no cycle can.
         if (edges.none { it.from > it.to }) return null
         return if (topologicalOrder(annotations.size, edges) == null) cycleOf(annotations, edges) else null
@@ -82,6 +84,7 @@ object AnnotationOrderEnforcer {
         frameEntryStep: Step?,
         resolutionSourceOwners: Map<Int, Int>,
         sagaInstanceIds: Set<Int>,
+        persistentAnnotations: List<AnnotationInfo>,
     ): List<RuleEdge> =
         OrderRules.all.flatMap { rule ->
             val edges =
@@ -89,11 +92,11 @@ object AnnotationOrderEnforcer {
                     PhaseOrStepFirstRule -> PhaseOrStepFirstRule.edges(annotations, frameEntryStep)
                     SameCardIncrementalRule -> SameCardIncrementalRule.edges(annotations, resolutionSourceOwners)
                     ResolutionLifecycleRule -> ResolutionLifecycleRule.edges(annotations, resolutionSourceOwners, sagaInstanceIds)
+                    SourceSacrificeCostRule -> SourceSacrificeCostRule.edges(annotations, persistentAnnotations)
                     ObjectIdChangedFirstRule,
                     DamageLifetimeRule,
                     TokenCreatedFirstRule,
                     AbilityCreationFirstRule,
-                    SourceSacrificeCostRule,
                     ResolveTransferOrderingRule,
                     SubmittedTargetsLeadsFrameRule,
                     ShuffleFollowsArrivalRule,

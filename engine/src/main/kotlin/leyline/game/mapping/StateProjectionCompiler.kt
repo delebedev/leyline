@@ -133,6 +133,7 @@ object StateProjectionCompiler {
         val finalized =
             finalizeAnnotations(
                 plannedOrder.gsm.annotationsList + supplementAnnotations,
+                plannedOrder.gsm.persistentAnnotationsList,
                 supplementAnnotations.resolutionSourceOwners,
                 sagaIds,
                 planned.firstAnnotationId,
@@ -526,13 +527,15 @@ object StateProjectionCompiler {
 
     private fun finalizeAnnotations(
         annotations: List<AnnotationInfo>,
+        persistentAnnotations: List<AnnotationInfo>,
         resolutionSourceOwners: Map<Int, Int>,
         sagaInstanceIds: Set<Int>,
         firstId: Int,
         previousStep: Step?,
         journal: leyline.game.state.AnnotationProjectionState.Planner,
     ): FinalizedAnnotationFrame {
-        val ordered = AnnotationOrderEnforcer.enforce(annotations, previousStep, resolutionSourceOwners, sagaInstanceIds)
+        val ordered =
+            AnnotationOrderEnforcer.enforce(annotations, previousStep, resolutionSourceOwners, sagaInstanceIds, persistentAnnotations)
         return AnnotationFrameFinalizer.numberOrdered(retainResolutionMarkers(ordered, journal), firstId)
     }
 

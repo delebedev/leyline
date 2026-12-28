@@ -334,11 +334,21 @@ class InvariantChecker(
         val annotations = gsm.annotationsList
         if (annotations.isEmpty()) return
 
-        AnnotationOrderEnforcer.cycle(annotations, frameEntryStep(gsm))?.let { cycle ->
-            record(gsm.gameStateId, "annotation_ordering", "${cycle.describe()} (gsId=${gsm.gameStateId})")
-            return
-        }
-        val enforced = AnnotationOrderEnforcer.enforce(annotations, frameEntryStep(gsm))
+        AnnotationOrderEnforcer
+            .cycle(
+                annotations,
+                frameEntryStep(gsm),
+                persistentAnnotations = gsm.persistentAnnotationsList,
+            )?.let { cycle ->
+                record(gsm.gameStateId, "annotation_ordering", "${cycle.describe()} (gsId=${gsm.gameStateId})")
+                return
+            }
+        val enforced =
+            AnnotationOrderEnforcer.enforce(
+                annotations,
+                frameEntryStep(gsm),
+                persistentAnnotations = gsm.persistentAnnotationsList,
+            )
         if (enforced !== annotations) {
             // Find which annotations moved
             for (i in annotations.indices) {

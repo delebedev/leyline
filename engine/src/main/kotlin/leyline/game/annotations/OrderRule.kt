@@ -576,30 +576,34 @@ data object AbilityCreationFirstRule : OrderRule {
 
 /**
  * A stack activation can tap its own source or spend mana before sacrificing it.
- * Match both ends of that specific sacrifice so other activations keep their order.
+ * The frame's sacrifice links name each such ability and source. The move itself does not
+ * say so: a replacement effect can send the sacrificed card to exile.
  */
 data object SourceSacrificeCostRule : OrderRule {
     override val name = "source_sacrifice_cost"
 
-    override fun edges(annotations: List<AnnotationInfo>): List<Pair<Int, Int>> =
+    override fun edges(annotations: List<AnnotationInfo>): List<Pair<Int, Int>> = edges(annotations, emptyList())
+
+    fun edges(
+        annotations: List<AnnotationInfo>,
+        persistentAnnotations: List<AnnotationInfo>,
+    ): List<Pair<Int, Int>> =
         buildList {
-            for ((move, transfer) in annotations.withIndex()) {
-                if (AnnotationType.ZoneTransfer_af5a !in transfer.typeList) continue
-                if (transfer.detailString(DetailKeys.CATEGORY) != "Sacrifice") continue
-                val ability = transfer.affectorId.takeIf { it != 0 } ?: continue
+            for (link in persistentAnnotations) {
+                if (AnnotationType.LinkInfo !in link.typeList || link.detailInt(DetailKeys.LINK_TYPE) != 2) continue
+                val ability = link.affectorId
+                val source = link.affectedIdsList.singleOrNull() ?: continue
                 val change =
                     annotations.indexOfFirst {
                         it.affectorId == ability &&
                             AnnotationType.ObjectIdChanged in it.typeList &&
-                            it.detailInt(DetailKeys.NEW_ID) in transfer.affectedIdsList
+                            it.detailInt(DetailKeys.ORIG_ID) == source
                     }
                 if (change < 0) continue
-                val source = annotations[change].detailInt(DetailKeys.ORIG_ID)
-                val selfSacrifice =
-                    annotations.any {
-                        it.affectorId == source && AnnotationType.AbilityInstanceCreated in it.typeList && ability in it.affectedIdsList
-                    }
-                if (!selfSacrifice) continue
+                val renamed = annotations[change].detailInt(DetailKeys.NEW_ID)
+                val move =
+                    annotations.indexOfFirst { AnnotationType.ZoneTransfer_af5a in it.typeList && renamed in it.affectedIdsList }
+                if (move < 0) continue
                 for ((i, row) in annotations.withIndex()) {
                     val tapsSource = row.affectorId == ability && source in row.affectedIdsList
                     when {
