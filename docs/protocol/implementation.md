@@ -139,7 +139,7 @@ activation and the emblem's own abilities.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
+| [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `ZoneTransferDetector.detectStackAbilityAppearances`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordValueRecognizers`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
 | [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `StateMapper` (layered keyword grant visibility), `GameBridge.grantedKeywordAbilityGrpId` and `KeywordGrpIds` (source and shared rows, including resolving Defender grants) | `partial` |

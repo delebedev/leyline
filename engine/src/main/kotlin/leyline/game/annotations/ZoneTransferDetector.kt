@@ -1485,7 +1485,7 @@ object ZoneTransferDetector {
      */
     @Suppress("CyclomaticComplexMethod", "LongParameterList")
     private fun detectStackAbilityAppearances(
-        patchedObjects: List<GameObjectInfo>,
+        patchedObjects: MutableList<GameObjectInfo>,
         previousZones: Map<Int, Int>,
         mainLoopIds: Set<Int>,
         keyLookup: (InstanceId) -> ProjectionKey?,
@@ -1499,7 +1499,7 @@ object ZoneTransferDetector {
     ): List<StackAbilityAppearance> {
         val appearances = mutableListOf<StackAbilityAppearance>()
         val holders = patchedObjects.filter { it.type == GameObjectType.TriggerHolder }.associateBy { it.instanceId }
-        for (obj in patchedObjects) {
+        for ((index, obj) in patchedObjects.withIndex()) {
             if (obj.type != GameObjectType.Ability) continue
             // A triggered ability being ordered first appears in Pending, and keeps its ID on the stack.
             if (obj.zoneId != ZoneIds.STACK && obj.zoneId != ZoneIds.PENDING) continue
@@ -1531,12 +1531,22 @@ object ZoneTransferDetector {
             val isParadigmTrigger = matchingCast?.abilityGrpId == KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER
             val selfReturn = TriggeringObjectProjection.selfReturn(matchingCast, transfers, patchedObjects)
             val sourceHolder = holders[obj.parentId]
-            val sourceCardIid =
+            val originalSource =
                 when {
                     sourceHolder != null -> sourceHolder.instanceId
                     isParadigmTrigger -> paradigmSourceIidLookup(sourceCardForgeId) ?: idLookup(sourceCardForgeId).value
                     else -> matchingCast?.sourceInstanceIdAtCast?.value ?: idLookup(sourceCardForgeId).value
                 }
+            val arrival =
+                if (!isActivated && sourceHolder == null && !isParadigmTrigger && selfReturn == null) {
+                    enteringTriggerSource(sourceCardForgeId, originalSource, transfers, patchedObjects)
+                } else {
+                    null
+                }
+            val sourceCardIid = arrival ?: originalSource
+            if (arrival != null) {
+                patchedObjects[index] = obj.toBuilder().setParentId(arrival).build()
+            }
             val sourceZoneId =
                 sourceHolder?.zoneId ?: matchingCast
                     ?.activationZoneId
@@ -1563,7 +1573,7 @@ object ZoneTransferDetector {
                 StackAbilityAppearance(
                     abilityInstanceId = obj.instanceId,
                     sourceCardInstanceId = sourceCardIid,
-                    sourceZoneId = if (selfReturn?.battlefieldId == sourceCardIid) ZoneIds.BATTLEFIELD else sourceZoneId,
+                    sourceZoneId = if (arrival != null || selfReturn?.battlefieldId == sourceCardIid) ZoneIds.BATTLEFIELD else sourceZoneId,
                     grpId = obj.grpId,
                     isActivatedAbility = isActivated,
                     isActivatedDiscover = matchingCast?.isActivatedDiscover == true,
@@ -1585,6 +1595,24 @@ object ZoneTransferDetector {
             )
         }
         return appearances
+    }
+
+    /**
+     * A trigger of an entering permanent can be observed before its new ID is committed.
+     * Follow only that source's direct arrival, never an activation or a departed source.
+     */
+    private fun enteringTriggerSource(
+        card: ForgeCardId,
+        original: Int,
+        transfers: List<AppliedTransfer>,
+        objects: List<GameObjectInfo>,
+    ): Int? {
+        val arrival =
+            transfers.singleOrNull {
+                it.forgeCardId == card && it.origId == original &&
+                    it.srcZoneId != ZoneIds.BATTLEFIELD && it.destZoneId == ZoneIds.BATTLEFIELD
+            } ?: return null
+        return arrival.newId.takeIf { id -> objects.any { it.instanceId == id && it.zoneId == ZoneIds.BATTLEFIELD } }
     }
 
     /**

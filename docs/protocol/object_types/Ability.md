@@ -47,6 +47,13 @@ or already in Limbo. Its zone at the time is reported by the
 5. `AbilityInstanceDeleted` and `diffDeletedInstanceIds` retire the ability
    and its object.
 
+For a permanent's own entry trigger, use the battlefield instance after
+`ObjectIdChanged` for `parentId` and for the affector of both creation and
+deletion. An activation that sacrifices its source keeps the battlefield
+instance it was activated from. A separate permanent triggering on the entry
+keeps its own identity. [TriggeringObject](../annotations/TriggeringObject.md)
+identifies what caused the trigger and can differ from the parent.
+
 A mana ability does not use the stack (CR 605.3b). Its
 `AbilityInstanceCreated` and `AbilityInstanceDeleted` rows still bracket the
 activation, and normally no `Ability` object exists for it. A few activations
@@ -86,8 +93,8 @@ fires.
 - Which mana activations produce an `Ability` object in Pending?
 
 - Which ability families wait in Pending, and for how long?
-- When the source has already been replaced, does `parentId` name its old or
-  its new instance ID?
+- Which instance does a delayed trigger name if its source leaves and
+  returns before it fires?
 - What do `parentId`, `grpId` and `objectSourceGrpId` name on a trigger whose
   source is a player-level effect with no card, such as the initiative's
   venture when a player takes it? A speed trigger names its designation's

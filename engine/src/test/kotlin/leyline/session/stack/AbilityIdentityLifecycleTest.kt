@@ -26,6 +26,70 @@ import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 class AbilityIdentityLifecycleTest :
     SessionTest({
         session(
+            "a land's entry ability uses its battlefield identity through retirement",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Blossoming Sands;Grizzly Bears
+                humanlibrary=Forest;Forest
+                ailibrary=Island;Island
+                """.trimIndent(),
+        ) {
+            val handId = human.hand.iid("Blossoming Sands")
+            val start = messageSnapshot()
+            playLand("Blossoming Sands").shouldBeTrue()
+            passUntilResolved()
+            val messages = messagesSince(start)
+            val landId = human.battlefield.iid("Blossoming Sands")
+            val change = messages.annotationsOfType(AnnotationType.ObjectIdChanged).single { it.detailInt("orig_id") == handId }
+            change.detailInt("new_id") shouldBe landId
+            val ability = messages.allGameObjects().first { it.type == GameObjectType.Ability }
+            val created =
+                messages.annotationsOfType(AnnotationType.AbilityInstanceCreated).single { ability.instanceId in it.affectedIdsList }
+            val cause = messages.persistentAnnotationsOfType(AnnotationType.TriggeringObject).first { it.affectorId == ability.instanceId }
+            val deleted =
+                messages.annotationsOfType(AnnotationType.AbilityInstanceDeleted).single { ability.instanceId in it.affectedIdsList }
+            assertSoftly {
+                ability.parentId shouldBe landId
+                created.affectorId shouldBe landId
+                created.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
+                cause.affectedIdsList shouldContain landId
+                deleted.affectorId shouldBe landId
+            }
+        }
+
+        session(
+            "landfall keeps the observing permanent as parent when the land changes identity",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Forest;Grizzly Bears
+                humanbattlefield=Kazandu Nectarpot
+                humanlibrary=Forest;Forest
+                ailibrary=Island;Island
+                """.trimIndent(),
+        ) {
+            val observer = human.battlefield.iid("Kazandu Nectarpot")
+            val start = messageSnapshot()
+            playLand("Forest").shouldBeTrue()
+            passUntilResolved()
+            val messages = messagesSince(start)
+            val ability = messages.allGameObjects().first { it.type == GameObjectType.Ability }
+            ability.parentId shouldBe observer
+            val created =
+                messages.annotationsOfType(AnnotationType.AbilityInstanceCreated).single { ability.instanceId in it.affectedIdsList }
+            created.affectorId shouldBe observer
+            messages.persistentAnnotationsOfType(AnnotationType.TriggeringObject).first { it.affectorId == ability.instanceId }
+                .affectedIdsList shouldContain human.battlefield.iid("Forest")
+        }
+
+        session(
             "cross-card activation agrees with its object and resolves the offered definition",
             puzzle =
                 """
