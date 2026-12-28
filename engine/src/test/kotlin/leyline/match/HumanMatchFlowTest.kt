@@ -509,7 +509,10 @@ class HumanMatchFlowTest :
                 match.keepAll()
                 val bauble = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Mishra's Bauble"))
                 val offer =
-                    match.castSpell(1, bauble) { gre -> gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Activate_add3 } }
+                    match.castSpell(
+                        1,
+                        bauble,
+                    ) { gre -> gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Activate_add3 } }
                 val look = offer.actionsAvailableReq.actionsList.first { it.actionType == ActionType.Activate_add3 }
                 match.reply(1, offer, performAction(look))
                 val (_, targets) = match.awaitGre(1) { it.hasSelectTargetsReq() }

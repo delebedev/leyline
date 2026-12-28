@@ -2,8 +2,8 @@ package leyline.bridge.interaction
 
 import forge.game.ability.ApiType
 import forge.game.card.Card
-import forge.game.spellability.AlternativeCost
 import forge.game.player.Player
+import forge.game.spellability.AlternativeCost
 import forge.game.spellability.SpellAbility
 
 object SpellAbilityShapes {
@@ -34,9 +34,12 @@ object SpellAbilityShapes {
         if (ability == null) return false
         val toActivator =
             ability.api == ApiType.LookAt ||
-                ability.api == ApiType.PeekAndReveal && ability.hasParam("NoReveal") ||
-                ability.api == ApiType.Dig && ability.hasParam("ForceRevealToController")
-        return toActivator && ability.activatingPlayer == viewer ||
+                ability.api == ApiType.PeekAndReveal &&
+                ability.hasParam("NoReveal") ||
+                ability.api == ApiType.Dig &&
+                ability.hasParam("ForceRevealToController")
+        return toActivator &&
+            ability.activatingPlayer == viewer ||
             looksInChain(ability.subAbility, viewer) ||
             ability.additionalAbilities.values.any { looksInChain(it, viewer) }
     }
