@@ -1536,21 +1536,23 @@ object ZoneTransferDetector {
             val isParadigmTrigger = matchingCast?.abilityGrpId == KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER
             val death = TriggeringObjectProjection.deathInFrame(matchingCast, transfers, patchedObjects)
             val sourceHolder = holders[obj.parentId]
+            val ownDeath = death?.takeIf { it.ownsTrigger && sourceHolder == null }
             val originalSource =
                 when {
                     sourceHolder != null -> sourceHolder.instanceId
+                    ownDeath != null -> ownDeath.battlefieldId
                     isParadigmTrigger -> paradigmSourceIidLookup(sourceCardForgeId) ?: idLookup(sourceCardForgeId).value
                     else -> matchingCast?.sourceInstanceIdAtCast?.value ?: idLookup(sourceCardForgeId).value
                 }
             val arrival =
-                if (!isActivated && sourceHolder == null && !isParadigmTrigger && death?.successor == null) {
+                if (!isActivated && sourceHolder == null && !isParadigmTrigger && ownDeath == null) {
                     enteringTriggerSource(sourceCardForgeId, obj.parentId, originalSource, transfers, patchedObjects)
                 } else {
                     null
                 }
             val sourceCardIid = arrival ?: originalSource
-            if (arrival != null) {
-                patchedObjects[index] = obj.toBuilder().setParentId(arrival).build()
+            if (arrival != null || ownDeath != null) {
+                patchedObjects[index] = obj.toBuilder().setParentId(sourceCardIid).build()
             }
             val sourceZoneId =
                 sourceHolder?.zoneId ?: matchingCast
@@ -1578,7 +1580,7 @@ object ZoneTransferDetector {
                 StackAbilityAppearance(
                     abilityInstanceId = obj.instanceId,
                     sourceCardInstanceId = sourceCardIid,
-                    sourceZoneId = if (arrival != null || death?.battlefieldId == sourceCardIid) ZoneIds.BATTLEFIELD else sourceZoneId,
+                    sourceZoneId = if (arrival != null || ownDeath != null) ZoneIds.BATTLEFIELD else sourceZoneId,
                     grpId = obj.grpId,
                     isActivatedAbility = isActivated,
                     isActivatedDiscover = matchingCast?.isActivatedDiscover == true,

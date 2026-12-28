@@ -200,8 +200,9 @@ sealed interface GameEvent {
         val paradigmSourceCardId: ForgeCardId? = null,
         /**
          * Exact object that caused the trigger. Spell-cast and zone-change triggers
-         * point at that card's frame-local iid; Enlist points at the creature tapped
-         * to pay the cost. Falls back to the source only when Forge supplies no object.
+         * point at that card's frame-local iid. A death in the same frame points at the
+         * old battlefield instance instead, chosen by `TriggeringObjectProjection.deathInFrame`.
+         * Enlist points at the creature tapped to pay the cost. Falls back to the source only when Forge supplies no object.
          */
         val triggeringObjectCardId: ForgeCardId? = null,
         val triggeringObjectInstanceId: InstanceId? = null,

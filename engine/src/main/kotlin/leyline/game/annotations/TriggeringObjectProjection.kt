@@ -10,6 +10,8 @@ internal object TriggeringObjectProjection {
     data class DeathCause(
         val battlefieldId: Int,
         val successor: Int?,
+        /** The dead permanent owns the trigger. Its instance at cast can predate the battlefield. */
+        val ownsTrigger: Boolean,
     )
 
     /** A single battlefield death in this frame, with a projected graveyard object. */
@@ -29,7 +31,7 @@ internal object TriggeringObjectProjection {
             } ?: return null
         if (objects.none { it.instanceId == move.newId && it.zoneId == move.destZoneId }) return null
         // protocol: TriggeringObject.same-frame-death, TriggeringObject.self-return
-        return DeathCause(move.origId, move.newId.takeIf { cast.returnsSelfOnDeath })
+        return DeathCause(move.origId, move.newId.takeIf { cast.returnsSelfOnDeath }, ownsTrigger = cast.cardId == card)
     }
 
     fun shouldEmit(

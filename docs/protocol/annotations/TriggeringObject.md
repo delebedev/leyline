@@ -25,7 +25,7 @@ Persistent only, never combined with another type.
 |---|---|---|
 | Single source | One entry in `affectedIds`, with `source_zone` | An enters-the-battlefield trigger naming its permanent. |
 | Source and event objects | Several entries in `affectedIds`, with `source_zone` | Ward naming the targeting spell on the stack and the permanent with ward. |
-| Renamed source | `NEW_OBJECT_ID` beside `source_zone` | A dies trigger whose source has already moved to the graveyard under a new instance ID. |
+| Renamed source | `NEW_OBJECT_ID` beside `source_zone` | A dies trigger that [returns its own card](#TriggeringObject.self-return), such as persist, whose source has already moved to the graveyard. |
 | No zone | No details | Rare; see Open points. |
 
 ## Fields
@@ -83,8 +83,9 @@ for triggered abilities that carry one.
   layout. `0` names no zone and is never sent.
 
 - <a id="TriggeringObject.same-frame-death"></a>**TriggeringObject.same-frame-death.**
-  *(provisional)* When the trigger's row and its triggering card's graveyard
-  successor appear in the GSM that moves the card from the battlefield,
+  *(provisional)* When an ability triggers on a card moving from the battlefield
+  to a graveyard, and its row and the card's graveyard successor appear in
+  the GSM of that move,
   `affectedIds` `MUST` name the old battlefield instance, with `source_zone`
   `28`. This holds when a different permanent owns the trigger. An ordinary
   dies trigger omits `NEW_OBJECT_ID`. The GSM's `ObjectIdChanged` names the

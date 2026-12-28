@@ -2575,7 +2575,9 @@ is an open point.
     move and its graveyard object. [Direct self-return](annotations/TriggeringObject.md#TriggeringObject.self-return)
     also carries `NEW_OBJECT_ID` for that graveyard object.
     Vanished tokens have no graveyard successor. Delayed returns and moves
-    across frames remain outside this rule.
+    across frames remain outside this rule. A trigger on a sacrifice or
+    destruction event, rather than on the move, still names the graveyard
+    instance and zone.
   - Owner: `GameEventCollector`, `TriggeringObjectProjection`, `ZoneTransferDetector`, `AnnotationPipeline`, `AnnotationBuilder.triggeringObject`
 
 #### ZoneTransfer
