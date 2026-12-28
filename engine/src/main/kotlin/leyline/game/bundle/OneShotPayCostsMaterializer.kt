@@ -92,7 +92,8 @@ internal class OneShotPayCostsMaterializer {
     private fun promptId(window: OneShotPayCostsWindowValue): Int =
         when (window.kind) {
             PayCostsRouteKind.Sacrifice -> PromptIds.CHOOSE_OR_COST_PAY_SACRIFICE
-            PayCostsRouteKind.SelectCostExileFromGrave -> PromptIds.CHOOSE_OR_COST_PAY_EXILE_FROM_GRAVE
+            PayCostsRouteKind.SelectCostExileFromGrave ->
+                PromptIds.graveyardExile(window.minSelections, window.maxSelections, window.graveyardExileFilter)
             PayCostsRouteKind.SelectCostReturnAttacker -> PromptIds.NINJUTSU_RETURN_UNBLOCKED_ATTACKER_COST
             PayCostsRouteKind.SelectCostReturnCreature -> PromptIds.RETURN_CREATURE_YOU_CONTROL_COST
             PayCostsRouteKind.CollectEvidence -> PromptIds.COLLECT_EVIDENCE_COST

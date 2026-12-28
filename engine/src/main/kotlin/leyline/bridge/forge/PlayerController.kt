@@ -92,6 +92,7 @@ import leyline.bridge.handoff.CommanderReturnPromptContext
 import leyline.bridge.handoff.CommanderZone
 import leyline.bridge.handoff.ForgeQuestion
 import leyline.bridge.handoff.GameActionBridge
+import leyline.bridge.handoff.GraveyardExileFilter
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.ModalCastCancelledException
 import leyline.bridge.handoff.MulliganBridge
@@ -1892,26 +1893,15 @@ class PlayerController(
         delayedReveal: DelayedReveal?,
         selectPrompt: String?,
         decider: Player?,
-    ): List<Card> =
-        if (isActiveGraveyardExileCost(destination, origin, sa)) {
-            chooseExactGraveyardExileCost(fetchList, sa, max, selectPrompt.orEmpty())
-        } else {
-            super.chooseCardsForZoneChange(destination, origin, sa, fetchList, min, max, delayedReveal, selectPrompt, decider)
-        }
-
-    private fun isActiveGraveyardExileCost(
-        destination: ZoneType,
-        origin: List<ZoneType>,
-        sa: SpellAbility,
-    ): Boolean {
-        val activeCost =
-            sa.hostCard.game
-                .costPaymentStack
+    ): List<Card> {
+        val active =
+            sa.hostCard.game.costPaymentStack
                 .peek()
-        return destination == ZoneType.Exile &&
-            origin.singleOrNull() == ZoneType.Graveyard &&
-            activeCost?.cost is CostExile &&
-            activeCost.payment.ability === sa
+        val cost = active?.cost as? CostExile
+        if (destination == ZoneType.Exile && origin.singleOrNull() == ZoneType.Graveyard && cost != null && active.payment.ability === sa) {
+            return chooseExactGraveyardExileCost(fetchList, sa, max, selectPrompt.orEmpty(), cost)
+        }
+        return super.chooseCardsForZoneChange(destination, origin, sa, fetchList, min, max, delayedReveal, selectPrompt, decider)
     }
 
     private fun chooseExactGraveyardExileCost(
@@ -1919,6 +1909,7 @@ class PlayerController(
         sa: SpellAbility,
         amount: Int,
         prompt: String,
+        cost: CostExile,
     ): List<Card> =
         targetingCoordinator
             .chooseCardsViaBridge(
@@ -1928,6 +1919,7 @@ class PlayerController(
                 message = prompt,
                 sa = sa,
                 semantic = PromptSemantic.SelectNCostExileFromGrave,
+                graveyardExileFilter = cost.graveyardExileFilter(),
                 isCostSelection = true,
                 candidateRefs = optionList.toCandidateRefs(),
                 sourceEntityId = sa.hostCard.id.takeIf { it > 0 },
@@ -2653,6 +2645,16 @@ class PlayerController(
         }
     }
 }
+
+/** Compound selectors need their own wording. Never widen one to its first alternative. */
+private fun CostExile.graveyardExileFilter(): GraveyardExileFilter? =
+    when (type) {
+        "Card" -> GraveyardExileFilter.Card
+        "Card.Other" -> GraveyardExileFilter.OtherCard
+        "Creature" -> GraveyardExileFilter.Creature
+        "Creature.Other" -> GraveyardExileFilter.OtherCreature
+        else -> null
+    }
 
 /**
  * Prompt semantic for a return cost: ninjutsu's and sneak's unblocked attacker, or beam me up's own

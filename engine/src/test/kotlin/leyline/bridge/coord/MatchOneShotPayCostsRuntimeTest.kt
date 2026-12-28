@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.handoff.GraveyardExileFilter
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.PayCostsPromptRoute
 import leyline.bridge.handoff.PayCostsPromptSourceInput
@@ -82,6 +83,7 @@ class MatchOneShotPayCostsRuntimeTest :
                     cards.mapIndexed { index, card ->
                         PromptCandidateRefDto(index, PromptCandidateKind.Card, card.id, ZoneType.Battlefield.name)
                     },
+                graveyardExileFilter = if (kind == PayCostsRouteKind.SelectCostExileFromGrave) GraveyardExileFilter.Card else null,
                 route = ResolvedPromptRoute.PayCosts(PayCostsPromptRoute(semantic, kind, kind.name, tapPayment = tapPayment)),
                 sourceEntityId = sourceId,
                 payCostsPromptSource = PayCostsPromptSourceInput.StackCard(ForgeCardId(sourceId)),
@@ -171,7 +173,7 @@ class MatchOneShotPayCostsRuntimeTest :
             val routes =
                 listOf(
                     Triple(PayCostsRouteKind.Sacrifice, PromptIds.CHOOSE_OR_COST_PAY_SACRIFICE, null),
-                    Triple(PayCostsRouteKind.SelectCostExileFromGrave, PromptIds.CHOOSE_OR_COST_PAY_EXILE_FROM_GRAVE, null),
+                    Triple(PayCostsRouteKind.SelectCostExileFromGrave, PromptIds.EXILE_ONE_CARD, null),
                     Triple(PayCostsRouteKind.SelectCostReturnAttacker, PromptIds.NINJUTSU_RETURN_UNBLOCKED_ATTACKER_COST, null),
                     Triple(PayCostsRouteKind.SelectCostReturnCreature, PromptIds.RETURN_CREATURE_YOU_CONTROL_COST, null),
                     Triple(PayCostsRouteKind.CollectEvidence, PromptIds.COLLECT_EVIDENCE_COST, null),
@@ -244,7 +246,7 @@ class MatchOneShotPayCostsRuntimeTest :
                         }
                     PayCostsRouteKind.SelectCostExileFromGrave ->
                         assertSoftly {
-                            message.prompt.promptId shouldBe 5500
+                            message.prompt.promptId shouldBe 1117
                             selection.minSel shouldBe 1
                             selection.maxSel shouldBe 1
                             selection.minWeight shouldBe Int.MIN_VALUE

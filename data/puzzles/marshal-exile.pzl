@@ -1,0 +1,21 @@
+# Mechanic: Graveyard Marshal exiles a creature card as an activation cost.
+# Forcing: Two creatures give a choice. Forest cannot pay.
+# AI behavior: No response.
+# Failure mode: The payment drops the creature restriction.
+# Card roles: Grizzly Bears pays. Walking Corpse remains eligible.
+[metadata]
+Name:Graveyard Marshal payment
+Goal:Win
+Turns:2
+Difficulty:Easy
+Description:Activate Graveyard Marshal and exile Grizzly Bears.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Graveyard Marshal;Swamp;Swamp;Swamp
+humangraveyard=Grizzly Bears;Walking Corpse;Forest
+humanlibrary=Swamp;Swamp;Swamp
+ailibrary=Plains;Plains;Plains

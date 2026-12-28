@@ -907,12 +907,7 @@ enum class PromptSemantic {
      */
     SelectNCostSacrifice,
 
-    /**
-     * "Exile N cards from your graveyard" as an additional cost — Escape's
-     * `K:Escape:<mana>|Type:Card|N:<n>` cost-payment selection. Routes to
-     * `PayCostsReq` (NonManaPayment / Payment context) so the client renders
-     * the cost-payment picker, parallel to the existing sacrifice cost path.
-     */
+    /** A fixed payment of graveyard cards. */
     SelectNCostExileFromGrave,
 
     /** Optional graveyard cards paying generic mana during a spell cast. */
@@ -1024,6 +1019,7 @@ data class PromptRequest(
     val minSelectionWeight: Int? = null,
     /** Exact stack object used by a grounded tap-payment prompt's CardId parameter. */
     val payCostsPromptSource: PayCostsPromptSourceInput? = null,
+    val graveyardExileFilter: GraveyardExileFilter? = null,
     /** The cards answer a cost, so a short answer declines it. */
     val isCostSelection: Boolean = false,
     /** Forge ID of the stack ability an optional mana payment pays for; null names the source card. */

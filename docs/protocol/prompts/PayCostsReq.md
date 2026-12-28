@@ -92,6 +92,31 @@ The selection takes one of three forms:
 | Range, such as [delve](../mechanics/Delve.md) | All `1` | `1` | The most objects that can pay | The number of selected objects is within the bounds *(provisional)*. |
 | Total weight, such as "tap creatures with total power 4" or collect evidence | The power, mana value or other measure of each object | The threshold | `2147483647` | The selected objects' weights add up to at least the threshold. |
 
+#### Graveyard exile
+
+The following prompt IDs apply to fixed costs that accept any card
+from the graveyard, with the source excluded in the last column.
+Selection bounds alone cannot distinguish these instructions.
+
+| Cards | Cards from the graveyard | Other cards from the graveyard |
+|---|---|---|
+| 1 | `1117` | - |
+| 2 | `1045` | `5499` |
+| 3 | `3700` | `5501` |
+| 4 | - | `5498` |
+| 5 | - | `5500` |
+| 6 | - | `5503` |
+| 7 | - | `1926` |
+| 8 | - | `5502` |
+
+A dash means no mapping is specified here. A cost restricted to
+creature cards has separate instructions. One creature card uses
+`1083`, three creature cards use `3895`, and one **other** creature
+card uses `1567`. These instructions do not cover additional restrictions.
+
+[Delve](../mechanics/Delve.md)
+uses the neutral prompt `23` while the player chooses how much to pay.
+
 ### Counter gathering
 
 | `effectCostReq.gatherReq` field | Role |
@@ -173,6 +198,11 @@ The response rule shared by every request applies here:
   `SelectionContext_NonMana_Payment`, `OptionContext_Payment`, a `Dynamic`
   list, `IdType_InstanceId` and `NonRepeatable`, with one `weights` entry per
   entry of `ids`.
+- <a id="PayCostsReq.exile-count"></a>**PayCostsReq.exile-count.** *(provisional)*
+  For a fixed cost matching an instruction in [Graveyard exile](#graveyard-exile),
+  the outer prompt `MUST` match the card restriction, count and source
+  exclusion. The unrestricted table applies only when any card can pay
+  apart from the stated source exclusion.
 - <a id="PayCostsReq.select-exact"></a>**PayCostsReq.select-exact.** An
   exact-count cost `MUST` set every weight to `1` and `minSel` equal to
   `maxSel`, the required count.
