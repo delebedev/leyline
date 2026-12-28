@@ -94,9 +94,9 @@ The selection takes one of three forms:
 
 #### Graveyard exile
 
-The prompt distinguishes a cost that excludes its own source from an
-ordinary exile cost. The selection bounds alone cannot express that
-difference. The following IDs name localized instructions.
+The following prompt IDs apply to fixed costs that accept any card
+from the graveyard, with the source excluded in the last column.
+Selection bounds alone cannot distinguish these instructions.
 
 | Cards | Cards from the graveyard | Other cards from the graveyard |
 |---|---|---|
@@ -109,7 +109,12 @@ difference. The following IDs name localized instructions.
 | 7 | - | `1926` |
 | 8 | - | `5502` |
 
-A dash means no mapping is specified here. [Delve](../mechanics/Delve.md)
+A dash means no mapping is specified here. A cost restricted to
+creature cards has separate instructions. One creature card uses
+`1083`, three creature cards use `3895`, and one **other** creature
+card uses `1567`. These instructions do not cover additional restrictions.
+
+[Delve](../mechanics/Delve.md)
 uses the neutral prompt `23` while the player chooses how much to pay.
 
 ### Counter gathering
@@ -194,9 +199,10 @@ The response rule shared by every request applies here:
   list, `IdType_InstanceId` and `NonRepeatable`, with one `weights` entry per
   entry of `ids`.
 - <a id="PayCostsReq.exile-count"></a>**PayCostsReq.exile-count.** *(provisional)*
-  For a fixed graveyard exile cost listed in [Graveyard exile](#graveyard-exile),
-  the outer prompt `MUST` use the entry for the count and the cost's
-  restriction on exiling the source.
+  For a fixed cost matching an instruction in [Graveyard exile](#graveyard-exile),
+  the outer prompt `MUST` match the card restriction, count and source
+  exclusion. The unrestricted table applies only when any card can pay
+  apart from the stated source exclusion.
 - <a id="PayCostsReq.select-exact"></a>**PayCostsReq.select-exact.** An
   exact-count cost `MUST` set every weight to `1` and `minSel` equal to
   `maxSel`, the required count.

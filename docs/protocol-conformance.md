@@ -33,6 +33,7 @@ Current contracts cover:
 | `warmup/land-spell-face` | Land offer and play identity, stackless mana-source activation and consumer binding, cast and resolution framing, source and target identity, exact damage count and typed detail values, object reallocation, target-row retirement. |
 | `mechanics-warmup/reconfigure-attach-unattach` | Ability and targeting order, target-group cardinality and bounds, prompt flags, source binding, submitted target identity, target-row retirement, attach payment and action, source-owned attachment/layer resolution, and a repeated attach opening a new ability instance without renaming the ended one. |
 | `cost-selection-warmup/lavamancer-exile` and `cost-selection-warmup/escape-satyr` | On the same board, both payments take two cards. Only Satyr's Cunning asks for two other cards and names the escaping spell on the stack. |
+| `cost-selection-warmup/marshal-exile` | Graveyard Marshal asks for one creature card and offers two candidates with a land also in the graveyard. |
 | `cost-selection-warmup/escape-glimpse-of-freedom` | The five-card escape cost keeps its exact instruction and bounds. |
 | `delve-payment-demo/delve-cruise-bolt` | The delve selection has a neutral instruction even with a maximum of seven. |
 | `cost-selection-warmup/fountainport-bell` | Swamp pays for the Bell activation before the sacrifice. The draw belongs to that activation and the mana ability stays off the stack. |

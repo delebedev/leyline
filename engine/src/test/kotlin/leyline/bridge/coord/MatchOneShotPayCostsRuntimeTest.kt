@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import leyline.bridge.handoff.GraveyardExileFilter
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.PayCostsPromptRoute
 import leyline.bridge.handoff.PayCostsPromptSourceInput
@@ -82,6 +83,7 @@ class MatchOneShotPayCostsRuntimeTest :
                     cards.mapIndexed { index, card ->
                         PromptCandidateRefDto(index, PromptCandidateKind.Card, card.id, ZoneType.Battlefield.name)
                     },
+                graveyardExileFilter = if (kind == PayCostsRouteKind.SelectCostExileFromGrave) GraveyardExileFilter.Card else null,
                 route = ResolvedPromptRoute.PayCosts(PayCostsPromptRoute(semantic, kind, kind.name, tapPayment = tapPayment)),
                 sourceEntityId = sourceId,
                 payCostsPromptSource = PayCostsPromptSourceInput.StackCard(ForgeCardId(sourceId)),

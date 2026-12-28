@@ -92,6 +92,7 @@ import leyline.bridge.handoff.CommanderReturnPromptContext
 import leyline.bridge.handoff.CommanderZone
 import leyline.bridge.handoff.ForgeQuestion
 import leyline.bridge.handoff.GameActionBridge
+import leyline.bridge.handoff.GraveyardExileFilter
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.ModalCastCancelledException
 import leyline.bridge.handoff.MulliganBridge
@@ -1917,7 +1918,8 @@ class PlayerController(
                 max = amount,
                 message = prompt,
                 sa = sa,
-                semantic = cost.graveyardExileSemantic(),
+                semantic = PromptSemantic.SelectNCostExileFromGrave,
+                graveyardExileFilter = cost.graveyardExileFilter(),
                 isCostSelection = true,
                 candidateRefs = optionList.toCandidateRefs(),
                 sourceEntityId = sa.hostCard.id.takeIf { it > 0 },
@@ -2644,11 +2646,15 @@ class PlayerController(
     }
 }
 
-/** Only say "other" when every alternative in Forge's cost explicitly excludes the source. */
-private fun CostExile.graveyardExileSemantic(): PromptSemantic {
-    val excludesSource = type.split(';').all { "Other" in it.substringAfter('.', "").split('+') }
-    return if (excludesSource) PromptSemantic.SelectNCostExileOtherFromGrave else PromptSemantic.SelectNCostExileFromGrave
-}
+/** Compound selectors need their own wording. Never widen one to its first alternative. */
+private fun CostExile.graveyardExileFilter(): GraveyardExileFilter? =
+    when (type) {
+        "Card" -> GraveyardExileFilter.Card
+        "Card.Other" -> GraveyardExileFilter.OtherCard
+        "Creature" -> GraveyardExileFilter.Creature
+        "Creature.Other" -> GraveyardExileFilter.OtherCreature
+        else -> null
+    }
 
 /**
  * Prompt semantic for a return cost: ninjutsu's and sneak's unblocked attacker, or beam me up's own

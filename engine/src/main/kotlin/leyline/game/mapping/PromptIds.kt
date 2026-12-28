@@ -1,5 +1,7 @@
 package leyline.game.mapping
 
+import leyline.bridge.handoff.GraveyardExileFilter
+
 /** Protocol prompt IDs matching expected protocol values. */
 object PromptIds {
     /** Cast a revealed card without paying its mana cost: the free-cast offer's prompt unless [freeCastOffer] names another. */
@@ -330,14 +332,24 @@ object PromptIds {
     private val EXILE_OTHER_CARDS =
         mapOf(2 to 5499, 3 to 5501, 4 to 5498, 5 to EXILE_FIVE_OTHER_CARDS, 6 to 5503, 7 to 1926, 8 to 5502)
 
+    private val EXILE_CREATURES = mapOf(1 to 1083, 3 to 3895)
+    private val EXILE_OTHER_CREATURES = mapOf(1 to 1567)
+
     /** Variable payments (delve) and unsupported counts must not advertise a fixed amount. */
     fun graveyardExile(
         min: Int,
         max: Int,
-        other: Boolean,
+        filter: GraveyardExileFilter?,
     ): Int {
         if (min != max) return CHOOSE_OPTIONS
-        val prompts = if (other) EXILE_OTHER_CARDS else EXILE_CARDS
+        val prompts =
+            when (filter) {
+                GraveyardExileFilter.Card -> EXILE_CARDS
+                GraveyardExileFilter.OtherCard -> EXILE_OTHER_CARDS
+                GraveyardExileFilter.Creature -> EXILE_CREATURES
+                GraveyardExileFilter.OtherCreature -> EXILE_OTHER_CREATURES
+                null -> return CHOOSE_OPTIONS
+            }
         return prompts[min] ?: CHOOSE_OPTIONS
     }
 

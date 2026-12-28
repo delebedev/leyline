@@ -319,3 +319,16 @@ scenarios:
             - zone_contains: { side: ours, zone: exile, card: Forest }
             - zone_contains: { side: ours, zone: exile, card: Island }
             - zone_contains: { side: ours, zone: battlefield, card: Satyr Token }
+  - id: marshal-exile
+    puzzle: marshal-exile
+    run: activate Graveyard Marshal and exile Grizzly Bears
+    expect: Grizzly Bears is exiled and Forest stays in the graveyard
+    steps:
+      - activate: Graveyard Marshal
+      - select_cost: { zone: graveyard, cards: [Grizzly Bears] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: exile, card: Grizzly Bears }
+            - zone_contains: { side: ours, zone: graveyard, card: Forest }
+            - stack_empty: true

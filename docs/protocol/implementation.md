@@ -1574,10 +1574,11 @@ An unanswered confirmation declines the cost.
 #### PayCostsReq
 
 - **`compat`** — [PayCostsReq.exile-count](prompts/PayCostsReq.md#PayCostsReq.exile-count)
-  - Leyline carries the exclusion of the source from the Forge cost into
-    the payment window. A range or an unmapped count gets neutral prompt
-    `23`. The selection bounds and candidates still come from Forge.
-  - Owner: `PlayerController`, `ChooseEntitiesPlanner`, `OneShotPayCostsWindowCapture`, `OneShotPayCostsMaterializer`, `PromptIds`
+  - Leyline carries the exact Forge selector into the payment window for
+    `Card`, `Card.Other`, `Creature` and `Creature.Other`. Other selectors,
+    ranges and unmapped counts get neutral prompt `23`. Forge supplies the
+    selection bounds and candidates.
+  - Owner: `PlayerController`, `TargetingCoordinator`, `OneShotPayCostsWindowCapture`, `OneShotPayCostsMaterializer`, `PromptIds`
 
 - **`compat`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost): the shared
   mana window asks for a plain attack tax after submission, then returns to

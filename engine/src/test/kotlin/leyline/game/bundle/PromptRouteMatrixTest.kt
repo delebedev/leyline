@@ -85,12 +85,6 @@ class PromptRouteMatrixTest :
                             PayCostsRouteKind.SelectCostExileFromGrave,
                             "exile-from-grave",
                         ),
-                    PromptSemantic.SelectNCostExileOtherFromGrave to
-                        payCosts(
-                            PromptSemantic.SelectNCostExileOtherFromGrave,
-                            PayCostsRouteKind.SelectCostExileFromGrave,
-                            "exile-from-grave",
-                        ),
                     PromptSemantic.DelveCost to
                         payCosts(PromptSemantic.DelveCost, PayCostsRouteKind.SelectCostExileFromGrave, "delve"),
                     PromptSemantic.SelectNCostCollectEvidence to

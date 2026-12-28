@@ -384,9 +384,7 @@ object PromptRouteResolver {
             PromptSemantic.SearchZoneChoice -> staticChoice(semantic, StaticChoiceKind.Zone)
             PromptSemantic.TriggerOrderChoice -> staticChoice(semantic, StaticChoiceKind.TriggerOrder)
             PromptSemantic.SelectNCostSacrifice -> payCosts(semantic, PayCostsRouteKind.Sacrifice, "sacrifice")
-            PromptSemantic.SelectNCostExileFromGrave,
-            PromptSemantic.SelectNCostExileOtherFromGrave,
-            ->
+            PromptSemantic.SelectNCostExileFromGrave ->
                 payCosts(semantic, PayCostsRouteKind.SelectCostExileFromGrave, "exile-from-grave")
             PromptSemantic.DelveCost ->
                 payCosts(semantic, PayCostsRouteKind.SelectCostExileFromGrave, "delve")

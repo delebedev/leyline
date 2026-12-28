@@ -910,9 +910,6 @@ enum class PromptSemantic {
     /** A fixed payment of graveyard cards. */
     SelectNCostExileFromGrave,
 
-    /** The payment explicitly asks for other cards, excluding its source. */
-    SelectNCostExileOtherFromGrave,
-
     /** Optional graveyard cards paying generic mana during a spell cast. */
     DelveCost,
 
@@ -1022,6 +1019,7 @@ data class PromptRequest(
     val minSelectionWeight: Int? = null,
     /** Exact stack object used by a grounded tap-payment prompt's CardId parameter. */
     val payCostsPromptSource: PayCostsPromptSourceInput? = null,
+    val graveyardExileFilter: GraveyardExileFilter? = null,
     /** The cards answer a cost, so a short answer declines it. */
     val isCostSelection: Boolean = false,
     /** Forge ID of the stack ability an optional mana payment pays for; null names the source card. */

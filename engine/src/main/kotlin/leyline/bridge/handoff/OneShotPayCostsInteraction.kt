@@ -53,10 +53,13 @@ data class OneShotPayCostsCandidateValue(
     val weight: Int,
 )
 
+/** Exact Forge selectors with known graveyard payment wording. */
+enum class GraveyardExileFilter { Card, OtherCard, Creature, OtherCreature }
+
 /** Immutable materialization input for one non-iterative PayCosts request. */
 data class OneShotPayCostsWindowValue(
     val kind: PayCostsRouteKind,
-    val exileOtherCards: Boolean,
+    val graveyardExileFilter: GraveyardExileFilter?,
     val candidates: List<OneShotPayCostsCandidateValue>,
     val sourceForgeCardId: ForgeCardId?,
     val promptSource: PayCostsPromptSourceValue?,
