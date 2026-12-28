@@ -519,7 +519,10 @@ class HumanMatchFlowTest :
                 val (_, chosen) = match.awaitGre(1) { it.hasSelectTargetsReq() }
                 match.reply(1, chosen, submitTargetsReq())
                 match.playUntil(play = { _, _ -> null }, stop = { _, _ -> match.revealedTo(1).isNotEmpty() })
-                match.shouldHaveShownOnlySeat1()
+                assertSoftly {
+                    match.revealViewsBySeat() shouldBe mapOf(1 to setOf(Visibility.Private), 2 to emptySet())
+                    match.revealRows().shouldBeEmpty()
+                }
             }
         }
 
@@ -532,7 +535,10 @@ class HumanMatchFlowTest :
                 val (_, chosen) = match.awaitGre(1) { it.hasSelectTargetsReq() }
                 match.reply(1, chosen, submitTargetsReq())
                 match.playUntil(play = { _, _ -> null }, stop = { _, _ -> match.revealedTo(1).isNotEmpty() })
-                match.shouldHaveShownOnlySeat1()
+                assertSoftly {
+                    match.revealViewsBySeat() shouldBe mapOf(1 to setOf(Visibility.Private), 2 to emptySet())
+                    match.revealRows().shouldBeEmpty()
+                }
             }
         }
 
@@ -637,13 +643,9 @@ class HumanMatchFlowTest :
         }
     })
 
-private fun HumanMatchFixture.shouldHaveShownOnlySeat1() {
-    val rows = (1..2).flatMap { seat -> greHistory(seat).flatMap { it.gameStateMessage.persistentAnnotationsList } }
-    assertSoftly {
-        revealedTo(1).map { it.visibility }.toSet() shouldBe setOf(Visibility.Private)
-        revealedTo(2).shouldBeEmpty()
-        rows.none {
-            AnnotationType.CardRevealed in it.typeList || AnnotationType.InstanceRevealedToOpponent in it.typeList
-        } shouldBe true
+private fun HumanMatchFixture.revealViewsBySeat() = (1..2).associateWith { seat -> revealedTo(seat).map { it.visibility }.toSet() }
+
+private fun HumanMatchFixture.revealRows() =
+    (1..2).flatMap { seat -> greHistory(seat).flatMap { it.gameStateMessage.persistentAnnotationsList } }.filter {
+        AnnotationType.CardRevealed in it.typeList || AnnotationType.InstanceRevealedToOpponent in it.typeList
     }
-}
