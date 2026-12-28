@@ -32,16 +32,19 @@ Current contracts cover:
 | `core-actions/signet-spell-response-no-seed` | No response request between the opponent cast and its damage when the filter's only seed source is tapped. |
 | `force-of-negation/alternative-cost` | Competing cast offers, selected hand payment identity, accepted alternative cost and marker, no Island tap or mana payment, and the targeted spell's move to exile. |
 | `force-of-negation/normal-cost` | Printed cast payment from each of three tapped Islands, exact payment amounts and consumer identity, and no alternative-cost marker. |
-| `warmup/land-spell-face` | Land offer and play identity, mana-source activation and consumer binding, cast and resolution framing, source and target identity, exact damage count and typed detail values, object reallocation, target-row retirement. |
+| `warmup/land-spell-face` | Land offer and play identity, stackless mana-source activation and consumer binding, cast and resolution framing, source and target identity, exact damage count and typed detail values, object reallocation, target-row retirement. |
 | `mechanics-warmup/reconfigure-attach-unattach` | Ability and targeting order, target-group cardinality and bounds, prompt flags, source binding, submitted target identity, target-row retirement, attach payment and action, source-owned attachment/layer resolution, and a repeated attach opening a new ability instance without renaming the ended one. |
-| `mechanics-protocol/blossoming-sands` | A hand land changes identity. Its entry trigger names the battlefield land through retirement. |
+| `cost-selection-warmup/fountainport-bell` | Swamp pays for the Bell activation before the sacrifice. The draw belongs to that activation and the mana ability stays off the stack. |
+| `cost-selection-warmup/sacrifice-source-cost` | Evolving Wilds taps before sacrifice. Its activation keeps the prior source through the search, puts the chosen land onto the battlefield tapped and retires the link. |
+| `mechanics-protocol/blossoming-sands` | The land enters tapped under a new identity. Its entry trigger owns the life gain during resolution and names the battlefield land through retirement. |
 | `mechanics-protocol/evoke-mulldrifter` | Selected paid cost, entry trigger parent, draw count, sacrifice resolution and identity, and marker lifetime. |
 | `modal-warmup/heraldic-banner-static-choice` | Heraldic Banner introduces its layer after resolution completes and before the same object enters the battlefield. |
 | `mechanics-protocol/enchantment-count-hallowed-haunting` | Pacifism keeps its stack ID through resolution and attaches to the targeted creature after battlefield entry. |
 | `mechanics-protocol/loyalty-oath-after-second-use` | Both Veil grants restore one use on the same planeswalker. The last grant follows the second Veil activation and retires with the third loyalty activation. |
 | `mechanics-protocol/loyalty-oath-before-second-use` | Applying Oath earlier allows the count to rise to two on the same planeswalker and return to one after the next activation. |
 | `mechanics-protocol/llanowar-elves-mana` | Creature-source binding, activation and tap order, payment detail types, source and spell-consumer identity, accepted cast, exact payment and retirement counts. |
-| `mechanics-protocol/investigate-novice-inspector` | Trigger-source row introduction and retirement, token parent and source identity, resolution framing. |
+| `mechanics-protocol/investigate-novice-inspector` | The creature keeps its spell ID as it enters and becomes the parent of a distinct investigate trigger. The trigger creates the Clue and retires. Trigger-source row introduction and retirement, token parent and source identity, resolution framing. |
+| `mechanics-protocol/ability-word-void` | Shock targets a creature and deals lethal damage. The spell resolves, its target row retires and the creature moves under a state-based action. |
 | `mechanics-protocol/same-name-tokens-wurmcoil-engine` | Two tokens that share a name and a parent carry different definitions. |
 | `mechanics-protocol/boast-usher-of-the-fallen` | Activation identity, exhaustion keys and remaining uses, token parent and source identity, resolution and ability retirement. |
 | `modal-warmup/shock-land-temple-garden` | Optional prompt source and incoming identity, life payment, land-entry identity and replacement-row retirement. |
@@ -49,7 +52,7 @@ Current contracts cover:
 | `chosen-mana/lush-portico-white` | A land with two basic land types offers one mana ability per type, and neither offer names the land's printed trigger. |
 | `modal-warmup/charming-prince-flicker` | A modal entry trigger's mode-request instance named by the target request, the selecting and submitted targets and its resolution, with no second instance before it resolves. |
 | `cost-selection-warmup/sacrifice-mana-source` | A mana ability that sacrifices another creature: one activation bracket naming the source, the sacrificed creature's identity change and `Sacrifice` transfer inside it by the activation, the action, two `ManaPaid` rows naming the spell, and the activation's retirement. |
-| `cost-selection-warmup/sacrifice-after-target` | A targeted activated ability's instance named by its target request, kept through a sacrifice cost chosen after the target, and named by the submitted targets and its resolution, with no second instance before it resolves. |
+| `cost-selection-warmup/sacrifice-after-target` | A targeted activated ability's instance named by its target request, kept through a sacrifice cost chosen after the target, and named by the submitted targets and its resolution, with no second instance before it resolves. Sacrificing another permanent adds no sacrifice link. |
 | `graveyard/disturb-lunarch` | Graveyard cast, back-face resolution, and object identity across death and casting. |
 | `mechanics-warmup/adventure-land-lifecycle` | The Adventure half of a land in hand: the offer names the hand card, costs the Adventure face and carries no ability, source or alternative cost; the accepted cast is recorded as `CastAdventure`. |
 | `mechanics-warmup/omen-lifecycle` | Token creation, library destination after resolution, and object reallocation. |
@@ -231,6 +234,10 @@ candidate in an endpoint message’s different field also fails rather than bein
 silently excluded. Choose a bound witness on the relevant wire list when that
 list’s exact boundary is the obligation. Snapshot disappearance also breaks a
 hold, including disappearance at its endpoint message.
+Use `{id: lifetime, retires: link, at: complete}` when membership must end in
+the message that carries an event. The first removal of the bound row must be
+in that message, by explicit deletion or omission from a full replacement.
+Require `op: delete` separately if an explicit deletion is part of the contract.
 Unknown, equal, or backwards anchors and malformed clauses fail loading.
 
 ```yaml

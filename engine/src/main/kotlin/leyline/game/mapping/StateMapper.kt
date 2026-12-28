@@ -484,6 +484,7 @@ object StateMapper {
         ZoneMapper.addStackAbilitiesFromSnapshot(
             snap = snap,
             instanceIdLookup = editor.identities::getOrAlloc,
+            activatedSourceLookup = { annotationJournal.ability(it)?.sourceIidAtCreate },
             paradigmSourceStackIidLookup = { forgeCardId ->
                 StateZoneProjection.paradigmSourceStackIid(
                     facts = stateZoneFacts,

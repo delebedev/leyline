@@ -40,6 +40,7 @@ object OrderRules {
             PhaseOrStepFirstRule,
             ResolutionLifecycleRule,
             AbilityCreationFirstRule,
+            SourceSacrificeCostRule,
             ResolveTransferOrderingRule,
             SubmittedTargetsLeadsFrameRule,
             ShuffleFollowsArrivalRule,
@@ -571,6 +572,62 @@ data object AbilityCreationFirstRule : OrderRule {
                 }
             }
         }
+}
+
+/**
+ * A stack activation can tap its own source or spend mana before sacrificing it.
+ * The frame's sacrifice links name each such ability and source. The move itself does not
+ * say so: a replacement effect can send the sacrificed card to exile.
+ */
+data object SourceSacrificeCostRule : OrderRule {
+    override val name = "source_sacrifice_cost"
+
+    override fun edges(annotations: List<AnnotationInfo>): List<Pair<Int, Int>> = edges(annotations, emptyList())
+
+    fun edges(
+        annotations: List<AnnotationInfo>,
+        persistentAnnotations: List<AnnotationInfo>,
+    ): List<Pair<Int, Int>> =
+        buildList {
+            for (link in persistentAnnotations) {
+                if (AnnotationType.LinkInfo !in link.typeList || link.detailInt(DetailKeys.LINK_TYPE) != 2) continue
+                val ability = link.affectorId
+                val source = link.affectedIdsList.singleOrNull() ?: continue
+                val change =
+                    annotations.indexOfFirst {
+                        it.affectorId == ability &&
+                            AnnotationType.ObjectIdChanged in it.typeList &&
+                            it.detailInt(DetailKeys.ORIG_ID) == source
+                    }
+                if (change < 0) continue
+                val renamed = annotations[change].detailInt(DetailKeys.NEW_ID)
+                val move =
+                    annotations.indexOfFirst { AnnotationType.ZoneTransfer_af5a in it.typeList && renamed in it.affectedIdsList }
+                if (move < 0) continue
+                for ((i, row) in annotations.withIndex()) {
+                    val tapsSource = row.affectorId == ability && source in row.affectedIdsList
+                    when {
+                        AnnotationType.TappedUntappedPermanent in row.typeList && tapsSource ->
+                            add(i to change)
+                        AnnotationType.ManaPaid in row.typeList && ability in row.affectedIdsList ->
+                            add(paymentEnd(annotations, i) to change)
+                        AnnotationType.UserActionTaken in row.typeList && ability in row.affectedIdsList ->
+                            add(move to i)
+                    }
+                }
+            }
+        }
+
+    // A freshly activated mana source closes its payment bracket immediately after the last
+    // unit. Mana from the pool has no such bracket.
+    private fun paymentEnd(
+        annotations: List<AnnotationInfo>,
+        index: Int,
+    ): Int {
+        val next = annotations.getOrNull(index + 1) ?: return index
+        val closes = AnnotationType.AbilityInstanceDeleted in next.typeList && next.affectorId == annotations[index].affectorId
+        return if (closes) index + 1 else index
+    }
 }
 
 /**

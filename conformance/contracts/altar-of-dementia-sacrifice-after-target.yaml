@@ -30,6 +30,11 @@ frames:
         keys: []
         fields: {affectedIds.length: 1}
         equals: {'affectedIds[0]': ability.affectorId}
+      - id: sacrificed
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Sacrifice], details.zone_src: [28], details.zone_dest: [33]}
+        equals: {affectorId: ability.affectorId}
   - id: resolution
     events:
       - id: resolving
@@ -42,6 +47,10 @@ windows:
     after: ability
     before: resolving
     absent: {type: Ability, lane: object, op: create}
+counts:
+  # Altar of Dementia itself stays on the battlefield.
+  - match: {type: LinkInfo, lane: persistent, op: create, equals: {affectorId: ability.affectorId}}
+    exactly: 0
 accepts:
   - mutation: "drop prompt"
     reason: the target request is sent again after the selection with the same source

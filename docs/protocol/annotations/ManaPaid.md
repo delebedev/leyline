@@ -44,6 +44,12 @@ Tapping Llanowar Elves for mana to cast a spell publishes, in order,
 `AbilityInstanceDeleted`. The `ManaPaid` appears in the GSM where the spell's
 costs are paid.
 
+For Fountainport Bell paid with a Swamp, the Bell activation is the
+consumer. Its ability exists before the Swamp taps. The mana ability
+retires before the Bell changes identity for the sacrifice. The later draw
+belongs to the Bell activation and the Swamp never puts an ability on the
+stack.
+
 ## Contract
 
 - <a id="ManaPaid.single-consumer"></a>**ManaPaid.single-consumer.**

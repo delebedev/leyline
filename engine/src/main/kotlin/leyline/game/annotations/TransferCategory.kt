@@ -24,7 +24,6 @@ enum class TransferCategory(
     Mill("Mill"),
     Exile("Exile"),
     Return("Return"),
-    Search("Search"),
     Put("Put"),
     Surveil("Surveil"),
     Foretell("Foretell"),

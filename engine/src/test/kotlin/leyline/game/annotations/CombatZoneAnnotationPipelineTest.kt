@@ -372,7 +372,7 @@ class CombatZoneAnnotationPipelineTest :
                 AppliedTransfer(
                     origId = 100,
                     newId = 200,
-                    category = TransferCategory.Search,
+                    category = TransferCategory.Put,
                     srcZoneId = ZoneIds.P1_LIBRARY,
                     destZoneId = ZoneIds.BATTLEFIELD,
                     grpId = 0,
@@ -382,7 +382,7 @@ class CombatZoneAnnotationPipelineTest :
 
             assertSoftly {
                 annotations.size shouldBe 2
-                annotations[1].detailString("category") shouldBe "Search"
+                annotations[1].detailString("category") shouldBe "Put"
                 persistent.size shouldBe 1
             }
         }

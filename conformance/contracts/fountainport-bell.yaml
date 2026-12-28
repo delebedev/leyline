@@ -1,0 +1,94 @@
+# protocol: Ability.parent, Ability.mana-no-object, UserActionTaken.activate
+# protocol: ManaPaid.single-consumer, ManaPaid.source-affector, LinkInfo.sacrificed-prior-id
+# protocol: TappedUntappedPermanent.mana-ability-affector, AbilityInstanceDeleted.matches-created
+name: Fountainport Bell pays mana before sacrificing itself to draw
+scenario: {suite: cost-selection-warmup, id: fountainport-bell}
+frames:
+  - id: ready
+    events:
+      - id: bell
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, 'raw.cardTypes[0]': Artifact}}
+  - id: activation
+    events:
+      - id: swamp
+        op: update
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, 'raw.cardTypes[0]': Land}}
+        fields: {raw.isTapped: true}
+      - id: ability
+        type: Ability
+        lane: object
+        fields: {raw.zoneId: 27}
+        equals: {raw.parentId: bell.affectorId}
+      - id: created
+        type: AbilityInstanceCreated
+        lane: transient
+        equals: {affectorId: bell.affectorId, 'affectedIds[0]': ability.affectorId}
+      - id: mana
+        type: AbilityInstanceCreated
+        lane: transient
+        equals: {affectorId: swamp.affectorId}
+      - id: tap
+        type: TappedUntappedPermanent
+        lane: transient
+        fields: {details.tapped: [1]}
+        equals: {affectorId: 'mana.affectedIds[0]', 'affectedIds[0]': swamp.affectorId}
+      - id: paid
+        type: ManaPaid
+        lane: transient
+        equals: {affectorId: swamp.affectorId, affectedIds: created.affectedIds}
+      - id: spent
+        type: AbilityInstanceDeleted
+        lane: transient
+        equals: {affectorId: swamp.affectorId, affectedIds: mana.affectedIds}
+      - id: sacrificed
+        type: ObjectIdChanged
+        lane: transient
+        equals: {affectorId: ability.affectorId, 'details.orig_id[0]': bell.affectorId}
+      - id: cost
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Sacrifice], details.zone_src: [28], details.zone_dest: [33]}
+        equals: {affectorId: ability.affectorId, affectedIds: sacrificed.details.new_id}
+      - id: accepted
+        type: UserActionTaken
+        lane: transient
+        fields: {details.actionType: [2]}
+        equals: {affectedIds: created.affectedIds}
+      - id: link
+        type: LinkInfo
+        lane: persistent
+        op: create
+        fields: {details.LinkType: [2]}
+        equals: {affectorId: ability.affectorId, affectedIds: sacrificed.details.orig_id}
+  - id: resolution
+    events:
+      - id: start
+        type: ResolutionStart
+        lane: transient
+        equals: {affectorId: ability.affectorId}
+      - id: drawn
+        type: ObjectIdChanged
+        lane: transient
+        equals: {affectorId: ability.affectorId}
+      - id: draw
+        type: ZoneTransfer
+        lane: transient
+        fields: {details.category: [Draw], details.zone_src: [32], details.zone_dest: [31]}
+        equals: {affectorId: ability.affectorId, affectedIds: drawn.details.new_id}
+      - id: complete
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: ability.affectorId}
+      - id: retired
+        type: AbilityInstanceDeleted
+        lane: transient
+        equals: {affectorId: bell.affectorId, affectedIds: created.affectedIds}
+windows:
+  - {id: lifetime, retires: link, at: complete}
+counts:
+  - match: {type: Ability, lane: object, fields: {raw.zoneId: 27}, equals: {affectorId: 'mana.affectedIds[0]'}}
+    exactly: 0

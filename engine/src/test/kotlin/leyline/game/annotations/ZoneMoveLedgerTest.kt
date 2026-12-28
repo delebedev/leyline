@@ -165,7 +165,7 @@ class ZoneMoveLedgerTest :
                     "search",
                     Zone.Library,
                     Zone.Battlefield,
-                    TransferCategory.Search,
+                    TransferCategory.Put,
                     api = "ChangeZone",
                     events = listOf(GameEvent.ZoneChanged(cardId, Zone.Library, Zone.Battlefield)),
                 ),

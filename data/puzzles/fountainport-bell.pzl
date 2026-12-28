@@ -1,0 +1,22 @@
+# Mechanic: Pay mana and sacrifice the source of a draw ability.
+# Forcing: The Bell is the only draw action and Swamp is the only mana source.
+# AI behavior: The opponent has no responses.
+# Failure modes: The scenario checks the draw and sacrifice before the turn ends.
+# A missing activation or unresolved payment prevents reaching that checkpoint.
+# Card roles: The Bell pays for its own activation. Forest witnesses the draw.
+
+[metadata]
+Name:Fountainport Bell activation
+Goal:Survive
+Turns:3
+Difficulty:Easy
+Description:Pay one mana and sacrifice Fountainport Bell to draw a Forest.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Fountainport Bell;Swamp
+humanlibrary=Forest;Forest;Forest
+ailibrary=Mountain;Mountain;Mountain

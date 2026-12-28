@@ -100,10 +100,16 @@ class ProtocolContract private constructor(
     ) {
         val events = projection.events
         for (window in windows) {
-            val start = bound.getValue((window["after"] ?: window["holds"]) as String)
-            val end = bound.getValue((window["before"] ?: window["until"]) as String)
+            val start = bound.getValue((window["after"] ?: window["holds"] ?: window["retires"]) as String)
+            val end = bound.getValue((window["before"] ?: window["until"] ?: window["at"]) as String)
             withClue("$name: window ${window["id"]} between ${start.position} and ${end.position}") {
-                if (window["holds"] != null) {
+                if (window["retires"] != null) {
+                    val firstRemoval =
+                        projection.removals.firstOrNull {
+                            it.rowId == start.values["annotationId"] && it.messageIndex >= start.position.messageIndex
+                        }
+                    firstRemoval?.messageIndex shouldBe end.position.messageIndex
+                } else if (window["holds"] != null) {
                     val rowId = start.values["annotationId"]
                     projection.removals.none { removal ->
                         removal.rowId == rowId && removal.breaksHold(start.position, end.position)
@@ -420,11 +426,18 @@ private fun validateWindows(
     val windowIds = mutableSetOf<String>()
     for (window in windows) {
         require(windowIds.add(window.string("id"))) { "duplicate window id" }
-        if (window["holds"] != null) {
-            window.keysOnly("id", "holds", "until")
-            val held = events.singleOrNull { it["id"] == window.string("holds") }
+        val rowKey = listOf("holds", "retires").firstOrNull { window[it] != null }
+        val endKey =
+            when (rowKey) {
+                "holds" -> "until"
+                "retires" -> "at"
+                else -> "before"
+            }
+        if (rowKey != null) {
+            window.keysOnly("id", rowKey, endKey)
+            val held = events.singleOrNull { it["id"] == window.string(rowKey) }
             require(held != null && held["lane"] == "persistent" && held["op"] in setOf("create", "update")) {
-                "holds requires an active persistent row"
+                "$rowKey requires an active persistent row"
             }
         } else {
             require(listOf("absent", "count", "exists").count { window[it] != null } == 1) { "window requires absent, count or exists" }
@@ -440,8 +453,8 @@ private fun validateWindows(
             pattern.keysOnly("type", "lane", "op", "keys", "fields", "present", "equals", "differs", "contains", "sameRow")
             validatePattern(pattern, ids.toSet())
         }
-        val start = window.string(if (window["holds"] != null) "holds" else "after")
-        val end = window.string(if (window["holds"] != null) "until" else "before")
+        val start = window.string(rowKey ?: "after")
+        val end = window.string(endKey)
         require(start in ids && end in ids && ids.indexOf(start) < ids.indexOf(end)) { "invalid window anchors" }
     }
 }

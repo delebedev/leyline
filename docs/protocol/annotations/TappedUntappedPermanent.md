@@ -32,7 +32,10 @@ direction: `1` tapped, `0` untapped.
   `affectedIds` is that row's source.
 - **Activation cost.** When a non-mana activated ability's cost taps its
   source, the affector is the ability instance that the activation's
-  `AbilityInstanceCreated` created, published in the same GSM.
+  `AbilityInstanceCreated` created, published in the same GSM. When the
+  cost also sacrifices that source, the tap names the battlefield instance
+  before [ObjectIdChanged](ObjectIdChanged.md) retires it. The
+  [LinkInfo](LinkInfo.md) row keeps that same ID through the activation.
 - **Untap step and attacking.** The row either has no affector or names the
   permanent itself; see Open points.
 - **Other costs and effects.** The affector names the responsible spell,

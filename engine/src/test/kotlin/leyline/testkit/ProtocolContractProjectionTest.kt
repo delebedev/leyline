@@ -169,6 +169,36 @@ class ProtocolContractProjectionTest :
             }
         }
 
+        test("retirement follows membership until the named message, with either a Full or a deletion") {
+            val retirement =
+                contract(
+                    """
+                    - id: introduced
+                      events:
+                        - {id: target, type: TargetSpec, lane: persistent, op: create}
+                    - id: finish
+                      events:
+                        - {id: finished, type: ResolutionComplete, lane: transient}
+                    """.trimIndent(),
+                    """
+                    windows:
+                      - {id: lifetime, retires: target, at: finished}
+                    """.trimIndent(),
+                )
+            val introduced = state(rows = listOf(target))
+            val finish = state(type = GameStateType.Full, annotations = listOf(resolved))
+            val deletion = state(annotations = listOf(resolved), deleted = listOf(target.id))
+            retirement.verify(listOf(introduced, state(), finish))
+            retirement.verify(listOf(introduced, deletion))
+            for (mutant in listOf(
+                listOf(introduced, state(annotations = listOf(resolved))),
+                listOf(introduced, state(type = GameStateType.Full), introduced, finish),
+                listOf(introduced, state(deleted = listOf(target.id)), finish),
+            )) {
+                shouldThrow<AssertionError> { retirement.verify(mutant) }
+            }
+        }
+
         test("snapshot disappearance is not explicit deletion and reappearance is creation") {
             val reappeared =
                 contract(
