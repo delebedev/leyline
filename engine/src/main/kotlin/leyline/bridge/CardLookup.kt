@@ -12,7 +12,9 @@ import forge.game.keyword.Keyword
 import forge.game.player.Player
 import forge.game.spellability.LandAbility
 import forge.game.spellability.OptionalCost
+import forge.game.spellability.Spell
 import forge.game.spellability.SpellAbility
+import forge.game.staticability.StaticAbilityCantBeCast
 import forge.game.zone.ZoneType
 import leyline.FaultContainment
 import leyline.bridge.handoff.Target
@@ -75,9 +77,27 @@ fun getAllCastableAbilities(
     card: Card,
     player: Player,
     checkTiming: Boolean = true,
-): List<SpellAbility> =
-    FaultContainment.contain("castable abilities", { listedName(card) }, { emptyList() }) {
-        castableAbilities(card, player, checkTiming)
+): List<SpellAbility> = collectCastableAbilities(card, player, checkTiming).allowed
+
+/** Matched at cast start, not an executable cast or a permission to start payment. */
+internal data class ProhibitedCast(
+    val spell: SpellAbility,
+    val source: Card,
+)
+
+internal data class CastCandidates(
+    val allowed: List<SpellAbility>,
+    val prohibited: List<ProhibitedCast> = emptyList(),
+)
+
+internal fun collectCastableAbilities(
+    card: Card,
+    player: Player,
+    checkTiming: Boolean = true,
+    collectProhibitions: Boolean = false,
+): CastCandidates =
+    FaultContainment.contain("castable abilities", { listedName(card) }, { CastCandidates(emptyList()) }) {
+        castableAbilities(card, player, checkTiming, collectProhibitions)
     }
 
 /** The card's printed name, also while it is face down or an empty Room, whose current name is "". */
@@ -87,7 +107,8 @@ private fun castableAbilities(
     card: Card,
     player: Player,
     checkTiming: Boolean,
-): List<SpellAbility> {
+    collectProhibitions: Boolean,
+): CastCandidates {
     // Face-down exile has no current spells; original abilities retain Forge's
     // player-specific cast permissions and alternative costs without revealing the card.
     val baseAbilities =
@@ -149,12 +170,18 @@ private fun castableAbilities(
         expanded.addAll(card.getAllPossibleAbilities(player, true).filter(SpellAbility::isUnlock).sortedBy { it.cardStateName })
     }
 
-    if (!checkTiming) return expanded
+    if (!checkTiming) return CastCandidates(expanded)
+    val prohibited = if (collectProhibitions) mutableListOf<ProhibitedCast>() else null
+    val onProhibitedCast: ((ProhibitedCast) -> Unit)? = prohibited?.let { list -> { list.add(it) } }
     // Timing is judged on the face being cast, as Forge's own cast check does: the instant
     // Adventure, omen, back face or split half of a card shown as a creature has instant timing.
-    return expanded.filter {
-        it.canPlay() && it.canCastTiming(it.getAlternateHost(it.hostCard) ?: it.hostCard, player) && passesCastStartChecks(it)
-    }
+    val allowed =
+        expanded.filter {
+            it.canPlay() &&
+                it.canCastTiming(it.getAlternateHost(it.hostCard) ?: it.hostCard, player) &&
+                passesCastStartChecks(it, onProhibitedCast)
+        }
+    return CastCandidates(allowed, prohibited.orEmpty())
 }
 
 /** A card whose additional cost is a choice of options, such as "discard a card or pay {2}". */
@@ -217,7 +244,10 @@ private fun additionalCostOptions(
  * Forge's own check after X is announced, and it passes the restrictions when any X up to
  * [MAX_CHECKED_X] does.
  */
-internal fun passesCastStartChecks(ability: SpellAbility): Boolean {
+internal fun passesCastStartChecks(
+    ability: SpellAbility,
+    onProhibitedCast: ((ProhibitedCast) -> Unit)? = null,
+): Boolean {
     val permission = ability.hasParam("ValidAfterStack")
     if (!ability.isSpell && !permission) return true
     val xCount = ability.hostCard.manaCost.countX()
@@ -225,12 +255,24 @@ internal fun passesCastStartChecks(ability: SpellAbility): Boolean {
     val host = stackCopyOfHost(ability)
     if (permission && !hasX && !ability.copy(host, true).isLegalAfterStack) return false
     if (!ability.isSpell) return true
-    if (!hasX) return ability.checkRestrictions(host, ability.activatingPlayer)
+    if (!hasX) {
+        if (onProhibitedCast != null && ability is Spell && ability.isOrdinaryFixedCast()) {
+            val prohibition = StaticAbilityCantBeCast.getCastProhibition(ability, host, ability.activatingPlayer)
+            if (prohibition != null) onProhibitedCast(ProhibitedCast(ability, prohibition.hostCard))
+            return prohibition == null
+        }
+        return ability.checkRestrictions(host, ability.activatingPlayer)
+    }
     val xFreeManaValue = host.cmc
     return (0..MAX_CHECKED_X).any { x ->
         host.setLKICMC(xFreeManaValue + x * xCount.coerceAtLeast(1))
         ability.checkRestrictions(host, ability.activatingPlayer)
     }
+}
+
+private fun Spell.isOrdinaryFixedCast(): Boolean {
+    if (!isBasicSpell || cardStateName != CardStateName.Original || mayPlay != null || keyword != null) return false
+    return !hasParam("WithoutManaCost") && payCosts?.hasXInAnyCostPart() != true
 }
 
 /**

@@ -14,6 +14,7 @@ import forge.game.zone.ZoneType
  */
 class PriorityActionCandidates internal constructor(
     private val byCardId: Map<Int, CardCandidates>,
+    private val prohibitedByCardId: Map<Int, List<ProhibitedCast>> = emptyMap(),
 ) {
     data class CardCandidates(
         val card: Card,
@@ -28,6 +29,8 @@ class PriorityActionCandidates internal constructor(
     internal val all: Collection<CardCandidates> get() = byCardId.values
 
     operator fun contains(card: Card): Boolean = card.id in byCardId
+
+    internal fun prohibitedCasts(card: Card): List<ProhibitedCast> = prohibitedByCardId[card.id].orEmpty()
 
     fun forCard(card: Card): CardCandidates =
         byCardId[card.id]
@@ -65,13 +68,14 @@ class PriorityActionCandidates internal constructor(
             player: Player,
         ): PriorityActionCandidates {
             val handIds = player.getZone(ZoneType.Hand).cards.mapTo(mutableSetOf()) { it.id }
-            return PriorityActionCandidates(
+            val prohibited = mutableMapOf<Int, List<ProhibitedCast>>()
+            val candidates =
                 ActionAvailability.stableTapChecks(game) {
                     candidateCards(game, player).associate { card ->
-                        card.id to buildCandidate(card, player, handIds)
+                        card.id to buildCandidate(card, player, handIds, prohibited = prohibited)
                     }
-                },
-            )
+                }
+            return PriorityActionCandidates(candidates, prohibited)
         }
 
         fun hasLegalNonManaAction(
@@ -119,6 +123,7 @@ class PriorityActionCandidates internal constructor(
             player: Player,
             handIds: Set<Int>,
             includeMana: Boolean = true,
+            prohibited: MutableMap<Int, List<ProhibitedCast>>? = null,
         ): CardCandidates {
             val backIsLand = card.isModal && card.hasState(CardStateName.Backside) && card.getState(CardStateName.Backside).type.isLand
             // Forge's alternate-host pass finds permissions on the back land
@@ -135,9 +140,11 @@ class PriorityActionCandidates internal constructor(
                 modalLands.firstOrNull { it.cardStateName == CardStateName.Backside }
                     // Only the hand also presents an inactive back-land action.
                     ?: if (backIsLand && card.id in handIds) buildMdfcBackLandAbility(card)?.also { it.activatingPlayer = player } else null
+            val casts = collectCastableAbilities(card, player, collectProhibitions = prohibited != null && card.id in handIds)
+            if (casts.prohibited.isNotEmpty()) prohibited?.set(card.id, casts.prohibited)
             return CardCandidates(
                 card = card,
-                casts = getAllCastableAbilities(card, player),
+                casts = casts.allowed,
                 activations = getNonManaActivatedAbilities(card, player),
                 // Forge's canPlay owns the activation zone, so a mana ability that works from
                 // a graveyard, exile, the command zone or a hand is listed wherever Forge allows it.

@@ -84,7 +84,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper`, `RuntimeActionWindow.resolveOfferedSelection` (reply binding) | `partial` |
 | [Activate_Mana](actions/Activate_Mana.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
-| [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
+| [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildProhibitedHandCast`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
@@ -113,7 +113,7 @@ activation and the emblem's own abilities.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `ActivatedActionEmitter` (inactive activations), `InvariantChecker`, `AbilityRegistry`, `ActionMapper.buildProjectionFromSnapshot`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority`, `OpeningHandActionCoordinator`, `MatchBlockingInteractionRuntime.submitOpeningHandActions` | `partial` |
+| [ActionsAvailableReq](prompts/ActionsAvailableReq.md) | `ActivatedActionEmitter` (inactive activations), `ActionMapper` (inactive casts and priority projection), `InvariantChecker`, `AbilityRegistry`, `BundleBuilder`, `BlockingInteractionMaterializer`, `ActionPerformer`, `MatchActionWindowRuntime.claimPriority`, `OpeningHandActionCoordinator`, `MatchBlockingInteractionRuntime.submitOpeningHandActions` | `partial` |
 | [AssignDamageReq](prompts/AssignDamageReq.md) | `BlockingInteractionMaterializer.damage`, `CombatHandler.onAssignDamage`, `MatchBlockingInteractionRuntime.submitDamageCommand`, `MatchBlockingInteractionRuntime.resendDamage` | `partial` |
 | [CastingTimeOptionsReq](prompts/CastingTimeOptionsReq.md) | `CastingTimeOptionsBuilder`, `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `MatchModalChoiceRuntime`, `MatchResolutionCastCostRuntime` | `partial` |
 | [ChooseStartingPlayerReq](prompts/ChooseStartingPlayerReq.md) | `LifecycleMessageMaterializer.initialBundle`, `GsmBuilder.buildInitialGameState`, `GsmBuilder.buildDealHand` (human pending seats), `MulliganHandler` | `partial` |
@@ -1038,6 +1038,15 @@ when the action is played. A playable front land remains a separate `Play`.
 Scripted per-turn limits are included as `maxActivations` on activation
 offers. `ActivatedActionEmitter` reads the same Forge limit for mana and
 non-mana actions.
+
+- **`compat`** — [Open points](prompts/ActionsAvailableReq.md#open-points), which cast restrictions name a source
+  - Leyline: an otherwise playable ordinary fixed-cost cast from the priority
+    player's own hand appears only in `inactiveActions` when Forge prohibits
+    it and the matched static ability belongs to a current face-up battlefield
+    object with an existing instance ID. `disqualifyingSourceId` names that
+    object. Rows carry no execution fields or binding. No source is exposed for
+    hidden or off-battlefield prohibitions, or for timing or affordability alone.
+  - Owner: `PriorityActionCandidates`, `ActionMapper.buildProhibitedHandCast`
 
 - **`compat`** — [ActionsAvailableReq.permission-window](prompts/ActionsAvailableReq.md#ActionsAvailableReq.permission-window), permissions other than a play effect's free cast of a card
   - Contract: a cast-permission window, such as casting a card exiled by

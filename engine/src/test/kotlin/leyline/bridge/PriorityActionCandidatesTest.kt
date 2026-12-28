@@ -92,8 +92,8 @@ class PriorityActionCandidatesTest :
                 candidates.hasLegalNonManaAction(board.human).shouldBeFalse()
                 projection.actions.ofType(ActionType.Cast).shouldHaveSize(0)
                 projection.actions.inactiveActionsList
-                    .filter { it.actionType == ActionType.Cast }
-                    .shouldHaveSize(1)
+                    .single { it.actionType == ActionType.Cast }
+                    .disqualifyingSourceId shouldBe 0
             }
         }
         for ((spell, restrictor) in listOf("Illusory Angel" to null, "Jace Reawakened" to null, "Concentrate" to "Gaddock Teeg")) {

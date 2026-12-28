@@ -50,6 +50,7 @@ internal object ActionAvailability {
     fun affordability(
         sa: SpellAbility,
         player: Player,
+        allowPreTargetChoices: Boolean = true,
     ): Affordability {
         val verdict =
             try {
@@ -59,7 +60,8 @@ internal object ActionAvailability {
                         when {
                             !sa.canActivate() || !canPayCosts(sa, player) -> Affordability.Unaffordable
                             hasLegalTargetsAndModes(sa) -> manaAffordability(sa, player)
-                            else -> affordabilityWithPreTargetChoices(sa, player)
+                            allowPreTargetChoices -> affordabilityWithPreTargetChoices(sa, player)
+                            else -> Affordability.Unaffordable
                         }
                     }
                 }
