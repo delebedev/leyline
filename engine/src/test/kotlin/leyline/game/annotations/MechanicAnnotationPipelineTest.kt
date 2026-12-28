@@ -10,6 +10,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.game.annotations.MechanicAnnotations
+import leyline.game.event.AttachmentTarget
 import leyline.game.event.DamageSourceKind
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
@@ -314,7 +315,11 @@ class MechanicAnnotationPipelineTest :
         test("attachProducesCorrectAnnotationShape") {
             val events =
                 listOf(
-                    GameEvent.CardAttached(cardId = ForgeCardId(55), targetCardId = ForgeCardId(66), seatId = SeatId(1)),
+                    GameEvent.CardAttached(
+                        cardId = ForgeCardId(55),
+                        target = AttachmentTarget.Permanent(ForgeCardId(66)),
+                        seatId = SeatId(1),
+                    ),
                 )
             val result = MechanicAnnotations.mechanicAnnotations(events, idResolver = ::testResolver)
 
@@ -354,7 +359,7 @@ class MechanicAnnotationPipelineTest :
                     GameEvent.CardDetached(
                         cardId = ForgeCardId(60),
                         seatId = SeatId(1),
-                        targetCardId = ForgeCardId(61),
+                        target = AttachmentTarget.Permanent(ForgeCardId(61)),
                         invalidatingAbilityGrpId = 244,
                     ),
                 )

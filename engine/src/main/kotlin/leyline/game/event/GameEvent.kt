@@ -81,6 +81,23 @@ enum class DestructionCause { Effect, LethalDamage, Deathtouch }
 /** Rules source that selects the DamageDealt presentation type. */
 enum class DamageSourceKind { Combat, SpellOrAbility, Fight }
 
+/** An attachment points either to a Forge card or to a match seat. */
+sealed interface AttachmentTarget {
+    data class Permanent(
+        val cardId: ForgeCardId,
+    ) : AttachmentTarget
+
+    data class Player(
+        val seatId: SeatId,
+    ) : AttachmentTarget
+
+    fun affectedId(resolveCard: (ForgeCardId) -> InstanceId): Int =
+        when (this) {
+            is Permanent -> resolveCard(cardId).value
+            is Player -> seatId.value
+        }
+}
+
 sealed interface GameEvent {
     data class CompanionToHand(
         val cardId: ForgeCardId,
@@ -421,10 +438,10 @@ sealed interface GameEvent {
 
     // -- Group A+: attachment events --
 
-    /** A card was attached to another permanent (aura enchanting, equipment equipping). */
+    /** A card was attached to a permanent or player. */
     data class CardAttached(
         val cardId: ForgeCardId,
-        val targetCardId: ForgeCardId,
+        val target: AttachmentTarget,
         val seatId: SeatId,
     ) : GameEvent
 
@@ -432,7 +449,7 @@ sealed interface GameEvent {
     data class CardDetached(
         val cardId: ForgeCardId,
         val seatId: SeatId,
-        val targetCardId: ForgeCardId? = null,
+        val target: AttachmentTarget? = null,
         val invalidatingAbilityGrpId: Int = 0,
     ) : GameEvent
 

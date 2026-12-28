@@ -166,9 +166,14 @@ the type's page. Types without a page are described only by their row.
 
 | Annotation | Rail | Detail keys always present | Role |
 |---|---|---|---|
-| `Attachment` | persistent | none | An attachment relationship, such as an Aura or Equipment attached to a creature. |
+| `Attachment` | persistent | none | An attachment relationship between a permanent and a permanent or player. |
 | `AttachmentCreated` | transient | none | An attachment began; accompanies the persistent `Attachment` row. |
 | `RemoveAttachment` | transient | none | An attachment ended; `invalidating_grpid`, when present, names the ability that ended it. |
+
+`Attachment` and `AttachmentCreated` identify the attaching permanent in
+`affectorId`. The single `affectedIds` entry is the target's current instance
+for a permanent or seat for a player. The player-target shape of
+`RemoveAttachment` is open.
 
 ### Counters and object or player state
 

@@ -630,12 +630,18 @@ object AnnotationBuilder {
     fun attachmentCreated(
         auraIid: InstanceId,
         targetIid: InstanceId,
+    ): AnnotationInfo = attachmentCreated(auraIid, targetIid.value)
+
+    /** The affected identity is a permanent instance or an enchanted player's seat. */
+    internal fun attachmentCreated(
+        auraIid: InstanceId,
+        targetId: Int,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
             .addType(AnnotationType.AttachmentCreated)
             .setAffectorId(auraIid.value)
-            .addAffectedIds(targetIid.value)
+            .addAffectedIds(targetId)
             .build()
 
     /** Persistent: Ongoing attachment relationship. client type 20 (Attachment).
@@ -644,12 +650,18 @@ object AnnotationBuilder {
     fun attachment(
         auraIid: InstanceId,
         targetIid: InstanceId,
+    ): AnnotationInfo = attachment(auraIid, targetIid.value)
+
+    /** The affected identity is a permanent instance or an enchanted player's seat. */
+    internal fun attachment(
+        auraIid: InstanceId,
+        targetId: Int,
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
             .addType(AnnotationType.Attachment)
             .setAffectorId(auraIid.value)
-            .addAffectedIds(targetIid.value)
+            .addAffectedIds(targetId)
             .build()
 
     /** Transient: Aura/Equipment detached from target. client type 12 (RemoveAttachment).
