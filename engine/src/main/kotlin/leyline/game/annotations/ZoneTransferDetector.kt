@@ -1534,7 +1534,7 @@ object ZoneTransferDetector {
                     }
             val isActivated = matchingCast?.let { it.isAbility && !it.isTrigger } ?: stackFacts?.isActivatedAbility ?: false
             val isParadigmTrigger = matchingCast?.abilityGrpId == KeywordAbilityIds.PARADIGM_DELAYED_TRIGGER
-            val selfReturn = TriggeringObjectProjection.selfReturn(matchingCast, transfers, patchedObjects)
+            val death = TriggeringObjectProjection.deathInFrame(matchingCast, transfers, patchedObjects)
             val sourceHolder = holders[obj.parentId]
             val originalSource =
                 when {
@@ -1543,7 +1543,7 @@ object ZoneTransferDetector {
                     else -> matchingCast?.sourceInstanceIdAtCast?.value ?: idLookup(sourceCardForgeId).value
                 }
             val arrival =
-                if (!isActivated && sourceHolder == null && !isParadigmTrigger && selfReturn == null) {
+                if (!isActivated && sourceHolder == null && !isParadigmTrigger && death?.successor == null) {
                     enteringTriggerSource(sourceCardForgeId, obj.parentId, originalSource, transfers, patchedObjects)
                 } else {
                     null
@@ -1578,14 +1578,14 @@ object ZoneTransferDetector {
                 StackAbilityAppearance(
                     abilityInstanceId = obj.instanceId,
                     sourceCardInstanceId = sourceCardIid,
-                    sourceZoneId = if (arrival != null || selfReturn?.battlefieldId == sourceCardIid) ZoneIds.BATTLEFIELD else sourceZoneId,
+                    sourceZoneId = if (arrival != null || death?.battlefieldId == sourceCardIid) ZoneIds.BATTLEFIELD else sourceZoneId,
                     grpId = obj.grpId,
                     isActivatedAbility = isActivated,
                     isActivatedDiscover = matchingCast?.isActivatedDiscover == true,
                     activationZoneId = activationZone,
-                    triggeringObjectInstanceId = selfReturn?.battlefieldId ?: triggeringObjectIid,
-                    triggeringObjectSuccessor = selfReturn?.successor,
-                    triggeringObjectZoneId = if (selfReturn != null) ZoneIds.BATTLEFIELD else triggeringObjectZone,
+                    triggeringObjectInstanceId = death?.battlefieldId ?: triggeringObjectIid,
+                    triggeringObjectSuccessor = death?.successor,
+                    triggeringObjectZoneId = if (death != null) ZoneIds.BATTLEFIELD else triggeringObjectZone,
                     wardTargetingAbilityId = matchingCast?.wardTargetingAbilityId,
                     voidTrigger = matchingCast?.voidTrigger == true,
                     inPending = obj.zoneId == ZoneIds.PENDING,

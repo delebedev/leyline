@@ -205,6 +205,8 @@ sealed interface GameEvent {
          */
         val triggeringObjectCardId: ForgeCardId? = null,
         val triggeringObjectInstanceId: InstanceId? = null,
+        /** Forge supplied both the battlefield object and its new incarnation for this trigger. */
+        val triggeringBattlefieldMove: Boolean = false,
         val returnsSelfOnDeath: Boolean = false,
         /** Forge SpellAbility.id of the spell or ability that triggered ward. */
         val wardTargetingAbilityId: Int? = null,

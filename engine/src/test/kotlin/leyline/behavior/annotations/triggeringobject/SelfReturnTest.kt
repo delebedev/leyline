@@ -11,7 +11,7 @@ class SelfReturnTest :
     SessionTest({
         for (creature in listOf("Kitchen Finks", "Infernal Vessel", "Ministrant of Obligation")) {
             session(
-                "death of $creature changes only a direct self-return link",
+                "death of $creature keeps the battlefield cause on both triggers",
                 puzzle = """
                     ActivePlayer=Human
                     ActivePhase=Main1
@@ -69,8 +69,10 @@ class SelfReturnTest :
                         messages.allGameObjects().first { it.instanceId == returned }.zoneId shouldBe ZoneIds.BATTLEFIELD
                     } else {
                         assertSoftly {
-                            row.affectedIdsList shouldBe listOf(graveObject.instanceId)
-                            row.detailInt("source_zone") shouldBe graveObject.zoneId
+                            birth.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
+                            frame.gameObjectsList.single { it.instanceId == ability }.parentId shouldBe source
+                            row.affectedIdsList shouldBe listOf(old)
+                            row.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
                             row.detailsList.any { it.key == "NEW_OBJECT_ID" } shouldBe false
                         }
                     }

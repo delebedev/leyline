@@ -82,6 +82,14 @@ for triggered abilities that carry one.
   When `source_zone` is present, its value `MUST` be a zone ID from the zone
   layout. `0` names no zone and is never sent.
 
+- <a id="TriggeringObject.same-frame-death"></a>**TriggeringObject.same-frame-death.**
+  *(provisional)* When the trigger's row and its triggering card's graveyard
+  successor appear in the GSM that moves the card from the battlefield,
+  `affectedIds` `MUST` name the old battlefield instance, with `source_zone`
+  `28`. This holds when a different permanent owns the trigger. An ordinary
+  dies trigger omits `NEW_OBJECT_ID`. The GSM's `ObjectIdChanged` names the
+  successor.
+
 - <a id="TriggeringObject.self-return"></a>**TriggeringObject.self-return.**
   *(provisional)* When a dies trigger directly returns its own card from
   the graveyard (for example, persist) and there is a graveyard successor,
