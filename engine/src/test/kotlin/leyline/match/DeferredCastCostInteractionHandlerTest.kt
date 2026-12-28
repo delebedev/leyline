@@ -47,19 +47,20 @@ class DeferredCastCostInteractionHandlerTest :
                     val done = options.single { it.castingTimeOptionType == CastingTimeOptionType.Done }
                     assertSoftly {
                         if (presentation == CostChoicePresentation.ForgeText) {
-                            kicker.prompt.parametersList
-                                .single()
-                                .type shouldBe ParameterType.NonLocalizedString
-                            kicker.prompt.parametersList
-                                .single()
-                                .stringValue shouldContain "Kicker"
-                            kicker.prompt.parametersList
-                                .single()
-                                .stringValue shouldContain "4"
+                            val cost = kicker.prompt.parametersList.single { it.parameterName == "Cost" }
+                            cost.type shouldBe ParameterType.NonLocalizedString
+                            cost.stringValue shouldBe "Kicker – {4}"
+                            val paidEffect = kicker.prompt.parametersList.single { it.parameterName == "CastEffectV1" }
+                            paidEffect.type shouldBe ParameterType.NonLocalizedString
+                            paidEffect.stringValue shouldBe "${kicker.affectedId}:4:0"
+                            val ordinaryEffect = done.prompt.parametersList.single()
+                            ordinaryEffect.parameterName shouldBe "CastEffectV1"
+                            ordinaryEffect.type shouldBe ParameterType.NonLocalizedString
+                            ordinaryEffect.stringValue shouldBe "${kicker.affectedId}:2:0"
                         } else {
                             kicker.hasPrompt() shouldBe false
+                            done.hasPrompt() shouldBe false
                         }
-                        done.hasPrompt() shouldBe false
                     }
                     respondToOptionalCost(if (kick) kicker.ctoId else done.ctoId)
                     selectTargets(listOf(target))
