@@ -43,7 +43,7 @@ Current contracts cover:
 | `mechanics-protocol/llanowar-elves-mana` | Creature-source binding, activation and tap order, payment detail types, source and spell-consumer identity, accepted cast, exact payment and retirement counts. |
 | `mechanics-protocol/investigate-novice-inspector` | The creature keeps its spell ID as it enters and becomes the parent of a distinct investigate trigger. The trigger creates the Clue and retires. Trigger-source row introduction and retirement, token parent and source identity, resolution framing. |
 | `mechanics-protocol/ability-word-void` | Shock targets a creature and deals lethal damage. The spell resolves, its target row retires and the creature moves under a state-based action. |
-| `mechanics-protocol/same-name-tokens-wurmcoil-engine` | Two tokens that share a name and a parent carry different definitions. |
+| `mechanics-protocol/same-name-tokens-wurmcoil-engine` | The dies trigger names the battlefield instance at the transfer. Its two tokens share a name and a parent and carry different definitions. |
 | `mechanics-protocol/boast-usher-of-the-fallen` | Activation identity, exhaustion keys and remaining uses, token parent and source identity, resolution and ability retirement. |
 | `modal-warmup/shock-land-temple-garden` | Optional prompt source and incoming identity, life payment, land-entry identity and replacement-row retirement. |
 | `modal-warmup/pay-three-life-land-shatterskull` | A land entry that costs 3 life asks for 3 life, and the payment names the same replacement identity. |

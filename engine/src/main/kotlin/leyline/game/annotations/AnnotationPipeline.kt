@@ -749,8 +749,12 @@ object AnnotationPipeline {
         // Cast half: AbilityInstanceCreated (when snap-diff missed it) + persistent TriggeringObject.
         for (cast in events.filterIsInstance<GameEvent.SpellCast>().filter { it.isTrigger }) {
             val isParadigmTrigger = cast.isParadigmDelayedTrigger()
+            val death = TriggeringObjectProjection.deathInFrame(cast, transferResult.transfers, transferResult.patchedObjects)
+            val ownDeath = death?.takeIf { it.ownsTrigger }
             val sourceCardIid =
-                if (isParadigmTrigger) {
+                if (ownDeath != null) {
+                    ownDeath.battlefieldId
+                } else if (isParadigmTrigger) {
                     paradigmSourceStackIidLookup(cast.cardId, cast.paradigmSourceCardId)
                         ?: frameIds.cardIid(cast.cardId).value
                 } else {
@@ -759,14 +763,13 @@ object AnnotationPipeline {
             val abilityIid = ctx.stackAbilityIid(cast.abilityForgeId, cast.cardId)
             val enlistTriggeringObjectIid =
                 if (cast.abilityGrpId == KeywordAbilityIds.ENLIST) enlistedIidsByAttacker[cast.cardId] else null
-            val selfReturn = TriggeringObjectProjection.selfReturn(cast, transferResult.transfers, transferResult.patchedObjects)
             val triggeringObjectIid: Int =
                 cast.triggeringObjectInstanceId?.value
                     ?: enlistTriggeringObjectIid
                     ?: cast.triggeringObjectCardId?.let { frameIds.cardIid(it).value }
                     ?: sourceCardIid
             val sourceZone =
-                if (selfReturn?.battlefieldId == sourceCardIid) {
+                if (ownDeath != null) {
                     ZoneIds.BATTLEFIELD
                 } else if (isParadigmTrigger) {
                     ZoneIds.STACK
@@ -807,9 +810,9 @@ object AnnotationPipeline {
                 transferPersistent.add(
                     AnnotationBuilder.triggeringObject(
                         abilityInstanceId = InstanceId(abilityIid),
-                        sourceCardInstanceId = InstanceId(selfReturn?.battlefieldId ?: triggeringObjectIid),
-                        sourceZone = if (selfReturn != null) ZoneIds.BATTLEFIELD else triggeringObjectZone,
-                        successor = selfReturn?.successor?.let(::InstanceId),
+                        sourceCardInstanceId = InstanceId(death?.battlefieldId ?: triggeringObjectIid),
+                        sourceZone = if (death != null) ZoneIds.BATTLEFIELD else triggeringObjectZone,
+                        successor = death?.successor?.let(::InstanceId),
                         wardTargetingIid = ctx.stackEntryIidByAbilityId(cast.wardTargetingAbilityId),
                     ),
                 )

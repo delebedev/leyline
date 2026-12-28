@@ -587,6 +587,7 @@ class GameEventCollector(
                 paradigmSourceCardId = paradigmSourceCardId,
                 triggeringObjectCardId = triggeringObjectCardId,
                 triggeringObjectInstanceId = triggeringObjectInstanceId,
+                triggeringBattlefieldMove = isTrigger && eventSa?.getTriggeringObject(AbilityKey.NewCard) is Card,
                 returnsSelfOnDeath =
                     isTrigger &&
                         card.id == forgeTriggeringCard?.takeUnless { it.isToken }?.id &&

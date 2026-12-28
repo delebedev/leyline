@@ -11,7 +11,7 @@ class SelfReturnTest :
     SessionTest({
         for (creature in listOf("Kitchen Finks", "Infernal Vessel", "Ministrant of Obligation")) {
             session(
-                "death of $creature changes only a direct self-return link",
+                "death of $creature keeps the battlefield cause on both triggers",
                 puzzle = """
                     ActivePlayer=Human
                     ActivePhase=Main1
@@ -69,12 +69,53 @@ class SelfReturnTest :
                         messages.allGameObjects().first { it.instanceId == returned }.zoneId shouldBe ZoneIds.BATTLEFIELD
                     } else {
                         assertSoftly {
-                            row.affectedIdsList shouldBe listOf(graveObject.instanceId)
-                            row.detailInt("source_zone") shouldBe graveObject.zoneId
+                            birth.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
+                            frame.gameObjectsList.single { it.instanceId == ability }.parentId shouldBe source
+                            row.affectedIdsList shouldBe listOf(old)
+                            row.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
                             row.detailsList.any { it.key == "NEW_OBJECT_ID" } shouldBe false
                         }
                     }
                 }
+            }
+        }
+
+        session(
+            "a land played and sacrificed in one update triggers from the battlefield",
+            forgeCatalog = true,
+            turns = 4,
+            puzzle = """
+                ActivePlayer=AI
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanlibrary=Plains;Plains;Plains
+                aihand=Flagstones of Trokair;Harrow
+                aibattlefield=Breeding Pool;Overgrown Tomb
+                ailibrary=Plains;Forest;Island;Swamp;Plains;Plains;Forest
+                """,
+        ) {
+            // The opponent plays Flagstones, then sacrifices it to Harrow before anyone gets priority.
+            val frame =
+                allMessages.gameStateMessages().first { state ->
+                    state.annotationsList.any {
+                        AnnotationType.ZoneTransfer_af5a in it.typeList &&
+                            it.detailString("category") == "Sacrifice"
+                    }
+                }
+            val moves = frame.annotationsList.filter { AnnotationType.ZoneTransfer_af5a in it.typeList }
+            val played = moves.single { it.detailString("category") == "PlayLand" }.affectedIdsList.single()
+            val row = frame.persistentAnnotationsList.single { AnnotationType.TriggeringObject in it.typeList }
+            val birth =
+                frame.annotationsList.single {
+                    AnnotationType.AbilityInstanceCreated in it.typeList && row.affectorId in it.affectedIdsList
+                }
+            assertSoftly {
+                birth.affectorId shouldBe played
+                birth.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
+                frame.gameObjectsList.single { it.instanceId == row.affectorId }.parentId shouldBe played
+                row.affectedIdsList shouldBe listOf(played)
+                row.detailInt("source_zone") shouldBe ZoneIds.BATTLEFIELD
             }
         }
 
