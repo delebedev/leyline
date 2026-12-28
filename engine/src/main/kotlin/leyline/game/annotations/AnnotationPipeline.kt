@@ -500,22 +500,13 @@ object AnnotationPipeline {
                         damageResiduals.add(AnnotationBuilder.modifiedLife(event.seatId, delta, attacker))
                         return@forEachIndexed
                     }
-                    val replacement = etbLifePaymentReplacement(ctx)
-                    if (coverage.coveredLoss == 0 && replacement != null) {
-                        val (row, transfer) = replacement
-                        val payment =
-                            listOf(
-                                AnnotationBuilder.syntheticEvent(InstanceId(row.affectorId), event.seatId),
-                                AnnotationBuilder.modifiedLife(event.seatId, delta, InstanceId(row.affectorId)),
-                            )
-                        val playIndex =
-                            annotations.indexOfFirst { annotation ->
-                                AnnotationType.UserActionTaken in annotation.typeList &&
-                                    transfer.newId in annotation.affectedIdsList &&
-                                    annotation.detailInt(DetailKeys.ACTION_TYPE) == ActionType.Play_add3.number
-                            }
-                        if (playIndex >= 0) annotations.addAll(playIndex, payment) else unmatched.addAll(payment)
-                        return@forEachIndexed
+                    if (coverage.coveredLoss == 0) {
+                        val payment = etbLifePayment(ctx, event, delta)
+                        if (payment != null) {
+                            val playIndex = payment.playIndex(annotations)
+                            if (playIndex >= 0) annotations.addAll(playIndex, payment.rows) else unmatched.addAll(payment.rows)
+                            return@forEachIndexed
+                        }
                     }
                     val affector = lifeAffector(ctx, events, index, event, combat.effectSources)
                     val annotation =
@@ -524,9 +515,7 @@ object AnnotationPipeline {
                     val ownHit = affector != damageOwner && event.gainSource?.let(combat.effectSources::get)?.value == affector
                     if (damageOwner != null && delta > 0 && (ownHit || damageOwner == affector && index > lastHit)) {
                         gainsAfterDamage.add(annotation)
-                    } else if (ownHit) {
-                        damageResiduals.add(annotation)
-                    } else if (coverage.coveredLoss > 0) {
+                    } else if (ownHit || coverage.coveredLoss > 0) {
                         damageResiduals.add(annotation)
                     } else {
                         lifeCostCue(event, affector, delta)?.let { addPayload(affector, it) }
@@ -592,6 +581,34 @@ object AnnotationPipeline {
             ?.firstOrNull { it.srcZoneId == ZoneIds.STACK && it.forgeCardId == card }
             ?.origId
             ?: ctx.frameIds.cardIid(card).value
+    }
+
+    private class EtbLifePayment(
+        val rows: List<AnnotationInfo>,
+        private val landId: Int,
+    ) {
+        fun playIndex(annotations: List<AnnotationInfo>): Int =
+            annotations.indexOfFirst { annotation ->
+                AnnotationType.UserActionTaken in annotation.typeList &&
+                    landId in annotation.affectedIdsList &&
+                    annotation.detailInt(DetailKeys.ACTION_TYPE) == ActionType.Play_add3.number
+            }
+    }
+
+    private fun etbLifePayment(
+        ctx: AnnotationContext,
+        event: GameEvent.LifeChanged,
+        delta: Int,
+    ): EtbLifePayment? {
+        val (row, transfer) = etbLifePaymentReplacement(ctx) ?: return null
+        val affector = InstanceId(row.affectorId)
+        return EtbLifePayment(
+            listOf(
+                AnnotationBuilder.syntheticEvent(affector, event.seatId),
+                AnnotationBuilder.modifiedLife(event.seatId, delta, affector),
+            ),
+            transfer.newId,
+        )
     }
 
     private fun etbLifePaymentReplacement(ctx: AnnotationContext): Pair<AnnotationInfo, AppliedTransfer>? {
