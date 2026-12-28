@@ -642,13 +642,13 @@ object SnapshotCapture {
         val type = originalState?.type ?: card.type
         val resolvedName = originalState?.name?.takeIf { it.isNotEmpty() } ?: card.name
 
-        // Copy tokens can have exceptions to the copied type line without a clone effect.
+        // Tokens can start with a chosen subtype or copy exceptions without a type-changing effect.
         val copyToken = card.isToken && card.copiedPermanent != null
         val hasLiveTypeLine =
             card.isFaceDown ||
                 card.isCloned ||
                 card.isBestowed ||
-                (onBf && (copyToken || card.changedCardTypes.iterator().hasNext()))
+                (onBf && (card.isToken || card.changedCardTypes.iterator().hasNext()))
         val liveTypeNumbers =
             type.coreTypes
                 .mapNotNull { coreTypeToProto[it] }
