@@ -39,6 +39,7 @@ import leyline.bridge.interaction.ChooseCardsForEffectPlanner
 import leyline.bridge.interaction.ChooseEntitiesContext
 import leyline.bridge.interaction.ChooseEntitiesPlanner
 import leyline.bridge.interaction.ChooseSingleEntityContext
+import leyline.bridge.interaction.ChooseSingleEntityPlan
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ChooseSingleEntityRoutePolicy
 import leyline.bridge.interaction.GroupedSearchClassifier
@@ -119,13 +120,16 @@ class TargetingCoordinator(
     }
 
     fun <T : GameEntity> chooseSingleEntity(
-        optionList: FCollectionView<T>,
+        offered: FCollectionView<T>,
         sa: SpellAbility?,
         title: String?,
         isOptional: Boolean,
         hasDelayedReveal: Boolean,
         searchedSeatId: SeatId? = null,
     ): T? {
+        val definedLibraryPick = SpellAbilityShapes.isDefinedLibraryPick(sa)
+        // A remembered handle can still be offered after an earlier pick changed its zone.
+        val optionList = if (definedLibraryPick) offered.filter { it is Card && it.isInZone(ZoneType.Library) } else offered.toList()
         if (optionList.isEmpty()) return null
         val reveal = bridge.journal.activeRevealEntry()
         val revealedCards = optionList.filterIsInstance<Card>()
@@ -153,50 +157,37 @@ class TargetingCoordinator(
                 }
             ChooseSingleEntityRoutePolicy.AutoReturnFirst -> {
                 recordAutomaticChoice(AutomaticAnswerRule.SingleLegalOption, title ?: "Choose one", optionList, sa)
-                return optionList.getFirst()
+                return optionList.first()
             }
             ChooseSingleEntityRoutePolicy.Prompt -> Unit
         }
 
-        val labels = optionList.map { it.entityLabel() }
-        val groupedSearch = groupedSearchOptionIndices(plan.semantic, sa, optionList)
-        val semantic = if (groupedSearch != null) PromptSemantic.GroupedSearch else plan.semantic
+        val shown = if (definedLibraryPick) revealedLibraryOptions(revealedCards) else null
         val request =
-            PromptRequest(
-                promptType = "choose_cards",
-                message = title ?: "Choose one",
-                options = labels,
-                min = plan.min,
-                max = plan.max,
-                defaultIndex = 0,
-                candidateRefs = plan.candidateRefsPolicy.candidateRefs(candidateRefs),
-                unfilteredRefs = plan.candidateRefsPolicy.unfilteredRefs(candidateRefs, plan.semantic),
-                route =
-                    PromptRouteResolver.resolve(
-                        semantic,
-                        hasCandidateRefs = true,
-                        resolutionInput = plan.resolutionRouteInput,
-                    ),
-                sourceEntityId = plan.sourceIdPolicy.sourceEntityId(sa),
-                searchSource = searchSource(semantic, sa),
-                searchedSeatId = searchedSeatId,
-                searchGroupOptionIndices = groupedSearch.orEmpty(),
+            singleEntityRequest(
+                plan,
+                optionList,
+                title,
+                sa,
+                searchedSeatId,
+                candidateRefs,
+                shown,
             )
-        val residual = resolveUnclassified(request, optionList.toList(), sa, optional = isOptional)
+        val residual = resolveUnclassified(request, optionList, sa, optional = isOptional)
         val chosen =
             if (residual != null) {
                 residual.firstOrNull()?.let(optionList::get)
             } else if (request.route is ResolvedPromptRoute.CardSelect) {
-                selectCards(request, optionList.toList(), sa).firstOrNull()?.let(optionList::get)
-                    ?: if (isOptional) null else optionList.getFirst()
+                selectCards(request, optionList, sa).firstOrNull()?.let(optionList::get)
+                    ?: if (isOptional) null else optionList.first()
             } else if (request.route is ResolvedPromptRoute.CompatibilityCostSelection) {
-                chooseEntityOnBoard(request, optionList.toList(), sa, isOptional)
+                chooseEntityOnBoard(request, optionList, sa, isOptional)
             } else {
                 val idx = bridge.requestChoice(request).firstOrNull()
                 if (idx != null && idx in 0 until optionList.size) {
                     optionList.get(idx)
                 } else {
-                    if (isOptional) null else optionList.getFirst()
+                    if (isOptional) null else optionList.first()
                 }
             }
 
@@ -222,6 +213,34 @@ class TargetingCoordinator(
         }
 
         return chosen
+    }
+
+    private fun singleEntityRequest(
+        plan: ChooseSingleEntityPlan,
+        options: List<GameEntity>,
+        title: String?,
+        sa: SpellAbility?,
+        searchedSeatId: SeatId?,
+        candidateRefs: List<PromptCandidateRefDto>,
+        shown: List<Card>?,
+    ): PromptRequest {
+        val groupedSearch = groupedSearchOptionIndices(plan.semantic, sa, options)
+        val semantic = if (groupedSearch != null) PromptSemantic.GroupedSearch else plan.semantic
+        return PromptRequest(
+            promptType = "choose_cards",
+            message = title ?: "Choose one",
+            options = options.map { it.entityLabel() },
+            min = plan.min,
+            max = plan.max,
+            defaultIndex = 0,
+            candidateRefs = plan.candidateRefsPolicy.candidateRefs(candidateRefs),
+            unfilteredRefs = shown?.let(::buildCandidateRefs) ?: plan.candidateRefsPolicy.unfilteredRefs(candidateRefs, plan.semantic),
+            route = PromptRouteResolver.resolve(semantic, hasCandidateRefs = true, resolutionInput = plan.resolutionRouteInput),
+            sourceEntityId = plan.sourceIdPolicy.sourceEntityId(sa),
+            searchSource = searchSource(semantic, sa),
+            searchedSeatId = searchedSeatId,
+            searchGroupOptionIndices = groupedSearch.orEmpty(),
+        )
     }
 
     private fun <T : GameEntity> chooseSingleEntityFromReveal(
@@ -260,7 +279,7 @@ class TargetingCoordinator(
     }
 
     private fun <T : GameEntity> chooseMutateTopCard(
-        optionList: FCollectionView<T>,
+        optionList: List<T>,
         sa: SpellAbility,
         title: String?,
         isOptional: Boolean,
@@ -279,7 +298,7 @@ class TargetingCoordinator(
                 route = PromptRouteResolver.resolve(PromptSemantic.MutateTopBottom),
                 sourceEntityId = sa.hostCard?.id,
             )
-        val selected = selectCards(request, optionList.toList(), sa).firstOrNull()
+        val selected = selectCards(request, optionList, sa).firstOrNull()
         if (selected == null && !isOptional) return optionList.get(request.defaultIndex)
         return optionList.get(selected ?: return null)
     }
@@ -407,6 +426,19 @@ class TargetingCoordinator(
             abilityOnStack = exactStackAbilityId != null,
             changeType = ability?.getParam("ChangeType"),
         )
+    }
+
+    /**
+     * Reuse only the library reveal from this resolution. A card already taken by
+     * an earlier category no longer belongs to the choice.
+     */
+    private fun revealedLibraryOptions(offered: List<Card>): List<Card>? {
+        val game = offered.firstOrNull()?.game ?: return null
+        val resolving = game.stack.resolvingAbility ?: return null
+        return bridge.journal
+            .revealedLibraryCards(resolving.id)
+            .mapNotNull { game.findById(it.value)?.takeIf { card -> card.isInZone(ZoneType.Library) } }
+            .takeIf { it.containsAll(offered) }
     }
 
     /**
@@ -657,7 +689,7 @@ class TargetingCoordinator(
 
     /**
      * Record revealed card IDs for the annotation pipeline and for a choice per
-     * card category among them ([chooseCardsForEffectMultiple]). Whole-hand reveals
+     * card category among them ([chooseCardsForEffectMultiple], [revealedLibraryOptions]). Whole-hand reveals
      * also arm reveal-choose state so follow-up prompts can emit the full
      * `unfilteredIds` list. The caller is responsible for the super.reveal
      * delegation (GUI display).
@@ -671,7 +703,14 @@ class TargetingCoordinator(
     ) {
         if (cards.isEmpty()) return
         val cardIds = cards.map { ForgeCardId(it.id) }
-        bridge.journal.recordRevealedCards(cardIds)
+        val libraryResolutionId =
+            if (zone == ZoneType.Library) {
+                owner.game.stack.resolvingAbility
+                    ?.id
+            } else {
+                null
+            }
+        bridge.journal.recordRevealedCards(cardIds, libraryResolutionId)
         val ownerSeat = owner.ownerSeat()
         // One effect can show cards of several players while [owner] names only the first card's.
         cards.groupBy { RevealKnowledge.knower(it, zone, look) }.forEach { (knower, known) ->
@@ -693,7 +732,14 @@ class TargetingCoordinator(
         if (cards.isEmpty()) return
         val ownerPlayer = players.firstOrNull { owner.id == it.id } ?: return
         val cardIds = cards.map { ForgeCardId(it.id) }
-        bridge.journal.recordRevealedCards(cardIds)
+        val libraryResolutionId =
+            if (zone == ZoneType.Library) {
+                ownerPlayer.game.stack.resolvingAbility
+                    ?.id
+            } else {
+                null
+            }
+        bridge.journal.recordRevealedCards(cardIds, libraryResolutionId)
         val ownerSeat = ownerPlayer.ownerSeat()
         cards.groupBy { RevealKnowledge.knowerId(it, zone, look) ?: owner.id }.forEach { (knowerId, known) ->
             val knower = players.firstOrNull { knowerId == it.id } ?: return@forEach

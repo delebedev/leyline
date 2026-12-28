@@ -2018,7 +2018,8 @@ class BundleBuilder(
                 .takeIf {
                     it.kind.hasPrivateCandidates
                 }?.let {
-                    PrivateCardPromptProjection.of(it.candidates.map { candidate -> candidate.forgeCardId }, it.sourceForgeCardId)
+                    val shown = it.shownForgeCardIds.ifEmpty { it.candidates.map { candidate -> candidate.forgeCardId } }
+                    PrivateCardPromptProjection.of(shown, it.sourceForgeCardId)
                 }
         val frame =
             prepareViewerPromptProjection(

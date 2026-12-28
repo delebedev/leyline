@@ -24,7 +24,9 @@ internal class CardSelectWindowMaterializer {
         window: CardSelectWindowValue,
     ): SettledPromptMaterialization {
         val request = buildRequest(window, context)
-        if (window.kind.hasPrivateCandidates) requirePrivateCandidates(context, request.idsList)
+        if (window.kind.hasPrivateCandidates) {
+            requirePrivateCandidates(context, request.unfilteredIdsList.ifEmpty { request.idsList })
+        }
         val hostId = window.sourceForgeCardId?.let { context.requiredInstanceId(it, "CardSelect card") } ?: 0
         val envelope = envelope(window, request, hostId)
         val state =

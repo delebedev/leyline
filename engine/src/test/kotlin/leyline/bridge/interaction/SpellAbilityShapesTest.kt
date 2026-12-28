@@ -118,25 +118,30 @@ class SpellAbilityShapesTest :
             fun subAbility(
                 cardName: String,
                 svar: String,
-                extra: String = "",
             ): SpellAbility {
                 val rules = StaticData.instance().commonCards.getRules(cardName, false)
                 val script =
                     rules.mainPart.variables
                         .single { it.key == svar }
                         .value
-                return AbilityFactory.getAbility(script + extra, Card(7, null))
+                return AbilityFactory.getAbility(script, Card(7, null))
             }
 
             val sanar = subAbility("Sanar, Innovative First-Year", "DBExileW")
-            val sanarNoLooking = subAbility("Sanar, Innovative First-Year", "DBExileW", " | NoLooking$ True")
-            val portalNoLooking = subAbility("Phyrexian Portal", "DBHand", " | NoLooking$ True")
+            val portal = subAbility("Phyrexian Portal", "DBHand")
+            val unseenTopThird =
+                AbilitySub(
+                    ApiType.ChangeZone,
+                    Card(7, null),
+                    null,
+                    mapOf("Origin" to "Library", "ChooseFromDefined" to "TopThirdOfLibrary"),
+                )
             assertSoftly {
                 sanar.getParam("ChooseFromDefined") shouldBe "Remembered.White"
-                SpellAbilityShapes.isLibraryChoiceWithoutSearch(sanar) shouldBe false
-                SpellAbilityShapes.isLibrarySearch(sanar) shouldBe true
-                SpellAbilityShapes.isLibraryChoiceWithoutSearch(sanarNoLooking) shouldBe true
-                SpellAbilityShapes.isLibraryChoiceWithoutSearch(portalNoLooking) shouldBe true
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(sanar) shouldBe true
+                SpellAbilityShapes.isLibrarySearch(sanar) shouldBe false
+                SpellAbilityShapes.isLibraryChoiceWithoutSearch(portal) shouldBe true
+                SpellAbilityShapes.isLibrarySearch(unseenTopThird) shouldBe true
             }
         }
 

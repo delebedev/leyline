@@ -1833,7 +1833,11 @@ An unanswered confirmation declines the cost.
     prompt, with every revealed card in `unfilteredIds` and that category's
     cards in `ids`
     ([SelectNReq.filtered-reveal](prompts/SelectNReq.md#SelectNReq.filtered-reveal)).
-  - Owner: `TargetingCoordinator.chooseCardsForEffectMultiple`, `CardSelectWindowMaterializer`
+    A library-origin `ChooseFromDefined` choice from an earlier reveal
+    (Sanar, Innovative First-Year) uses the same filtered selection rather
+    than `SearchReq`. It shows the revealed cards still in the library; a card
+    already moved by a previous pick is no longer shown or selectable.
+  - Owner: `TargetingCoordinator.chooseCardsForEffectMultiple`, `TargetingCoordinator.chooseSingleEntity`, `CardSelectWindowMaterializer`
 - **`compat`** — [SelectNReq.discard-unless-type-refused](prompts/SelectNReq.md#SelectNReq.discard-unless-type-refused) *(provisional statement)*
   - Contract: a refused selection is asked again.
   - Leyline: after five refused selections in a row, discards one card of the
