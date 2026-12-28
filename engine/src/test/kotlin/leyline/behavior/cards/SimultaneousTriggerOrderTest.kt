@@ -7,6 +7,7 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import leyline.game.mapping.PromptIds
@@ -21,6 +22,7 @@ import wotc.mtgo.gre.external.messaging.Messages.OptionContext
 import wotc.mtgo.gre.external.messaging.Messages.OrderingType
 import wotc.mtgo.gre.external.messaging.Messages.SelectionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectionListType
+import wotc.mtgo.gre.external.messaging.Messages.Visibility
 
 /**
  * A player orders their own simultaneous triggered abilities (CR 603.3b): one pick at a
@@ -109,11 +111,26 @@ class SimultaneousTriggerOrderTest :
             val request = messagesSince(start).last { it.isTriggerOrder() }
             val hosts = hostsOf(request, start)
             hosts.values shouldContainExactlyInAnyOrder listOf("Blossoming Sands", "Kazandu Nectarpot")
-            respondToSelectN(listOf(hosts.entries.single { it.value == "Blossoming Sands" }.key))
+            val sandsAbility = hosts.entries.single { it.value == "Blossoming Sands" }.key
+            respondToSelectN(listOf(sandsAbility))
             passUntil(maxPasses = 3) { stackHosts().size == 2 } shouldBe true
             assertSoftly {
                 hostsOf(request, start) shouldBe hosts
                 assertAnnouncedOnceWithOneId(start, hosts.keys)
+                // protocol: Ability.zone
+                assertPublicMembersOf(start, ZoneIds.PENDING, hosts.keys)
+                assertPublicMembersOf(start, ZoneIds.STACK, hosts.keys)
+            }
+            val sands = bridge.instanceId(human.getZone(ZoneType.Battlefield).cards.single { it.name == "Blossoming Sands" })
+            assertSoftly {
+                passUntil(maxPasses = 6) { game().stack.isEmpty } shouldBe true
+                val rows = messagesSince(start).filter { it.hasGameStateMessage() }.flatMap { it.gameStateMessage.annotationsList }
+                for (type in listOf(AnnotationType.AbilityInstanceCreated, AnnotationType.AbilityInstanceDeleted)) {
+                    withClue("$type names the land on the battlefield") {
+                        rows.filter { type in it.typeList && sandsAbility in it.affectedIdsList }.map { it.affectorId } shouldBe
+                            listOf(sands)
+                    }
+                }
             }
         }
 
@@ -378,6 +395,33 @@ class SimultaneousTriggerOrderTest :
             }
         }
     })
+
+/** Each ability is a public object of [zoneId] and a listed member of it in the same state. */
+private fun MatchFlowHarness.assertPublicMembersOf(
+    since: Int,
+    zoneId: Int,
+    abilityIds: Set<Int>,
+) {
+    val states = messagesSince(since).filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+    for (id in abilityIds) {
+        val published = states.filter { state -> state.gameObjectsList.any { it.instanceId == id && it.zoneId == zoneId } }
+        withClue("ability $id is public and a member of zone $zoneId") {
+            published.shouldNotBeEmpty()
+            assertSoftly {
+                published
+                    .flatMap { it.gameObjectsList }
+                    .filter { it.instanceId == id }
+                    .map { it.visibility }
+                    .distinct() shouldBe listOf(Visibility.Public)
+                published
+                    .first()
+                    .zonesList
+                    .single { it.zoneId == zoneId }
+                    .objectInstanceIdsList shouldContain id
+            }
+        }
+    }
+}
 
 /**
  * Each ordered ability is announced once, keeps its Pending instance ID on the stack, and

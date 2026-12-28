@@ -1480,8 +1480,12 @@ object ZoneTransferDetector {
     // --- private helpers ---
 
     /**
-     * Detect triggered abilities that just appeared on the stack.
-     * These are [GameObjectType.Ability] objects in the stack zone with no [previousZones] entry.
+     * Detect abilities that just appeared on the stack or, for a trigger being ordered, in Pending.
+     * These are [GameObjectType.Ability] objects in either zone with no [previousZones] entry.
+     *
+     * Also repoints `parentId` in [patchedObjects] when a permanent's own trigger appears as it enters:
+     * [enteringTriggerSource] then names the arrived battlefield instance. Run this only once
+     * [transfers] holds every move of the frame, and on the list the frame publishes.
      */
     @Suppress("CyclomaticComplexMethod", "LongParameterList")
     private fun detectStackAbilityAppearances(

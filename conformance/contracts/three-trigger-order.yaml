@@ -1,6 +1,6 @@
 # protocol: SelectNReq.trigger-order
 # protocol: SelectNReq.trigger-order-arbitrary
-# protocol: Ability.parent, Ability.zone, Ability.created, AbilityInstanceDeleted.matches-created
+# protocol: Ability.parent, Ability.created, AbilityInstanceDeleted.matches-created
 name: Three simultaneous triggers are ordered through one trigger-order choice over Pending
 scenario: {suite: mechanics-protocol, id: three-trigger-order}
 frames:
