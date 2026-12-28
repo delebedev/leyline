@@ -16,7 +16,6 @@ import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.testkit.detailInt
 import leyline.testkit.detailIntList
-import leyline.testkit.detailString
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /**
@@ -34,10 +33,9 @@ class MechanicAnnotationPipelineTest :
         // -- CountersChanged --
 
         test("counterAddedAnnotation") {
-            // Forge sends display name "+1/+1" (from CounterEnumType.getName()), not "P1P1"
             val events =
                 listOf(
-                    GameEvent.CountersChanged(cardId = ForgeCardId(42), counterType = "+1/+1", oldCount = 0, newCount = 2),
+                    GameEvent.CountersChanged(cardId = ForgeCardId(42), counterType = "P1P1", oldCount = 0, newCount = 2),
                 )
             val result = MechanicAnnotations.mechanicAnnotations(events, idResolver = ::testResolver)
 
@@ -79,10 +77,9 @@ class MechanicAnnotationPipelineTest :
         }
 
         test("counterRemovedAnnotation") {
-            // Forge sends "LOYAL" for loyalty counters (CounterEnumType.LOYALTY.getName())
             val events =
                 listOf(
-                    GameEvent.CountersChanged(cardId = ForgeCardId(42), counterType = "LOYAL", oldCount = 5, newCount = 2),
+                    GameEvent.CountersChanged(cardId = ForgeCardId(42), counterType = "LOYALTY", oldCount = 5, newCount = 2),
                 )
             val annotations = MechanicAnnotations.mechanicAnnotations(events, idResolver = ::testResolver).transient
 
@@ -91,21 +88,6 @@ class MechanicAnnotationPipelineTest :
                 annotations[0].typeList shouldContain AnnotationType.CounterRemoved
                 annotations[0].detailInt("counter_type") shouldBe 7
                 annotations[0].detailInt("transaction_amount") shouldBe 3
-            }
-        }
-
-        test("unknownCardCounterKeepsTransientButSkipsPersistentState") {
-            val events =
-                listOf(
-                    GameEvent.CountersChanged(cardId = ForgeCardId(42), counterType = "ODOR", oldCount = 0, newCount = 1),
-                )
-            val result = MechanicAnnotations.mechanicAnnotations(events, idResolver = ::testResolver)
-
-            assertSoftly {
-                result.transient.size shouldBe 1
-                result.transient[0].typeList shouldContain AnnotationType.CounterAdded
-                result.transient[0].detailString("counter_type") shouldBe "ODOR"
-                result.persistent.shouldBeEmpty()
             }
         }
 

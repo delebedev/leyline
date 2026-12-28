@@ -7,7 +7,6 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.SelectedAdditionalCost
 import leyline.bridge.types.WireId
-import leyline.game.codes.CounterTypes
 import leyline.game.codes.DetailKeys
 import leyline.game.codes.QualificationType
 import leyline.game.event.DamageSourceKind
@@ -749,7 +748,7 @@ object AnnotationBuilder {
     /** Counter added to a permanent. client type 16 (CounterAdded). */
     fun counterAdded(
         instanceId: InstanceId,
-        counterType: String,
+        counterType: Int,
         amount: Int,
         affectorId: InstanceId? = null,
     ): AnnotationInfo =
@@ -758,14 +757,14 @@ object AnnotationBuilder {
             .addType(AnnotationType.CounterAdded)
             .setOptionalAffector(affectorId)
             .addAffectedIds(instanceId.value)
-            .addDetails(counterTypeDetail(counterType))
+            .addDetails(int32Detail(DetailKeys.COUNTER_TYPE, counterType))
             .addDetails(int32Detail(DetailKeys.TRANSACTION_AMOUNT, amount))
             .build()
 
     /** Counter removed from a permanent. client type 17 (CounterRemoved). */
     fun counterRemoved(
         instanceId: InstanceId,
-        counterType: String,
+        counterType: Int,
         amount: Int,
         affectorId: InstanceId? = null,
     ): AnnotationInfo =
@@ -774,7 +773,7 @@ object AnnotationBuilder {
             .addType(AnnotationType.CounterRemoved)
             .setOptionalAffector(affectorId)
             .addAffectedIds(instanceId.value)
-            .addDetails(counterTypeDetail(counterType))
+            .addDetails(int32Detail(DetailKeys.COUNTER_TYPE, counterType))
             .addDetails(int32Detail(DetailKeys.TRANSACTION_AMOUNT, amount))
             .build()
 
@@ -949,11 +948,6 @@ object AnnotationBuilder {
 
     private fun isPowerToughnessCounter(counterType: Int): Boolean =
         counterType == CounterType.P1P1.number || counterType == CounterType.M1M1.number
-
-    private fun counterTypeDetail(counterType: String): KeyValuePairInfo {
-        val id = CounterTypes.counterTypeId(counterType)
-        return if (id != 0) int32Detail(DetailKeys.COUNTER_TYPE, id) else typedStringDetail(DetailKeys.COUNTER_TYPE, counterType)
-    }
 
     /** Counter state on a player. */
     fun playerCounter(

@@ -27,6 +27,7 @@ import leyline.testkit.hasDetail
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
+import wotc.mtgo.gre.external.messaging.Messages.CounterType
 import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairValueType
 
 @Suppress("LargeClass")
@@ -629,7 +630,7 @@ class AnnotationBuilderTest :
         // --- CounterAdded (Group B) ---
 
         test("counterAddedFields") {
-            val ann = AnnotationBuilder.counterAdded(instanceId = 100.iid, counterType = "P1P1", amount = 2)
+            val ann = AnnotationBuilder.counterAdded(instanceId = 100.iid, counterType = CounterType.P1P1.number, amount = 2)
             assertSoftly {
                 ann.typeList shouldContain AnnotationType.CounterAdded
                 ann.affectedIdsList shouldContain 100
@@ -641,7 +642,7 @@ class AnnotationBuilderTest :
         // --- CounterRemoved (Group B) ---
 
         test("counterRemovedFields") {
-            val ann = AnnotationBuilder.counterRemoved(instanceId = 200.iid, counterType = "LOYALTY", amount = 3)
+            val ann = AnnotationBuilder.counterRemoved(instanceId = 200.iid, counterType = CounterType.Loyalty_a40e.number, amount = 3)
             assertSoftly {
                 ann.typeList shouldContain AnnotationType.CounterRemoved
                 ann.affectedIdsList shouldContain 200

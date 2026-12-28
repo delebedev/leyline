@@ -2214,7 +2214,7 @@ class GameBridge(
     private fun seedCounterAnnotations(game: Game) {
         for ((seatNum, player) in players) {
             for (entry in player.counters.entrySet()) {
-                val counterType = entry.element.name
+                val counterType = CounterTypes.forgeName(entry.element)
                 val count = entry.count
                 val counterTypeId = CounterTypes.counterTypeId(counterType)
                 if (count <= 0 || counterTypeId == 0) continue
@@ -2240,7 +2240,7 @@ class GameBridge(
                     val counterType = entry.element
                     val count = entry.count
                     if (count <= 0) continue
-                    val counterTypeId = CounterTypes.counterTypeId(counterType.name)
+                    val counterTypeId = CounterTypes.counterTypeId(CounterTypes.forgeName(counterType))
                     if (counterTypeId == 0) {
                         log.debug("seedCounter: skipped unknown counter type {} on {}", counterType.name, card.name)
                         continue

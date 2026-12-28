@@ -12,16 +12,52 @@ import leyline.game.mapping.ZoneIds
 import leyline.testkit.ClientAccumulator
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.annotationsOfType
 import leyline.testkit.detail
 import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
 import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.CounterType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateType
+import wotc.mtgo.gre.external.messaging.Messages.KeyValuePairValueType
 
 /** A permanent that leaves and returns gets a new instance id; the client must receive its object. */
 class FlickerClientViewTest :
     SessionTest({
+        // protocol: Counter.persistent Counter.change-rows
+        session(
+            "Lightning Serpent cast for X=2 publishes two +1/+0 counters on its battlefield identity",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Lightning Serpent
+                humanbattlefield=Mountain;Mountain;Mountain
+                humanlibrary=Mountain;Mountain
+                ailibrary=Island;Island
+                """,
+            fullControl = true,
+        ) {
+            holdNextNumericInput()
+            castSpellByName("Lightning Serpent").shouldBeTrue()
+            respondToNumericInput(2)
+            passUntilResolved()
+            val serpent = human.battlefield.iid("Lightning Serpent")
+            human.battlefield.card("Lightning Serpent").netPower shouldBe 4
+            val added = allMessages.annotationsOfType(AnnotationType.CounterAdded).single { serpent in it.affectedIdsList }
+            val persistent =
+                allMessages.persistentAnnotationsOfType(AnnotationType.Counter_803b).singleOrNull { serpent in it.affectedIdsList }
+            assertSoftly {
+                added.detail("counter_type")?.type shouldBe KeyValuePairValueType.Int32
+                added.detail("counter_type")?.valueInt32List shouldBe listOf(CounterType.P1P0.number)
+                added.detailInt("transaction_amount") shouldBe 2
+                persistent?.detailInt("counter_type") shouldBe CounterType.P1P0.number
+                persistent?.detailInt("count") shouldBe 2
+            }
+        }
+
         /** Reads the client view right after the GSM that returns the permanent to the battlefield. */
         fun MatchFlowHarness.assertReturnedObjectSent(originalIid: Int) {
             val returnIndex =

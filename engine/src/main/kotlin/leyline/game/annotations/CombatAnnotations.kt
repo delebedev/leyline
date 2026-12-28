@@ -109,7 +109,8 @@ object CombatAnnotations {
                     victims.add(target)
                     pendingCounterLoss.remove(event.targetCardId)?.let { (index, loss) ->
                         // Named before any move this damage causes, like the DamageDealt row.
-                        annotations.add(AnnotationBuilder.counterRemoved(target, loss.counterType, loss.oldCount - loss.newCount, source))
+                        val counterType = CounterTypes.counterTypeId(loss.counterType)
+                        annotations.add(AnnotationBuilder.counterRemoved(target, counterType, loss.oldCount - loss.newCount, source))
                         counterLossEvents.add(index)
                     }
                 }

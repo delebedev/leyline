@@ -123,26 +123,25 @@ object MechanicAnnotations {
                 is GameEvent.CountersChanged -> {
                     val delta = ev.newCount - ev.oldCount
                     if (delta == 0) continue
+                    val counterType = CounterTypes.counterTypeId(ev.counterType)
+                    if (counterType == 0) {
+                        log.debug("mechanic: skipped unknown card counter type {} on forge card {}", ev.counterType, ev.cardId.value)
+                        continue
+                    }
                     val (instanceId, affectorId) = counterIdsResolver(eventIndex, ev)
                     if (delta > 0) {
                         annotations.add(
                             AnnotationBuilder.counterAdded(
                                 instanceId,
-                                ev.counterType,
+                                counterType,
                                 delta,
                                 affectorId = affectorId,
                             ),
                         )
                     } else if (eventIndex !in damageCounterLossEvents) {
-                        annotations.add(AnnotationBuilder.counterRemoved(instanceId, ev.counterType, -delta))
+                        annotations.add(AnnotationBuilder.counterRemoved(instanceId, counterType, -delta))
                     }
-                    // Persistent: Counter state annotation with current count
-                    val counterType = CounterTypes.counterTypeId(ev.counterType)
-                    if (counterType != 0) {
-                        persistent.add(AnnotationBuilder.counter(instanceId, counterType, ev.newCount))
-                    } else {
-                        log.debug("mechanic: skipped unknown card counter type {} on iid={}", ev.counterType, instanceId.value)
-                    }
+                    persistent.add(AnnotationBuilder.counter(instanceId, counterType, ev.newCount))
                     log.debug("mechanic: counter {} {} on iid={}", if (delta > 0) "added" else "removed", ev.counterType, instanceId.value)
                 }
                 is GameEvent.PlayerCountersChanged -> {

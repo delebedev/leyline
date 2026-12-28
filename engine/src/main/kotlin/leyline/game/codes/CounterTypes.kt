@@ -1,16 +1,14 @@
 package leyline.game.codes
 
+import forge.game.card.CounterEnumType
 import wotc.mtgo.gre.external.messaging.Messages.CounterType
+import forge.game.card.CounterType as ForgeCounterType
 
-/**
- * Forge → proto [CounterType] name resolution.
- *
- * Forge's `CounterEnumType.getName()` returns display names (`"+1/+1"`, `"LOYAL"`)
- * which differ from both the Java enum constant (`P1P1`, `LOYALTY`) and the
- * proto enum name. This object indexes both proto names and known Forge display
- * names so builders can resolve a counter type by Forge-facing string.
- */
+/** Forge → proto [CounterType] name resolution. */
 object CounterTypes {
+    /** Enum-backed types use their constant name; keyword types use their title. */
+    fun forgeName(type: ForgeCounterType): String = if (type is CounterEnumType) type.name else type.getName()
+
     private val forgeNameToProtoNumber: Map<String, Int> by lazy {
         val map = mutableMapOf<String, Int>()
         for (ct in CounterType.entries) {
