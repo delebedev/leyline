@@ -90,6 +90,7 @@ object SnapshotCapture {
                     // Forge still names an eliminated monarch when the next player can't become the monarch.
                     isMonarch = player.isMonarch && !player.hasLost(),
                     manaPool = ManaSnapshotCapture.capturePool(player, bridge),
+                    forgeCounters = if (bridge.engineSettings.publishForgeCounters) ForgeCounterSnapshot.capture(player) else emptyList(),
                     controllingSeat = player.controllingPlayer?.takeIf { player.isControlled }?.let(bridge::seatOf),
                     companion =
                         CompanionAction.chosenCard(player)?.let { source ->
@@ -816,6 +817,12 @@ object SnapshotCapture {
             tapped = if (onBf) card.isTapped else false,
             hasSickness = onBf && type.isCreature && card.hasSickness(),
             damage = if (onBf && type.isCreature) card.damage else 0,
+            forgeCounters =
+                if (bridge.engineSettings.publishForgeCounters && (onBf || !card.isFaceDown)) {
+                    ForgeCounterSnapshot.capture(card)
+                } else {
+                    emptyList()
+                },
             currentLoyalty = if (onBf && type.isPlaneswalker) card.currentLoyalty else 0,
             loyaltyActivationsRemaining =
                 if (onBf && type.isPlaneswalker && !card.isPhasedOut) card.displayLoyaltyActivationsRemaining() else null,

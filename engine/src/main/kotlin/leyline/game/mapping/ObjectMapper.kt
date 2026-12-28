@@ -227,6 +227,7 @@ object ObjectMapper {
             .setOwnerSeatId(ownerSeatId)
             .setControllerSeatId(cardSnap.controller.value)
             .setOthersideGrpId(cardSnap.othersideGrpId)
+            .addAllForgeCounters(cardSnap.forgeCounters.map { it.toProto() })
             .applyFieldsFromSnapshot(cardSnap, parentLinkage) // echo objects carry no combat state
             .apply {
                 applyGrantedAbilities(cardSnap.survivingGrantedAbilities(grantedAbilities))
@@ -285,6 +286,8 @@ object ObjectMapper {
                 if (withCombat) cardSnap.combatRole?.let { applyCombatFromSnapshot(it) }
                 applyGrantedAbilities(grantedAbilities)
                 if (cardSnap.isOnBattlefield) {
+                    // Counters on the permanent are visible even when its printed identity is not.
+                    addAllForgeCounters(cardSnap.forgeCounters.map { it.toProto() })
                     setIsTapped(cardSnap.tapped)
                     setHasSummoningSickness(cardSnap.hasSickness)
                     if (cardSnap.damage > 0) setDamage(cardSnap.damage)
@@ -420,6 +423,9 @@ object ObjectMapper {
         }
         builder.applyGrantedAbilities(cardSnap.survivingGrantedAbilities(grantedAbilitySnapshot[instanceId].orEmpty()))
         builder.applyComponentOriginsAndRemovals(cardSnap, cardProto, extrinsicKws.size, hasEarthbend = earthbend != null)
+        if (visibility == Visibility.Public && zoneId != ZoneIds.LIMBO) {
+            builder.addAllForgeCounters(cardSnap.forgeCounters.map { it.toProto() })
+        }
         return builder.build()
     }
 
