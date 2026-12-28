@@ -1,5 +1,6 @@
 package leyline.bridge.interaction
 
+import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.player.Player
@@ -32,11 +33,23 @@ object SpellAbilityShapes {
         viewer: Player,
     ): Boolean {
         if (ability == null) return false
-        val showsActivatorOnly = ability.api == ApiType.LookAt || LOOK_PARAMS[ability.api]?.let(ability::hasParam) == true
-        if (showsActivatorOnly && ability.activatingPlayer == viewer) return true
-        return looksInChain(ability.subAbility, viewer) ||
+        return lookingPlayer(ability) == viewer ||
+            looksInChain(ability.subAbility, viewer) ||
             ability.additionalAbilities.values.any { looksInChain(it, viewer) }
     }
+
+    private fun lookingPlayer(ability: SpellAbility): Player? =
+        when (ability.api) {
+            ApiType.LookAt -> ability.activatingPlayer
+            ApiType.PeekAndReveal -> ability.activatingPlayer.takeIf { ability.hasParam("NoReveal") }
+            ApiType.Dig ->
+                if (ability.hasParam("ForceReveal")) {
+                    AbilityUtils.getDefinedPlayers(ability.hostCard, ability.getParam("ForceReveal"), ability).firstOrNull()
+                } else {
+                    ability.activatingPlayer.takeIf { ability.hasParam("ForceRevealToController") || ability.hasParam("WithMayLook") }
+                }
+            else -> null
+        }
 
     fun isPrivateHandLook(sa: SpellAbility?): Boolean {
         val ability = (sa as? forge.game.trigger.WrappedAbility)?.wrappedAbility ?: sa
@@ -64,9 +77,6 @@ object SpellAbilityShapes {
         val valid = sa.getParam("Valid") ?: return false
         return valid.split(',').all(IDENTIFIED_VALID::containsMatchIn)
     }
-
-    /** The parameter that turns each of these effects into a look by the player who activated it. */
-    private val LOOK_PARAMS = mapOf(ApiType.PeekAndReveal to "NoReveal", ApiType.Dig to "ForceRevealToController")
 
     private val IDENTIFIED_DEFINED =
         setOf("Remembered", "RememberedLKI", "DelayTriggerRemembered", "Imprinted", "ChosenCard")

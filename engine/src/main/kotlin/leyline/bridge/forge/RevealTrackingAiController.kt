@@ -82,7 +82,7 @@ class RevealTrackingAiController(
         cards.groupBy { RevealKnowledge.knowerId(it, zone, resolvingLook()) ?: owner.id }.forEach { (knowerId, known) ->
             val knowerSeat =
                 seating.playerSeats[knowerId] ?: trackedGame.players.firstOrNull { it.id == knowerId }?.let(seating::seatOf)
-            // Forge uses this form only for cards one player looks at before choosing.
+            // Library cards in this form are always one player's look. A hand can be a public reveal.
             if (knowerSeat != null) record(known.map { ForgeCardId(it.id) }, zone, knowerSeat, zone == ZoneType.Library || privateLook())
         }
     }

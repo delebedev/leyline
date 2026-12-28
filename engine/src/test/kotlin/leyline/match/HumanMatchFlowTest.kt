@@ -509,10 +509,9 @@ class HumanMatchFlowTest :
                 match.keepAll()
                 val bauble = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Mishra's Bauble"))
                 val offer =
-                    match.castSpell(
-                        1,
-                        bauble,
-                    ) { gre -> gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Activate_add3 } }
+                    match.castSpell(1, bauble) { gre ->
+                        gre.actionsAvailableReq.actionsList.any { it.actionType == ActionType.Activate_add3 }
+                    }
                 val look = offer.actionsAvailableReq.actionsList.first { it.actionType == ActionType.Activate_add3 }
                 match.reply(1, offer, performAction(look))
                 val (_, targets) = match.awaitGre(1) { it.hasSelectTargetsReq() }
@@ -520,14 +519,20 @@ class HumanMatchFlowTest :
                 val (_, chosen) = match.awaitGre(1) { it.hasSelectTargetsReq() }
                 match.reply(1, chosen, submitTargetsReq())
                 match.playUntil(play = { _, _ -> null }, stop = { _, _ -> match.revealedTo(1).isNotEmpty() })
-                val rows = (1..2).flatMap { seat -> match.greHistory(seat).flatMap { it.gameStateMessage.persistentAnnotationsList } }
-                assertSoftly {
-                    match.revealedTo(1).map { it.visibility }.toSet() shouldBe setOf(Visibility.Private)
-                    match.revealedTo(2).shouldBeEmpty()
-                    rows.none {
-                        AnnotationType.CardRevealed in it.typeList || AnnotationType.InstanceRevealedToOpponent in it.typeList
-                    } shouldBe true
-                }
+                match.shouldHaveShownOnlySeat1()
+            }
+        }
+
+        test("a look into the other player's library before exiling a card stays private") {
+            HumanMatchFixture("20 Gonti, Lord of Luxury\n40 Swamp", "60 Forest", dieRollWinner = 1).use { match ->
+                match.keepAll()
+                val gonti = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Gonti, Lord of Luxury"))
+                val targets = match.castSpell(1, gonti) { it.hasSelectTargetsReq() }
+                match.reply(1, targets, selectTargetsResp(listOf(2)))
+                val (_, chosen) = match.awaitGre(1) { it.hasSelectTargetsReq() }
+                match.reply(1, chosen, submitTargetsReq())
+                match.playUntil(play = { _, _ -> null }, stop = { _, _ -> match.revealedTo(1).isNotEmpty() })
+                match.shouldHaveShownOnlySeat1()
             }
         }
 
@@ -631,3 +636,14 @@ class HumanMatchFlowTest :
             }
         }
     })
+
+private fun HumanMatchFixture.shouldHaveShownOnlySeat1() {
+    val rows = (1..2).flatMap { seat -> greHistory(seat).flatMap { it.gameStateMessage.persistentAnnotationsList } }
+    assertSoftly {
+        revealedTo(1).map { it.visibility }.toSet() shouldBe setOf(Visibility.Private)
+        revealedTo(2).shouldBeEmpty()
+        rows.none {
+            AnnotationType.CardRevealed in it.typeList || AnnotationType.InstanceRevealedToOpponent in it.typeList
+        } shouldBe true
+    }
+}

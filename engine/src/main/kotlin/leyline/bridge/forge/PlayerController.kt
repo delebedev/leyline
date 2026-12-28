@@ -469,7 +469,7 @@ class PlayerController(
         messagePrefix: String?,
         addMsgSuffix: Boolean,
     ) {
-        // Forge uses this form only for cards one player looks at before choosing.
+        // Library cards in this form are always one player's look. A hand can be a public reveal.
         val lookOnly = zone == ZoneType.Library || resolvingPrivateLook()
         targetingCoordinator.captureReveal(cards, zone, owner, game.players, lookOnly = lookOnly, look = resolvingLook())
     }
