@@ -4,7 +4,6 @@ import forge.StaticData
 import leyline.game.annotations.AnnotationConstants
 import leyline.game.annotations.detailInt
 import leyline.game.codes.DetailKeys
-import leyline.game.data.CardRepository
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -18,14 +17,12 @@ internal class SnapshotCopies private constructor(
 ) {
     fun grpId(obj: GameObjectInfo): Int = definitions[obj.instanceId] ?: obj.grpId
 
-    fun definitionName(
+    fun canPlaceDefinition(
         obj: GameObjectInfo,
-        cards: CardRepository,
-    ): String? {
-        val name = cards.findNameByGrpId(grpId(obj)) ?: return null
+        name: String,
+    ): Boolean =
         // A copied token definition may not have a card that can be placed as a nontoken permanent.
-        return name.takeIf { obj.instanceId !in definitions || StaticData.instance().commonCards.getRules(it, true) != null }
-    }
+        obj.instanceId !in definitions || StaticData.instance().commonCards.getRules(name, true) != null
 
     fun unlockedDoors(iid: Int): List<String> = unlockedRooms[iid].orEmpty()
 
