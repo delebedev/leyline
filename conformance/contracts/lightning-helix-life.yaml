@@ -1,0 +1,37 @@
+# protocol: ModifiedLife.affector
+# protocol: AnnotationOrdering.resolution-bracket
+name: Lightning Helix deals its damage before its gain, both under the spell
+scenario: {suite: mechanics-protocol, id: lightning-helix-life}
+frames:
+  - id: cast
+    events:
+      - id: spell
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 27}}
+        fields: {raw.controllerSeatId: 1}
+  - id: result
+    events:
+      - id: start
+        type: ResolutionStart
+        lane: transient
+        equals: {affectorId: spell.affectorId}
+      - id: hit
+        type: DamageDealt
+        lane: transient
+        fields: {affectedIds: [2], details.damage: [3]}
+        equals: {affectorId: spell.affectorId}
+      - id: loss
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [2], details.life: [-3]}
+        equals: {affectorId: spell.affectorId}
+      - id: gain
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [1], details.life: [3]}
+        equals: {affectorId: spell.affectorId}
+      - id: done
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: spell.affectorId}

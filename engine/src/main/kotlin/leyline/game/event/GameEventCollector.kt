@@ -3,6 +3,7 @@ package leyline.game.event
 import com.google.common.eventbus.Subscribe
 import forge.card.CardStateName
 import forge.card.CardTypeView
+import forge.game.GameEntity
 import forge.game.ability.AbilityKey
 import forge.game.ability.ApiType
 import forge.game.card.Card
@@ -1387,7 +1388,19 @@ class GameEventCollector(
         return bridge.resolveAbilityIdentity(card, ability)?.abilityGrpId ?: 0
     }
 
+    /** What the last hit struck, until a life total changes. Forge gains lifelink life before any other change. */
+    private var lastHit: GameEntity? = null
+
+    /** Forge records each hit with its source as the rules saw it, also when that source has left the battlefield. */
+    private fun isLifelinkGain(source: ForgeCardId): Boolean {
+        val target = lastHit ?: return false
+        val hit = target.damageReceivedThisTurn.lastOrNull() ?: return false
+        val dealer = target.game.getDamageLKI(hit)?.left ?: return false
+        return dealer.id == source.value && dealer.hasKeyword(Keyword.LIFELINK)
+    }
+
     override fun visit(ev: GameEventCardDamaged) {
+        lastHit = bridge.findCard(ForgeCardId(ev.card().id))
         frame.add(
             GameEvent.DamageDealtToCard(
                 sourceCardId = ForgeCardId(ev.source().id),
@@ -1403,6 +1416,7 @@ class GameEventCollector(
     override fun visit(ev: GameEventPlayerDamaged) {
         val seat = bridge.seatOf(ev.target()) ?: return
         val source = ev.source() ?: return
+        lastHit = bridge.getPlayer(seat)
         frame.add(
             GameEvent.DamageDealtToPlayer(
                 sourceCardId = ForgeCardId(source.id),
@@ -1420,11 +1434,16 @@ class GameEventCollector(
         // Forge holds a cost-payment entry while a cost is paid; a loss then is life paid by its ability.
         val payer =
             openCostPayment()?.takeIf { ev.newLives() < ev.oldLives() && it.activatingPlayer?.id == ev.player().id }
+        val gainSource = ev.gainSourceId().takeIf { it > 0 }?.let(::ForgeCardId)
+        val lifelink = gainSource != null && isLifelinkGain(gainSource)
+        lastHit = null
         frame.add(
             GameEvent.LifeChanged(
                 seatId = seat,
                 oldLife = ev.oldLives(),
                 newLife = ev.newLives(),
+                gainSource = gainSource,
+                lifelink = lifelink,
                 paidFor =
                     payer?.hostCard?.let { GameEvent.CostPayer(ForgeCardId(it.id), payer.isManaAbility) },
             ),

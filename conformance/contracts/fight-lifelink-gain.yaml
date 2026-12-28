@@ -1,0 +1,25 @@
+# protocol: ModifiedLife.affector
+# protocol: AnnotationOrdering.resolution-bracket
+name: A lifelink creature that dies in a fight owns its gain inside the resolution
+scenario: {suite: mechanics-protocol, id: fight-lifelink-dies}
+frames:
+  - id: result
+    events:
+      - id: start
+        type: ResolutionStart
+        lane: transient
+      - id: hit
+        type: DamageDealt
+        lane: transient
+        where: {fields: {details.damage: [1]}}
+      - id: gain
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [1], details.life: [1]}
+        equals: {affectorId: hit.affectorId}
+      - id: done
+        type: ResolutionComplete
+        lane: transient
+        equals: {affectorId: start.affectorId}
+counts:
+  - {match: {type: ModifiedLife, lane: transient}, exactly: 1}

@@ -286,6 +286,83 @@ class DamageLifeOwnershipTest :
             annotations.last().detailInt("life") shouldBe -5
         }
 
+        test("a spell gain names its stack identity even beside combat damage") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(
+                            ForgeCardId(20),
+                            SeatId(2),
+                            amount = 1,
+                            sourceKind = DamageSourceKind.Combat,
+                            changesLife = true,
+                        ),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 23, gainSource = ForgeCardId(10)),
+                    ),
+                    listOf(resolvingSpellTransfer()),
+                )
+            val gain = rows.single { AnnotationType.ModifiedLife in it.typeList && it.detailInt("life") == 3 }
+            gain.affectorId shouldBe 200
+        }
+
+        // protocol: ModifiedLife.affector, AnnotationOrdering.resolution-bracket
+        test("a lifelink creature that dies in a fight owns its gain inside the spell's resolution") {
+            fun hit(
+                from: Int,
+                to: Int,
+            ) = GameEvent.DamageDealtToCard(ForgeCardId(from), ForgeCardId(to), amount = 1, sourceKind = DamageSourceKind.Fight)
+            val death =
+                AppliedTransfer(
+                    origId = 300,
+                    newId = 301,
+                    category = TransferCategory.SbaDamage,
+                    srcZoneId = ZoneIds.BATTLEFIELD,
+                    destZoneId = ZoneIds.P1_GRAVEYARD,
+                    forgeCardId = ForgeCardId(20),
+                    grpId = 75504,
+                    ownerSeatId = 1,
+                )
+            val rows =
+                damageFrame(
+                    listOf(
+                        hit(20, 30),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 21, gainSource = ForgeCardId(20), lifelink = true),
+                        hit(30, 20),
+                    ),
+                    listOf(resolvingSpellTransfer(), death),
+                )
+            val hits = rows.filter { AnnotationType.DamageDealt_af5a in it.typeList }
+            val gain = rows.single { AnnotationType.ModifiedLife in it.typeList }
+            assertSoftly {
+                hits.size shouldBe 2
+                gain.affectorId shouldBe hits.first().affectorId
+                rows.indexOf(gain) shouldBeGreaterThan rows.indexOf(hits.last())
+                rows.indexOfFirst { AnnotationType.ResolutionComplete in it.typeList } shouldBeGreaterThan rows.indexOf(gain)
+            }
+        }
+
+        // protocol: ModifiedLife.affector
+        test("an ability's own life gain names the ability beside the lifelink of its hit") {
+            val creature = ForgeCardId(20)
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToCard(creature, ForgeCardId(30), amount = 2, sourceKind = DamageSourceKind.SpellOrAbility),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 22, gainSource = creature, lifelink = true),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 22, newLife = 25, gainSource = creature),
+                        GameEvent.SpellResolved(creature, false, isTrigger = true, abilityForgeId = 91, abilityGrpId = 100),
+                    ),
+                )
+            val hit = rows.single { AnnotationType.DamageDealt_af5a in it.typeList }
+            val start = rows.single { AnnotationType.ResolutionStart in it.typeList }
+            val gains = rows.filter { AnnotationType.ModifiedLife in it.typeList }
+            assertSoftly {
+                gains.map { it.detailInt("life") } shouldBe listOf(2, 3)
+                gains.map { it.affectorId } shouldBe listOf(hit.affectorId, start.affectorId)
+                rows.indexOf(gains.first()) shouldBeGreaterThan rows.indexOf(hit)
+            }
+        }
+
         test("single player damage still owns its life narration") {
             val annotations =
                 damageFrame(

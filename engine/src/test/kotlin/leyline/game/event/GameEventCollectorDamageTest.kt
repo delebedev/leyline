@@ -1,5 +1,7 @@
 package leyline.game.event
 
+import forge.game.GameEntityCounterTable
+import forge.game.card.CardDamageTable
 import forge.game.card.CardView
 import forge.game.combat.Combat
 import forge.game.event.*
@@ -74,6 +76,31 @@ class GameEventCollectorDamageTest :
                 dmg[0].sourceKind shouldBe DamageSourceKind.Combat
                 dmg[0].changesLife shouldBe true
             }
+        }
+
+        test("only the gain that a lifelink hit causes is a lifelink gain") {
+            val (b, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Healer's Hawk", human, ZoneType.Battlefield)
+                    addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                }
+            val collector = b.eventCollector!!
+            collector.closeFrame()
+            val human = game.humanPlayer
+            val (hawk, bears) = human.getZone(ZoneType.Battlefield).cards.toList()
+
+            for (source in listOf(hawk, bears)) {
+                val damage = CardDamageTable().apply { put(source, human, 1) }
+                game.action.dealDamage(false, damage, CardDamageTable(), GameEntityCounterTable(), null)
+                human.gainLife(3, source, null)
+            }
+
+            collector
+                .closeFrame()
+                .events
+                .filterIsInstance<GameEvent.LifeChanged>()
+                .map { it.newLife - it.oldLife to it.lifelink } shouldBe
+                listOf(1 to true, -1 to false, 3 to false, -1 to false, 3 to false)
         }
 
         test("infect damage is not classified as a life change") {

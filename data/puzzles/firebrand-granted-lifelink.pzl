@@ -1,0 +1,21 @@
+# Mechanic: a creature with granted lifelink deals damage after it left the battlefield.
+# Forcing: Fanatical Firebrand's ability is the only useful action.
+# AI behavior: none; the opponent has no permanents.
+# Failure modes: 21 to 19 proves that lifelink from Basilisk Collar still applied.
+# Card roles: Basilisk Collar grants lifelink; Firebrand is sacrificed for its own ability.
+[metadata]
+Name:Granted lifelink after a sacrifice
+Goal:Demo
+Turns:1
+Difficulty:Easy
+Description:Sacrifice Fanatical Firebrand to damage the opponent.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanbattlefield=Fanatical Firebrand|Id:1;Basilisk Collar|AttachedTo:1
+humanlibrary=Island;Island;Island
+ailibrary=Island;Island;Island

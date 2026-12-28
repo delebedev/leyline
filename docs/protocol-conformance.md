@@ -22,6 +22,8 @@ Current contracts cover:
 | Scenario | Protocol obligations |
 |---|---|
 | `warmup/attack-main2` | Offered and selected attacker identity, recipient, tap and attacking state, combat damage and second-main continuation. |
+| `combat-warmup/lifelink-pair` | Two one-point hits, a combined loss, then a separate gain for each attacker. |
+| `mechanics-warmup/learn-lesson` | Cram Session owns its four-life gain. |
 | `combat-warmup/block-trade` | Offered and selected blocker relationship, reciprocal combat damage and independently ordered graveyard identity chains. Two contracts share one execution. |
 | `combat-warmup/instant-before-attack` | No action request between the main phase and the attackers request when an instant is the only thing to play. |
 | `core-actions/opponent-land-play` | Opponent seat attribution and the played land's battlefield identity. |
@@ -73,7 +75,7 @@ Current contracts cover:
 | `mechanics-protocol/stock-up-bottom-order` | Resolution begins before selection, exact selection bounds, Put transfers, bottom-order domain and source, and no repeated selection. |
 | `resolution-choice/alter-reality-color-words` | Complete color list for the replaced word, then a restricted card-color list holding exactly the four other colors for the replacement, from the same source. |
 | `search-owner/own-revealed-split` | Cultivate's split of its revealed lands as one single-pick choice with the split prompt naming the spell and no unfiltered list. |
-| `resolution-choice/extort-paid` | One declinable payment for the extort trigger on the stack, with no yes/no question while the trigger is there. |
+| `resolution-choice/extort-paid` | One declinable payment and a life gain naming the extort trigger on the stack, with no yes/no question while the trigger is there. |
 | `resolution-choice/rals-dispersal-search-zones` | One zone choice over the searcher's library and graveyard zone IDs, with no per-zone yes/no question. |
 | `optional-interactions/optional-action-recipients` | An optional action whose prompt names a card lists that card as its one recipient; one whose prompt names a count lists none. |
 | `resolution-choice/swampcycling-search-prompt` | A swampcycling search carries the prompt of a search for a Swamp card (`3926`). |
@@ -286,3 +288,22 @@ Saga countered chapters and simultaneous two-lore triggers remain local regressi
 `SagaFinalChapterTest` also retains exact lore progression, pre-response sacrifice
 absence, historical chapter parent and gameplay continuation. Cycling keeps exact
 hand and graveyard count changes and its cache-cleared identity regression locally.
+
+## Life gain
+
+Run `just acceptance-scry combat-warmup lifelink-pair`. At second main the
+attacker has 22 life and the defender has 18. Totals alone would miss a
+wrong source. The contract checks one gain for each attacker after the
+two hits and the combined loss. `BlockerDamageOrderTest` also binds gains
+of different amounts to the battlefield IDs of blockers that die.
+
+For comparison, `resolution-choice/extort-paid` checks the ability instance
+and `mechanics-warmup/learn-lesson` checks the resolving spell.
+`mechanics-protocol/lightning-helix-life` orders a spell's damage, loss and
+gain, and `mechanics-protocol/fight-lifelink-dies` binds the gain of a
+creature that dies in a fight to its battlefield ID.
+`mechanics-protocol/cat-gator-enters` does the same when the creature's own
+trigger deals the damage, and `mechanics-protocol/firebrand-granted-lifelink`
+when the creature was sacrificed for the ability and its lifelink was granted.
+`DamageLifeOwnershipTest` separates a gain unrelated to combat. Keep the
+loss and gain in effect order inside the same resolution.

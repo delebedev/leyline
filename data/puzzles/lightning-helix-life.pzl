@@ -1,0 +1,22 @@
+# Mechanic: one spell deals damage to the opponent, then its controller gains life.
+# Forcing: Lightning Helix is the only play.
+# AI behavior: none; the opponent has no permanents.
+# Failure modes: 23 to 17 proves that both halves resolved.
+# Card roles: Mountain and Plains pay for Lightning Helix.
+[metadata]
+Name:Damage then life
+Goal:Demo
+Turns:1
+Difficulty:Easy
+Description:Cast Lightning Helix at the opponent.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Lightning Helix
+humanbattlefield=Mountain;Plains
+humanlibrary=Island;Island;Island
+ailibrary=Island;Island;Island

@@ -1,0 +1,45 @@
+# protocol: ModifiedLife.affector
+name: Each lifelink attacker owns its gain
+scenario: {suite: combat-warmup, id: lifelink-pair}
+frames:
+  - id: board
+    events:
+      - id: hawk
+        lane: object
+        op: create
+        type: Card
+        where: {fields: {'raw.subtypes[0]': Bird}}
+        fields: {raw.zoneId: 28}
+      - id: cat
+        lane: object
+        op: create
+        type: Card
+        where: {fields: {'raw.subtypes[0]': Cat}}
+        fields: {raw.zoneId: 28}
+  - id: combat
+    events:
+      - id: first
+        type: DamageDealt
+        lane: transient
+        fields: {affectedIds: [2], details.damage: [1]}
+      - id: second
+        type: DamageDealt
+        lane: transient
+        fields: {affectedIds: [2], details.damage: [1]}
+      - id: loss
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [2], details.life: [-2]}
+      - id: gain
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [1], details.life: [1]}
+      - id: other
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [1], details.life: [1]}
+counts:
+  - match: {lane: transient, type: ModifiedLife, fields: {affectedIds: [1]}, equals: {affectorId: hawk.affectorId}}
+    exactly: 1
+  - match: {lane: transient, type: ModifiedLife, fields: {affectedIds: [1]}, equals: {affectorId: cat.affectorId}}
+    exactly: 1

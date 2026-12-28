@@ -39,7 +39,9 @@ class BlockerDamageOrderTest :
                         .map { it.detailInt("damage") } shouldBe listOf(1, 2, 3, 2)
                 }
                 withClue("life gained: Vault Skirge (1), then Child of Night (2)") {
-                    annotations.filter { AnnotationType.ModifiedLife in it.typeList }.map { it.detailInt("life") } shouldBe listOf(1, 2)
+                    val gains = annotations.filter { AnnotationType.ModifiedLife in it.typeList }
+                    gains.map { it.detailInt("life") } shouldBe listOf(1, 2)
+                    gains.map { it.affectorId } shouldBe blockers.keys.take(2)
                 }
                 withClue("-1/-1 counters: Boggart Ram-Gang (3), then Sickle Ripper (2)") {
                     annotations

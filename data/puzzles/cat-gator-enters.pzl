@@ -1,0 +1,22 @@
+# Mechanic: a lifelink creature's own enters trigger deals damage.
+# Forcing: Cat-Gator is the only spell and the opponent has no permanents.
+# AI behavior: none.
+# Failure modes: 23 to 17 proves that the trigger counted three Swamps and lifelink applied.
+# Card roles: the three Swamps set the damage and, with the Forests, pay for Cat-Gator.
+[metadata]
+Name:Lifelink on a trigger
+Goal:Demo
+Turns:1
+Difficulty:Easy
+Description:Cast Cat-Gator and target the opponent.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Cat-Gator
+humanbattlefield=Swamp;Swamp;Swamp;Forest;Forest;Forest;Forest
+humanlibrary=Island;Island;Island
+ailibrary=Island;Island;Island

@@ -1883,6 +1883,35 @@ scenarios:
             - zone_contains: { side: ours, zone: exile, card: Shock }
             - action_not_available: { type: play_land, card: Forest, zone: exile }
             - action: { type: play_land, card: Forest, zone: hand }
+  - id: fight-lifelink-dies
+    puzzle: fight-lifelink-dies
+    run: cast Prey Upon so Healer's Hawk fights Grizzly Bears
+    expect: the Hawk's controller gains one life and the Hawk dies
+    steps:
+      - cast: Prey Upon
+      - target: { side: ours, zone: battlefield, card: "Healer's Hawk" }
+      - target: { side: opponent, zone: battlefield, card: Grizzly Bears }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 21
+            - opponent_life: 20
+            - zone_contains: { side: ours, zone: graveyard, card: "Healer's Hawk" }
+            - zone_contains: { side: opponent, zone: battlefield, card: Grizzly Bears }
+            - stack_empty: true
+  - id: lightning-helix-life
+    puzzle: lightning-helix-life
+    run: cast Lightning Helix at the opponent
+    expect: the opponent loses three life and the caster gains three
+    steps:
+      - cast: Lightning Helix
+      - target: opponent
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 23
+            - opponent_life: 17
+            - stack_empty: true
   - id: blossoming-sands
     puzzle: blossoming-sands
     run: play Blossoming Sands from hand and resolve its entry trigger
@@ -1894,4 +1923,33 @@ scenarios:
           all:
             - zone_contains: { side: ours, zone: battlefield, card: Blossoming Sands }
             - our_life: 21
+            - stack_empty: true
+  - id: cat-gator-enters
+    puzzle: cat-gator-enters
+    run: cast Cat-Gator and aim its enters trigger at the opponent
+    expect: the opponent loses three life and lifelink gains three
+    steps:
+      - cast: Cat-Gator
+      - resolve_stack: {}
+      - target: opponent
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 23
+            - opponent_life: 17
+            - zone_contains: { side: ours, zone: battlefield, card: Cat-Gator }
+            - stack_empty: true
+  - id: firebrand-granted-lifelink
+    puzzle: firebrand-granted-lifelink
+    run: sacrifice Fanatical Firebrand wearing Basilisk Collar to damage the opponent
+    expect: the opponent loses one life and the departed creature's lifelink gains one
+    steps:
+      - activate: Fanatical Firebrand
+      - target: opponent
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 21
+            - opponent_life: 19
+            - zone_contains: { side: ours, zone: graveyard, card: Fanatical Firebrand }
             - stack_empty: true

@@ -1,0 +1,21 @@
+# Mechanic: Two simultaneous lifelink sources each give their controller one life.
+# Forcing: Both attackers must connect to reach 22 life this turn.
+# AI behavior: No blocker or response.
+# Failure modes: Main2 at 22 to 18 proves both hits. A smaller swing misses a hit or gain.
+# Card roles: Hawk and Cat deal one each. Plains in hand keeps second main actionable.
+[metadata]
+Name:Two lifelink attackers
+Goal:Win
+Turns:2
+Difficulty:Easy
+Description:Attack with both creatures and check both life totals in the second main phase.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Healer's Hawk;Sacred Cat
+humanhand=Plains
+humanlibrary=Plains
+ailibrary=Mountain

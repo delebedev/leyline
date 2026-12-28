@@ -39,7 +39,14 @@ dealing combat damage by its battlefield ID. A spell or ability whose cost pays 
 named by the ID it has on the stack while it is cast; a mana ability whose
 cost pays life, by its mana ability instance ID. A damage source is named
 by the ID it had when it dealt the damage, as `DamageDealt` names it, even when
-it leaves the battlefield in the same GSM. When the player is offered the
+it leaves the battlefield in the same GSM.
+
+When two creatures with lifelink each deal one combat damage to a player,
+a single loss of two can name the first damage source. Each gain of one
+names its own creature. The two gains follow the damage and loss. The seat
+in each gain is the player receiving life.
+
+When the player is offered the
 payment of a land that enters unless its controller pays life, the payment's
 row carries the `affectorId` of that offer's
 [ReplacementEffect](ReplacementEffect.md) row
@@ -79,8 +86,7 @@ unless an effect says otherwise; `LossOfGame` reports that loss when the game en
 
 - Does any life change other than a land's pay-life entry name a
   replacement effect rather than an object?
-- Does combat damage from several sources to one player produce one row or
-  one row per source?
+- When do multiple hits on one player produce separate loss rows?
 - Which object names life paid for an activation whose other cost part
   prompts first, such as Warren Soultrader (`Pay 1 life, Sacrifice another
   creature`)? When the life is paid while the sacrifice is still being asked,
