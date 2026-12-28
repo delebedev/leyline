@@ -8,6 +8,7 @@ import leyline.bridge.handoff.PayCostsPromptSourceValue
 import leyline.bridge.handoff.PayCostsRouteKind
 import leyline.bridge.handoff.PromptOptionGap
 import leyline.bridge.handoff.PromptRequest
+import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.TapPaymentKind
 import leyline.bridge.handoff.recordOptionGap
@@ -63,6 +64,7 @@ internal class OneShotPayCostsWindowCapture(
             value =
                 OneShotPayCostsWindowValue(
                     kind = route.descriptor.kind,
+                    exileOtherCards = route.semantic == PromptSemantic.SelectNCostExileOtherFromGrave,
                     candidates = candidates,
                     sourceForgeCardId = sourceForgeCardId,
                     promptSource = promptSource,

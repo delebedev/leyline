@@ -29,7 +29,7 @@ class ChooseEntitiesPlannerTest :
             val plan = planFor(escapeSa())
 
             assertSoftly(plan) {
-                semantic shouldBe PromptSemantic.SelectNCostExileFromGrave
+                semantic shouldBe PromptSemantic.SelectNCostExileOtherFromGrave
                 candidateRefsPolicy shouldBe CandidateRefsPolicy.SelectableAndUnfilteredForResolution
                 sourceIdPolicy shouldBe SourceIdPolicy.HostCard
                 autoReturnPolicy shouldBe AutoReturnPolicy.Prompt

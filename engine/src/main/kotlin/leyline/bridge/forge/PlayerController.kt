@@ -1890,26 +1890,15 @@ class PlayerController(
         delayedReveal: DelayedReveal?,
         selectPrompt: String?,
         decider: Player?,
-    ): List<Card> =
-        if (isActiveGraveyardExileCost(destination, origin, sa)) {
-            chooseExactGraveyardExileCost(fetchList, sa, max, selectPrompt.orEmpty())
-        } else {
-            super.chooseCardsForZoneChange(destination, origin, sa, fetchList, min, max, delayedReveal, selectPrompt, decider)
-        }
-
-    private fun isActiveGraveyardExileCost(
-        destination: ZoneType,
-        origin: List<ZoneType>,
-        sa: SpellAbility,
-    ): Boolean {
-        val activeCost =
-            sa.hostCard.game
-                .costPaymentStack
+    ): List<Card> {
+        val active =
+            sa.hostCard.game.costPaymentStack
                 .peek()
-        return destination == ZoneType.Exile &&
-            origin.singleOrNull() == ZoneType.Graveyard &&
-            activeCost?.cost is CostExile &&
-            activeCost.payment.ability === sa
+        val cost = active?.cost as? CostExile
+        if (destination == ZoneType.Exile && origin.singleOrNull() == ZoneType.Graveyard && cost != null && active.payment.ability === sa) {
+            return chooseExactGraveyardExileCost(fetchList, sa, max, selectPrompt.orEmpty(), cost)
+        }
+        return super.chooseCardsForZoneChange(destination, origin, sa, fetchList, min, max, delayedReveal, selectPrompt, decider)
     }
 
     private fun chooseExactGraveyardExileCost(
@@ -1917,6 +1906,7 @@ class PlayerController(
         sa: SpellAbility,
         amount: Int,
         prompt: String,
+        cost: CostExile,
     ): List<Card> =
         targetingCoordinator
             .chooseCardsViaBridge(
@@ -1925,7 +1915,7 @@ class PlayerController(
                 max = amount,
                 message = prompt,
                 sa = sa,
-                semantic = PromptSemantic.SelectNCostExileFromGrave,
+                semantic = cost.graveyardExileSemantic(),
                 isCostSelection = true,
                 candidateRefs = optionList.toCandidateRefs(),
                 sourceEntityId = sa.hostCard.id.takeIf { it > 0 },
@@ -2650,6 +2640,12 @@ class PlayerController(
             }
         }
     }
+}
+
+/** Only say "other" when every alternative in Forge's cost explicitly excludes the source. */
+private fun CostExile.graveyardExileSemantic(): PromptSemantic {
+    val excludesSource = type.split(';').all { "Other" in it.substringAfter('.', "").split('+') }
+    return if (excludesSource) PromptSemantic.SelectNCostExileOtherFromGrave else PromptSemantic.SelectNCostExileFromGrave
 }
 
 /**

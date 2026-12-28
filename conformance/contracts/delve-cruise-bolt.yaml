@@ -1,0 +1,11 @@
+name: Delve offers a variable number of cards
+scenario: {suite: delve-payment-demo, id: delve-cruise-bolt}
+frames:
+  - id: payment
+    events:
+      - id: exile
+        type: PayCostsReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 23
+          raw.payCostsReq.effectCostReq.costSelection.maxSel: 7

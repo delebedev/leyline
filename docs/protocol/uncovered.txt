@@ -166,7 +166,6 @@ Equip.keeps-instance
 Escape.accepted
 Escape.cast-marker
 Escape.exile-affector
-Escape.exile-prompt
 Evoke.accepted
 Evoke.sacrifice
 Evoke.temporary-permanent

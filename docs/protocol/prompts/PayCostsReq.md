@@ -92,6 +92,26 @@ The selection takes one of three forms:
 | Range, such as [delve](../mechanics/Delve.md) | All `1` | `1` | The most objects that can pay | The number of selected objects is within the bounds *(provisional)*. |
 | Total weight, such as "tap creatures with total power 4" or collect evidence | The power, mana value or other measure of each object | The threshold | `2147483647` | The selected objects' weights add up to at least the threshold. |
 
+#### Graveyard exile
+
+The prompt distinguishes a cost that excludes its own source from an
+ordinary exile cost. The selection bounds alone cannot express that
+difference. The following IDs name localized instructions.
+
+| Cards | Cards from the graveyard | Other cards from the graveyard |
+|---|---|---|
+| 1 | `1117` | - |
+| 2 | `1045` | `5499` |
+| 3 | `3700` | `5501` |
+| 4 | - | `5498` |
+| 5 | - | `5500` |
+| 6 | - | `5503` |
+| 7 | - | `1926` |
+| 8 | - | `5502` |
+
+A dash means no mapping is specified here. [Delve](../mechanics/Delve.md)
+uses the neutral prompt `23` while the player chooses how much to pay.
+
 ### Counter gathering
 
 | `effectCostReq.gatherReq` field | Role |
@@ -173,6 +193,10 @@ The response rule shared by every request applies here:
   `SelectionContext_NonMana_Payment`, `OptionContext_Payment`, a `Dynamic`
   list, `IdType_InstanceId` and `NonRepeatable`, with one `weights` entry per
   entry of `ids`.
+- <a id="PayCostsReq.exile-count"></a>**PayCostsReq.exile-count.** *(provisional)*
+  For a fixed graveyard exile cost listed in [Graveyard exile](#graveyard-exile),
+  the outer prompt `MUST` use the entry for the count and the cost's
+  restriction on exiling the source.
 - <a id="PayCostsReq.select-exact"></a>**PayCostsReq.select-exact.** An
   exact-count cost `MUST` set every weight to `1` and `minSel` equal to
   `maxSel`, the required count.

@@ -292,3 +292,30 @@ scenarios:
             - zone_contains: { side: ours, zone: graveyard, card: Fountainport Bell }
             - zone_contains: { side: ours, zone: hand, card: Forest }
             - stack_empty: true
+  - id: lavamancer-exile
+    puzzle: graveyard-exile-pair
+    run: activate Grim Lavamancer targeting the opponent and exile two cards
+    expect: two chosen cards are exiled and the opponent takes two damage
+    steps:
+      - activate: Grim Lavamancer
+      - target: opponent
+      - select_cost: { zone: graveyard, cards: [Forest, Island] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - opponent_life: 18
+            - zone_contains: { side: ours, zone: exile, card: Forest }
+            - zone_contains: { side: ours, zone: exile, card: Island }
+  - id: escape-satyr
+    puzzle: graveyard-exile-pair
+    run: escape Satyr's Cunning and exile two other cards
+    expect: both selected cards are exiled and a Satyr enters
+    steps:
+      - cast: { card: "Satyr's Cunning", zone: graveyard, alt_cost: escape }
+      - select_cost: { zone: graveyard, cards: [Forest, Island] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: exile, card: Forest }
+            - zone_contains: { side: ours, zone: exile, card: Island }
+            - zone_contains: { side: ours, zone: battlefield, card: Satyr Token }

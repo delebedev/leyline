@@ -15,6 +15,23 @@ class PromptIdsTest :
     FunSpec({
         tags(BoardTag)
 
+        // protocol: PayCostsReq.exile-count
+        test("graveyard exile wording distinguishes the count and source restriction") {
+            assertSoftly {
+                (1..3).map { PromptIds.graveyardExile(it, it, other = false) } shouldBe listOf(1117, 1045, 3700)
+                (2..8).map { PromptIds.graveyardExile(it, it, other = true) } shouldBe
+                    listOf(5499, 5501, 5498, 5500, 5503, 1926, 5502)
+            }
+        }
+
+        test("a range or unknown graveyard exile count never borrows a fixed instruction") {
+            assertSoftly {
+                PromptIds.graveyardExile(0, 2, other = false) shouldBe 23
+                PromptIds.graveyardExile(5, 5, other = false) shouldBe 23
+                PromptIds.graveyardExile(9, 9, other = true) shouldBe 23
+            }
+        }
+
         test("verified constants match reference values") {
             assertSoftly {
                 PromptIds.PASS_PRIORITY shouldBe 2

@@ -69,7 +69,7 @@ object ChooseEntitiesPlanner {
     ): PromptSemantic =
         when {
             sa?.api == ApiType.Proliferate -> PromptSemantic.Proliferate
-            sa?.alternativeCost == AlternativeCost.Escape -> PromptSemantic.SelectNCostExileFromGrave
+            sa?.alternativeCost == AlternativeCost.Escape -> PromptSemantic.SelectNCostExileOtherFromGrave
             SpellAbilityShapes.isHandToLibraryReorder(sa) -> PromptSemantic.SelectNLibraryPutback
             SpellAbilityShapes.isLibrarySearch(sa) && resolutionInput.isCompleteLibraryCardChoice -> PromptSemantic.Search
             isMultiZoneSearchChoice(sa, resolutionInput) -> PromptSemantic.Search

@@ -56,6 +56,7 @@ data class OneShotPayCostsCandidateValue(
 /** Immutable materialization input for one non-iterative PayCosts request. */
 data class OneShotPayCostsWindowValue(
     val kind: PayCostsRouteKind,
+    val exileOtherCards: Boolean,
     val candidates: List<OneShotPayCostsCandidateValue>,
     val sourceForgeCardId: ForgeCardId?,
     val promptSource: PayCostsPromptSourceValue?,

@@ -333,6 +333,7 @@ private val promptRouteFamilies =
                 listOf(
                     PromptSemantic.SelectNCostSacrifice,
                     PromptSemantic.SelectNCostExileFromGrave,
+                    PromptSemantic.SelectNCostExileOtherFromGrave,
                     PromptSemantic.SelectNCostCollectEvidence,
                     PromptSemantic.EnlistCost,
                     PromptSemantic.StationTapCost,
