@@ -1925,7 +1925,7 @@ prompt timeout or a non-interactive probe are not listed.
 | Decision | Leyline answer | Cards reached | Prompt shape | Owner | Disposition |
 |---|---|---|---|---|---|
 | Order of several spells or copies put on the stack at once | Forge's order | storm, replicate and multi-copy effects, about 80 cards | `OrderReq` (grounded for triggers only) | `ClientGuiGame.order` | accepted: copies of one spell; order changes only which copy resolves first |
-| Companion: which eligible companion, and whether to reveal it | the companion the deck names, revealed (none when that card is not eligible); for a deck that names none, the first eligible card, revealed, on either seat | 10 | none: the deck names its companion before the game, which reveals it ([Companion](mechanics/Companion.md)) | `chooseDesignatedCompanion` (`PlayerController`, `RevealTrackingAiController`) | accepted for a named companion; for a deck that names none, open: Web decks cannot name one yet, #1045 |
+| Companion: which eligible companion, and whether to reveal it | the companion the deck names, revealed (none when that card is not eligible); for a deck that names none, the first eligible card, revealed, on either seat | 10 | none: the deck names its companion before the game, which reveals it ([Companion](mechanics/Companion.md)) | `chooseDesignatedCompanion` (`PlayerController`, `RevealTrackingAiController`) | accept the exact eligible match when named; retain the first-eligible fallback only when unnamed |
 | Commander colour chosen before the game | the deck's most prominent offered colour | 3 (Faceless One, Prismatic Piper, Clara Oswald) | none: Forge asks only while it builds the command zone at match setup, before anything reaches the player | `PlayerController.chooseColor` | accepted rule on both heads: the Arena client carries none of these cards, and three cards do not justify changing when Forge asks (#1045) |
 
 Announcements of a decision's result reach the player through no prompt
@@ -2627,6 +2627,14 @@ handoffs.
   - Leyline: emits no casualty row; casualty is paid as a binary keyword cost
     without a casting-time-option annotation.
   - Owner: `AnnotationBuilder.castingTimeOption`
+
+#### Companion
+
+- **`diverges`** — [Companion.designations](mechanics/Companion.md#Companion.designations)
+  - Contract: paired seat and card designations are present from the first GSM.
+  - Leyline: the opening deal reveals the public Sideboard card without the
+    paired annotations. The regular game-state feed emits the designation pair.
+  - Owner: `GsmBuilder.buildDealHand`, `PersistentFeedBuilder`
 
 #### Delve
 

@@ -39,6 +39,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ClientToMatchServiceMessageType
 import wotc.mtgo.gre.external.messaging.Messages.ConnectReq
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import wotc.mtgo.gre.external.messaging.Messages.Group
 import wotc.mtgo.gre.external.messaging.Messages.GroupResp
 import wotc.mtgo.gre.external.messaging.Messages.GroupType
@@ -715,20 +716,44 @@ class MatchDoorMulliganFlowTest :
             }
         }
 
-        test("the opening deal reveals both companions and keeps the opposing sideboard private") {
+        test("the opening deal reveals companions without exposing private sideboards to Familiar") {
             val deck = "[Commander]\n1 Elas il-Kor, Sadistic Pilgrim\n[Deck]\n99 Plains\n[Sideboard]\n1 Lurrus of the Dream-Den\n1 Swamp"
             val (local, familiar) =
                 connectPair(MatchRegistry(), "companion-deal", deckList = deck, gameVariant = "commander", drainInitial = false)
             try {
-                val messages = greOutbound(local)
-                val deal = messages.takeWhile { !it.hasMulliganReq() }.flatMap { it.gameStateMessage.gameObjectsList }
-                messages.any { it.hasMulliganReq() } shouldBe true
-                val own = deal.filter { it.zoneId == ZoneIds.P1_SIDEBOARD }
-                val other = deal.single { it.zoneId == ZoneIds.sideboardOf(2) }
-                assertSoftly {
-                    own.single { it.visibility == Visibility.Private }.grpId shouldNotBe other.grpId
-                    own.single { it.visibility == Visibility.Public }.grpId shouldBe other.grpId
-                    other.visibility shouldBe Visibility.Public
+                val player = greOutbound(local)
+                player.any { it.hasMulliganReq() } shouldBe true
+                val deal =
+                    player.takeWhile { !it.hasMulliganReq() }.map { it.gameStateMessage }.single { gsm ->
+                        gsm.type == GameStateType.Diff && gsm.zonesList.any { it.type == ZoneType.Sideboard }
+                    }
+                val observer = greOutbound(familiar).filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+                observer.single { it.type == GameStateType.Full }.zonesList.count { it.type == ZoneType.Sideboard } shouldBe 2
+                val lurrus = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Lurrus of the Dream-Den"))
+                val swamp = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Swamp"))
+                for (seat in 1..2) {
+                    val zoneId = ZoneIds.sideboardOf(seat)
+                    val objects = deal.gameObjectsList.filter { it.zoneId == zoneId }
+                    val companion = objects.single { it.visibility == Visibility.Public }
+                    assertSoftly {
+                        companion.grpId shouldBe lurrus
+                        companion.ownerSeatId shouldBe seat
+                        companion.controllerSeatId shouldBe seat
+                        companion.instanceId shouldBeGreaterThan 0
+                        deal.zonesList.single { it.zoneId == zoneId }.objectInstanceIdsList shouldContain companion.instanceId
+                        objects.filter { it.visibility == Visibility.Private }.map { it.grpId } shouldBe
+                            if (seat == 1) listOf(swamp) else emptyList()
+                        observer
+                            .flatMap { it.gameObjectsList }
+                            .filter { it.zoneId == zoneId && it.visibility != Visibility.Public }
+                            .shouldBeEmpty()
+                        observer
+                            .flatMap { it.zonesList }
+                            .filter { it.zoneId == zoneId }
+                            .flatMap { it.objectInstanceIdsList }
+                            .filterNot { it == companion.instanceId }
+                            .shouldBeEmpty()
+                    }
                 }
             } finally {
                 local.close()
