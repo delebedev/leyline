@@ -62,3 +62,18 @@ scenarios:
           phase: Main2
           max_passes: 12
       - expect: { opponent_life: 18 }
+  - id: lifelink-pair
+    puzzle: combat-lifelink-pair
+    run: attack with both one-power creatures and advance to second main
+    expect: each attacker deals one and gains its controller one life
+    steps:
+      - pass_until:
+          prompt: DeclareAttackersReq
+      - attack_all: {}
+      - pass_until:
+          phase: Main2
+      - expect:
+          all:
+            - our_life: 22
+            - opponent_life: 18
+            - phase: Main2

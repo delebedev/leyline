@@ -1,0 +1,18 @@
+# protocol: ModifiedLife.affector
+name: Cram Session owns the life gain before the lesson choice
+scenario: {suite: mechanics-warmup, id: learn-lesson}
+frames:
+  - id: cast
+    events:
+      - id: spell
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 27}}
+        fields: {raw.controllerSeatId: 1}
+  - id: result
+    events:
+      - id: gain
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [1], details.life: [4]}
+        equals: {affectorId: spell.affectorId}

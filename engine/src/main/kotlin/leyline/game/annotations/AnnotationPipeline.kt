@@ -10,6 +10,7 @@ import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
 import leyline.game.event.abilityShuffling
+import leyline.game.event.combatDamageFact
 import leyline.game.event.nextResolvedAbility
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PersistentFeedSet
@@ -363,14 +364,9 @@ object AnnotationPipeline {
                 annotationJournal = annotationJournal,
                 paradigmSourceStackIidLookup = paradigmSourceStackIidLookup,
             )
-            damageResidualLifeAnnotations = insertResolutionEventAnnotations(ctx, annotations)
-            resolutionOwnedDamageInserted =
-                insertResolutionOwnedDamageAnnotations(
-                    ctx = ctx,
-                    annotations = annotations,
-                    damageAnnotations = combatResult.resolutionOwnedAnnotations,
-                    transfers = patchedTransfers,
-                )
+            val owner = resolutionDamageOwner(ctx, annotations, combatResult, patchedTransfers)
+            damageResidualLifeAnnotations = insertResolutionEventAnnotations(ctx, annotations, combatResult, owner)
+            resolutionOwnedDamageInserted = owner != null
         }
         for (d in transferResult.stackAbilityDisappearances) {
             val lineage = abilityLineage.consumeAbility(d.abilityInstanceId)
@@ -406,20 +402,20 @@ object AnnotationPipeline {
     }
 
     /**
-     * Inserts homogeneous noncombat damage into its unique resolving source bracket.
+     * Find the single resolution that can own the noncombat damage bundle.
      *
      * A resolving card spell is identified by its Stack-origin Resolve transfer;
      * triggered and activated abilities use their stack-ability lifecycle identity.
      * Frames without exactly one owner retain the existing append behavior rather
      * than guessing across mixed or unrelated damage.
      */
-    private fun insertResolutionOwnedDamageAnnotations(
+    private fun resolutionDamageOwner(
         ctx: AnnotationContext,
-        annotations: MutableList<AnnotationInfo>,
-        damageAnnotations: List<AnnotationInfo>,
+        annotations: List<AnnotationInfo>,
+        combat: CombatAnnotationResult,
         transfers: List<AppliedTransfer>,
-    ): Boolean {
-        if (damageAnnotations.isEmpty()) return false
+    ): Int? {
+        if (combat.resolutionOwnedAnnotations.isEmpty()) return null
 
         val ownerIids =
             buildSet {
@@ -433,29 +429,27 @@ object AnnotationPipeline {
                     .filter { it.isTrigger || it.isAbility }
                     .mapTo(this) { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
             }
-        if (ownerIids.size != 1) return false
-
-        val ownerIid = ownerIids.single()
-        val completeIndex =
-            annotations.indexOfFirst { annotation ->
-                AnnotationType.ResolutionComplete in annotation.typeList && annotation.affectorId == ownerIid
-            }
-        if (completeIndex < 0) return false
-
-        annotations.addAll(completeIndex, damageAnnotations)
-        return true
+        val owner = ownerIids.singleOrNull() ?: return null
+        return owner.takeIf {
+            annotations.any { row -> AnnotationType.ResolutionStart in row.typeList && row.affectorId == owner } &&
+                annotations.any { row -> AnnotationType.ResolutionComplete in row.typeList && row.affectorId == owner }
+        }
     }
 
     @Suppress("ElseCaseInsteadOfExhaustiveWhen")
     private fun insertResolutionEventAnnotations(
         ctx: AnnotationContext,
         annotations: MutableList<AnnotationInfo>,
+        combat: CombatAnnotationResult,
+        damageOwner: Int?,
     ): List<AnnotationInfo> {
         val events = ctx.events
         val payloadsByAffector = linkedMapOf<Int, MutableList<AnnotationInfo>>()
         val unmatched = mutableListOf<AnnotationInfo>()
         val damageResiduals = mutableListOf<AnnotationInfo>()
         val unclaimedDamageBySeat = mutableMapOf<Int, Int>()
+        val lastHit = if (damageOwner == null) -1 else events.indexOfLast { it.combatDamageFact() == false }
+        val gainsAfterDamage = mutableListOf<AnnotationInfo>()
 
         fun addPayload(
             affectorId: Int,
@@ -499,6 +493,13 @@ object AnnotationPipeline {
                     val coverage = consumeDamageOwnedLifeDelta(event, unclaimedDamageBySeat)
                     val delta = coverage.uncoveredDelta
                     if (delta == 0) return@forEachIndexed
+                    // protocol: ModifiedLife.affector. One loss can cover several hits, but each
+                    // gain keeps the source Forge supplied, even when the creature dies.
+                    val attacker = event.gainSource?.let(combat.combatSources::get)
+                    if (attacker != null) {
+                        damageResiduals.add(AnnotationBuilder.modifiedLife(event.seatId, delta, attacker))
+                        return@forEachIndexed
+                    }
                     val replacement = etbLifePaymentReplacement(ctx)
                     if (coverage.coveredLoss == 0 && replacement != null) {
                         val (row, transfer) = replacement
@@ -519,7 +520,9 @@ object AnnotationPipeline {
                     val affector = lifeAffector(ctx, events, index, event)
                     val annotation =
                         AnnotationBuilder.modifiedLife(event.seatId, delta, InstanceId(affector).takeIf { affector != 0 })
-                    if (coverage.coveredLoss > 0) {
+                    if (damageOwner == affector && delta > 0 && index > lastHit) {
+                        gainsAfterDamage.add(annotation)
+                    } else if (coverage.coveredLoss > 0) {
                         damageResiduals.add(annotation)
                     } else {
                         lifeCostCue(event, affector, delta)?.let { addPayload(affector, it) }
@@ -530,9 +533,33 @@ object AnnotationPipeline {
             }
         }
 
-        if (payloadsByAffector.isEmpty() && unmatched.isEmpty()) return damageResiduals
+        orderResolutionPayloads(
+            annotations,
+            payloadsByAffector,
+            unmatched,
+            damageOwner,
+            combat.resolutionOwnedAnnotations,
+            gainsAfterDamage,
+        )
+        return damageResiduals
+    }
+
+    private fun orderResolutionPayloads(
+        annotations: MutableList<AnnotationInfo>,
+        payloadsByAffector: MutableMap<Int, MutableList<AnnotationInfo>>,
+        unmatched: List<AnnotationInfo>,
+        damageOwner: Int?,
+        damage: List<AnnotationInfo>,
+        gainsAfterDamage: List<AnnotationInfo>,
+    ) {
+        if (damageOwner == null && payloadsByAffector.isEmpty() && unmatched.isEmpty()) return
         val ordered = mutableListOf<AnnotationInfo>()
         for (annotation in annotations) {
+            // Keep rolls before their outcome. A subsequent gain follows the damage and its loss.
+            if (annotation.affectorId == damageOwner && AnnotationType.ResolutionComplete in annotation.typeList) {
+                ordered.addAll(damage)
+                ordered.addAll(gainsAfterDamage)
+            }
             ordered.add(annotation)
             if (AnnotationType.ResolutionStart in annotation.typeList) {
                 payloadsByAffector.remove(annotation.affectorId)?.let(ordered::addAll)
@@ -546,7 +573,6 @@ object AnnotationPipeline {
         ordered.addAll(unmatched)
         annotations.clear()
         annotations.addAll(ordered)
-        return damageResiduals
     }
 
     /** What phased a card, rolled or flipped: the ability, else the card, by its stack id if it left the stack in this frame. */
@@ -591,6 +617,10 @@ object AnnotationPipeline {
         index: Int,
         event: GameEvent.LifeChanged,
     ): Int {
+        event.gainSource?.let { source ->
+            val ability = events.nextResolvedAbility(index)?.takeIf { it.cardId == source }
+            return ability?.let { ctx.stackAbilityIid(it.abilityForgeId, source) } ?: resolvingAffector(ctx, 0, source)
+        }
         val payer = event.paidFor
         return payer?.let { costPaidAffector(ctx, events, index, it) }
             ?: events.nextResolvedAbility(index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }

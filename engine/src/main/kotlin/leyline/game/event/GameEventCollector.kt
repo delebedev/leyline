@@ -1426,6 +1426,7 @@ class GameEventCollector(
                 seatId = seat,
                 oldLife = ev.oldLives(),
                 newLife = ev.newLives(),
+                gainSource = ev.gainSourceId().takeIf { it > 0 }?.let(::ForgeCardId),
                 paidFor =
                     payer?.hostCard?.let { GameEvent.CostPayer(ForgeCardId(it.id), payer.isManaAbility) },
             ),

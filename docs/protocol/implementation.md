@@ -172,7 +172,7 @@ activation and the emblem's own abilities.
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | `SnapshotCapture`, `HandLimitEffects`, `AnnotationBuilder.handLimit` | `partial` |
 | [ModifiedCost](annotations/ModifiedCost.md) | `RoomState`, `EffectTracker`, `AnnotationBuilder.removeAbility`, `ObjectMapper` | `partial` |
-| [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (life cost payer), `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
+| [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (gain source and life cost payer), `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
 | [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind` | `partial` |
@@ -2352,11 +2352,13 @@ is an open point.
 
 - **`diverges`** — [ModifiedLife.affector](annotations/ModifiedLife.md#ModifiedLife.affector)
   - Contract: every row names what changed the life total.
-  - Leyline: omits `affectorId` when no ability on the stack caused the
-    change, for example for a resolving spell's effect or lifelink damage. It can also name the wrong object: an effect row takes
-    any trigger or ability that resolves later in the frame, else any ability
-    activated earlier in it, and a combat row names the first source that
-    damaged any player, for every damaged seat. Life paid as a cost before a
+  - Leyline uses the gain's source card from Forge. A combat gain uses the
+    same battlefield instance as the hit. A matching ability uses its stack
+    instance and a spell uses its stack identity before the move. See
+    [life gain checks](../protocol-conformance.md#life-gain).
+  - Changes without a supplied source can still omit the affector or take
+    an unrelated ability in the same frame. Combat loss names the first
+    source that damaged any player for every damaged seat. Life paid as a cost before a
     later cost part prompts names the paying permanent, not the ability: no
     ability object is sent before that prompt. The same activation names
     the ability when the life is paid after the instance exists, so the

@@ -286,6 +286,49 @@ class DamageLifeOwnershipTest :
             annotations.last().detailInt("life") shouldBe -5
         }
 
+        test("a spell gain names its stack identity even beside combat damage") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(
+                            ForgeCardId(20),
+                            SeatId(2),
+                            amount = 1,
+                            sourceKind = DamageSourceKind.Combat,
+                            changesLife = true,
+                        ),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 23, gainSource = ForgeCardId(10)),
+                    ),
+                    listOf(resolvingSpellTransfer()),
+                )
+            val gain = rows.single { AnnotationType.ModifiedLife in it.typeList && it.detailInt("life") == 3 }
+            gain.affectorId shouldBe 200
+        }
+
+        test("a resolving spell deals damage before its own gain, both under the stack ID") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(
+                            ForgeCardId(10),
+                            SeatId(2),
+                            amount = 3,
+                            sourceKind = DamageSourceKind.SpellOrAbility,
+                            changesLife = true,
+                        ),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 17),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 23, gainSource = ForgeCardId(10)),
+                    ),
+                    listOf(resolvingSpellTransfer().copy(newId = 201)),
+                )
+            val life = rows.filter { AnnotationType.ModifiedLife in it.typeList }
+            assertSoftly {
+                life.map { it.detailInt("life") } shouldBe listOf(-3, 3)
+                life.map { it.affectorId } shouldBe listOf(200, 200)
+                rows.indexOfFirst { AnnotationType.ResolutionComplete in it.typeList } shouldBeGreaterThan rows.indexOf(life.last())
+            }
+        }
+
         test("single player damage still owns its life narration") {
             val annotations =
                 damageFrame(
