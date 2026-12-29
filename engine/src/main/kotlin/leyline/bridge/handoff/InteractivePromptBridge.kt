@@ -1078,3 +1078,15 @@ data class PromptRequest(
     /** Diagnostic identity derived from the immutable route. */
     val semantic: PromptSemantic get() = route.semantic
 }
+
+/**
+ * Marks the hand just shown as a look by this seat alone. "As this enters, look at a hand" is a replacement
+ * effect, not on the stack, so the look is first recorded as a public reveal.
+ */
+internal fun InteractivePromptBridge.keepHandLookPrivate() {
+    journal.activeReveal()?.takeIf { !it.lookOnly }?.let { journal.record(it.copy(lookOnly = true)) }
+    drainReveals().forEach {
+        val lookOnly = it.lookOnly || it.sourceZone == RevealZone.HAND
+        recordReveal(it.forgeCardIds, it.ownerSeatId, it.viewerSeatId, it.sourceZone, it.sourceCardId, lookOnly)
+    }
+}

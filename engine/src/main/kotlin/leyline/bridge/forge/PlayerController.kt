@@ -108,6 +108,7 @@ import leyline.bridge.handoff.RuntimeHorizonMode
 import leyline.bridge.handoff.TargetingCandidateValue
 import leyline.bridge.handoff.askingAbility
 import leyline.bridge.handoff.blockingPromptTimeout
+import leyline.bridge.handoff.keepHandLookPrivate
 import leyline.bridge.handoff.recordChosenPile
 import leyline.bridge.interaction.ChooseSingleEntityPlanner
 import leyline.bridge.interaction.ConfirmActionPlan
@@ -2348,7 +2349,7 @@ class PlayerController(
         cpp: Predicate<ICardFace>,
         valid: String,
         message: String,
-    ): String = cardNameInputGate.chooseValidName(sa, cpp, valid, message, player)
+    ): String = namingBesideRevealedHand(sa) { cardNameInputGate.chooseValidName(sa, cpp, valid, message, player) }
 
     /**
      * Inherited unrestricted input materializes the catalog and defaults through the GUI.
@@ -2359,7 +2360,20 @@ class PlayerController(
         message: String,
         cpp: Predicate<ICardFace>,
         name: String,
-    ): ICardFace = cardNameInputGate.await(sa, message, cpp)
+    ): ICardFace = namingBesideRevealedHand(sa) { cardNameInputGate.await(sa, message, cpp) }
+
+    /** The hand this effect showed stays in view while [ask] waits, and no later choice shows it again. */
+    private fun <T> namingBesideRevealedHand(
+        sa: SpellAbility,
+        ask: () -> T,
+    ): T {
+        if (SpellAbilityShapes.followsPrivateHandLook(sa)) bridge.keepHandLookPrivate()
+        return try {
+            ask()
+        } finally {
+            bridge.journal.activeRevealEntry()?.let(bridge.journal::clearActiveReveal)
+        }
+    }
 
     /**
      * Inherited card-face choices default through the GUI; the engine thread awaits an exact dungeon ID.
