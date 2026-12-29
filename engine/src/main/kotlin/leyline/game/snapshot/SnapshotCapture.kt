@@ -33,6 +33,73 @@ import wotc.mtgo.gre.external.messaging.Messages.Visibility
 import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 import forge.game.zone.ZoneType as ForgeZoneType
 
+private data class CardIdentity(
+    val onBf: Boolean,
+    val isFaceDownInExile: Boolean,
+    val type: forge.card.CardTypeView,
+    val resolvedName: String,
+    val renamedTitleId: Int?,
+    val copyToken: Boolean,
+    val hasLiveTypeLine: Boolean,
+    val liveTypeNumbers: List<Int>,
+    val combatRole: CombatRole?,
+    val attachedToInstanceId: Int?,
+    val mergedState: MutateSnapshotSupport.MergedState,
+    val preparedRole: PreparedRole,
+    val preparedCopySourceInstanceId: Int?,
+    val awaitingCastParentInstanceId: Int?,
+    val permanentCopy: PermanentCopy?,
+    val othersideGrpId: Int,
+    val currentStateNameIsBackside: Boolean,
+    val emblem: EmblemSnapshot?,
+    val grpId: Int,
+)
+
+private data class CardLinks(
+    val tokenSourceCardGrpId: Int,
+    val tokenParentAbilityInstanceId: Int,
+    val ownerSeat: SeatId,
+    val controllerSeat: SeatId,
+    val mayLookSeatIds: Set<SeatId>,
+)
+
+private data class CardShape(
+    val isLand: Boolean,
+    val isAdventureCard: Boolean,
+    val isOmenCard: Boolean,
+    val isRoom: Boolean,
+    val hasManaAbilities: Boolean,
+    val liveBasicLandManaAbilityGrpIds: List<Int>?,
+    val manaProductionColors: List<Int>,
+    val chosenType: String?,
+    val chosenColorIds: List<Int>,
+    val hasNonManaActivatedAbilities: Boolean,
+    val abilityRemovals: List<AbilityRemoval>,
+)
+
+private data class CardDetails(
+    val activationOccurrences: Map<SeatId, List<ActivatedAbilityOccurrence>>,
+    val battleProtectorSeatId: SeatId?,
+    val isProjectable: Boolean,
+    val basicLandManaAbilityGrpId: Int,
+    val imprintedCardIds: List<ForgeCardId>,
+    val roomState: RoomState?,
+    val chosenName: String?,
+    val forgeCounters: List<ForgeCounterSnapshot>,
+    val loyaltyActivationsRemaining: Int?,
+    val grantedCastAbilityGrpId: Int?,
+    val liveColorNumbers: List<Int>?,
+    val liveSupertypeNumbers: List<Int>,
+    val liveSubtypeNumbers: List<Int>,
+    val plottedRole: PlottedRole,
+    val isForetold: Boolean,
+    val faceDownKind: FaceDownKind?,
+    val commanderTax: Int,
+    val commanderColorIdentity: List<Int>,
+    val isLeftDoorUnlocked: Boolean,
+    val isRightDoorUnlocked: Boolean,
+)
+
 /**
  * Produces a [GsmSnapshot] by reading [Game] + [GameBridge].
  *
@@ -623,20 +690,121 @@ object SnapshotCapture {
      * This is the single point where Forge Card reads occur for the ObjectMapper path.
      * [bridge] is needed to resolve instance IDs for combat targets/blockers.
      * [bridge] resolves Forge players to protocol seats for combat target player IDs.
+     *
+     * Keep this in small pieces. As one function it compiled to a 33 KB Wasm body in the browser build,
+     * which Safari 18's optimizing tier failed to run (it threw `RangeError: Maximum call stack size exceeded`).
      */
-    @Suppress(
-        // Branches once per card-state attribute the snapshot tracks (foretold
-        // face-down identity, prepared linkage, copy/token, attachment, combat,
-        // designations). Each new mechanic adds one branch. Inherent.
-        "CyclomaticComplexMethod",
-        "LongMethod",
-    )
+    @Suppress("LongMethod", "CyclomaticComplexMethod") // Mostly the CardSnapshot field list.
     private fun captureCard(
         card: Card,
         combat: forge.game.combat.Combat?,
         bridge: GameBridge,
         preparedLinkage: PreparedLinkage,
     ): CardSnapshot {
+        val identity = captureIdentity(card, combat, bridge, preparedLinkage)
+        val links = captureLinks(card, identity.preparedRole, bridge)
+        val shape = captureShape(card, identity, bridge)
+        val details = captureDetails(card, identity, shape.isRoom, bridge)
+        return CardSnapshot(
+            forgeCardId = ForgeCardId(card.id),
+            name = identity.resolvedName,
+            activationOccurrences = details.activationOccurrences,
+            grpId = identity.grpId,
+            owner = links.ownerSeat,
+            controller = links.controllerSeat,
+            battleProtectorSeatId = details.battleProtectorSeatId,
+            mayLookSeatIds = links.mayLookSeatIds,
+            isProjectable = details.isProjectable,
+            emblem = identity.emblem,
+            basicLandManaAbilityGrpId = details.basicLandManaAbilityGrpId,
+            liveBasicLandManaAbilityGrpIds = shape.liveBasicLandManaAbilityGrpIds,
+            landTypesRemoveIntrinsicAbilities = identity.onBf && card.hasRemoveIntrinsic(),
+            effectSourceForgeCardId = card.effectSource?.let { ForgeCardId(it.id) },
+            hasParadigmKeyword = card.hasKeyword("Paradigm"),
+            imprintedCardIds = details.imprintedCardIds,
+            isLand = shape.isLand,
+            isAdventureCard = shape.isAdventureCard,
+            isOmenCard = shape.isOmenCard,
+            isRoom = shape.isRoom,
+            roomState = details.roomState,
+            isSaga = card.isSaga,
+            hasManaAbilities = shape.hasManaAbilities,
+            manaProductionColors = shape.manaProductionColors,
+            chosenType = shape.chosenType,
+            chosenName = details.chosenName,
+            chosenColorIds = shape.chosenColorIds,
+            hasNonManaActivatedAbilities = shape.hasNonManaActivatedAbilities,
+            isOnBattlefield = identity.onBf,
+            renamedTitleId = identity.renamedTitleId,
+            permanentCopy = identity.permanentCopy,
+            abilityRemovals = shape.abilityRemovals,
+            isPhasedOut = card.isPhasedOut,
+            // Face-down exile inspection retains catalog P/T instead of the live 2/2 stencil.
+            netPower = if (identity.type.isCreature && !identity.isFaceDownInExile) card.netPower else null,
+            netToughness = if (identity.type.isCreature && !identity.isFaceDownInExile) card.netToughness else null,
+            tapped = if (identity.onBf) card.isTapped else false,
+            hasSickness = identity.onBf && identity.type.isCreature && card.hasSickness(),
+            damage = if (identity.onBf && identity.type.isCreature) card.damage else 0,
+            forgeCounters = details.forgeCounters,
+            currentLoyalty = if (identity.onBf && identity.type.isPlaneswalker) card.currentLoyalty else 0,
+            loyaltyActivationsRemaining = details.loyaltyActivationsRemaining,
+            isOnAdventure = card.isOnAdventure,
+            endOfTurnLeavePlay = card.isToken && card.hasSVar("EndOfTurnLeavePlay"),
+            grantedCastAbilityGrpId = details.grantedCastAbilityGrpId,
+            evokePaid =
+                (identity.onBf || card.isInZone(ForgeZoneType.Stack)) &&
+                    card.castSA?.isEvoke == true,
+            isToken = card.isToken,
+            isCopyToken = card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL || identity.copyToken,
+            // Copy effects and unlocked doors can change colors without a color-changing layer.
+            liveColorNumbers = details.liveColorNumbers,
+            tokenSourceCardGrpId = links.tokenSourceCardGrpId,
+            tokenParentAbilityInstanceId = links.tokenParentAbilityInstanceId,
+            attachedToInstanceId = identity.attachedToInstanceId,
+            preparedCopySourceInstanceId = identity.preparedCopySourceInstanceId,
+            awaitingCastParentInstanceId = identity.awaitingCastParentInstanceId,
+            liveCardTypeNumbers = identity.liveTypeNumbers,
+            hasLiveTypeLine = identity.hasLiveTypeLine,
+            liveSupertypeNumbers = details.liveSupertypeNumbers,
+            liveSubtypeNumbers = details.liveSubtypeNumbers,
+            isDoubleFaced = card.isDoubleFaced,
+            othersideGrpId = identity.othersideGrpId,
+            currentStateNameIsBackside = identity.currentStateNameIsBackside,
+            combatRole = identity.combatRole,
+            preparedRole = identity.preparedRole,
+            plottedRole = details.plottedRole,
+            isSaddled = identity.onBf && card.isSaddled,
+            isSuspected = identity.onBf && card.isSuspected,
+            isSolved = identity.onBf && card.isSolved,
+            classLevel = if (identity.onBf && !card.isFaceDown && card.isClassCard) card.classLevel else null,
+            isForetold = details.isForetold,
+            isFaceDownInExile = identity.isFaceDownInExile,
+            faceDownKind = details.faceDownKind,
+            isFaceDown = card.isFaceDown,
+            isCommander = card.isCommander,
+            commanderTax = details.commanderTax,
+            commanderColorIdentity = details.commanderColorIdentity,
+            // Door state is meaningful only on battlefield rooms — Forge keeps
+            // `unlockedRooms` populated on retired stack/limbo card states the
+            // same way it keeps `isPrepared` / `isPlotted` lingering. Filter to
+            // `onBf && card.isRoom` to anchor the Designation pAnn on the live
+            // battlefield permanent.
+            isLeftDoorUnlocked = details.isLeftDoorUnlocked,
+            isRightDoorUnlocked = details.isRightDoorUnlocked,
+            mergedToInstanceId = identity.mergedState.targetInstanceId,
+            mergedComponentAbilityGrpIds = identity.mergedState.componentAbilityGrpIds,
+            mergedComponentAbilityOriginalCardGrpIds = identity.mergedState.componentAbilityOriginalCardGrpIds,
+            isMergedPermanent = identity.mergedState.isMergedPermanent,
+            isTopMergedComponent = identity.mergedState.isTopComponent,
+        )
+    }
+
+    private fun captureIdentity(
+        card: Card,
+        combat: forge.game.combat.Combat?,
+        bridge: GameBridge,
+        preparedLinkage: PreparedLinkage,
+    ): CardIdentity {
         val onBf = card.isInZone(ForgeZoneType.Battlefield)
         // Exile inspection uses original characteristics; viewer projection hides
         // that identity from seats without Forge's inspection permission.
@@ -713,6 +881,34 @@ object SnapshotCapture {
                 instanceId = instanceId,
                 tokenRegistry = bridge.tokenRegistry,
             )
+        return CardIdentity(
+            onBf = onBf,
+            isFaceDownInExile = isFaceDownInExile,
+            type = type,
+            resolvedName = resolvedName,
+            renamedTitleId = renamedTitleId,
+            copyToken = copyToken,
+            hasLiveTypeLine = hasLiveTypeLine,
+            liveTypeNumbers = liveTypeNumbers,
+            combatRole = combatRole,
+            attachedToInstanceId = attachedToInstanceId,
+            mergedState = mergedState,
+            preparedRole = preparedRole,
+            preparedCopySourceInstanceId = preparedCopySourceInstanceId,
+            awaitingCastParentInstanceId = awaitingCastParentInstanceId,
+            permanentCopy = permanentCopy,
+            othersideGrpId = othersideGrpId,
+            currentStateNameIsBackside = currentStateNameIsBackside,
+            emblem = emblem,
+            grpId = grpId,
+        )
+    }
+
+    private fun captureLinks(
+        card: Card,
+        preparedRole: PreparedRole,
+        bridge: GameBridge,
+    ): CardLinks {
         val isEngineToken = card.isToken && preparedRole !is PreparedRole.Copy
         val tokenAbility = card.tokenSpawningAbility
         val tokenSourceCard = tokenAbility?.hostCard?.takeIf { isEngineToken && tokenAbility.isAbility }
@@ -734,7 +930,24 @@ object SnapshotCapture {
             bridge.seatIds.filterTo(linkedSetOf()) { seatId ->
                 bridge.getPlayer(seatId)?.let { card.mayPlayerLook(it) || seesThroughControlledPlayer(card, it) } == true
             }
+        return CardLinks(
+            tokenSourceCardGrpId = tokenSourceCardGrpId,
+            tokenParentAbilityInstanceId = tokenParentAbilityInstanceId,
+            ownerSeat = ownerSeat,
+            controllerSeat = controllerSeat,
+            mayLookSeatIds = mayLookSeatIds,
+        )
+    }
 
+    private fun captureShape(
+        card: Card,
+        identity: CardIdentity,
+        bridge: GameBridge,
+    ): CardShape {
+        val onBf = identity.onBf
+        val type = identity.type
+        val grpId = identity.grpId
+        val mergedState = identity.mergedState
         // ActionMapper shape flags — read once here, not in the mapper.
         val isLand = type.isLand
         val isAdventureCard = card.isAdventureCard
@@ -777,82 +990,61 @@ object SnapshotCapture {
                             removals.map { it.resolvedAgainst(printedRows, bridge.cardRepository) }
                         }.orEmpty()
             }
-        return CardSnapshot(
-            forgeCardId = ForgeCardId(card.id),
-            name = resolvedName,
+        return CardShape(
+            isLand = isLand,
+            isAdventureCard = isAdventureCard,
+            isOmenCard = isOmenCard,
+            isRoom = isRoom,
+            hasManaAbilities = manaAbilities.isNotEmpty(),
+            liveBasicLandManaAbilityGrpIds = liveBasicLandManaAbilityGrpIds,
+            manaProductionColors = manaProductionColors,
+            chosenType = chosenType,
+            chosenColorIds = chosenColorIds,
+            hasNonManaActivatedAbilities = hasNonManaActivatedAbilities,
+            abilityRemovals = abilityRemovals,
+        )
+    }
+
+    @Suppress("CyclomaticComplexMethod") // One independent branch per attribute; see captureCard.
+    private fun captureDetails(
+        card: Card,
+        identity: CardIdentity,
+        isRoom: Boolean,
+        bridge: GameBridge,
+    ): CardDetails {
+        val onBf = identity.onBf
+        val type = identity.type
+        val grpId = identity.grpId
+        val emblem = identity.emblem
+        val hasLiveTypeLine = identity.hasLiveTypeLine
+        return CardDetails(
             activationOccurrences = captureActivationOccurrences(card, bridge),
-            grpId = grpId,
-            owner = ownerSeat,
-            controller = controllerSeat,
             battleProtectorSeatId = if (onBf && card.isBattle) card.protectingPlayer?.let(bridge::seatOf) else null,
-            mayLookSeatIds = mayLookSeatIds,
             isProjectable =
                 emblem != null ||
                     card.gamePieceType == forge.card.GamePieceType.DUNGEON ||
                     card.gamePieceType == forge.card.GamePieceType.CARD ||
                     card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL ||
                     card.isToken,
-            emblem = emblem,
             basicLandManaAbilityGrpId = BasicLandAbilities.byForgeSubtypeNames(type.subtypes) ?: 0,
-            liveBasicLandManaAbilityGrpIds = liveBasicLandManaAbilityGrpIds,
-            landTypesRemoveIntrinsicAbilities = onBf && card.hasRemoveIntrinsic(),
-            effectSourceForgeCardId = card.effectSource?.let { ForgeCardId(it.id) },
-            hasParadigmKeyword = card.hasKeyword("Paradigm"),
             imprintedCardIds = if (onBf) card.imprintedCards.map { ForgeCardId(it.id) } else emptyList(),
-            isLand = isLand,
-            isAdventureCard = isAdventureCard,
-            isOmenCard = isOmenCard,
-            isRoom = isRoom,
             roomState = if (onBf && isRoom && !card.isFaceDown) RoomState.capture(card, grpId, bridge.cardRepository) else null,
-            isSaga = card.isSaga,
-            hasManaAbilities = manaAbilities.isNotEmpty(),
-            manaProductionColors = manaProductionColors,
-            chosenType = chosenType,
             chosenName = if (onBf && !card.isFaceDown) card.namedCards.distinct().singleOrNull() else null,
-            chosenColorIds = chosenColorIds,
-            hasNonManaActivatedAbilities = hasNonManaActivatedAbilities,
-            isOnBattlefield = onBf,
-            renamedTitleId = renamedTitleId,
-            permanentCopy = permanentCopy,
-            abilityRemovals = abilityRemovals,
-            isPhasedOut = card.isPhasedOut,
-            // Face-down exile inspection retains catalog P/T instead of the live 2/2 stencil.
-            netPower = if (type.isCreature && !isFaceDownInExile) card.netPower else null,
-            netToughness = if (type.isCreature && !isFaceDownInExile) card.netToughness else null,
-            tapped = if (onBf) card.isTapped else false,
-            hasSickness = onBf && type.isCreature && card.hasSickness(),
-            damage = if (onBf && type.isCreature) card.damage else 0,
             forgeCounters =
                 if (bridge.engineSettings.publishForgeCounters && (onBf || !card.isFaceDown)) {
                     ForgeCounterSnapshot.capture(card)
                 } else {
                     emptyList()
                 },
-            currentLoyalty = if (onBf && type.isPlaneswalker) card.currentLoyalty else 0,
             loyaltyActivationsRemaining =
                 if (onBf && type.isPlaneswalker && !card.isPhasedOut) card.displayLoyaltyActivationsRemaining() else null,
-            isOnAdventure = card.isOnAdventure,
-            endOfTurnLeavePlay = card.isToken && card.hasSVar("EndOfTurnLeavePlay"),
             grantedCastAbilityGrpId = card.castSA?.let { bridge.abilityIdentities.grantedKeywordAbilityGrpId(it) },
-            evokePaid =
-                (onBf || card.isInZone(ForgeZoneType.Stack)) &&
-                    card.castSA?.isEvoke == true,
-            isToken = card.isToken,
-            isCopyToken = card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL || copyToken,
-            // Copy effects and unlocked doors can change colors without a color-changing layer.
             liveColorNumbers =
                 if (onBf || card.isToken) {
                     WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt())
                 } else {
                     null
                 },
-            tokenSourceCardGrpId = tokenSourceCardGrpId,
-            tokenParentAbilityInstanceId = tokenParentAbilityInstanceId,
-            attachedToInstanceId = attachedToInstanceId,
-            preparedCopySourceInstanceId = preparedCopySourceInstanceId,
-            awaitingCastParentInstanceId = awaitingCastParentInstanceId,
-            liveCardTypeNumbers = liveTypeNumbers,
-            hasLiveTypeLine = hasLiveTypeLine,
             liveSupertypeNumbers = if (hasLiveTypeLine) type.supertypes.mapNotNull { supertypeNumbers[it.name] } else emptyList(),
             liveSubtypeNumbers =
                 if (hasLiveTypeLine) {
@@ -862,28 +1054,11 @@ object SnapshotCapture {
                 } else {
                     emptyList()
                 },
-            isDoubleFaced = card.isDoubleFaced,
-            othersideGrpId = othersideGrpId,
-            currentStateNameIsBackside = currentStateNameIsBackside,
-            combatRole = combatRole,
-            preparedRole = preparedRole,
             plottedRole = if (Plotted.isPlotted(card)) PlottedRole.Plotted else PlottedRole.None,
-            isSaddled = onBf && card.isSaddled,
-            isSuspected = onBf && card.isSuspected,
-            isSolved = onBf && card.isSolved,
-            classLevel = if (onBf && !card.isFaceDown && card.isClassCard) card.classLevel else null,
             isForetold = Foretell.isForetold(card),
-            isFaceDownInExile = isFaceDownInExile,
             faceDownKind = FaceDown.kind(card),
-            isFaceDown = card.isFaceDown,
-            isCommander = card.isCommander,
             commanderTax = commanderTax(card),
             commanderColorIdentity = commanderColorIdentity(card),
-            // Door state is meaningful only on battlefield rooms — Forge keeps
-            // `unlockedRooms` populated on retired stack/limbo card states the
-            // same way it keeps `isPrepared` / `isPlotted` lingering. Filter to
-            // `onBf && card.isRoom` to anchor the Designation pAnn on the live
-            // battlefield permanent.
             isLeftDoorUnlocked =
                 onBf &&
                     card.isRoom &&
@@ -892,11 +1067,6 @@ object SnapshotCapture {
                 onBf &&
                     card.isRoom &&
                     forge.card.CardStateName.RightSplit in card.unlockedRooms,
-            mergedToInstanceId = mergedState.targetInstanceId,
-            mergedComponentAbilityGrpIds = mergedState.componentAbilityGrpIds,
-            mergedComponentAbilityOriginalCardGrpIds = mergedState.componentAbilityOriginalCardGrpIds,
-            isMergedPermanent = mergedState.isMergedPermanent,
-            isTopMergedComponent = mergedState.isTopComponent,
         )
     }
 
