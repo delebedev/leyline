@@ -809,8 +809,8 @@ class ForgeAiPolicy(
     }
 
     /**
-     * Forge AI's number for the resolving effect that asks for one; null for an amount paid while casting and on a
-     * rebuilt board, which is not being asked anything.
+     * Forge AI's number for the resolving effect that asks for one; null for an amount paid while casting, and on a
+     * rebuilt board: its stack holds the ability but not the step that asks, so the minimum is the answer there.
      */
     private fun chooseEffectAmount(req: NumericInputReq): Int? {
         if (SnapshotStackImport.isHydrated(game())) return null

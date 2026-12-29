@@ -119,17 +119,19 @@ class NamedAmountTest :
             consult("live", numbers().last()).numericValue shouldBe 4
         }
 
-        session(
-            "Price of Betrayal: Forge's AI leaves an opponent's poison counters",
-            fullControl = true,
-            puzzle = board("Price of Betrayal", "Swamp"),
-        ) {
-            ai.setCounters(CounterEnumType.POISON, 4, ai, true)
-            holdNextNumericInput()
-            castSpellByName("Price of Betrayal") shouldBe true
-            selectTargets(listOf(2))
-            passUntil { allMessages.last().hasNumericInputReq() } shouldBe true
-            consult("live", numbers().last()).numericValue shouldBe 0
+        for ((counter, removed) in listOf(CounterEnumType.POISON to 0, CounterEnumType.ENERGY to 4)) {
+            session(
+                "Price of Betrayal: Forge's AI removes $removed of an opponent's 4 ${counter.name} counters",
+                fullControl = true,
+                puzzle = board("Price of Betrayal", "Swamp"),
+            ) {
+                ai.setCounters(counter, 4, ai, true)
+                holdNextNumericInput()
+                castSpellByName("Price of Betrayal") shouldBe true
+                selectTargets(listOf(2))
+                passUntil { allMessages.last().hasNumericInputReq() } shouldBe true
+                consult("live", numbers().last()).numericValue shouldBe removed
+            }
         }
 
         session(

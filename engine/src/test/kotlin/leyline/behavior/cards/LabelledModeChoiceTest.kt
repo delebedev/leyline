@@ -245,13 +245,13 @@ class LabelledModeChoiceTest :
 
         labelled(
             "mana paid on entering asks up to that many modes",
-            board("Forest;Forest;Forest;Forest;Forest;Forest", "Tranquil Frillback"),
+            board("Forest;Forest;Forest;Forest;Forest", "Tranquil Frillback"),
         ) {
             holdNextNumericInput()
             castSpellByName("Tranquil Frillback")
             passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
             respondToOptionalAction(true)
-            consult("live", allMessages.last { it.hasNumericInputReq() }).numericValue shouldBe 3
+            consult("live", allMessages.last { it.hasNumericInputReq() }).numericValue shouldBe 2
             respondToNumericInput(1)
             passUntilLabelRequest()
             choosePlacedMode("gain 4 life")
