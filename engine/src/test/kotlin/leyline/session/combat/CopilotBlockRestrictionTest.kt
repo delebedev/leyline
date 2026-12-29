@@ -79,6 +79,8 @@ class CopilotBlockRestrictionTest :
             val bears = human.battlefield.iid("Grizzly Bears")
             val giant = human.battlefield.iid("Hill Giant")
             assertSoftly {
+                val pair = SuppliedDecision("block", blocks = listOf(SuppliedBlock(bears, brute), SuppliedBlock(giant, brute)))
+                walk.service.realize(walk.request(), pair).combatPlan shouldBe mapOf(bears to brute, giant to brute)
                 walk.supply(bears to brute) shouldBe listOf("block", "unrealizable")
                 walk.supply(bears to brute, giant to brute) shouldBe listOf("block", "submit_blockers")
                 walk.committed() shouldBe mapOf(bears to brute, giant to brute)
@@ -114,6 +116,9 @@ class CopilotBlockRestrictionTest :
             val goblin = ai.battlefield.iid("Raging Goblin")
             val okk = human.battlefield.iid("Okk")
             assertSoftly {
+                val advice = walk.service.propose(walk.request())
+                advice.combatPlan shouldBe emptyMap<Int, Int>()
+                advice.decisionSource shouldBe "Default"
                 walk.intents(walk.service::propose) shouldBe listOf("block")
                 walk.committed() shouldNotContainKey okk
                 toggleBlockers(mapOf(okk to goblin))

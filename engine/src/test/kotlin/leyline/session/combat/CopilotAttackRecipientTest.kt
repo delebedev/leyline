@@ -40,6 +40,20 @@ class CopilotAttackRecipientTest :
                 proposal.responses.size shouldBe 1
             }
             val vanguard = human.battlefield.iid("Elite Vanguard")
+            val both =
+                chosen.copy(
+                    targets = listOf(lions, vanguard),
+                    attackRecipients = chosen.attackRecipients + AttackRecipient(vanguard, 3),
+                )
+            val first = service.realize(prompt, both)
+            val partial = service.realize(prompt, both.copy(attackRecipients = chosen.attackRecipients))
+            assertSoftly {
+                first.combatPlan shouldBe mapOf(lions to 4, vanguard to 3)
+                first.attackRecipients.size shouldBe 1
+                first.decisionSource shouldBe null
+                partial.attackRecipients shouldBe chosen.attackRecipients
+                partial.combatPlan shouldBe null
+            }
             listOf(
                 listOf(AttackRecipient(lions, 1)),
                 listOf(AttackRecipient(lions, 2), AttackRecipient(lions, 4)),
@@ -80,7 +94,9 @@ class CopilotAttackRecipientTest :
                     attackRecipients = changed.attackRecipients + AttackRecipient(vanguard, 3),
                 )
             assertSoftly {
-                service.realize(echo, attack).intent shouldBe "submit_attackers"
+                val submit = service.realize(echo, attack)
+                submit.intent shouldBe "submit_attackers"
+                submit.combatPlan shouldBe mapOf(lions to 2)
                 service.realize(echo, same).intent shouldBe "submit_attackers"
                 for (plan in listOf(changed, split)) {
                     val refused = service.realize(echo, plan)
@@ -131,6 +147,9 @@ class CopilotAttackRecipientTest :
 
             val service = CopilotProposalService(bridge, SeatId(1))
             val attack = SuppliedDecision("attack", targets = listOf(goblin))
+            val advised = service.propose(prompt)
+            advised.decisionSource shouldBe "ForgeAi"
+            advised.combatPlan shouldBe mapOf(goblin to liliana)
             val explicit = attack.copy(attackRecipients = listOf(AttackRecipient(goblin, liliana)))
             assertSoftly {
                 service.realize(prompt, attack).attackRecipients shouldBe listOf(AttackRecipient(goblin, 2))

@@ -47,6 +47,7 @@ class Main2ProactiveFallbackTest :
                 val proposal = CopilotProposalService(scenario.bridge, SeatId(CONSULT_SEAT)).propose(scenario.prompt)
                 assertSoftly {
                     proposal.intent shouldBe "cast"
+                    proposal.decisionSource shouldBe "CopilotSafeguard"
                     proposal.card.shouldNotBeNull().instanceId shouldBe SOURCE_IID
                     proposal.responseIds shouldBe listOf(SOURCE_IID)
                 }

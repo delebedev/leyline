@@ -73,6 +73,14 @@ data class CopilotProposal(
      * why its answer is weaker than a considered one: a blind or an unconsidered answer.
      */
     val reason: String? = null,
+    /** Policy that chose the desired decision, when known. Supplied decisions have no policy. */
+    val decisionSource: String? = null,
+    /**
+     * Desired attacker to defender or blocker to attacker pairs, distinct from the next response.
+     * Null means unavailable, an empty map means none. A null defender is the implicit duel opponent.
+     * A player may already have declared other creatures that the next response leaves in place.
+     */
+    val combatPlan: Map<Int, Int?>? = null,
 )
 
 /** A resolved game entity (card or player) the client can locate a UI handle for. */

@@ -196,7 +196,7 @@ class CopilotProposalService(
     private fun advisedProposal(prompt: GREToClientMessage): CopilotProposal =
         when (val result = advisor.decide(prompt)) {
             is PromptDecisionResult.Chosen ->
-                proposalFor(result.decision, prompt).let { p ->
+                proposalFor(result.decision, prompt).copy(decisionSource = result.source.name).let { p ->
                     // An unrealizable proposal keeps its own failure reason.
                     result.note?.takeIf { p.intent != "unrealizable" }?.let { p.copy(reason = it) } ?: p
                 }
@@ -213,7 +213,7 @@ class CopilotProposalService(
 
     private fun aarProposal(prompt: GREToClientMessage): CopilotProposal {
         val result = decide(prompt)
-        if (result is PromptDecisionResult.Chosen) return proposalFor(result.decision, prompt)
+        if (result is PromptDecisionResult.Chosen) return proposalFor(result.decision, prompt).copy(decisionSource = result.source.name)
         return unavailableProposal(prompt, result as PromptDecisionResult.Unavailable)
     }
 
@@ -223,7 +223,7 @@ class CopilotProposalService(
         val desired =
             (result as PromptDecisionResult.Chosen).decision as? SimDecision.SelectTargets
                 ?: return CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "advisor returned a non-target decision")
-        return targetStep(prompt, desired, ADVISOR_PLAN)
+        return targetStep(prompt, desired, ADVISOR_PLAN).copy(decisionSource = result.source.name)
     }
 
     private fun targetStep(
@@ -253,7 +253,7 @@ class CopilotProposalService(
         val decision =
             (result as PromptDecisionResult.Chosen).decision as? SimDecision.DeclareAttackers
                 ?: return CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "advisor returned a non-attacker decision")
-        return attackerStep(prompt, decision)
+        return attackerStep(prompt, decision).copy(decisionSource = result.source.name)
     }
 
     private fun attackerStep(
@@ -261,33 +261,42 @@ class CopilotProposalService(
         decision: SimDecision.DeclareAttackers,
     ): CopilotProposal {
         val req = prompt.declareAttackersReq
-        val step =
-            CombatDeclarationDiff.attackerStep(
-                committed = CombatDeclarationDiff.committedAttackers(req),
-                desired = CombatDeclarationDiff.plannedAttackers(req, decision.attackerInstanceIds.toSet()),
-            )
-        if (step is SimDecision.DeclareAttackers) {
-            val attackerId = step.attackerInstanceIds.single()
+        val planned = CombatDeclarationDiff.plannedAttackers(req, decision.attackerInstanceIds.toSet())
+        val committed = CombatDeclarationDiff.committedRecipients(req)
+        val step = CombatDeclarationDiff.attackerStep(committed.keys, planned)
+        val next = (step as? SimDecision.DeclareAttackers)?.attackerInstanceIds?.single()
+        var delivery = step
+        val plan = linkedMapOf<Int, Int?>()
+        for (attackerId in planned) {
             val offered = req.offeredRecipients(attackerId)
-            // A duel may send only qualified attacker IDs; its sole opposing player is implicit.
-            if (offered.isEmpty() && decision.recipients[attackerId] == null && bridge.seatIds.size == 2) {
-                return proposalFor(step, prompt)
-            }
             val recipient =
                 decision.recipients[attackerId]
+                    ?: committed[attackerId]
                     ?: offered.singleOrNull { it.type == DamageRecType.Player_a0e5 }
                     ?: offered.singleOrNull()
-                    ?: return CopilotProposalRealizer.unrealizable(
-                        prompt.type,
-                        seatId.value,
-                        "Attack needs an offered defender for $attackerId",
-                    )
-            if (recipient !in offered) {
-                return CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "Defender is unavailable for $attackerId")
+            if (recipient == null && offered.isEmpty() && bridge.seatIds.size == 2) {
+                plan[attackerId] = null
+                continue
             }
-            return proposalFor(step.copy(recipients = mapOf(attackerId to recipient)), prompt)
+            if (recipient == null || recipient !in offered && recipient != committed[attackerId]) {
+                // A missing later defender must not change delivery of the current edit.
+                if (attackerId == next) {
+                    val reason =
+                        if (recipient == null) {
+                            "Attack needs an offered defender for $attackerId"
+                        } else {
+                            "Defender is unavailable for $attackerId"
+                        }
+                    return CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, reason)
+                }
+                continue
+            }
+            if (attackerId == next) {
+                delivery = step.copy(recipients = mapOf(attackerId to recipient))
+            }
+            plan[attackerId] = recipient.recipientId ?: continue
         }
-        return proposalFor(step, prompt)
+        return proposalFor(delivery, prompt).copy(combatPlan = plan.takeIf { it.size == planned.size })
     }
 
     private fun blockersProposal(prompt: GREToClientMessage): CopilotProposal {
@@ -309,11 +318,13 @@ class CopilotProposalService(
             return advisedBlockerStep(prompt, NO_BLOCKS)
         }
         val decision = (result as PromptDecisionResult.Chosen).decision
-        if (decision == SimDecision.DeclareNoBlockers) return noBlocksProposal(prompt)
+        if (decision == SimDecision.DeclareNoBlockers) {
+            return noBlocksProposal(prompt).copy(decisionSource = result.source.name)
+        }
         val blockers =
             decision as? SimDecision.DeclareBlockers
                 ?: return CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "advisor returned a non-blocker decision")
-        return advisedBlockerStep(prompt, blockers)
+        return advisedBlockerStep(prompt, blockers, result.source)
     }
 
     /**
@@ -323,11 +334,18 @@ class CopilotProposalService(
     private fun advisedBlockerStep(
         prompt: GREToClientMessage,
         blockers: SimDecision.DeclareBlockers,
+        source: PromptDecisionSource? = null,
     ): CopilotProposal {
         val req = prompt.declareBlockersReq
-        if (CombatDeclarationDiff.committedBlocks(req).isNotEmpty()) return blockerStep(prompt, blockers)
+        if (CombatDeclarationDiff.committedBlocks(req).isNotEmpty()) {
+            return blockerStep(prompt, blockers).copy(decisionSource = source?.name)
+        }
         val planned = CombatDeclarationDiff.plannedBlocks(req, CombatDeclarationDiff.qualifiedDesiredBlocks(req, blockers.assignments))
-        return if (standsTogether(planned)) blockerStep(prompt, blockers) else noBlocksProposal(prompt)
+        return if (standsTogether(planned)) {
+            blockerStep(prompt, blockers).copy(decisionSource = source?.name)
+        } else {
+            noBlocksProposal(prompt).copy(decisionSource = PromptDecisionSource.Default.name)
+        }
     }
 
     /** Whether the request for a declaration of [blocks] would warn of no broken restriction. */
@@ -349,11 +367,12 @@ class CopilotProposalService(
     ): CopilotProposal {
         val req = prompt.declareBlockersReq
         val desired = CombatDeclarationDiff.plannedBlocks(req, CombatDeclarationDiff.qualifiedDesiredBlocks(req, blockers.assignments))
+        val required = CombatDeclarationDiff.requiredBlocks(req, desired)
         val step =
             CombatDeclarationDiff.blockerStep(
                 committed = committed,
                 desired = desired,
-                required = CombatDeclarationDiff.requiredBlocks(req, desired),
+                required = required,
             )
         // The request drops its warnings once the declaration is legal; a submit now would be refused and asked again.
         if (step == SimDecision.SubmitBlockers && CombatDeclarationDiff.warnsOfRefusal(req)) {
@@ -363,14 +382,15 @@ class CopilotProposalService(
                 "the prompt still warns about the declared blocks and no required block is left to declare",
             )
         }
-        return proposalFor(step, prompt)
+        return proposalFor(step, prompt).copy(combatPlan = desired + required)
     }
 
     /** No blocks of its own: submit as is, or first declare the blocks the prompt requires. */
     private fun noBlocksProposal(prompt: GREToClientMessage): CopilotProposal {
         val req = prompt.declareBlockersReq
         val met = CombatDeclarationDiff.requiredBlocks(req).isEmpty() && !CombatDeclarationDiff.warnsOfRefusal(req)
-        return if (met) proposalFor(SimDecision.DeclareNoBlockers, prompt) else blockerStep(prompt, NO_BLOCKS)
+        if (!met) return blockerStep(prompt, NO_BLOCKS)
+        return proposalFor(SimDecision.DeclareNoBlockers, prompt).copy(combatPlan = emptyMap())
     }
 
     /**
