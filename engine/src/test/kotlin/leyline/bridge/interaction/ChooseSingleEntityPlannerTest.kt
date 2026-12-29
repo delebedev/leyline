@@ -97,6 +97,11 @@ class ChooseSingleEntityPlannerTest :
             assertSoftly {
                 planFor(legendRuleSa()).semantic shouldBe PromptSemantic.SelectNLegendRule
                 planFor(changeZoneSa(), candidateRefs = libraryRefs).semantic shouldBe PromptSemantic.Search
+                val defined = changeZoneSa(mapOf("ChooseFromDefined" to "Remembered.Blue"))
+                planFor(defined, candidateRefs = libraryRefs).semantic shouldBe PromptSemantic.Search
+                val revealed = planFor(defined, candidateRefs = libraryRefs, definedLibraryReveal = true)
+                revealed.semantic shouldBe PromptSemantic.SelectNResolution
+                revealed.resolutionRouteInput?.abilityShape shouldBe ResolutionAbilityShape.LibraryChoice
                 planFor(changeZoneSa(), optionCount = libraryRefs.size + 1, candidateRefs = libraryRefs).semantic shouldBe
                     PromptSemantic.SelectNResolution
                 planFor(changeZoneSa()).semantic shouldBe PromptSemantic.SelectNResolution
@@ -224,6 +229,7 @@ private fun planFor(
     optionCount: Int = refs.size,
     candidateRefs: List<PromptCandidateRefDto> = refs,
     activeReveal: Boolean = false,
+    definedLibraryReveal: Boolean = false,
 ): ChooseSingleEntityPlan =
     ChooseSingleEntityPlanner.plan(
         ChooseSingleEntityContext(
@@ -234,6 +240,7 @@ private fun planFor(
             candidateRefs = candidateRefs.take(optionCount),
             activeReveal = activeReveal,
             allCandidatesProjectable = candidateRefs.take(optionCount).all { it.zone != "Library" },
+            definedLibraryReveal = definedLibraryReveal,
         ),
     )
 

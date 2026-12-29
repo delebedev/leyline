@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.game.Game
 import forge.game.GameEntity
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
@@ -127,9 +128,9 @@ class TargetingCoordinator(
         hasDelayedReveal: Boolean,
         searchedSeatId: SeatId? = null,
     ): T? {
-        val definedLibraryPick = SpellAbilityShapes.isDefinedLibraryPick(sa)
+        val shown = revealedLibraryOptions(offered, sa)
         // A remembered handle can still be offered after an earlier pick changed its zone.
-        val optionList = if (definedLibraryPick) offered.filter { it is Card && it.isInZone(ZoneType.Library) } else offered.toList()
+        val optionList = if (shown != null) offered.filter { it is Card && it.isInZone(ZoneType.Library) } else offered.toList()
         if (optionList.isEmpty()) return null
         val reveal = bridge.journal.activeRevealEntry()
         val revealedCards = optionList.filterIsInstance<Card>()
@@ -144,6 +145,7 @@ class TargetingCoordinator(
                     candidateRefs = candidateRefs,
                     activeReveal = reveal != null,
                     allCandidatesProjectable = allCandidatesProjectable(optionList),
+                    definedLibraryReveal = shown != null,
                 ),
             )
         when (plan.routePolicy) {
@@ -162,7 +164,6 @@ class TargetingCoordinator(
             ChooseSingleEntityRoutePolicy.Prompt -> Unit
         }
 
-        val shown = if (definedLibraryPick) revealedLibraryOptions(revealedCards) else null
         val request =
             singleEntityRequest(
                 plan,
@@ -432,13 +433,16 @@ class TargetingCoordinator(
      * Reuse only the library reveal from this resolution. A card already taken by
      * an earlier category no longer belongs to the choice.
      */
-    private fun revealedLibraryOptions(offered: List<Card>): List<Card>? {
-        val game = offered.firstOrNull()?.game ?: return null
+    private fun revealedLibraryOptions(
+        offered: Iterable<GameEntity>,
+        sa: SpellAbility?,
+    ): List<Card>? {
+        if (!SpellAbilityShapes.isDefinedLibraryPick(sa)) return null
+        val game = (offered.firstOrNull() as? Card)?.game ?: return null
         val resolving = game.stack.resolvingAbility ?: return null
-        return bridge.journal
-            .revealedLibraryCards(resolving.id)
-            .mapNotNull { game.findById(it.value)?.takeIf { card -> card.isInZone(ZoneType.Library) } }
-            .takeIf { it.containsAll(offered) }
+        val revealed = bridge.journal.revealedLibraryCards(resolving.id)
+        if (!offered.all { it is Card && ForgeCardId(it.id) in revealed }) return null
+        return revealed.mapNotNull { game.findById(it.value)?.takeIf { card -> card.isInZone(ZoneType.Library) } }
     }
 
     /**
@@ -703,14 +707,7 @@ class TargetingCoordinator(
     ) {
         if (cards.isEmpty()) return
         val cardIds = cards.map { ForgeCardId(it.id) }
-        val libraryResolutionId =
-            if (zone == ZoneType.Library) {
-                owner.game.stack.resolvingAbility
-                    ?.id
-            } else {
-                null
-            }
-        bridge.journal.recordRevealedCards(cardIds, libraryResolutionId)
+        recordLatestReveal(cardIds, zone, owner.game, lookOnly)
         val ownerSeat = owner.ownerSeat()
         // One effect can show cards of several players while [owner] names only the first card's.
         cards.groupBy { RevealKnowledge.knower(it, zone, look) }.forEach { (knower, known) ->
@@ -732,14 +729,7 @@ class TargetingCoordinator(
         if (cards.isEmpty()) return
         val ownerPlayer = players.firstOrNull { owner.id == it.id } ?: return
         val cardIds = cards.map { ForgeCardId(it.id) }
-        val libraryResolutionId =
-            if (zone == ZoneType.Library) {
-                ownerPlayer.game.stack.resolvingAbility
-                    ?.id
-            } else {
-                null
-            }
-        bridge.journal.recordRevealedCards(cardIds, libraryResolutionId)
+        recordLatestReveal(cardIds, zone, ownerPlayer.game, lookOnly)
         val ownerSeat = ownerPlayer.ownerSeat()
         cards.groupBy { RevealKnowledge.knowerId(it, zone, look) ?: owner.id }.forEach { (knowerId, known) ->
             val knower = players.firstOrNull { knowerId == it.id } ?: return@forEach
@@ -748,6 +738,16 @@ class TargetingCoordinator(
         if (viewerSeatId != ownerSeat && zone == ZoneType.Hand && revealsWholeCurrentHand(cardIds, ownerPlayer)) {
             TargetingCoordinator.startReveal(bridge, cardIds, ownerSeat, lookOnly)
         }
+    }
+
+    private fun recordLatestReveal(
+        cardIds: List<ForgeCardId>,
+        zone: ZoneType,
+        game: Game,
+        lookOnly: Boolean,
+    ) {
+        val libraryResolutionId = if (zone == ZoneType.Library && !lookOnly) game.stack.resolvingAbility?.id else null
+        bridge.journal.recordRevealedCards(cardIds, libraryResolutionId)
     }
 
     private fun recordOwnedReveal(

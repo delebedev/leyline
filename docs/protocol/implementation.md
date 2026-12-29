@@ -1834,7 +1834,7 @@ An unanswered confirmation declines the cost.
     prompt, with every revealed card in `unfilteredIds` and that category's
     cards in `ids`
     ([SelectNReq.filtered-reveal](prompts/SelectNReq.md#SelectNReq.filtered-reveal)).
-    A library-origin `ChooseFromDefined` choice from an earlier reveal
+    A library-origin `ChooseFromDefined` choice covered by a public reveal in the same resolution
     (Sanar, Innovative First-Year) uses the same filtered selection rather
     than `SearchReq`. It shows the revealed cards still in the library; a card
     already moved by a previous pick is no longer shown or selectable.

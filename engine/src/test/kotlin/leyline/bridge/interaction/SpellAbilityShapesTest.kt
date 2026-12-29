@@ -114,7 +114,7 @@ class SpellAbilityShapesTest :
             }
         }
 
-        test("ChooseFromDefined is read as the defined-cards selector of real scripts") {
+        test("ChooseFromDefined over an identified set still needs a reveal to route as a pick") {
             fun subAbility(
                 cardName: String,
                 svar: String,
@@ -129,6 +129,7 @@ class SpellAbilityShapesTest :
 
             val sanar = subAbility("Sanar, Innovative First-Year", "DBExileW")
             val portal = subAbility("Phyrexian Portal", "DBHand")
+            val toymaker = subAbility("The Celestial Toymaker", "ExileDown")
             val unseenTopThird =
                 AbilitySub(
                     ApiType.ChangeZone,
@@ -138,9 +139,11 @@ class SpellAbilityShapesTest :
                 )
             assertSoftly {
                 sanar.getParam("ChooseFromDefined") shouldBe "Remembered.White"
-                SpellAbilityShapes.isLibraryChoiceWithoutSearch(sanar) shouldBe true
-                SpellAbilityShapes.isLibrarySearch(sanar) shouldBe false
-                SpellAbilityShapes.isLibraryChoiceWithoutSearch(portal) shouldBe true
+                for (defined in listOf(sanar, portal, toymaker)) {
+                    SpellAbilityShapes.isDefinedLibraryPick(defined) shouldBe true
+                    SpellAbilityShapes.isLibrarySearch(defined) shouldBe true
+                }
+                SpellAbilityShapes.isDefinedLibraryPick(unseenTopThird) shouldBe false
                 SpellAbilityShapes.isLibrarySearch(unseenTopThird) shouldBe true
             }
         }

@@ -107,19 +107,22 @@ object SpellAbilityShapes {
     private val MULTI_ZONE_SEARCH_ORIGINS = setOf("library", "graveyard", "hand")
 
     /**
-     * A zone change from a library over cards an earlier step identified. Forge bypasses
-     * the search for ChooseFromDefined (Sanar) or an identified NoLooking choice (Cultivate).
-     * Every origin, including OriginAlternative, must be the library. A selector over
-     * unidentified cards still searches (Assemble the Team).
+     * A NoLooking choice over cards an earlier step identified (Cultivate, Elemental Teachings).
+     * Every origin, including OriginAlternative, must be the library.
      */
     fun isLibraryChoiceWithoutSearch(sa: SpellAbility?): Boolean =
         sa != null &&
             sa.api == ApiType.ChangeZone &&
-            (sa.hasParam("ChooseFromDefined") || sa.hasParam("NoLooking")) &&
+            sa.hasParam("NoLooking") &&
             sa.originsAreOnlyLibrary() &&
             sa.movesCardsItIdentified()
 
-    fun isDefinedLibraryPick(sa: SpellAbility?): Boolean = sa?.hasParam("ChooseFromDefined") == true && isLibraryChoiceWithoutSearch(sa)
+    /** The script names a defined library subset; the caller must check that this resolution revealed it. */
+    fun isDefinedLibraryPick(sa: SpellAbility?): Boolean =
+        sa?.api == ApiType.ChangeZone &&
+            sa.hasParam("ChooseFromDefined") &&
+            sa.originsAreOnlyLibrary() &&
+            sa.movesCardsItIdentified()
 
     /**
      * The chooser's own split of revealed library cards: one onto the battlefield, the rest
