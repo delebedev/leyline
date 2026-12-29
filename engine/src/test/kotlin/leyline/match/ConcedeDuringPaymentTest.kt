@@ -6,10 +6,13 @@ import io.kotest.matchers.shouldBe
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.types.SeatId
+import leyline.config.MatchTimers
 import leyline.game.mapping.ZoneIds.BATTLEFIELD
 import leyline.testkit.TestCardRegistry
+import leyline.testkit.clientMessage
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.*
+import wotc.mtgo.gre.external.messaging.Messages.Target
 import java.util.concurrent.TimeUnit
 
 /** Returns once [thread] waits for a lock that somebody else holds. */
@@ -59,8 +62,11 @@ class ConcedeDuringPaymentTest :
             Question("targets", "30 Mountain\n30 Lightning Bolt", mapOf("Mountain" to 1), "Lightning Bolt") { it.hasSelectTargetsReq() }
 
         /** Seat 1 builds the board, casts the spell and leaves the question open. */
-        fun openQuestion(question: Question): HumanMatchFixture {
-            val match = HumanMatchFixture(question.deck, "60 Forest")
+        fun openQuestion(
+            question: Question,
+            timer: MatchTimers = MatchTimers.Off,
+        ): HumanMatchFixture {
+            val match = HumanMatchFixture(question.deck, "60 Forest", timer = timer)
             match.keepAll()
 
             fun grpId(card: String) = checkNotNull(TestCardRegistry.repo.findGrpIdByName(card))
@@ -131,6 +137,79 @@ class ConcedeDuringPaymentTest :
                 match.awaitAllCompleted(expectedWinner = 1)
                 for (seat in 1..2) match.results(seat).size shouldBe 1
             }
+        }
+
+        /**
+         * Seat 1 answers [question] in part, and its time runs out while it is being asked for the rest.
+         * Returns every result each seat received.
+         */
+        fun runOutOfTimeOnTheNextRequest(
+            question: Question,
+            answer: (HumanMatchFixture) -> ClientToGREMessage,
+        ): List<List<ResultReason>> =
+            openQuestion(question, MatchTimers.Inactivity).use { match ->
+                val clocks = match.bridge.cutCoordinator.clocks
+                match.onDelivery = { seat, message ->
+                    if (seat == 1 && message.greToClientEvent.greToClientMessagesList.any(question.asks)) {
+                        match.onDelivery = null
+                        val now = clocks.now
+                        clocks.now = { now() + TimeUnit.HOURS.toMillis(1) }
+                        Thread(clocks::checkDeadline).apply { start() }.join()
+                    }
+                }
+                val request = match.greHistory(1).last(question.asks)
+                val answering = Thread { match.reply(1, request, answer(match)) }.apply { start() }
+                try {
+                    match.awaitAllCompleted(expectedWinner = 2)
+                    answering.join(5_000)
+                    answering.isAlive shouldBe false
+                } finally {
+                    // An answer stuck in the engine would keep the match from closing.
+                    answering.interrupt()
+                }
+                match.bridge.cutCoordinator.failure() shouldBe null
+                (1..2).map { seat -> match.results(seat).map { it.reason } }
+            }
+
+        test("a player whose time runs out between two convoke choices loses, and both get the one result") {
+            val results =
+                runOutOfTimeOnTheNextRequest(payments.last()) { match ->
+                    val memnite = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Memnite"))
+                    performAction {
+                        actionType = ActionType.MakePayment
+                        instanceId = match.inZone(1, memnite, BATTLEFIELD).first()
+                    }
+                }
+            results shouldBe List(2) { listOf(ResultReason.Timeout_ae0a) }
+        }
+
+        test("a player whose time runs out between choosing and confirming a target loses, and both get the one result") {
+            val results =
+                runOutOfTimeOnTheNextRequest(otherQuestion) { match ->
+                    val group =
+                        match
+                            .greHistory(1)
+                            .last(otherQuestion.asks)
+                            .selectTargetsReq.targetsList
+                            .first()
+                    clientMessage(ClientMessageType.SelectTargetsResp_097b) {
+                        selectTargetsResp =
+                            SelectTargetsResp
+                                .newBuilder()
+                                .setTarget(
+                                    TargetSelection
+                                        .newBuilder()
+                                        .setTargetIdx(group.targetIdx)
+                                        .addTargets(
+                                            Target
+                                                .newBuilder()
+                                                .setTargetInstanceId(group.targetsList.first().targetInstanceId)
+                                                .setLegalAction(SelectAction.Select_a1ad),
+                                        ),
+                                ).build()
+                    }
+                }
+            results shouldBe List(2) { listOf(ResultReason.Timeout_ae0a) }
         }
 
         test("a result that cannot be published after the planned stop still ends the match") {

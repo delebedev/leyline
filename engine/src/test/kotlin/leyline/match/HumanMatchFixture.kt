@@ -145,6 +145,9 @@ internal class HumanMatchFixture(
         }
     }
 
+    /** Runs while a message is on its way to a seat, before that seat's next message is handled. */
+    @Volatile var onDelivery: ((Int, MatchServiceToClientMessage) -> Unit)? = null
+
     private fun record(
         seat: Int,
         bytes: ByteArray,
@@ -159,6 +162,7 @@ internal class HumanMatchFixture(
         val item = seat to message
         history += item
         output.add(item)
+        onDelivery?.invoke(seat, message)
     }
 
     fun connect(seat: Int) {
