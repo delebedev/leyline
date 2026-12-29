@@ -96,9 +96,11 @@ class CostPaymentCoordinator(
             ability: SpellAbility,
             effect: Boolean,
         ): Boolean {
-            // The ability's own effect reads only the life its cost names.
+            // Forge records only the last life payment; cards such as Verrak read all the life paid to activate.
             val named = ability.amountLifePaid
-            return asCost().payAsDecided(payer, decision, ability, effect).also { ability.setPaidLife(named) }
+            val paid = asCost().payAsDecided(payer, decision, ability, effect)
+            ability.setPaidLife(if (paid) named + owed else named)
+            return paid
         }
     }
 
@@ -196,6 +198,8 @@ class CostPaymentCoordinator(
         if (life.explicit) manaOnlyPayment = ability
         val chosenMana = chosenCost.toManaCost()
         if (!pay(if (chosenMana.isNoCost) ManaCost.ZERO else chosenMana)) return false
+        // The mana may have cost life. Stop before a sacrifice or discard that could not be given back.
+        if (!HybridManaChoices.canPayLife(ability, player, life.amount)) return false
         val later = lifePart?.takeIf { it.parts.any { other -> other === part } }
         when {
             life.amount == 0 -> Unit
