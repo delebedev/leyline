@@ -57,6 +57,11 @@ playable behavior, then protocol fidelity, then broader conformance.
   the author may defer it with a stated reason.
 - Nothing below that. Where a tool has Important and Nit levels, Blocking is
   Important and Should fix is Nit.
+- **Copilot faults** block only when they harm a person in a game: a wrong hint,
+  an action or timeout answer they did not ask for, or a computer opponent that
+  fails on ordinary boards. All others are Should fix, even if listed under
+  Blocking. Do not report a difference on a board rebuilt from a supplied game
+  state when it needs one particular rare card.
 
 Each finding names the file and line, the failing scenario, its consequence and
 the smallest credible fix. One root cause gets one finding. Zero findings is a
