@@ -665,8 +665,10 @@ grouped by family, then by entity.
 
 - **`compat`** — alternative costs for [Activate](actions/Activate.md)
   - Leyline: distinct ways to activate the same catalog ability use distinct
-    `uniqueAbilityId` handles on the source. If no catalog row names the
-    ability, Leyline logs the miss once per ability in the match and leaves
+    `uniqueAbilityId` handles on the source. The Forge catalog has a row for
+    each ability that a static made by a card's own effect grants, such as
+    the static of an emblem, so these offers have handles too. If no catalog
+    row names the ability, Leyline logs the miss once per ability in the match and leaves
     the offer without a handle. It keeps only the first payable offer with
     no ability selectors per source, so omitting payment details from a reply
     cannot select a different price. A reply with a nonzero handle must match

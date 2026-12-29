@@ -1953,3 +1953,23 @@ scenarios:
             - opponent_life: 19
             - zone_contains: { side: ours, zone: graveyard, card: Fanatical Firebrand }
             - stack_empty: true
+  - id: granted-abilities-emblem-and-aura
+    puzzle: granted-abilities-emblem-and-aura
+    headless: { full_control: true }
+    native:
+      skip: Old-Growth Troll has no native client card row.
+    run: make Koth's emblem, kill Old-Growth Troll, then use the emblem's ability on the land it enchants
+    expect: Stomping Ground offers both granted abilities and the emblem's deals 1 damage
+    steps:
+      - activate: { card: Koth of the Hammer, ability_index: 2 }
+      - resolve_stack: {}
+      - cast: Go for the Throat
+      - target: { side: ours, zone: battlefield, card: Old-Growth Troll }
+      - resolve_stack: {}
+      - activate: { card: Stomping Ground, ability_index: 0 }
+      - target: opponent
+      - resolve_stack: {}
+      - expect:
+          all:
+            - opponent_life: 19
+            - stack_empty: true

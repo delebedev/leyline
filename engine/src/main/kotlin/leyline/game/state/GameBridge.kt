@@ -118,6 +118,8 @@ class GameBridge(
     /** Monotonic deadline and bounded poll for pre-game handoff completion. */
     private val mulliganNowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
     private val awaitMulliganPoll: () -> Unit = { Thread.sleep(POLL_INTERVAL_MS) },
+    /** Told when this game's engine loop crashed; see [GameLoopController]. */
+    private val onLoopCrash: (Throwable) -> Unit = {},
 ) : IdMapping,
     PlayerLookup,
     RuntimePriorityView,
@@ -161,8 +163,11 @@ class GameBridge(
 
     fun releaseHumanStartup() = playersReady.countDown()
 
-    /** A player forfeited; Forge plays no further. */
+    /** A player forfeited; Forge plays no further. The match output stays open for the result. */
     internal fun stopAfterForfeit() = loopController?.shutdown()
+
+    /** Whether the caller is the engine thread, on its way out of a stopped game. */
+    internal fun isEngineStoppingHere() = loopController?.isStoppingHere() == true
 
     private val departures = ConcurrentHashMap<SeatId, SeatDeparture>()
 
@@ -1310,6 +1315,7 @@ class GameBridge(
                 promptBridges = promptBridges.values.toList(),
                 mulliganBridges = mulliganBridges.values.toList(),
                 prioritySignal = prioritySignal,
+                onCrash = onLoopCrash,
             )
         loopController = loop
         loop.start()
@@ -1413,7 +1419,7 @@ class GameBridge(
         registerPlaybackPipeline(g, SeatId(1), captureLocalActions = true)
         log.info("GameBridge: registered spectator playback pipeline")
 
-        val loop = GameLoopController(g, prioritySignal = prioritySignal)
+        val loop = GameLoopController(g, prioritySignal = prioritySignal, onCrash = onLoopCrash)
         loopController = loop
         loop.start(beforeStart = beforeStart)
 
@@ -1483,11 +1489,13 @@ class GameBridge(
      * game types (constructed, tokens, zone transfers), built on first access
      * from the live [card] + [cardData]. Rebuilt when Forge has regenerated the
      * card's spell ability instances, which invalidates definition-id rows.
+     * For an emblem [cardData] is ignored: its rows come from [EmblemSnapshot.abilityData], which reads the card
+     * that made it, or the fixed catalog for the Ring and the Monarch.
      */
     fun abilityRegistryFor(
         card: Card,
         cardData: CardData?,
-    ): AbilityRegistry? = abilityIdentities.registryFor(card, cardData)
+    ): AbilityRegistry? = abilityIdentities.registryFor(card, if (isEmblem(card)) abilityCardData(card) else cardData)
 
     @VisibleForTesting
     internal fun cachedAbilityRegistryCardIds(): Set<ForgeCardId> = abilityIdentities.cachedRegistryCardIds()
@@ -1525,11 +1533,13 @@ class GameBridge(
     ): ResolvedAbilityIdentity? = abilityIdentities.lookup(card, definition).valueOrNull()
 
     private fun abilityCardData(card: Card): CardData? =
-        if (card.isEmblem || EmblemSnapshot.isRulesEmblem(card)) {
+        if (isEmblem(card)) {
             EmblemSnapshot.abilityData(card, this)
         } else {
             cardRepository.findByGrpId(resolveGrpId(card))
         }
+
+    private fun isEmblem(card: Card): Boolean = card.isEmblem || EmblemSnapshot.isRulesEmblem(card)
 
     /** Evict cached AbilityRegistry for a card (e.g. after DFC transform). */
     fun evictAbilityRegistry(forgeCardId: Int) = abilityIdentities.evictRegistry(forgeCardId)
@@ -1872,6 +1882,7 @@ class GameBridge(
                 promptBridges = promptBridges.values.toList(),
                 mulliganBridges = mulliganBridges.values.toList(),
                 prioritySignal = prioritySignal,
+                onCrash = onLoopCrash,
             )
         loopController = loop
         loop.startFromCurrentState()

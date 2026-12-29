@@ -153,6 +153,11 @@ the ordered cut transaction under `sessionLock` then `feedLock`; neither
 advances Forge. These paths and the clock below are shell integration exceptions to the default
 engine-thread owner.
 
+A concession between two people stops the engine loop first, so that nothing
+changes the game while its last state is read. The stop interrupts whatever the
+engine waits for. An open question that fails for that reason ends the engine
+thread only; the coordinator stays open and commits the result.
+
 A concession among more than two players, of whom several are people, publishes
 nothing on the session thread: the others play on. It only marks the seat's
 `SeatDeparture`. That ends the engine's open wait for this player the way its
@@ -170,6 +175,11 @@ exactly one of the two counts. With `turn_clocks` the same wake-up commits the
 seat's `SeatDeparture`; otherwise it commits the terminal cut there. After it
 releases `feedLock` it finishes the departure (`leaveTable`) or stops the engine
 loop (`stopAfterForfeit`). A failure ends the match through the coordinator.
+
+An uncaught failure on the engine thread ends the match. `GameLoopController`
+cancels the open waits and then, as its last act, reports the crash once. That
+fails `MatchRuntimeHandle.result`, so a host learns of it without a player
+sending anything. A finished game, a concession and `close` are not failures.
 
 Every coordinator-backed interaction preserves these rules:
 

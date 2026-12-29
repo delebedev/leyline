@@ -32,6 +32,7 @@ internal class MatchConnectFlow(
     private val resolveSeed: () -> Long?,
     private val resolvePeople: () -> Set<SeatId>,
     private val onLocalPlayerConnected: (GameBridge) -> Unit,
+    private val onLoopCrash: (Throwable) -> Unit,
 ) {
     private val log = LoggerFactory.getLogger(MatchConnectFlow::class.java)
 
@@ -75,6 +76,7 @@ internal class MatchConnectFlow(
                         runtimeHorizonMode = RuntimeHorizonMode.Observed,
                         engineSettings = engineSettings,
                         cardRepository = cardRepository,
+                        onLoopCrash = onLoopCrash,
                     )
                 Match(attempt.matchId, bridge).also { newMatch ->
                     // Start the game at match creation (once — CAS-guarded) so both

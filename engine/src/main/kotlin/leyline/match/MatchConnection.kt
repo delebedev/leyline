@@ -56,6 +56,8 @@ class MatchConnection(
     private val boundSeat: SeatId? = null,
     private val boundMatchId: String? = null,
     private val tableSize: Int = 2,
+    /** Told when the engine loop of a match this connection created crashed. */
+    private val onLoopCrash: (Throwable) -> Unit = {},
 ) {
     private val log = LoggerFactory.getLogger(MatchConnection::class.java)
     private var runtimeDeliveryObserver: MatchRuntimeDeliveryObserver? = null
@@ -143,6 +145,7 @@ class MatchConnection(
             puzzleLibrary,
             ::resolvePuzzleDefinition,
             beforePuzzleRuntimeStart,
+            onLoopCrash,
         )
 
     private val connectFlow =
@@ -162,6 +165,7 @@ class MatchConnection(
             resolveSeed = { runtimeMatchSeed(resolveRuntimeMatchConfig(), engineSettings.seed) },
             resolvePeople = { resolvePeople() },
             onLocalPlayerConnected = ::onLocalPlayerConnected,
+            onLoopCrash = onLoopCrash,
         )
 
     private fun resolvePuzzleIdentity(matchId: String): String? {

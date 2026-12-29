@@ -27,6 +27,7 @@ class PuzzleHandler(
     private val puzzleLibrary: PuzzleLibrary,
     private val puzzleDefinition: (String) -> PuzzleDefinition? = { null },
     private val beforeRuntimeStart: ((GameBridge) -> Unit)? = null,
+    private val onLoopCrash: (Throwable) -> Unit = {},
 ) {
     private val log = LoggerFactory.getLogger(PuzzleHandler::class.java)
 
@@ -50,6 +51,7 @@ class PuzzleHandler(
                         runtimeHorizonMode = RuntimeHorizonMode.Observed,
                         engineSettings = engineSettings,
                         cardRepository = cardRepository,
+                        onLoopCrash = onLoopCrash,
                     )
                 Match(matchId, bridge).also {
                     val puzzle = loadPuzzleForMatch(matchId)
