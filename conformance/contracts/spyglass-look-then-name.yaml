@@ -1,0 +1,42 @@
+# protocol: RevealedCard.source-zone
+name: Sorcerous Spyglass private hand look with its name request
+scenario: {suite: card-name, id: spyglass-look-then-name}
+frames:
+  - id: look
+    events:
+      - id: creature
+        type: RevealedCard
+        lane: object
+        op: create
+        where: {fields: {'raw.cardTypes[0]': Creature}}
+        fields: {raw.zoneId: 35, raw.ownerSeatId: 2, raw.visibility: Private, raw.viewers: [1]}
+      - id: instant
+        type: RevealedCard
+        lane: object
+        op: create
+        where: {fields: {'raw.cardTypes[0]': Instant}}
+        fields: {raw.zoneId: 35, raw.ownerSeatId: 2, raw.visibility: Private, raw.viewers: [1]}
+        equals: {gameStateId: creature.gameStateId}
+  - id: name-prompt
+    events:
+      - id: name
+        type: StringInputReq
+        lane: prompt
+        equals: {gameStateId: creature.gameStateId}
+  - id: look-ends
+    events:
+      - id: creature-ends
+        type: RevealedCardDeleted
+        lane: transient
+        where: {equals: {'affectedIds[0]': creature.affectorId}}
+        equals: {'affectedIds[0]': creature.affectorId}
+      - id: instant-ends
+        type: RevealedCardDeleted
+        lane: transient
+        where: {equals: {'affectedIds[0]': instant.affectorId}}
+        equals: {'affectedIds[0]': instant.affectorId}
+counts:
+  - {match: {type: RevealedCard, lane: object, op: create}, exactly: 2}
+  - {match: {type: StringInputReq, lane: prompt}, exactly: 1}
+  - {match: {type: CardRevealed, lane: persistent}, exactly: 0}
+  - {match: {type: InstanceRevealedToOpponent, lane: persistent}, exactly: 0}

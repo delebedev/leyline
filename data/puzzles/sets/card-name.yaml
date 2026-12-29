@@ -38,3 +38,19 @@ scenarios:
       - play_land: Forest
       - expect:
           zone_contains: { side: ours, zone: battlefield, card: Forest }
+  - id: spyglass-look-then-name
+    puzzle: spyglass-name
+    native: { skip: Card-name input compatibility is intended for embedding clients. }
+    headless: { full_control: true }
+    run: cast Sorcerous Spyglass, name a card while looking at the opponent's hand and then play Forest
+    expect: the hand is shown with the name request and play continues
+    steps:
+      - cast: Sorcerous Spyglass
+      - pass_until: { prompt: StringInputReq, max_passes: 4 }
+      - name_card: Lightning Bolt
+      - resolve_stack: {}
+      - expect:
+          zone_contains: { side: ours, zone: battlefield, card: Sorcerous Spyglass }
+      - play_land: Forest
+      - expect:
+          zone_contains: { side: ours, zone: battlefield, card: Forest }
