@@ -5,6 +5,7 @@ import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
 import leyline.config.MatchTimers
+import leyline.config.PuzzleDefinition
 import leyline.config.RuntimeMatchConfig
 import leyline.domain.deck.DeckSource
 import leyline.domain.service.MatchCoordinator
@@ -19,6 +20,7 @@ import leyline.tooling.headless.ClientAccumulator
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -81,6 +83,8 @@ internal class HumanMatchFixture(
     /** Launches through the options of a host that seats at most two people. */
     twoPersonHost: Boolean = false,
     timer: MatchTimers = MatchTimers.Off,
+    /** A position to start from instead of the two decks. */
+    puzzle: PuzzleDefinition? = null,
 ) : AutoCloseable {
     private val matchId = UUID.randomUUID().toString()
     private val requestId = AtomicInteger()
@@ -89,19 +93,23 @@ internal class HumanMatchFixture(
     private val config =
         RuntimeMatchConfig(
             matchId,
-            DeckSource.ForgeText(deck1),
-            DeckSource.ForgeText(deck2),
+            DeckSource.ForgeText(deck1).takeIf { puzzle == null },
+            DeckSource.ForgeText(deck2).takeIf { puzzle == null },
             variant,
             seed,
             humanVsHuman = twoPersonHost,
             additionalAiDecks = moreDecks.map { DeckSource.ForgeText(it) },
+            puzzleDefinition = puzzle,
             people = people,
         )
+
+    /** Who has a connection: whoever plays, and seat 1 when nobody does and somebody watches. */
+    private val connected = people.ifEmpty { setOf(1) }
     private val stateLinks =
-        people.associateWith {
+        connected.associateWith {
             InvariantChecker(InvariantSelection.only("previous-state links per recipient", InvariantCheck.PrevStateReceived))
         }
-    private val views = people.associateWith { ClientAccumulator() }
+    private val views = connected.associateWith { ClientAccumulator() }
 
     /** The question the last [playUntil] stopped at, until somebody answers it. */
     private var open: Pair<Int, GREToClientMessage>? = null
@@ -124,10 +132,13 @@ internal class HumanMatchFixture(
             },
         )
 
+    /** What the host learns about the end of the match. */
+    val result: CompletableFuture<MatchResultObservation> = handle.result.toCompletableFuture()
+
     init {
         (listOf(deck1, deck2) + moreDecks).forEach(TestCardRegistry::ensureDeckRegistered)
         try {
-            people.forEach(::connect)
+            connected.forEach(::connect)
         } catch (failure: Throwable) {
             close()
             throw failure

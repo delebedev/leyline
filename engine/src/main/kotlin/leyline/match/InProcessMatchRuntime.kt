@@ -39,6 +39,11 @@ interface MatchRuntime {
 
 interface MatchRuntimeHandle {
     val response: RuntimeMatchLaunchResponse
+
+    /**
+     * Completes once: with the result of a finished match, or exceptionally when the match broke and cannot
+     * go on, also when nobody sent anything, because its engine loop crashed. [close] alone does not complete it.
+     */
     val result: CompletionStage<MatchResultObservation>
 
     val receiveDiagnostic: MatchReceiveDiagnostic? get() = null
@@ -157,6 +162,7 @@ class InProcessMatchRuntime internal constructor(
             boundSeat = seat,
             tableSize = tableSize,
             boundMatchId = response.matchId.takeIf { seat != null },
+            onLoopCrash = { result.completeExceptionally(it) },
         )
 
         private fun playerConnection(
