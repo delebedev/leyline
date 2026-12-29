@@ -88,8 +88,9 @@ internal object CardSelectWindowCapture {
         }
         if (route.descriptor.kind in setOf(CardSelectKind.Resolution, CardSelectKind.LibraryChoice, CardSelectKind.LibrarySplit)) {
             check(request.sourceEntityId != null) { "Resolution card choice requires a card source" }
-            check(candidateHandles.all { it.isInZone(ZoneType.Library) }) {
-                "Resolution card choice candidates must be in library"
+            val mayOfferHand = route.descriptor.kind == CardSelectKind.LibraryChoice
+            check(candidateHandles.all { it.isInZone(ZoneType.Library) || mayOfferHand && it.isInZone(ZoneType.Hand) }) {
+                "Resolution card choice candidates must be in library, or in hand for a library choice"
             }
             check(
                 request.unfilteredRefs.isEmpty() || request.unfilteredRefs.map { it.entityId }.containsAll(candidateHandles.map { it.id }),

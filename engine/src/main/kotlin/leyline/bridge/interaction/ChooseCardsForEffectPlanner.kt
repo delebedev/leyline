@@ -13,6 +13,7 @@ data class ChooseCardsForEffectContext(
     val candidateRefs: List<PromptCandidateRefDto>,
     val activeReveal: Boolean,
     val allCandidatesProjectable: Boolean,
+    val handCandidatesAreChoosers: Boolean = false,
 )
 
 data class ChooseCardsForEffectPlan(
@@ -32,6 +33,7 @@ object ChooseCardsForEffectPlanner {
                 context.optionCount,
                 lookAndPickShape(context.sa),
                 context.allCandidatesProjectable,
+                context.handCandidatesAreChoosers,
             )
         return when {
             context.activeReveal ->

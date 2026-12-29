@@ -167,6 +167,18 @@ class ChooseCardsForEffectPlannerTest :
                 .semantic shouldBe PromptSemantic.Generic
         }
 
+        test("ChooseCard over library cards and the chooser's own hand plans a private card choice") {
+            val sa = abilitySub(api = ApiType.ChooseCard, params = mapOf("ChoiceZone" to "Hand,Library"))
+            val refs = handRefs + handRefs.single().copy(index = 1, entityId = 11, zone = "Library")
+            val mixed = context(sa, optionCount = refs.size, candidateRefs = refs).copy(allCandidatesProjectable = false)
+
+            assertSoftly {
+                ChooseCardsForEffectPlanner.plan(mixed.copy(handCandidatesAreChoosers = true)).semantic shouldBe
+                    PromptSemantic.SelectNResolution
+                ChooseCardsForEffectPlanner.plan(mixed).semantic shouldBe PromptSemantic.Generic
+            }
+        }
+
         test("active reveal takes precedence over ordinary visible choice") {
             val refs = handRefs + handRefs.single().copy(index = 1, entityId = 11)
             ChooseCardsForEffectPlanner
