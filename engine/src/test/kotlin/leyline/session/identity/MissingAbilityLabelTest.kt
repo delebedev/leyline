@@ -16,6 +16,7 @@ import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
 import leyline.testkit.after
 import leyline.testkit.allGameObjects
+import leyline.testkit.annotationsOfType
 import leyline.testkit.detailString
 import leyline.testkit.persistentAnnotationsOfType
 import leyline.testkit.promptOptionGaps
@@ -290,6 +291,8 @@ class MissingAbilityLabelTest :
                 assertSoftly {
                     human.battlefield.card(HAMMER_PASS).isTapped shouldBe !pays
                     human.life shouldBe if (pays) 17 else 20
+                    allMessages.annotationsOfType(AnnotationType.ModifiedLife).map { it.affectorId } shouldBe
+                        if (pays) listOf(human.battlefield.iid(HAMMER_PASS)) else emptyList()
                 }
             }
         }

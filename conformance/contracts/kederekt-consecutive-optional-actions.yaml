@@ -1,0 +1,18 @@
+# protocol: ModifiedLife.affector
+name: Sign in Blood owns the direct life loss
+scenario: {suite: optional-interactions, id: kederekt-consecutive-optional-actions}
+frames:
+  - id: cast
+    events:
+      - id: spell
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 27}}
+  - id: resolution
+    events:
+      - id: loss
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [2], details.life: [-2]}
+        equals: {affectorId: spell.affectorId}

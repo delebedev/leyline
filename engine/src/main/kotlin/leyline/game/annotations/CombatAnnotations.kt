@@ -38,6 +38,8 @@ data class CombatAnnotationResult(
      * Their `CounterRemoved` rows are in [annotations], right after the damage, so the mechanic pass skips them.
      */
     val damageCounterLossEvents: Set<Int> = emptySet(),
+    /** Life events consumed by the matching batch of hits, after life-loss replacements. */
+    val damageLifeEvents: Map<Int, SeatId> = emptyMap(),
     /** The ID each source had at its last hit, kept when that source leaves in the same frame. */
     val hitSources: Map<ForgeCardId, InstanceId> = emptyMap(),
 )
@@ -93,8 +95,10 @@ object CombatAnnotations {
 
         val victims = linkedSetOf<InstanceId>()
         val hitSources = mutableMapOf<ForgeCardId, InstanceId>()
-        var firstPlayerDamageAttacker: InstanceId? = null
-        var playerDamageSeat: SeatId? = null
+        val firstLifeSource = mutableMapOf<SeatId, InstanceId>()
+        val pendingHits = mutableSetOf<SeatId>()
+        val losses = mutableMapOf<SeatId, Int>()
+        val damageLifeEvents = mutableMapOf<Int, SeatId>()
         // Forge removes a planeswalker's loyalty or a battle's defense counters just before it reports the damage.
         val pendingCounterLoss = mutableMapOf<ForgeCardId, IndexedValue<GameEvent.CountersChanged>>()
         val counterLossEvents = mutableSetOf<Int>()
@@ -122,32 +126,25 @@ object CombatAnnotations {
                     val source = idResolver(event.sourceCardId, event.precedingZoneMoves)
                     hitSources[event.sourceCardId] = source
                     annotations.add(AnnotationBuilder.damageDealt(source, event.targetSeatId.toWireId(), event.amount, event.sourceKind))
-                    if (firstPlayerDamageAttacker == null) firstPlayerDamageAttacker = source
-                    playerDamageSeat = event.targetSeatId
+                    if (event.changesLife && event.amount > 0) {
+                        firstLifeSource.putIfAbsent(event.targetSeatId, source)
+                        pendingHits.add(event.targetSeatId)
+                    }
+                }
+                is GameEvent.LifeChanged -> {
+                    // Forge processes simultaneous hits once per player. A replacement can change
+                    // the amount lost without changing the damage dealt (Bloodletter of Aclazotz).
+                    // A hit that cost no life must not claim a later payment (Archon of Coronation).
+                    if (event.damage && pendingHits.remove(event.seatId)) {
+                        losses.merge(event.seatId, event.newLife - event.oldLife, Int::plus)
+                        damageLifeEvents[index] = event.seatId
+                    }
                 }
                 else -> Unit
             }
         }
 
-        // --- SyntheticEvent when player takes combat damage ---
-        if (playerDamageSeat != null && firstPlayerDamageAttacker != null) {
-            annotations.add(AnnotationBuilder.syntheticEvent(firstPlayerDamageAttacker, playerDamageSeat))
-        }
-
-        // --- ModifiedLife from combat damage in this frame ---
-        val playerDamageBySeat = playerDamage.groupBy { it.targetSeatId.value }
-        for ((seat, eventsForSeat) in playerDamageBySeat) {
-            val delta = -eventsForSeat.filter { it.changesLife }.sumOf { it.amount }
-            if (delta != 0) {
-                annotations.add(
-                    AnnotationBuilder.modifiedLife(
-                        SeatId(seat),
-                        delta,
-                        affectorId = firstPlayerDamageAttacker,
-                    ),
-                )
-            }
-        }
+        appendPlayerLosses(annotations, firstLifeSource, losses)
 
         val damagedThisTurnPersistent =
             if (victims.isNotEmpty()) {
@@ -165,8 +162,22 @@ object CombatAnnotations {
             damagedThisTurnPersistent = damagedThisTurnPersistent,
             clearDamagedThisTurn = clearOnUpkeep,
             damageCounterLossEvents = counterLossEvents,
+            damageLifeEvents = damageLifeEvents,
             hitSources = hitSources,
         )
+    }
+
+    private fun appendPlayerLosses(
+        annotations: MutableList<AnnotationInfo>,
+        firstLifeSource: Map<SeatId, InstanceId>,
+        losses: Map<SeatId, Int>,
+    ) {
+        // protocol: ModifiedLife.affector
+        for ((seat, delta) in losses) {
+            val source = firstLifeSource.getValue(seat)
+            annotations.add(AnnotationBuilder.syntheticEvent(source, seat))
+            annotations.add(AnnotationBuilder.modifiedLife(seat, delta, affectorId = source))
+        }
     }
 
     private val DAMAGE_COUNTER_TYPES = setOf(CounterType.Loyalty_a40e.number, CounterType.Defense.number)

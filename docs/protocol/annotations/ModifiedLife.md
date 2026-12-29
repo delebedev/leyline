@@ -41,6 +41,14 @@ cost pays life, by its mana ability instance ID. A damage source is named
 by the ID it had when it dealt the damage, as `DamageDealt` names it, even when
 it leaves the battlefield in the same GSM.
 
+For example, Sign in Blood makes the target draw two cards and lose two
+life. The loss names the spell on the stack even if drawing those cards
+triggers another ability. Any damage from that trigger has its own source.
+
+Damage and the resulting life loss can have different magnitudes.
+With Bloodletter of Aclazotz doubling the loss, a hit for two can produce
+one loss of four naming the attacker. The hit still reports two damage.
+
 When two creatures with lifelink each deal one combat damage to a player,
 a single loss of two can name the first damage source. Each gain of one
 names its own creature. The two gains follow the damage and loss. The seat

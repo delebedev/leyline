@@ -26,6 +26,12 @@ frames:
           raw.payCostsReq.manaCost[0].objectId: ability.affectorId
   - id: result
     events:
+      - id: loss
+        type: ModifiedLife
+        lane: transient
+        where: {fields: {affectedIds: [2]}}
+        fields: {details.life: [-1]}
+        equals: {affectorId: ability.affectorId}
       - id: gain
         type: ModifiedLife
         lane: transient
