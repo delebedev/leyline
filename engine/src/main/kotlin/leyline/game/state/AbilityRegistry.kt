@@ -1,6 +1,7 @@
 package leyline.game.state
 
 import forge.card.GamePieceType
+import forge.game.CardTraitBase
 import forge.game.ability.AbilityFactory
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
@@ -9,8 +10,10 @@ import forge.game.card.CardState
 import forge.game.card.CardTraitChanges
 import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
+import forge.game.replacement.ReplacementEffect
 import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbility
+import forge.game.trigger.Trigger
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.types.AbilityDefinitionRef
@@ -28,7 +31,12 @@ import leyline.game.data.BasicLandAbilities
 import leyline.game.data.CardData
 import leyline.game.data.KeywordAbilityIds
 import leyline.game.data.RingCatalog
+import leyline.game.data.STATIC_ABILITY_CATEGORY
 import leyline.game.data.SpellFaceRows
+import leyline.game.data.TRIGGER_ABILITY_CATEGORY
+import leyline.game.data.forgeParams
+import leyline.game.data.grantedTraitText
+import leyline.game.data.grantedTraitVariables
 import leyline.game.data.resolutionGrantedAbilityVariables
 import leyline.game.data.soleSpellEffectRow
 import leyline.game.data.spellEffectRows
@@ -60,6 +68,7 @@ class AbilityRegistry private constructor(
     private val otherFaceSpellRows: Map<String, SpellFaceRows> = emptyMap(),
     private val enchantRow: Int? = null,
     private val effectGrantedAbilityIds: Map<String, Int> = emptyMap(),
+    private val grantedTraitIds: Map<Map<String, String>, Int> = emptyMap(),
 ) {
     /**
      * True while the definitions this registry was built from still match the live card.
@@ -190,6 +199,39 @@ class AbilityRegistry private constructor(
         return hiddenGrantRows[variables.indexOf(variable)].first
     }
 
+    /** The row of one of this card's own abilities, which a grant copied to another card. */
+    private fun copiedTraitGrpId(trait: CardTraitBase): Int? =
+        when (trait) {
+            is Trigger -> forTrigger(trait.definitionId)
+            is StaticAbility -> forStaticAbility(trait.definitionId)
+            else -> null
+        }?.takeIf { it > 0 }
+
+    /** One ability an effect currently gives a card, with the trait timestamp and static id that own its lifetime. */
+    private class TraitGrant(
+        val trait: CardTraitBase,
+        val timestamp: Long,
+        val staticId: Long,
+    ) {
+        val key: GrantedAbilityIds.Key
+            get() =
+                when (trait) {
+                    is SpellAbility ->
+                        key(
+                            generateSequence(trait) { it.originalAbility }.last().definitionId,
+                            GrantedAbilityIds.Kind.Activated,
+                        )
+                    is Trigger -> key(trait.definitionId, GrantedAbilityIds.Kind.Trigger)
+                    is StaticAbility -> key(trait.definitionId, GrantedAbilityIds.Kind.Static)
+                    else -> key((trait as ReplacementEffect).id, GrantedAbilityIds.Kind.Replacement)
+                }
+
+        private fun key(
+            definitionId: Int,
+            kind: GrantedAbilityIds.Kind,
+        ) = GrantedAbilityIds.Key(timestamp, staticId, definitionId, kind)
+    }
+
     companion object {
         private const val INITIAL_UNIQUE_ABILITY_ID = 50
 
@@ -281,17 +323,15 @@ class AbilityRegistry private constructor(
             val cardData = cardDataLookup(card)
             val grants = traitGrants(card)
             val grantIndex =
-                grants.indexOfFirst { it.first.id == ability.id }.takeIf { it >= 0 }
+                grants.indexOfFirst { (it.trait as? SpellAbility)?.id == ability.id }.takeIf { it >= 0 }
                     ?: grants
                         .withIndex()
-                        .singleOrNull {
-                            it.value.first.definitionId == ability.definitionId && it.value.first.grantorStatic == ability.grantorStatic
+                        .singleOrNull { (_, grant) ->
+                            val granted = grant.trait as? SpellAbility
+                            granted?.definitionId == ability.definitionId && granted.grantorStatic == ability.grantorStatic
                         }?.index
             val recipientRegistry = registryLookup(card, cardData)
-            val grantKeys =
-                grants.map { (granted, timestamp, staticId) ->
-                    GrantedAbilityIds.Key(timestamp, staticId, generateSequence(granted) { it.originalAbility }.last().definitionId)
-                }
+            val grantKeys = grants.map { it.key }
             recipientRegistry?.grantedIds?.retain(grantKeys.toSet())
             val original = generateSequence(ability) { it.originalAbility }.last()
             if (abilityGrpId == 0) missingRowLedger?.recordMissingActivationRow(ForgeCardId(card.id), original.definitionId, card.name)
@@ -319,19 +359,19 @@ class AbilityRegistry private constructor(
             val uniqueAbilityId = occurrence.valueOrNull()
             val grant =
                 grantIndex?.let { index ->
-                    val (_, timestamp, staticId) = grants[index]
                     val grantor = ability.grantorStatic?.hostCard
                     if (cardData == null || uniqueAbilityId == null || grantor == null) {
                         null
                     } else {
                         EffectProjectionFacts.GrantedAbilityEntry(
                             ForgeCardId(card.id),
-                            timestamp,
-                            staticId,
+                            grants[index].timestamp,
+                            grants[index].staticId,
                             abilityGrpId,
                             uniqueAbilityId,
                             // The client is never sent a plain effect, so its grant names the card that made it.
                             ForgeCardId(catalogHost(grantor).id),
+                            ability.originalAbility?.let { ForgeCardId(identitySource(it).id) },
                         )
                     }
                 }
@@ -345,21 +385,104 @@ class AbilityRegistry private constructor(
             registryLookup: (Card, CardData?) -> AbilityRegistry?,
         ): List<EffectProjectionFacts.GrantedAbilityEntry> {
             val grants = traitGrants(card)
-            if (grants.isEmpty()) registryLookup(card, cardDataLookup(card))?.grantedIds?.retain(emptySet())
-            return grants.mapNotNull { (granted, _, _) -> resolveActivated(card, granted, cardDataLookup, registryLookup).grant }
+            val recipientIds = registryLookup(card, cardDataLookup(card))?.grantedIds
+            recipientIds?.retain(grants.mapTo(mutableSetOf()) { it.key })
+            if (grants.isEmpty()) return emptyList()
+            val (activated, others) = grants.partition { it.trait is SpellAbility }
+            return activated.mapNotNull { resolveActivated(card, it.trait as SpellAbility, cardDataLookup, registryLookup).grant } +
+                others
+                    .mapNotNull { grant ->
+                        val (row, source, original) =
+                            resolveGrantedTrait(card, grant.trait, cardDataLookup, registryLookup) ?: return@mapNotNull null
+                        grant to
+                            EffectProjectionFacts.GrantedAbilityEntry(
+                                ForgeCardId(card.id),
+                                grant.timestamp,
+                                grant.staticId,
+                                row,
+                                uniqueAbilityId = 0,
+                                ForgeCardId(source.id),
+                                original?.let { ForgeCardId(it.id) },
+                            )
+                    }
+                    // Forge builds some abilities, such as Ward or one that triggers on two events, as several triggers.
+                    .distinctBy { (_, entry) -> entry }
+                    .mapNotNull { (grant, entry) -> recipientIds?.let { entry.copy(uniqueAbilityId = it.idFor(grant.key)) } }
         }
 
         /**
-         * Activated abilities added to [card] by a continuous `AddAbility` effect or by a resolved Animate effect,
-         * with the trait timestamp and static id that own each grant's lifetime.
+         * The trigger [card] gives to cards and its hidden row, for a catalog that does not say which ability each
+         * hidden row describes. A hidden trigger row can also describe a delayed trigger, so only a card with one row
+         * and one such trigger is unambiguous.
          */
-        private fun traitGrants(card: Card): List<Triple<SpellAbility, Long, Long>> =
+        private fun soleGrantedTrigger(
+            card: Card,
+            cardData: CardData,
+            rowCategory: (Int) -> Int?,
+        ): Map<Map<String, String>, Int> {
+            val row = cardData.hiddenAbilityIds.singleOrNull { rowCategory(it.first) == TRIGGER_CATEGORY }?.first ?: return emptyMap()
+            val state = card.currentState
+            val scripts = state.sVars
+            val definitions =
+                (state.intrinsicSpellAbilities + state.staticAbilities).map { it.originalMapParams } + scripts.values.map(::forgeParams)
+            return definitions
+                .flatMap { grantedTraitVariables(it).entries }
+                .filter { it.value == TRIGGER_CATEGORY }
+                .mapNotNullTo(mutableSetOf()) { scripts[it.key]?.let(::forgeParams) }
+                .singleOrNull { grantedTraitText(it) != null }
+                ?.let { mapOf(it to row) }
+                .orEmpty()
+        }
+
+        private data class GrantedTrait(
+            val abilityGrpId: Int,
+            val source: Card,
+            /** The card whose own ability the grant copies, when it copies one. */
+            val copiedFrom: Card? = null,
+        )
+
+        /**
+         * The row of a trigger, static or replacement an effect gave [card]. An ability defined by the granting card's
+         * script has a row in that card's catalog; one copied from another card, as Koh, the Face Stealer does, keeps
+         * that card's row. An ability neither catalog names has no row.
+         */
+        private fun resolveGrantedTrait(
+            card: Card,
+            trait: CardTraitBase,
+            cardDataLookup: (Card) -> CardData?,
+            registryLookup: (Card, CardData?) -> AbilityRegistry?,
+        ): GrantedTrait? {
+            val definer = trait.cardState?.card?.let(::catalogHost) ?: return null
+            val registry = registryLookup(definer, cardDataLookup(definer)) ?: return null
+            registry.grantedTraitIds[trait.originalMapParams]?.let { return GrantedTrait(it, definer) }
+            if (definer.id == card.id) return null
+            return registry.copiedTraitGrpId(trait)?.let { GrantedTrait(it, card, definer) }
+        }
+
+        /** The row of a trigger that an effect gave [card], for the ability it puts on the stack. */
+        internal fun grantedTriggerGrpId(
+            card: Card,
+            trigger: Trigger,
+            cardDataLookup: (Card) -> CardData?,
+            registryLookup: (Card, CardData?) -> AbilityRegistry?,
+        ): Int? = resolveGrantedTrait(card, trigger, cardDataLookup, registryLookup)?.abilityGrpId
+
+        /** Triggers an effect gave [card]. One copied from another card counts as intrinsic but is not in the recipient's catalog. */
+        private fun grantedTriggerDefinitions(card: Card): Set<Int> =
+            card.changedCardTraits.values().flatMapTo(mutableSetOf()) { changes ->
+                (changes as? CardTraitChanges)?.getTriggers().orEmpty().map { it.definitionId }
+            }
+
+        /** Abilities added to [card] by a continuous effect or by a resolved Animate effect. */
+        private fun traitGrants(card: Card): List<TraitGrant> =
             card.changedCardTraits.cellSet().flatMap { cell ->
-                (cell.value as? CardTraitChanges)
-                    ?.getAbilities()
-                    .orEmpty()
-                    .filter { it.isActivatedAbility && (it.grantorStatic != null || resolutionGrantState(it) != null) }
-                    .map { Triple(it, cell.rowKey, cell.columnKey) }
+                val changes = cell.value as? CardTraitChanges ?: return@flatMap emptyList()
+                val activated =
+                    changes.getAbilities().filter {
+                        it.isActivatedAbility && (it.grantorStatic != null || resolutionGrantState(it) != null)
+                    }
+                (activated + changes.getTriggers() + changes.getStaticAbilities() + changes.getReplacements())
+                    .map { TraitGrant(it, cell.rowKey, cell.columnKey) }
             }
 
         /**
@@ -411,12 +534,14 @@ class AbilityRegistry private constructor(
             grantedKeywordAbilityGrpId: (SpellAbility) -> Int? = { null },
             grantedIds: GrantedAbilityIds = GrantedAbilityIds(),
             ledger: AbilityIdentityLedger? = null,
+            rowCategory: (Int) -> Int? = { null },
             rowKeywords: (Int) -> Set<String> = { emptySet() },
             rowBaseId: (Int) -> Int = { 0 },
             spellRows: SpellFaceRows = SpellFaceRows(cardData.soleSpellEffectRow()),
             otherFaceSpellRows: Map<String, SpellFaceRows> = emptyMap(),
         ): AbilityRegistry {
             val abilityIds = cardData.abilityIds
+            val grantedTraitIds = cardData.grantedTraitIds.ifEmpty { soleGrantedTrigger(card, cardData, rowCategory) }
             val builtSpellAbilityDefinitions = card.spellAbilities.mapTo(mutableSetOf()) { it.definitionId }
             val grantedKeywordIds =
                 card.spellAbilities
@@ -437,6 +562,7 @@ class AbilityRegistry private constructor(
                     builtSpellAbilityDefinitions = builtSpellAbilityDefinitions,
                     ledger = ledger,
                     effectGrantedAbilityIds = cardData.effectGrantedAbilityIds,
+                    grantedTraitIds = grantedTraitIds,
                 )
             }
 
@@ -522,6 +648,7 @@ class AbilityRegistry private constructor(
                 otherFaceSpellRows,
                 keywordRows.enchantRow?.takeIf { card.isAura },
                 cardData.effectGrantedAbilityIds,
+                grantedTraitIds,
             )
         }
 
@@ -753,10 +880,15 @@ class AbilityRegistry private constructor(
         ) {
             if (cardData.abilityKinds.size != abilityIds.size) return
             val keywordSlots = keywordRows.slots
+            val granted = grantedTriggerDefinitions(card)
             val triggers =
                 card.triggers
-                    ?.filter { it.isIntrinsic && it.definitionId !in triggerMap && it.definitionId !in keywordRows.unboundTriggers }
-                    .orEmpty()
+                    ?.filter {
+                        it.isIntrinsic &&
+                            it.definitionId !in granted &&
+                            it.definitionId !in triggerMap &&
+                            it.definitionId !in keywordRows.unboundTriggers
+                    }.orEmpty()
             if (triggers.isEmpty()) return
             val intrinsicSlots =
                 abilityIds.indices.filter { idx ->
@@ -843,8 +975,9 @@ class AbilityRegistry private constructor(
                 staticMap.putIfAbsent(st.definitionId, fallbackGrpId)
             }
             if (triggerFallbackGrpId == null) return
+            val granted = grantedTriggerDefinitions(card)
             for (trig in card.triggers ?: emptyList()) {
-                if (!trig.isIntrinsic) continue
+                if (!trig.isIntrinsic || trig.definitionId in granted) continue
                 triggerMap.putIfAbsent(trig.definitionId, triggerFallbackGrpId)
             }
         }
@@ -888,9 +1021,9 @@ class AbilityRegistry private constructor(
         }
 
         private const val STATION_THRESHOLD_ABILITY_ID_FLOOR = 60_000
-        internal const val TRIGGER_CATEGORY = 2
+        internal const val TRIGGER_CATEGORY = TRIGGER_ABILITY_CATEGORY
         private const val ACTIVATED_CATEGORY = 1
-        internal const val STATIC_CATEGORY_FLOOR = 3
+        internal const val STATIC_CATEGORY_FLOOR = STATIC_ABILITY_CATEGORY
 
         private val KEYWORD_FAMILIES =
             mapOf(

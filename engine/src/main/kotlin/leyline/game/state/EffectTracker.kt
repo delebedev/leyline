@@ -137,6 +137,7 @@ class EffectTracker {
         val abilityGrpId: Int,
         val uniqueAbilityId: Int,
         val sourceForgeCardId: ForgeCardId? = null,
+        val originalForgeCardId: ForgeCardId? = null,
     )
 
     data class GrantedAbilityFingerprint(
@@ -154,6 +155,7 @@ class EffectTracker {
         val abilityGrpId: Int,
         val uniqueAbilityId: Int,
         val sourceForgeCardId: ForgeCardId? = null,
+        val originalForgeCardId: ForgeCardId? = null,
     ) {
         val cardInstanceId: Int get() = fingerprint.cardInstanceId
     }
@@ -418,7 +420,7 @@ class EffectTracker {
             }
         }
 
-    /** Diff generated activated abilities supplied by continuous effects. */
+    /** Diff the abilities supplied by effects. */
     fun diffGrantedAbilities(currentAbilities: Map<Int, List<GrantedAbilityEntry>>): GrantedAbilityDiffResult {
         val diff =
             diffLifecycle(
@@ -441,6 +443,7 @@ class EffectTracker {
                         abilityGrpId = entry.abilityGrpId,
                         uniqueAbilityId = entry.uniqueAbilityId,
                         sourceForgeCardId = entry.sourceForgeCardId,
+                        originalForgeCardId = entry.originalForgeCardId,
                     )
                 },
             )

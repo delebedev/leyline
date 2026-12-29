@@ -559,6 +559,8 @@ object MechanicAnnotations {
         for (effect in diff.created) {
             val affectedId = InstanceId(effect.cardInstanceId)
             val affectorId = effect.sourceForgeCardId?.let { sourceInstanceId?.invoke(it) } ?: affectedId
+            // protocol: AddAbility.copied-ability-origin
+            val originalId = effect.originalForgeCardId?.let { sourceInstanceId?.invoke(it) } ?: affectorId
             val effectId = EffectId(effect.syntheticId)
             transient.add(AnnotationBuilder.layeredEffectCreated(effectId, affectorId))
             persistent.add(
@@ -567,7 +569,7 @@ object MechanicAnnotations {
                     grpId = GrpId(effect.abilityGrpId),
                     effectId = effectId,
                     uniqueAbilityId = effect.uniqueAbilityId,
-                    originalAbilityObjectZcid = affectorId.value,
+                    originalAbilityObjectZcid = originalId.value,
                     affectorId = affectorId,
                 ),
             )

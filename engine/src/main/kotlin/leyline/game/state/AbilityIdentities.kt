@@ -103,6 +103,7 @@ class AbilityIdentities(
             cardRepository::grantedKeywordAbilityGrpId,
             grantedAbilityIds.computeIfAbsent(card.id) { GrantedAbilityIds() },
             ledger,
+            { row -> cardRepository.findAbilityInfo(row)?.category },
             cardRepository::catalogKeywords,
             { row -> cardRepository.findAbilityInfo(row)?.baseId ?: 0 },
             cardRepository.spellFaceRows(data),
@@ -159,6 +160,9 @@ class AbilityIdentities(
             pendingTriggerCleanupGrpIds[trigger.id]?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.PendingTriggerCleanup) }
                 ?: pendingTriggerAbilityGrpIds[trigger.id]?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.PendingTrigger) }
                 ?: spawningTriggerRow(trigger)
+                ?: AbilityRegistry
+                    .grantedTriggerGrpId(card, trigger, cardData, ::registryFor)
+                    ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.ContinuousGrant) }
                 ?: return AbilityLookup.Missing(AbilityLookupMiss.NoRow)
         return AbilityLookup.Resolved(ResolvedAbilityIdentity(definition, row.value), row.via)
     }

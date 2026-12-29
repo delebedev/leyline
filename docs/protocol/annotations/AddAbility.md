@@ -24,6 +24,15 @@ effect covers:
 | Shared grant | One entry | Several objects, with one `UniqueAbilityId` entry per object | An anthem giving every creature you control vigilance. |
 | Shared grant of a keyword with a cost | One generated ID per object | Several objects, with one `UniqueAbilityId` entry per object | A permanent giving beam me up to each instant card in a graveyard. |
 
+Keywords, activated abilities, triggered abilities, static abilities and
+replacement effects all use these shapes. The definition of an ability that is
+not a keyword comes from one of two cards:
+
+| Grant | `affectorId` | `grpid` | `originalAbilityObjectZcid` | Example |
+|---|---|---|---|---|
+| Written on the granting card | The granting card | The granting card's row for the quoted ability | The granting card | An Equipment with "has 'Whenever this creature attacks, ...'". |
+| Another card's own ability | The card whose effect gives it | The other card's printed row | The other card | A creature that has the abilities of a card exiled with it. |
+
 A keyword counter's grant is a branch of [Counter](Counter.md): its row is
 typed `AddAbility` and `Counter`, carries `count` and `counter_type`, and has
 no effect identity.
@@ -36,7 +45,7 @@ no effect identity.
 | `affectedIds` | The objects that receive the ability. |
 | `grpid` | The granted ability's definition. A granted keyword without a cost or number uses the same shared row as a card that prints it: haste is 9 and hexproof is 10 either way. |
 | `UniqueAbilityId` | The ability slot the grant occupies on the receiving object. |
-| `originalAbilityObjectZcid` | The instance ID of the object the granting ability belongs to; it equals `affectorId` on ordinary grants. |
+| `originalAbilityObjectZcid` | The instance ID of the object the granting ability belongs to; it equals `affectorId` unless the grant gives another card's own ability. |
 | `sourceAbilityGRPID` | When present, the definition of the ability that produced the grant. |
 | `effect_id` | The effect identity introduced by [LayeredEffectCreated](LayeredEffectCreated.md). |
 
@@ -81,6 +90,10 @@ their [Counter](Counter.md) row, not on a row of this shape.
   the row's `UniqueAbilityId` list. On a row with one affected object and one
   `UniqueAbilityId`, the two are equal. `UniqueAbilityId` `MUST NOT` carry an
   effect identity.
+- <a id="AddAbility.copied-ability-origin"></a>**AddAbility.copied-ability-origin.**
+  *(provisional)* A grant of another card's own ability `MUST` name that card in
+  `originalAbilityObjectZcid` and that card's definition in `grpid`, with the
+  card whose effect gives the ability as `affectorId`.
 
 ## Open points
 

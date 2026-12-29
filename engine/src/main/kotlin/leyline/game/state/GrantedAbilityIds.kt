@@ -6,7 +6,11 @@ class GrantedAbilityIds {
         val timestamp: Long,
         val staticId: Long,
         val definitionId: Int,
+        val kind: Kind = Kind.Activated,
     )
+
+    /** Forge numbers each kind of ability separately, so equal definition ids of two kinds are different abilities. */
+    internal enum class Kind { Activated, Trigger, Static, Replacement }
 
     private val active = mutableMapOf<Key, Int>()
     private var nextId = FIRST_GRANTED_ID

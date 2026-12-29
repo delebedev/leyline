@@ -1131,6 +1131,7 @@ object StateMapper {
                         abilityGrpId = entry.abilityGrpId,
                         uniqueAbilityId = entry.uniqueAbilityId,
                         sourceForgeCardId = entry.sourceForgeCardId,
+                        originalForgeCardId = entry.originalForgeCardId,
                     ),
                 )
         }
