@@ -118,6 +118,8 @@ class GameBridge(
     /** Monotonic deadline and bounded poll for pre-game handoff completion. */
     private val mulliganNowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
     private val awaitMulliganPoll: () -> Unit = { Thread.sleep(POLL_INTERVAL_MS) },
+    /** Told when this game's engine loop crashed; see [GameLoopController]. */
+    private val onLoopCrash: (Throwable) -> Unit = {},
 ) : IdMapping,
     PlayerLookup,
     RuntimePriorityView,
@@ -161,8 +163,11 @@ class GameBridge(
 
     fun releaseHumanStartup() = playersReady.countDown()
 
-    /** A player forfeited; Forge plays no further. */
+    /** A player forfeited; Forge plays no further. The match output stays open for the result. */
     internal fun stopAfterForfeit() = loopController?.shutdown()
+
+    /** Whether the caller is the engine thread, on its way out of a stopped game. */
+    internal fun isEngineStoppingHere() = loopController?.isStoppingHere() == true
 
     private val departures = ConcurrentHashMap<SeatId, SeatDeparture>()
 
@@ -1310,6 +1315,7 @@ class GameBridge(
                 promptBridges = promptBridges.values.toList(),
                 mulliganBridges = mulliganBridges.values.toList(),
                 prioritySignal = prioritySignal,
+                onCrash = onLoopCrash,
             )
         loopController = loop
         loop.start()
@@ -1413,7 +1419,7 @@ class GameBridge(
         registerPlaybackPipeline(g, SeatId(1), captureLocalActions = true)
         log.info("GameBridge: registered spectator playback pipeline")
 
-        val loop = GameLoopController(g, prioritySignal = prioritySignal)
+        val loop = GameLoopController(g, prioritySignal = prioritySignal, onCrash = onLoopCrash)
         loopController = loop
         loop.start(beforeStart = beforeStart)
 
@@ -1872,6 +1878,7 @@ class GameBridge(
                 promptBridges = promptBridges.values.toList(),
                 mulliganBridges = mulliganBridges.values.toList(),
                 prioritySignal = prioritySignal,
+                onCrash = onLoopCrash,
             )
         loopController = loop
         loop.startFromCurrentState()

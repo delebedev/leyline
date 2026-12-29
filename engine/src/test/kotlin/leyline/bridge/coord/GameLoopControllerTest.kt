@@ -12,9 +12,12 @@ import leyline.bridge.handoff.PromptRequest
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.recordGapAnswer
+import leyline.bridge.types.PrioritySignal
 import leyline.game.PlaybackTerminalFailure
 import leyline.testkit.BoardTest
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class GameLoopControllerTest :
@@ -44,6 +47,56 @@ class GameLoopControllerTest :
             while (controller.isRunning && System.nanoTime() < deadline) Thread.onSpinWait()
             val failure = controller.failure.shouldBeInstanceOf<PlaybackTerminalFailure>()
             failure.cause shouldBe cause
+        }
+
+        test("a crash is told once, and neither a finished game nor a shutdown is one") {
+            val board = startPuzzleAtMain1FromResource("test-puzzles/lands-only.pzl")
+            board.bridge.teardownResources()
+            val crash = StackOverflowError("engine")
+
+            fun toldAfter(
+                stop: Boolean = false,
+                block: () -> Unit,
+            ): List<Throwable> {
+                val told = CopyOnWriteArrayList<Throwable>()
+                val loop = GameLoopController(board.game, onCrash = told::add)
+                loop.launchGameThread("test", block)
+                val engine = checkNotNull(loop.getEngineThread())
+                if (stop) loop.shutdown()
+                engine.join(2_000)
+                engine.isAlive shouldBe false
+                loop.shutdown()
+                return told
+            }
+
+            assertSoftly {
+                toldAfter { throw crash } shouldBe listOf(crash)
+                toldAfter { } shouldBe emptyList()
+                toldAfter { throw GameLoopController.EveryPersonEliminated() } shouldBe emptyList()
+                toldAfter(stop = true) { CountDownLatch(1).await() } shouldBe emptyList()
+            }
+        }
+
+        test("a crash is told after the loop stopped and whoever waited for it was woken") {
+            val board = startPuzzleAtMain1FromResource("test-puzzles/lands-only.pzl")
+            board.bridge.teardownResources()
+            val signal = PrioritySignal()
+            val seen = CompletableFuture<Pair<Boolean, Boolean>>()
+            lateinit var loop: GameLoopController
+            loop =
+                GameLoopController(
+                    board.game,
+                    prioritySignal = signal,
+                    onCrash = { seen.complete(loop.isRunning to signal.awaitSignal(0)) },
+                )
+
+            loop.launchGameThread("test") { error("engine") }
+
+            val (running, woken) = seen.get(5, TimeUnit.SECONDS)
+            assertSoftly {
+                running shouldBe false
+                woken shouldBe true
+            }
         }
 
         test("the engine thread is a Forge game thread, so GameAction.invoke runs inline on it") {

@@ -33,6 +33,8 @@ class GameLoopController(
     private val promptBridges: Collection<InteractivePromptBridge> = emptyList(),
     private val mulliganBridges: Collection<MulliganBridge> = emptyList(),
     private val prioritySignal: PrioritySignal? = null,
+    /** Told once, on the engine thread, when the loop crashed. A finished game and a [shutdown] are not crashes. */
+    private val onCrash: (Throwable) -> Unit = {},
 ) {
     /** Exits Forge at a completed engine step after the last person has received their loss. */
     internal class EveryPersonEliminated : RuntimeException()
@@ -53,6 +55,12 @@ class GameLoopController(
     val isRunning: Boolean get() = running.get()
 
     val failure: Throwable? get() = terminalFailure.get()
+
+    /**
+     * True on the engine thread once a [shutdown] began. What fails there now was interrupted by the
+     * stop, so it is no failure of the match.
+     */
+    internal fun isStoppingHere() = stopping.get() && Thread.currentThread() === gameThread
 
     fun throwIfFailed() {
         failure?.let { throw IllegalStateException("Game loop terminated", it) }
@@ -130,6 +138,7 @@ class GameLoopController(
                     prioritySignal?.signal()
                     started.countDown()
                 }
+                failure?.let(onCrash)
             }, "Game loop $label")
         gameThread!!.isDaemon = true
         gameThread!!.start()
@@ -170,8 +179,12 @@ class GameLoopController(
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
-        if (gameThread?.isAlive == true) log.warn("Game loop thread for game ${game.id} still running after shutdown")
-        gameThread = null
+        // A thread that outlives the join stays known, so that its late failure still counts as a planned stop.
+        if (gameThread?.isAlive == true) {
+            log.warn("Game loop thread for game ${game.id} still running after shutdown")
+        } else {
+            gameThread = null
+        }
     }
 
     /** Mark teardown before another runtime component wakes the engine thread. */
