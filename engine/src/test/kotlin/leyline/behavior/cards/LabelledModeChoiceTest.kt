@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.copilot.consult
 import leyline.game.data.CardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.game.data.ModalAbilityInfo
@@ -242,11 +243,16 @@ class LabelledModeChoiceTest :
             }
         }
 
-        labelled("mana paid on entering asks up to that many modes", board("Forest;Forest;Forest;Forest", "Tranquil Frillback")) {
-            nextNumericInput(1)
+        labelled(
+            "mana paid on entering asks up to that many modes",
+            board("Forest;Forest;Forest;Forest;Forest;Forest", "Tranquil Frillback"),
+        ) {
+            holdNextNumericInput()
             castSpellByName("Tranquil Frillback")
             passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
             respondToOptionalAction(true)
+            consult("live", allMessages.last { it.hasNumericInputReq() }).numericValue shouldBe 3
+            respondToNumericInput(1)
             passUntilLabelRequest()
             choosePlacedMode("gain 4 life")
 

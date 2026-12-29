@@ -3,6 +3,7 @@ package leyline.bridge.forge
 import com.google.common.collect.ListMultimap
 import forge.LobbyPlayer
 import forge.ai.ComputerUtilAbility
+import forge.ai.ComputerUtilMana
 import forge.card.ColorSet
 import forge.card.ICardFace
 import forge.card.MagicColor
@@ -91,6 +92,7 @@ import leyline.bridge.handoff.CardNameInputGate
 import leyline.bridge.handoff.CastChoices
 import leyline.bridge.handoff.CommanderReturnPromptContext
 import leyline.bridge.handoff.CommanderZone
+import leyline.bridge.handoff.ForgeAmountQuestion
 import leyline.bridge.handoff.ForgeQuestion
 import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.GraveyardExileFilter
@@ -265,6 +267,10 @@ class PlayerController(
     /** What Forge asked behind the optional action or optional mana payment this player is answering now. */
     internal val openQuestion: ForgeQuestion? get() = optionalActionGate.openQuestion
     private val numericInputGate = NumericInputGate(actionBridge, interactionRuntime, promptDeadlines)
+
+    /** What Forge asked behind the amount this player is choosing now, when a resolving effect asks for it. */
+    internal val openAmountQuestion: ForgeAmountQuestion?
+        get() = numericInputGate.openQuestion?.takeIf { game.stack.isResolving }
     private val cardNameInputGate = CardNameInputGate(interactionRuntime)
     private val spellExecutor = SpellExecutor(game, player, bridge)
     private val targetingCoordinator =
@@ -2146,7 +2152,7 @@ class PlayerController(
         title: String,
         min: Int,
         max: Int,
-    ): Int = chooseNumericInput(sa, min, max, numberInstruction(sa, title))
+    ): Int = chooseNumericInput(sa, min, max, numberInstruction(sa, title)) { it.chooseNumber(sa, title, min, max) }
 
     /** Forge's question as a sentence. A script's `ListTitle` is only a noun phrase ("amount of life to pay"). */
     private fun numberInstruction(
@@ -2163,7 +2169,8 @@ class PlayerController(
         sa: SpellAbility,
         min: Int,
         max: Int,
-        instruction: String? = null,
+        instruction: String?,
+        question: ForgeAmountQuestion,
     ): Int =
         when {
             // PCHuman short-circuits when the range is degenerate; preserve that
@@ -2180,14 +2187,14 @@ class PlayerController(
                     logContext = "chooseNumber",
                     instruction = instruction,
                     sourceAbilityIds = numericSourceAbilityIds(sa),
+                    question = question,
                 )
         }.also { bridge.recordChosenNumber(player, sa, it, seating) }
 
     /**
-     * Params overload: currently ignores `params` by design — the no-params
-     * overload above is sufficient for every site we've observed. If Forge
-     * ever passes a meaningful flag here (e.g. an "is counter amount" hint
-     * that should change emission semantics), thread it through
+     * Params overload: the request itself ignores `params`; only an automated
+     * answer reads them, because Forge's AI weighs whose counters or vote it is.
+     * If Forge ever passes a flag that should change the request, thread it through
      * `NumericInputGate` via a new optional field rather than silently
      * dropping.
      */
@@ -2207,6 +2214,7 @@ class PlayerController(
             logContext = "chooseNumber(params)",
             instruction = numberInstruction(sa, string),
             sourceAbilityIds = numericSourceAbilityIds(sa),
+            question = { it.chooseNumber(sa, string, min, max, params) },
         )
     }
 
@@ -2246,7 +2254,27 @@ class PlayerController(
 
         if (min > effectiveMax) return null
 
-        return chooseNumericInput(ability, min, effectiveMax, announceInstruction(ability, announce))
+        return chooseNumericInput(ability, min, effectiveMax, announceInstruction(ability, announce)) {
+            if (announce == "NumTimes") {
+                timesPayable(ability, effectiveMax)
+            } else {
+                it.announceRequirements(ability, min, effectiveMax, announce)
+            }
+        }
+    }
+
+    /** Forge's AI pays a repeated cost as often as it can, and settles the count while paying instead of announcing it. */
+    private fun timesPayable(
+        ability: SpellAbility,
+        max: Int,
+    ): Int {
+        val once = ability.payCosts.totalMana
+        var total = ManaCost.ZERO
+        return (1..max)
+            .takeWhile {
+                total = ManaCost.combine(total, once)
+                ComputerUtilMana.canPayManaCost(ManaCostBeingPaid(total), ability, player, true)
+            }.size
     }
 
     /** What an announced number is for, in Forge's words; null for the card's X and for a variable without a title. */
@@ -2255,7 +2283,7 @@ class PlayerController(
         announce: String,
     ): String? =
         when {
-            announce == "X" -> ability.getParam("XAnnounceTitle")?.let { numberInstruction(ability, it) }
+            announce == "X" -> null
             // ChooseNumberEffect passes its question where a cost passes the name of its variable.
             ability.api == ApiType.ChooseNumber -> numberInstruction(ability, announce)
             announce == "NumTimes" ->

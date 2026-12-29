@@ -76,6 +76,7 @@ import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputReq
 import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
@@ -797,7 +798,7 @@ class ForgeAiPolicy(
         if (!msg.hasNumericInputReq()) return null
         val req = msg.numericInputReq
         // A named amount is not the card's X, even when the same spell asks for both.
-        if (req.numericInputType == NumericInputType.ChooseAnyAmount) return chooseEffectAmount(msg)
+        if (req.numericInputType == NumericInputType.ChooseAnyAmount) return chooseEffectAmount(req)
         // A consult against a hydrated game hosts no cast, so the card's own ability stands in for it.
         val card = cardForInstance(req.sourceId) ?: return null
         // A permanent keeps the spell it was cast with, but asks for the X of an ability.
@@ -807,35 +808,15 @@ class ForgeAiPolicy(
         return askAi("chooseNumericInput") { choosePayableX(ability, seatPlayer, aiController, min, req.maxValue) }
     }
 
-    /** Forge AI's number for the pending effect that asks for one; null for an amount paid while casting. */
-    private fun chooseEffectAmount(msg: GREToClientMessage): Int? {
-        val req = msg.numericInputReq
-        val sourceId = promptCardId(msg)
-        val step =
-            pendingAbility(
-                hydrated = SnapshotStackImport.isHydrated(game()),
-                imported = { stackAbilityFor(req.sourceId)?.let(::amountStep) },
-                stackTop = {
-                    game()
-                        .stack
-                        .takeIf { it.isResolving }
-                        ?.firstOrNull()
-                        ?.spellAbility
-                        ?.takeIf { it.hostCard?.let(::instanceIdForCard) == sourceId }
-                        ?.let(::amountStep)
-                },
-                rebuilt = { null },
-            ) ?: return null
-        return askAi("chooseEffectAmount") {
-            if (step.hasParam("ChooseAnyNumber")) {
-                aiController.announceRequirements(step, req.minValue, req.maxValue, "")
-            } else {
-                aiController.chooseNumber(step, "", req.minValue, req.maxValue)
-            }
-        }?.coerceIn(req.minValue, req.maxValue)
+    /**
+     * Forge AI's number for the resolving effect that asks for one; null for an amount paid while casting and on a
+     * rebuilt board, which is not being asked anything.
+     */
+    private fun chooseEffectAmount(req: NumericInputReq): Int? {
+        if (SnapshotStackImport.isHydrated(game())) return null
+        val question = (seatPlayer.controller as? PlayerController)?.openAmountQuestion ?: return null
+        return askAi("chooseEffectAmount") { question(aiController) }?.coerceIn(req.minValue, req.maxValue)
     }
-
-    private fun amountStep(root: SpellAbility): SpellAbility? = AMOUNT_EFFECTS.firstNotNullOfOrNull { choiceStepOrNull(root, it) }
 
     private fun paysX(ability: SpellAbility): Boolean =
         ability.payCosts?.hasXInAnyCostPart() == true && ability.getSVar("X") == "Count\$xPaid"
@@ -1959,10 +1940,6 @@ private fun isSingleChooseXCto(options: List<wotc.mtgo.gre.external.messaging.Me
 
 /** What `PlayerControllerAi.chooseCardName` returns when it finds nothing to name. */
 private const val FORGE_LAST_RESORT_NAME = "Morphling"
-
-/** Effects that ask for a number while they resolve; a `ChooseNumber` step feeds the others. */
-private val AMOUNT_EFFECTS =
-    listOf(ApiType.ChooseNumber, ApiType.Draw, ApiType.MoveCounter, ApiType.RemoveCounter, ApiType.PutCounter, ApiType.Vote)
 
 internal sealed interface ExpectedCastVariant {
     data object Base : ExpectedCastVariant

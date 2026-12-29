@@ -106,6 +106,50 @@ class NamedAmountTest :
         }
 
         session(
+            "Trade Secrets: Forge's AI answers for the draw that asks, not for the repeat after it",
+            fullControl = true,
+            puzzle = board("Trade Secrets;Island;Island;Island;Island;Island", lands("Island", 3)),
+        ) {
+            holdNextNumericInput()
+            castSpellByName("Trade Secrets") shouldBe true
+            selectTargets(listOf(2))
+            passUntil { allMessages.last().hasOptionalActionMessage() } shouldBe true
+            respondToOptionalAction(true)
+            passUntil { allMessages.last().hasNumericInputReq() } shouldBe true
+            consult("live", numbers().last()).numericValue shouldBe 4
+        }
+
+        session(
+            "Price of Betrayal: Forge's AI leaves an opponent's poison counters",
+            fullControl = true,
+            puzzle = board("Price of Betrayal", "Swamp"),
+        ) {
+            ai.setCounters(CounterEnumType.POISON, 4, ai, true)
+            holdNextNumericInput()
+            castSpellByName("Price of Betrayal") shouldBe true
+            selectTargets(listOf(2))
+            passUntil { allMessages.last().hasNumericInputReq() } shouldBe true
+            consult("live", numbers().last()).numericValue shouldBe 0
+        }
+
+        session(
+            "Leyline Tyrant's payment is an X, although Forge gives it a title",
+            fullControl = true,
+            puzzle = board("Doom Blade", "Leyline Tyrant;Swamp;Swamp;Mountain;Mountain"),
+        ) {
+            holdNextNumericInput()
+            castSpellByName("Doom Blade") shouldBe true
+            selectTargets(listOf(human.battlefield.iid("Leyline Tyrant")))
+            passUntil { allMessages.last().hasOptionalActionMessage() } shouldBe true
+            respondToOptionalAction(true)
+            val request = numbers().single()
+            assertSoftly {
+                request.numericInputReq.numericInputType shouldBe NumericInputType.ChooseX_ad80
+                request.instruction() shouldBe null
+            }
+        }
+
+        session(
             "Plunge into Darkness asks for life, not X",
             fullControl = true,
             puzzle = board("Plunge into Darkness", lands("Swamp", 2)),
