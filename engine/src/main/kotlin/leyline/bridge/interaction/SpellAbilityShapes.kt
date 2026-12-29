@@ -28,6 +28,9 @@ object SpellAbilityShapes {
         return isPrivateHandLook(ability) || looksInChain(ability, viewer)
     }
 
+    /** Whether an earlier step of the effect that asks [sa] was a look at a hand, for the asking player alone. */
+    fun followsPrivateHandLook(sa: SpellAbility): Boolean = generateSequence(sa.rootAbility) { it.subAbility }.any(::isPrivateHandLook)
+
     private fun looksInChain(
         ability: SpellAbility?,
         viewer: Player,
