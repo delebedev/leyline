@@ -18,9 +18,11 @@ import java.util.concurrent.atomic.AtomicReference
  * - `currentReveal` — ambient singleton: at most one reveal-choose is active
  *   at a time. [record] of [PromptSideEffect.RevealStarted] replaces the slot;
  *   [clearActiveReveal] compare-clears the exact version after completion.
- * - `latestRevealedCards` — the cards of the latest reveal this seat saw. A
- *   choice per card category among them shows them all; cleared once that
- *   choice is done and on [resetForPuzzle].
+ * - `latestReveal` — the cards of the latest reveal this seat saw.
+ *   Multi-category picks read [latestRevealedCards] and clear it after use.
+ *   Single library picks read [revealedLibraryCards] only for the resolution
+ *   that revealed them, keeping the set for later picks in that resolution.
+ *   [resetForPuzzle] clears it.
  * - `currentStash` — ambient singleton: last-writer-wins for the
  *   [PromptSideEffect.OptionalCostStash] decision. [consumeOptionalCostStash]
  *   drains.
@@ -188,16 +190,27 @@ class PromptJournal {
         currentReveal.compareAndSet(entry, null)
     }
 
-    @Volatile private var latestRevealedCards: List<ForgeCardId> = emptyList()
+    private data class RevealedCards(
+        val cardIds: List<ForgeCardId>,
+        val libraryResolutionId: Int?,
+    )
 
-    fun recordRevealedCards(cardIds: List<ForgeCardId>) {
-        latestRevealedCards = cardIds.toList()
+    @Volatile private var latestReveal: RevealedCards? = null
+
+    fun recordRevealedCards(
+        cardIds: List<ForgeCardId>,
+        libraryResolutionId: Int?,
+    ) {
+        latestReveal = RevealedCards(cardIds.toList(), libraryResolutionId)
     }
 
-    fun latestRevealedCards(): List<ForgeCardId> = latestRevealedCards
+    fun latestRevealedCards(): List<ForgeCardId> = latestReveal?.cardIds.orEmpty()
+
+    fun revealedLibraryCards(resolutionId: Int): List<ForgeCardId> =
+        latestReveal?.takeIf { it.libraryResolutionId == resolutionId }?.cardIds.orEmpty()
 
     fun clearRevealedCards() {
-        latestRevealedCards = emptyList()
+        latestReveal = null
     }
 
     /** Consume the stashed optional cost indices, or null. */
@@ -264,7 +277,7 @@ class PromptJournal {
     fun resetForPuzzle() {
         drains.clear()
         currentReveal.set(null)
-        latestRevealedCards = emptyList()
+        clearRevealedCards()
         currentStash = null
         currentHybridManaStash = null
         currentCollectEvidenceCost = null

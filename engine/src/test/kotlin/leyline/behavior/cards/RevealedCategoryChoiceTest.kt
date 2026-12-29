@@ -1,14 +1,21 @@
 package leyline.behavior.cards
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.bridge.types.SeatId
 import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
+import leyline.testkit.allGameObjects
+import leyline.testkit.beInExileOf
 import leyline.testkit.beInGraveyardOf
 import leyline.testkit.beInHandOf
+import leyline.testkit.beInLibraryOf
 import leyline.testkit.beOnBattlefieldOf
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 
 /**
@@ -17,6 +24,82 @@ import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
  */
 class RevealedCategoryChoiceTest :
     SessionTest({
+        session(
+            "Sanar picks from the revealed cards by color, then lets the chosen card be cast",
+            fullControl = true,
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Upkeep
+                HumanLife=20
+                AILife=20
+                humanhand=Demonic Tutor
+                humanbattlefield=Sanar, Innovative First-Year;Island;Mountain;Swamp;Swamp
+                humanlibrary=Island;Plains;Balmor, Battlemage Captain;Lightning Bolt;Counterspell;Forest
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val otherSeat = SeatId(OPPONENT_SEAT)
+            bridge.cutCoordinator.registerViewer(otherSeat)
+            val balmor = "Balmor, Battlemage Captain"
+            val hiddenGrpIds = listOf("Counterspell", "Forest").map { checkNotNull(bridge.cardRepository.findGrpIdByName(it)) }
+            val start = messageSnapshot()
+            passUntil(maxPasses = 8) { pendingPrompt()?.hasOrderReq() == true } shouldBe true
+            val order = checkNotNull(pendingPrompt()).orderReq.idsList
+            val revealed = listOf("Island", "Plains", balmor, "Lightning Bolt")
+            order.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder revealed
+            respondToOrder(order)
+
+            // protocol: SelectNReq.filtered-reveal
+            val blue = checkNotNull(pendingPrompt())
+            assertSoftly {
+                blue.hasSelectNReq() shouldBe true
+                blue.selectNReq.idsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactly listOf(balmor)
+                blue.selectNReq.unfilteredIdsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder revealed
+                blue.selectNReq.minSel shouldBe 0
+                blue.selectNReq.maxSel shouldBe 1
+                blue.prompt.promptId shouldBe PromptIds.CHOOSE_CARD
+                messagesSince(start).allGameObjects().filter { it.grpId in hiddenGrpIds } shouldBe emptyList()
+            }
+            val chosen = human.library.card(balmor)
+            respondToSelectN(blue.selectNReq.idsList)
+            val red = checkNotNull(pendingPrompt()).selectNReq
+            assertSoftly {
+                red.idsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactly listOf("Lightning Bolt")
+                red.unfilteredIdsList.map { checkNotNull(cardByIid(it)).name } shouldContainExactlyInAnyOrder (revealed - balmor)
+                human.exile.card(balmor).id shouldBe chosen.id
+            }
+            respondToSelectN(emptyList())
+            passUntilResolved()
+            val otherView = bridge.cutCoordinator.drain(otherSeat).flatten()
+            assertSoftly {
+                game().stack.isEmpty shouldBe true
+                balmor should beInExileOf(human)
+                "Lightning Bolt" should beInLibraryOf(human)
+                otherView.none { it.hasSelectNReq() || it.hasSearchReq() } shouldBe true
+                otherView.allGameObjects().map { it.grpId } shouldContain
+                    checkNotNull(bridge.cardRepository.findGrpIdByName("Lightning Bolt"))
+                otherView.allGameObjects().filter { it.grpId in hiddenGrpIds } shouldBe emptyList()
+                messagesSince(start).allGameObjects().filter { it.grpId in hiddenGrpIds } shouldBe emptyList()
+            }
+
+            val exiledId = human.exile.iid(balmor)
+            val cast =
+                allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList.single {
+                    it.actionType == ActionType.Cast && it.instanceId == exiledId
+                }
+            submitAction(cast)
+            passUntilResolved()
+            balmor should beOnBattlefieldOf(human)
+
+            val tutor = castSpellUntilSearchReq("Demonic Tutor")
+            val counterspell = human.library.iid("Counterspell")
+            tutor.itemsSoughtList shouldContain counterspell
+            respondToSearch(listOf(counterspell))
+            passUntilResolved()
+            "Counterspell" should beInHandOf(human)
+        }
+
         session(
             "Relentless Pursuit offers each revealed category and puts the chosen cards into hand",
             puzzle =

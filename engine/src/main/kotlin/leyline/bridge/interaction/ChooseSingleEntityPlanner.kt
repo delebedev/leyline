@@ -23,6 +23,7 @@ data class ChooseSingleEntityContext(
     val candidateRefs: List<PromptCandidateRefDto>,
     val activeReveal: Boolean,
     val allCandidatesProjectable: Boolean,
+    val definedLibraryReveal: Boolean = false,
 )
 
 data class ChooseSingleEntityPlan(
@@ -67,12 +68,10 @@ object ChooseSingleEntityPlanner {
             resolutionRouteInput(
                 context.candidateRefs,
                 context.optionCount,
-                abilityShape(context.sa),
+                abilityShape(context.sa, context.definedLibraryReveal),
                 context.allCandidatesProjectable,
             )
-        val isSearch =
-            isLibrarySearchAbility(context.sa) &&
-                (resolutionInput.isCompleteLibraryCardChoice || isDelayedLibrarySearch(context, resolutionInput))
+        val isSearch = isSearch(context, resolutionInput)
         val semantic =
             when {
                 isLegendRule -> PromptSemantic.SelectNLegendRule
@@ -118,8 +117,20 @@ object ChooseSingleEntityPlanner {
         )
     }
 
-    private fun abilityShape(sa: SpellAbility?): ResolutionAbilityShape =
+    private fun isSearch(
+        context: ChooseSingleEntityContext,
+        input: ResolutionRouteInput,
+    ): Boolean =
+        !context.definedLibraryReveal &&
+            isLibrarySearchAbility(context.sa) &&
+            (input.isCompleteLibraryCardChoice || isDelayedLibrarySearch(context, input))
+
+    private fun abilityShape(
+        sa: SpellAbility?,
+        definedLibraryReveal: Boolean,
+    ): ResolutionAbilityShape =
         when {
+            definedLibraryReveal -> ResolutionAbilityShape.LibraryChoice
             sa?.api == ApiType.Dig -> ResolutionAbilityShape.Dig
             SpellAbilityShapes.playsCardsItIdentified(sa) -> ResolutionAbilityShape.LibraryChoice
             SpellAbilityShapes.isLibrarySplitToHand(sa) -> ResolutionAbilityShape.LibrarySplit

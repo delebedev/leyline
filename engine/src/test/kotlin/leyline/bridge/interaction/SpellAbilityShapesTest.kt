@@ -114,29 +114,37 @@ class SpellAbilityShapesTest :
             }
         }
 
-        test("ChooseFromDefined is read as the defined-cards selector of real scripts") {
+        test("ChooseFromDefined over an identified set still needs a reveal to route as a pick") {
             fun subAbility(
                 cardName: String,
                 svar: String,
-                extra: String = "",
             ): SpellAbility {
                 val rules = StaticData.instance().commonCards.getRules(cardName, false)
                 val script =
                     rules.mainPart.variables
                         .single { it.key == svar }
                         .value
-                return AbilityFactory.getAbility(script + extra, Card(7, null))
+                return AbilityFactory.getAbility(script, Card(7, null))
             }
 
             val sanar = subAbility("Sanar, Innovative First-Year", "DBExileW")
-            val sanarNoLooking = subAbility("Sanar, Innovative First-Year", "DBExileW", " | NoLooking$ True")
-            val portalNoLooking = subAbility("Phyrexian Portal", "DBHand", " | NoLooking$ True")
+            val portal = subAbility("Phyrexian Portal", "DBHand")
+            val toymaker = subAbility("The Celestial Toymaker", "ExileDown")
+            val unseenTopThird =
+                AbilitySub(
+                    ApiType.ChangeZone,
+                    Card(7, null),
+                    null,
+                    mapOf("Origin" to "Library", "ChooseFromDefined" to "TopThirdOfLibrary"),
+                )
             assertSoftly {
                 sanar.getParam("ChooseFromDefined") shouldBe "Remembered.White"
-                SpellAbilityShapes.isLibraryChoiceWithoutSearch(sanar) shouldBe false
-                SpellAbilityShapes.isLibrarySearch(sanar) shouldBe true
-                SpellAbilityShapes.isLibraryChoiceWithoutSearch(sanarNoLooking) shouldBe true
-                SpellAbilityShapes.isLibraryChoiceWithoutSearch(portalNoLooking) shouldBe true
+                for (defined in listOf(sanar, portal, toymaker)) {
+                    SpellAbilityShapes.isDefinedLibraryPick(defined) shouldBe true
+                    SpellAbilityShapes.isLibrarySearch(defined) shouldBe true
+                }
+                SpellAbilityShapes.isDefinedLibraryPick(unseenTopThird) shouldBe false
+                SpellAbilityShapes.isLibrarySearch(unseenTopThird) shouldBe true
             }
         }
 

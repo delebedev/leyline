@@ -2014,11 +2014,13 @@ class BundleBuilder(
     ): PreparedViewerCut<SettledPromptMaterialization> {
         requireChooserPrompted(routes)
         // The source is reserved for every kind: a copy choosing as it enters is in no zone yet and has no id.
-        val privatePrompt =
-            PrivateCardPromptProjection.of(
-                if (window.kind.hasPrivateCandidates) window.candidates.map { it.forgeCardId } else emptyList(),
-                window.sourceForgeCardId,
-            )
+        val shown =
+            if (window.kind.hasPrivateCandidates) {
+                window.shownForgeCardIds.ifEmpty { window.candidates.map { it.forgeCardId } }
+            } else {
+                emptyList()
+            }
+        val privatePrompt = PrivateCardPromptProjection.of(shown, window.sourceForgeCardId)
         val frame =
             prepareViewerPromptProjection(
                 game,
