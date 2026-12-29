@@ -5,9 +5,21 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.types.SeatId
 import leyline.game.mapping.ZoneIds.BATTLEFIELD
 import leyline.testkit.TestCardRegistry
+import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.*
+import java.util.concurrent.TimeUnit
+
+/** Returns once [thread] waits for a lock that somebody else holds. */
+private fun awaitBlocked(thread: Thread) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (thread.state != Thread.State.BLOCKED) {
+        check(System.nanoTime() < deadline) { "The concession did not wait: ${thread.state}" }
+        Thread.onSpinWait()
+    }
+}
 
 /** Between two people a concession ends the match for both, whatever question is open. */
 class ConcedeDuringPaymentTest :
@@ -89,6 +101,48 @@ class ConcedeDuringPaymentTest :
                             match.result.get().winningTeam shouldBe 3 - loser
                         }
                     }
+                }
+            }
+        }
+
+        test("a concession that crosses the other player's payment answer waits for it, and both get the one result") {
+            openQuestion(payments.last()).use { match ->
+                val memnite = checkNotNull(TestCardRegistry.repo.findGrpIdByName("Memnite"))
+                val creature = match.inZone(1, memnite, BATTLEFIELD).first()
+                val request = match.greHistory(1).last { it.hasPayCostsReq() }
+                val concession = Thread { match.concede(2) }
+                // The engine has the answer and seat 1's thread waits for its reply.
+                match.bridge.cutCoordinator
+                    .promptRuntimes(SeatId(1))
+                    .manaSourcePayments
+                    .beforeDeliveryRelease = {
+                    concession.start()
+                    awaitBlocked(concession)
+                }
+                match.reply(
+                    1,
+                    request,
+                    performAction {
+                        actionType = ActionType.MakePayment
+                        instanceId = creature
+                    },
+                )
+                concession.join(5_000)
+                match.awaitAllCompleted(expectedWinner = 1)
+                for (seat in 1..2) match.results(seat).size shouldBe 1
+            }
+        }
+
+        test("a result that cannot be published after the planned stop still ends the match") {
+            openQuestion(payments.first()).use { match ->
+                val broken = IllegalStateException("result")
+                val output = match.bridge.cutCoordinator
+                output.gameOver.beforeMaterialization = { throw broken }
+                match.concede(2)
+                assertSoftly {
+                    output.failure()?.cause shouldBe broken
+                    match.completedOutcomes() shouldBe emptyMap()
+                    match.result.isCompletedExceptionally shouldBe true
                 }
             }
         }
