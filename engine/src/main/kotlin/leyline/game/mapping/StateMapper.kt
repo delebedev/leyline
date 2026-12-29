@@ -10,6 +10,7 @@ import leyline.game.annotations.AnnotationPipeline
 import leyline.game.annotations.CombatAnnotationResult
 import leyline.game.annotations.ConvokeContributor
 import leyline.game.annotations.RedrawnArrival
+import leyline.game.annotations.TransferAnnotations
 import leyline.game.annotations.TransferCategory
 import leyline.game.annotations.TransferResult
 import leyline.game.annotations.ZoneMoveLedger
@@ -21,6 +22,7 @@ import leyline.game.event.FrameEventLog
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.game.event.ZoneMove
+import leyline.game.snapshot.ActivatedAbilityOccurrence
 import leyline.game.snapshot.CardSnapshot
 import leyline.game.snapshot.CombatRole
 import leyline.game.snapshot.EarthbendProjection
@@ -38,6 +40,8 @@ import leyline.game.state.HolderRecord
 import leyline.game.state.InstanceIdRegistry
 import leyline.game.state.MechanicSourceFacts
 import leyline.game.state.OpponentKnowledgeTracker
+import leyline.game.state.PersistentAnnotationState
+import leyline.game.state.PersistentAnnotationStore
 import leyline.game.state.PersistentFeedFacts
 import leyline.game.state.ProjectionOutput
 import leyline.game.state.ProjectionState
@@ -45,6 +49,7 @@ import leyline.game.state.PromptFactConsumption
 import leyline.game.state.PromptProjectionFacts
 import leyline.game.state.RevealStarted
 import leyline.game.state.SyntheticEffectProjection
+import leyline.game.state.TargetSpecFact
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.*
 
@@ -98,6 +103,85 @@ object StateMapper {
         val cardIds: List<ForgeCardId>,
         val reallocations: Map<ForgeCardId, InstanceIdRegistry.IdReallocation>,
     )
+
+    /** What the steps of one snapshot build read. Ending a reveal adds its cleanup to [eventsMutable]. */
+    private class FrameInputs(
+        val snap: GsmSnapshot,
+        val prev: GsmSnapshot?,
+        val events: FrameEventLog,
+        val eventsMutable: MutableList<GameEvent>,
+        val promptFacts: PromptProjectionFacts,
+        val persistentFeedFacts: PersistentFeedFacts,
+        val effectFacts: EffectProjectionFacts,
+        val mechanicSourceFacts: MechanicSourceFacts,
+        val abilityExhaustionFacts: AbilityExhaustionFacts,
+        val environment: StateProjectionEnvironment,
+        val editor: ProjectionState.Editor,
+    )
+
+    private class EffectDiffs(
+        val initEffectDiff: EffectTracker.DiffResult,
+        val effectDiff: EffectTracker.DiffResult,
+        val keywordSnapshot: Map<Int, List<EffectTracker.KeywordEntry>>,
+        val keywordDiff: EffectTracker.KeywordDiffResult,
+        val grantedAbilityDiff: EffectTracker.GrantedAbilityDiffResult,
+        val removalDiff: EffectTracker.RemovalDiffResult,
+        val activeGrantedAbilities: Map<Int, List<EffectTracker.TrackedGrantedAbility>>,
+    )
+
+    private class RevealPlan(
+        val activeReveal: RevealStarted?,
+        val staleReveals: List<PromptProjectionFacts.RevealFact>,
+        val revealChooser: Int?,
+        val revealedHandSeat: Int?,
+        val partiallyRevealedCards: Set<ForgeCardId>,
+        val lookedAtLibraryCards: Set<ForgeCardId>,
+    )
+
+    private class TransferPlan(
+        val transferResult: TransferResult,
+        val frameIds: FrameIdResolver,
+        val opponentKnowledge: List<InstanceId>,
+        val resolvedStackAbilityIids: Set<Int>,
+    )
+
+    private class AnnotatedTransfers(
+        val transferAnnotations: AnnotationPipeline.AnnotationPipelineResult,
+        val convokePaymentsBySource: Map<ForgeCardId, List<TransferAnnotations.ConvokePaymentRecord>>,
+        val convokePlan: ConvokeContributor.Plan,
+    )
+
+    private class PersistentFeedPlan(
+        val transferResult: TransferResult,
+        val persistentFeeds: PersistentFeedSet,
+        val exilePlaySourceIds: Map<ForgeCardId, InstanceId>,
+        val holderBatch: HolderBatch,
+        val postDiffActiveIids: Set<Int>,
+        val delayedTriggerAffectorReplacements: Map<Int, Int>,
+        val stackIids: Set<Int>,
+        val resolvingStackIids: Set<Int>,
+    )
+
+    /** What the steps of one viewer diff read: the published snapshot and the full state built for this frame. */
+    private class DiffInputs(
+        val prev: GsmSnapshot,
+        val fullResult: Draft,
+        val editor: ProjectionState.Editor,
+        val viewingSeatId: Int,
+        val activeReveal: PromptProjectionFacts.RevealFact?,
+        /**
+         * Cards that kept their Forge id but received a new instance id since the prior projection,
+         * such as a permanent that left and returned within one update. Snapshots are keyed by Forge
+         * id, so these cards and their zones can be field-equal while the client still holds the old id.
+         */
+        val reidentifiedFids: Set<ForgeCardId>,
+    ) {
+        val current: GameStateMessage = fullResult.gsm
+        val projectedCur: GsmSnapshot = fullResult.projectionSnapshot
+        val hasActiveReveal: Boolean = activeReveal != null
+        val opponentHandZones = if (viewingSeatId > 0) ZoneIds.hands - ZoneIds.handOf(viewingSeatId) else emptySet()
+        val opponentSideboardZones = if (viewingSeatId > 0) ZoneIds.sideboards - ZoneIds.sideboardOf(viewingSeatId) else emptySet()
+    }
 
     /**
      * A card drawn after the shuffle takes part in it too: its library ID is renamed first, so the draw
@@ -287,7 +371,203 @@ object StateMapper {
         editor: ProjectionState.Editor,
         combatViewerSeatId: Int = viewingSeatId,
     ): Draft {
-        val annotationJournal = editor.annotations
+        recordEarthbendResolutions(rawSnap, effectFacts, editor)
+        // A Full refresh has no diff baseline but still follows the viewer's published combat.
+        val combatBaseline = editor.viewerCursors[SeatId(combatViewerSeatId)]?.previousSnapshot ?: prev
+        val snap = retainCombatDefenders(rawSnap, combatBaseline)
+        rememberParentAbilities(snap, editor)
+        val frame = GsmFrame.Companion.from(snap)
+
+        // ═══ GATHER: snapshot mutable state (events arrive from caller) ═══
+        // applyRevealProxies may append RevealProxiesDeleted on reveal end; keep local mutable copy.
+        val eventsMutable = recipientScopedReveals(events.events, snap, promptFacts.activeReveal).toMutableList()
+        val redrawnArrivals = linkedMapOf<ForgeCardId, RedrawnArrival>()
+        val shuffleIdentityPlans = planShuffleIdentities(eventsMutable, events.zoneMoves, snap, prev, editor, redrawnArrivals)
+        val inputs =
+            FrameInputs(
+                snap,
+                prev,
+                events,
+                eventsMutable,
+                promptFacts,
+                persistentFeedFacts,
+                effectFacts,
+                mechanicSourceFacts,
+                abilityExhaustionFacts,
+                environment,
+                editor,
+            )
+        val effectDiffs = inputs.diffEffects()
+        // Persistent annotation history comes from the tentative projection editor.
+        // computeBatch is pure over this value and the current feed set.
+        val persistentState = editor.persistentAnnotations
+        val persistSnapshot = persistentState.activeAnnotations
+        val startAnnotationId = persistentState.nextAnnotationId
+
+        // ═══ MAP: engine state → proto objects ═══
+        val gameInfo = StateZoneProjection.buildGameInfo(matchId, environment.matchConfig, snap.seats.size)
+
+        val players = snap.seats.map { PlayerMapper.buildFromSnapshot(snap, it.seatId.value) }
+        val teams = snap.seats.map(PlayerMapper::buildTeam)
+
+        val zones = emptyZones(snap, editor)
+        val gameObjects = mutableListOf<GameObjectInfo>()
+        val reveal = inputs.planReveal()
+        val keywordSlots = editor.effects.effects.withKeywordSlots(effectDiffs.keywordSnapshot)
+        inputs.projectPlayerZones(keywordSlots, reveal, zones, gameObjects, viewingSeatId, revealForSeat)
+        inputs.projectSharedZones(keywordSlots, effectDiffs.activeGrantedAbilities, zones, gameObjects)
+        // RevealedCard view synthesis / cleanup (may append RevealProxiesDeleted to eventsMutable)
+        applyRevealProxies(
+            reveal.activeReveal,
+            reveal.revealChooser,
+            snap,
+            editor,
+            environment,
+            zones,
+            gameObjects,
+            eventsMutable,
+            redrawnArrivals.keys,
+        )
+        addSpeedTriggerHolders(snap, zones, gameObjects)
+
+        traceFrame(snap, gameObjects, zones)
+
+        // ═══ COMPUTE: annotation pipeline (stages 1-5) ═══
+        val transfers = inputs.planTransfers(zones, gameObjects, redrawnArrivals.values.toList(), shuffleIdentityPlans)
+        val frameIds = transfers.frameIds
+        // A table of more than two has no second seat to stand for "the other player".
+        val withoutPriority = if (snap.seats.size > 2) snap.phase.activePlayer.value else 2
+        val actingSeat = snap.phase.priorityPlayer?.value ?: withoutPriority
+        val annotated = inputs.annotateTransfers(transfers, actingSeat)
+        val combatResult = annotated.transferAnnotations.combatResult
+        val feedPlan = inputs.planPersistentFeeds(transfers, persistentState)
+        val holderBatch = feedPlan.holderBatch
+        inputs.insertDesignationTransients(annotated.transferAnnotations.annotations, frameIds)
+        val remaining = inputs.computeRemainingAnnotations(transfers, annotated, feedPlan, effectDiffs, persistentState)
+
+        var transferResult = inputs.withCompanions(feedPlan.transferResult, frameIds, reveal)
+
+        val cardsByIid = snap.objects.values.associateBy { editor.identities.getOrAlloc(it.forgeCardId).value }
+        val activationProjection = ObjectMapper.planActivationOccurrences(transferResult.patchedObjects, cardsByIid)
+        transferResult = transferResult.copy(patchedObjects = activationProjection.objects)
+
+        val suppressedGrantIds =
+            suppressedGrantIds(
+                remaining.persistent,
+                editor.effects.effects.activeKeywordEffects(),
+                editor.effects.effects.activeGrantedAbilities(),
+                cardsByIid,
+            )
+        val previouslySuppressed = persistentState.suppressedGrantIds
+        val visibleBatch = remaining.batch.withoutSuppressedGrants(remaining.persistent, suppressedGrantIds, persistentState)
+
+        // ═══ ASSEMBLE: build the GSM proto ═══
+        val built =
+            assembleGsm(
+                gameStateId,
+                gameInfo,
+                frame,
+                transferResult,
+                remaining.copy(persistent = visibleBatch.allAnnotations),
+                combatResult,
+                teams,
+                players,
+                updateType,
+                actions,
+                actingSeat,
+            )
+
+        editor.recordPublishedFrame(transferResult, remaining.batch, holderBatch, feedPlan.exilePlaySourceIds, suppressedGrantIds)
+
+        // ═══ COLLECT assembly metadata (always) ═══
+        return Draft(
+            gsm = built,
+            projectionSnapshot = snap,
+            output =
+                inputs.projectionOutput(
+                    transfers = transfers,
+                    transferResult = transferResult,
+                    visibleBatch = visibleBatch,
+                    staleReveals = reveal.staleReveals,
+                    convokePlan = annotated.convokePlan,
+                    consumedTargetSpecs = remaining.consumedTargetSpecs,
+                    holderBatch = holderBatch,
+                    priorPersistentAnnotations = persistSnapshot - previouslySuppressed,
+                    activationOccurrences = activationProjection.occurrences,
+                ),
+            firstAnnotationId = startAnnotationId,
+            idResolver = frameIds,
+            objectRefreshInstanceIds = inputs.objectRefreshInstanceIds(effectDiffs, reveal.lookedAtLibraryCards),
+        )
+    }
+
+    /** The batch as the client sees it: a newly suppressed grant is deleted, an already suppressed one is not deleted again. */
+    private fun PersistentAnnotationStore.BatchResult.withoutSuppressedGrants(
+        persistent: List<AnnotationInfo>,
+        suppressedGrantIds: Set<Int>,
+        persistentState: PersistentAnnotationState,
+    ): PersistentAnnotationStore.BatchResult =
+        copy(
+            allAnnotations = persistent.filterNot { it.id in suppressedGrantIds },
+            deletedIds =
+                deletedIds.filterNot { it in persistentState.suppressedGrantIds } +
+                    suppressedGrantIds.filter { it in persistentState.activeAnnotations && it !in persistentState.suppressedGrantIds },
+        )
+
+    /** Carries this frame's holders, retired ids and persistent rows into the next one. */
+    private fun ProjectionState.Editor.recordPublishedFrame(
+        transferResult: TransferResult,
+        batch: PersistentAnnotationStore.BatchResult,
+        holderBatch: HolderBatch,
+        exilePlaySourceIds: Map<ForgeCardId, InstanceId>,
+        suppressedGrantIds: Set<Int>,
+    ) {
+        holderBatch.removed.forEach(delayedTriggerHolders::remove)
+        holderBatch.added.forEach { delayedTriggerHolders[it.iid] = it }
+        transferResult.lifecycle.applyTo(this)
+        persistentAnnotations =
+            persistentAnnotations.copy(
+                activeAnnotations = batch.allAnnotations.associateBy { it.id },
+                nextPersistentId = batch.nextPersistentId,
+                nextCounterIdentity = batch.nextCounterIdentity,
+                imprintDisplayIds = batch.imprintDisplayIds,
+                exilePlaySourceIds = exilePlaySourceIds,
+                suppressedGrantIds = suppressedGrantIds,
+            )
+        transientTransferObjectIds =
+            transferResult.transientTransferObjectIds.mapTo(mutableSetOf(), ::InstanceId)
+    }
+
+    private fun rememberParentAbilities(
+        snap: GsmSnapshot,
+        editor: ProjectionState.Editor,
+    ) {
+        snap.objects.forEach { (cardId, card) ->
+            card.emblem?.let { editor.emblemLineage.putIfAbsent(cardId, it) }
+            if (card.tokenParentAbilityInstanceId != 0) editor.tokenParentInstanceIds.putIfAbsent(cardId, card.tokenParentAbilityInstanceId)
+        }
+    }
+
+    private fun traceFrame(
+        snap: GsmSnapshot,
+        gameObjects: List<GameObjectInfo>,
+        zones: List<ZoneInfo>,
+    ) {
+        log.trace(
+            "buildFromSnapshot: phase={} turn={} hand={} objects={} zones={}",
+            snap.phase.phase,
+            snap.phase.turn,
+            snap.zones[ZoneIds.P1_HAND]?.contents?.size ?: 0,
+            gameObjects.size,
+            zones.size,
+        )
+    }
+
+    private fun recordEarthbendResolutions(
+        rawSnap: GsmSnapshot,
+        effectFacts: EffectProjectionFacts,
+        editor: ProjectionState.Editor,
+    ) {
         val effectPlanner = editor.effects
         val earthbendResolutions = effectFacts.pendingEarthbendResolutions
         val earthbendSignatures = effectFacts.battlefieldEarthbendSignatures
@@ -310,26 +590,10 @@ object StateMapper {
                 nextEffectId = effectPlanner.effects::nextEffectId,
             )
         }
-        // A Full refresh has no diff baseline but still follows the viewer's published combat.
-        val combatBaseline = editor.viewerCursors[SeatId(combatViewerSeatId)]?.previousSnapshot ?: prev
-        val snap = retainCombatDefenders(rawSnap, combatBaseline)
-        snap.objects.forEach { (cardId, card) ->
-            card.emblem?.let { editor.emblemLineage.putIfAbsent(cardId, it) }
-            if (card.tokenParentAbilityInstanceId != 0) editor.tokenParentInstanceIds.putIfAbsent(cardId, card.tokenParentAbilityInstanceId)
-        }
-        val earthbendProjection: (ForgeCardId) -> EarthbendProjection? = { forgeCardId ->
-            effectPlanner.earthbend.projectionFor(
-                forgeCardId,
-                earthbendSignatures.firstOrNull { it.forgeCardId == forgeCardId }?.signature,
-            )
-        }
-        val frame = GsmFrame.Companion.from(snap)
+    }
 
-        // ═══ GATHER: snapshot mutable state (events arrive from caller) ═══
-        // applyRevealProxies may append RevealProxiesDeleted on reveal end; keep local mutable copy.
-        val eventsMutable = recipientScopedReveals(events.events, snap, promptFacts.activeReveal).toMutableList()
-        val redrawnArrivals = linkedMapOf<ForgeCardId, RedrawnArrival>()
-        val shuffleIdentityPlans = planShuffleIdentities(eventsMutable, events.zoneMoves, snap, prev, editor, redrawnArrivals)
+    private fun FrameInputs.diffEffects(): EffectDiffs {
+        val effectPlanner = editor.effects
         val initEffectDiff = effectPlanner.effects.emitInitEffectsOnce()
         val boostSnapshot = boostEntries(effectFacts, editor.identities)
         val effectDiff = effectPlanner.effects.diffBoosts(boostSnapshot, effectFacts.ptStatics)
@@ -339,21 +603,23 @@ object StateMapper {
         val grantedAbilityDiff = effectPlanner.effects.diffGrantedAbilities(grantedAbilitySnapshot)
         val removalDiff = effectPlanner.effects.diffAbilityRemovals(abilityRemovalEntries(snap, editor.identities))
         val activeGrantedAbilities = effectPlanner.effects.activeGrantedAbilities().groupBy { it.cardInstanceId }
-        // Persistent annotation history comes from the tentative projection editor.
-        // computeBatch is pure over this value and the current feed set.
-        val persistentState = editor.persistentAnnotations
-        val persistSnapshot = persistentState.activeAnnotations
-        val startPersistentId = persistentState.nextPersistentId
-        val startAnnotationId = persistentState.nextAnnotationId
+        return EffectDiffs(
+            initEffectDiff,
+            effectDiff,
+            keywordSnapshot,
+            keywordDiff,
+            grantedAbilityDiff,
+            removalDiff,
+            activeGrantedAbilities,
+        )
+    }
 
-        // ═══ MAP: engine state → proto objects ═══
-        val gameInfo = StateZoneProjection.buildGameInfo(matchId, environment.matchConfig, snap.seats.size)
-
-        val players = snap.seats.map { PlayerMapper.buildFromSnapshot(snap, it.seatId.value) }
-        val teams = snap.seats.map(PlayerMapper::buildTeam)
-
+    /** Every zone of a full state, holding nothing yet except Limbo's retired ids. */
+    private fun emptyZones(
+        snap: GsmSnapshot,
+        editor: ProjectionState.Editor,
+    ): MutableList<ZoneInfo> {
         val zones = mutableListOf<ZoneInfo>()
-        val gameObjects = mutableListOf<GameObjectInfo>()
 
         // Full state sends seven shared zones plus one revealed zone and four personal zones per seat.
         for (seat in snap.seats) {
@@ -381,7 +647,10 @@ object StateMapper {
             limboZone.addObjectInstanceIds(id)
         }
         zones.add(limboZone.build())
+        return zones
+    }
 
+    private fun FrameInputs.planReveal(): RevealPlan {
         // Classify a stale reveal from materialized prompt facts. Its compare-and-clear
         // intent returns with this draft and runs only after an accepted commit.
         val (pendingReveal, staleReveals) = detectActiveReveal(promptFacts, editor.revealProxies.isEmpty())
@@ -436,8 +705,24 @@ object StateMapper {
                         for (move in events.zoneMoves) if (move.order in randomizedReturns) remove(move.cardId)
                     }
                 }
+        return RevealPlan(
+            activeReveal,
+            staleReveals,
+            revealChooser,
+            revealedHandSeat,
+            partiallyRevealedCards,
+            lookedAtLibraryCards,
+        )
+    }
 
-        val keywordSlots = effectPlanner.effects.withKeywordSlots(keywordSnapshot)
+    private fun FrameInputs.projectPlayerZones(
+        keywordSlots: Map<Int, List<EffectTracker.KeywordEntry>>,
+        reveal: RevealPlan,
+        zones: MutableList<ZoneInfo>,
+        gameObjects: MutableList<GameObjectInfo>,
+        viewingSeatId: Int,
+        revealForSeat: Int?,
+    ) {
         for ((seat) in snap.seats) {
             ZoneMapper.addPlayerZonesFromSnapshot(
                 seat,
@@ -452,16 +737,32 @@ object StateMapper {
                 ZoneIds.sideboardOf(seat),
                 viewingSeatId,
                 revealForSeat,
-                revealHand = revealedHandSeat == seat.value,
-                lookHand = activeReveal?.lookOnly == true,
-                revealChooser = revealChooser,
-                revealedCardIds = partiallyRevealedCards,
+                revealHand = reveal.revealedHandSeat == seat.value,
+                lookHand = reveal.activeReveal?.lookOnly == true,
+                revealChooser = reveal.revealChooser,
+                revealedCardIds = reveal.partiallyRevealedCards,
                 previousSnapshot = prev,
-                lookedAtLibraryCards = lookedAtLibraryCards,
+                lookedAtLibraryCards = reveal.lookedAtLibraryCards,
                 keywordSnapshot = keywordSlots,
             )
         }
+    }
 
+    private fun FrameInputs.projectSharedZones(
+        keywordSlots: Map<Int, List<EffectTracker.KeywordEntry>>,
+        activeGrantedAbilities: Map<Int, List<EffectTracker.TrackedGrantedAbility>>,
+        zones: MutableList<ZoneInfo>,
+        gameObjects: MutableList<GameObjectInfo>,
+    ) {
+        val annotationJournal = editor.annotations
+        val effectPlanner = editor.effects
+        val earthbendSignatures = effectFacts.battlefieldEarthbendSignatures
+        val earthbendProjection: (ForgeCardId) -> EarthbendProjection? = { forgeCardId ->
+            effectPlanner.earthbend.projectionFor(
+                forgeCardId,
+                earthbendSignatures.firstOrNull { it.forgeCardId == forgeCardId }?.signature,
+            )
+        }
         // Populate shared zones with cards.
         projectSharedZone(
             snap,
@@ -495,21 +796,15 @@ object StateMapper {
             zones = zones,
             gameObjects = gameObjects,
         )
+    }
 
-        // RevealedCard view synthesis / cleanup (may append RevealProxiesDeleted to eventsMutable)
-        applyRevealProxies(activeReveal, revealChooser, snap, editor, environment, zones, gameObjects, eventsMutable, redrawnArrivals.keys)
-        addSpeedTriggerHolders(snap, zones, gameObjects)
-
-        log.trace(
-            "buildFromSnapshot: phase={} turn={} hand={} objects={} zones={}",
-            snap.phase.phase,
-            snap.phase.turn,
-            snap.zones[ZoneIds.P1_HAND]?.contents?.size ?: 0,
-            gameObjects.size,
-            zones.size,
-        )
-
-        // ═══ COMPUTE: annotation pipeline (stages 1-5) ═══
+    /** Zone transfers with their new instance ids, and what depends on those ids. */
+    private fun FrameInputs.planTransfers(
+        zones: List<ZoneInfo>,
+        gameObjects: List<GameObjectInfo>,
+        redrawnArrivals: List<RedrawnArrival>,
+        shuffleIdentityPlans: List<ShuffleIdentityPlan>,
+    ): TransferPlan {
         var transferResult =
             ZoneTransferAdapter.detectZoneTransfers(
                 gameObjects,
@@ -520,10 +815,10 @@ object StateMapper {
                 prev,
                 mechanicSourceFacts,
                 zoneMoves = events.zoneMoves,
-                redrawnArrivals = redrawnArrivals.values.toList(),
+                redrawnArrivals = redrawnArrivals,
             )
         transferResult = applyShuffleIdentityPlans(eventsMutable, shuffleIdentityPlans, transferResult, editor)
-        recordParadigmSourceStackIids(transferResult, snap, annotationJournal)
+        recordParadigmSourceStackIids(transferResult, snap, editor.annotations)
         // Frame-scoped id resolver — uses the planned-realloc map so any consumer
         // asking "what iid will the client see for this card?" gets the
         // post-realloc answer before the transition installs.
@@ -578,20 +873,25 @@ object StateMapper {
                 environment.cardReferences,
                 frameIds,
             )
-        // A table of more than two has no second seat to stand for "the other player".
-        val withoutPriority = if (snap.seats.size > 2) snap.phase.activePlayer.value else 2
-        val actingSeat = snap.phase.priorityPlayer?.value ?: withoutPriority
+        return TransferPlan(transferResult, frameIds, opponentKnowledge, resolvedStackAbilityIids)
+    }
+
+    private fun FrameInputs.annotateTransfers(
+        transfers: TransferPlan,
+        actingSeat: Int,
+    ): AnnotatedTransfers {
+        val transferResult = transfers.transferResult
         val annotationContext =
             AnnotationContext(
                 editor = editor,
                 environment = environment,
                 snap = snap,
-                frameIds = frameIds,
+                frameIds = transfers.frameIds,
                 events = eventsMutable,
                 frameEntryStep = prev?.let { GsmFrame.from(it).step },
                 promptFacts = promptFacts,
                 effectFacts = effectFacts,
-                opponentKnowledge = opponentKnowledge,
+                opponentKnowledge = transfers.opponentKnowledge,
                 transferResult = transferResult,
                 mechanicSourceFacts = mechanicSourceFacts,
                 abilityExhaustionFacts = abilityExhaustionFacts,
@@ -601,21 +901,29 @@ object StateMapper {
                 ctx = annotationContext,
                 transferResult = transferResult,
                 actingSeat = actingSeat,
-                annotationJournal = annotationJournal,
+                annotationJournal = editor.annotations,
             )
-        val (annotations, transferPersistent, combatResult) = transferAnnotations
 
         val convokePaymentsBySource = annotationContext.activeConvokePaymentsBySource()
         val convokePlan = ConvokeContributor.plan(annotationContext)
-        annotations.addAll(convokePlan.transient)
+        transferAnnotations.annotations.addAll(convokePlan.transient)
+        return AnnotatedTransfers(transferAnnotations, convokePaymentsBySource, convokePlan)
+    }
 
+    /** Persistent rows of this frame and the delayed-trigger holders that enter or leave with them. */
+    private fun FrameInputs.planPersistentFeeds(
+        transfers: TransferPlan,
+        persistentState: PersistentAnnotationState,
+    ): PersistentFeedPlan {
+        val frameIds = transfers.frameIds
+        var transferResult = transfers.transferResult
         val decayedCleanupSourcesThisGsm =
             updateDecayedCleanupSources(
                 eventsMutable,
                 snap,
                 environment.cardReferences,
                 transferResult,
-                annotationJournal,
+                editor.annotations,
             )
 
         val persistentFeedResult =
@@ -678,6 +986,22 @@ object StateMapper {
                 activeAnnotations = persistentState.activeAnnotations.values,
                 affectorReplacements = delayedTriggerAffectorReplacements,
             )
+        return PersistentFeedPlan(
+            transferResult,
+            persistentFeeds,
+            persistentFeedResult.exilePlaySourceIds,
+            holderBatch,
+            postDiffActiveIids,
+            delayedTriggerAffectorReplacements,
+            stackIids,
+            resolvingStackIids,
+        )
+    }
+
+    private fun FrameInputs.insertDesignationTransients(
+        annotations: MutableList<AnnotationInfo>,
+        frameIds: FrameIdResolver,
+    ) {
         // Transient gain/lose Designation annotations — diff prev vs cur on the
         // `Source on battlefield with isPrepared` set. Gains insert before the
         // Stack→Battlefield Resolve ZoneTransfer for the same source iid to match
@@ -706,91 +1030,122 @@ object StateMapper {
             insertDayNightDesignationTransients(annotations, prev.dayTime, snap.dayTime)
             insertSeatDesignationTransients(annotations, prev.seats, snap.seats)
         }
+    }
 
-        // Stages 4-5 + persistent computation
+    private fun FrameInputs.frameContext(
+        frameIds: FrameIdResolver,
+        feedPlan: PersistentFeedPlan,
+    ): FrameContext {
+        val transferResult = feedPlan.transferResult
+        val stackIids = feedPlan.stackIids
+        val resolvingStackIids = feedPlan.resolvingStackIids
         val battlefieldIids: Set<Int> = frameIds.battlefieldInstanceIds(snap)
         val controllerOf: Map<Int, SeatId> =
             snap.boundCards.values.associate { bound ->
                 editor.identities.getOrAlloc(bound.forgeCardId).value to bound.snapshot.controller
             }
-        val frameContext =
-            FrameContext(
-                phase = snap.phase.phase,
-                activePlayerSeat = snap.phase.activePlayer,
-                battlefieldIids = battlefieldIids,
-                retiredInstanceIds =
-                    buildList {
-                        addAll(transferResult.lifecycle.retiredIds)
-                        // A token can disappear without a zone handoff.
-                        for (event in eventsMutable) {
-                            if (event is GameEvent.TokenDestroyed) add(frameIds.cardIid(event.cardId).value)
-                        }
-                    },
-                controllerOf = controllerOf,
-                stackIids = stackIids,
-                resolvingStackIids = resolvingStackIids,
-                displayCardAffectors = battlefieldIids + postDiffActiveIids + (stackIids - resolvingStackIids),
-                displayCardExileIds =
-                    transferResult.patchedZones
-                        .firstOrNull { it.zoneId == ZoneIds.EXILE }
-                        ?.objectInstanceIdsList
-                        .orEmpty()
-                        .toSet(),
-                delayedTriggerAffectorReplacements = delayedTriggerAffectorReplacements,
-                turnChanged = prev != null && prev.phase.turn != snap.phase.turn,
-            )
+        return FrameContext(
+            phase = snap.phase.phase,
+            activePlayerSeat = snap.phase.activePlayer,
+            battlefieldIids = battlefieldIids,
+            retiredInstanceIds =
+                buildList {
+                    addAll(transferResult.lifecycle.retiredIds)
+                    // A token can disappear without a zone handoff.
+                    for (event in eventsMutable) {
+                        if (event is GameEvent.TokenDestroyed) add(frameIds.cardIid(event.cardId).value)
+                    }
+                },
+            controllerOf = controllerOf,
+            stackIids = stackIids,
+            resolvingStackIids = resolvingStackIids,
+            displayCardAffectors = battlefieldIids + feedPlan.postDiffActiveIids + (stackIids - resolvingStackIids),
+            displayCardExileIds =
+                transferResult.patchedZones
+                    .firstOrNull { it.zoneId == ZoneIds.EXILE }
+                    ?.objectInstanceIdsList
+                    .orEmpty()
+                    .toSet(),
+            delayedTriggerAffectorReplacements = feedPlan.delayedTriggerAffectorReplacements,
+            turnChanged = prev != null && prev.phase.turn != snap.phase.turn,
+        )
+    }
+
+    /** Stages 4-5 + persistent computation. */
+    private fun FrameInputs.computeRemainingAnnotations(
+        transfers: TransferPlan,
+        annotated: AnnotatedTransfers,
+        feedPlan: PersistentFeedPlan,
+        effectDiffs: EffectDiffs,
+        persistentState: PersistentAnnotationState,
+    ): AnnotationPipeline.RemainingAnnotationsResult {
+        val transferResult = feedPlan.transferResult
+        val transferAnnotations = annotated.transferAnnotations
+        val (annotations, transferPersistent, combatResult) = transferAnnotations
+        val frameContext = frameContext(transfers.frameIds, feedPlan)
         // Stage-4-5 contributors may need the frame's pre-reallocation identities.
         val annCtx =
             AnnotationContext(
                 editor = editor,
                 environment = environment,
                 snap = snap,
-                frameIds = frameIds,
+                frameIds = transfers.frameIds,
                 events = eventsMutable,
                 frameEntryStep = prev?.let { GsmFrame.from(it).step },
                 promptFacts = promptFacts,
                 effectFacts = effectFacts,
-                opponentKnowledge = opponentKnowledge,
+                opponentKnowledge = transfers.opponentKnowledge,
                 transferResult = transferResult,
                 mechanicSourceFacts = mechanicSourceFacts,
                 abilityExhaustionFacts = abilityExhaustionFacts,
             )
-        val remaining =
-            AnnotationPipeline.computeRemainingAnnotations(
-                annCtx,
-                annotations,
-                transferPersistent,
-                initEffectDiff,
-                effectDiff,
-                persistSnapshot,
-                startPersistentId,
-                frameContext = frameContext,
-                keywordDiff = keywordDiff,
-                grantedAbilityDiff = grantedAbilityDiff,
-                removalDiff = removalDiff,
-                combatResult = combatResult,
-                persistentFeeds = persistentFeeds,
-                returningExiles = persistentFeedFacts.returningExiles,
-                convokePaymentsBySource = convokePaymentsBySource,
-                transferResult = transferResult,
-                sacrificePaymentUnitsByCastEvent = transferAnnotations.sacrificePaymentUnitsByCastEvent,
-                annotationJournal = annotationJournal,
-            )
+        return AnnotationPipeline.computeRemainingAnnotations(
+            annCtx,
+            annotations,
+            transferPersistent,
+            effectDiffs.initEffectDiff,
+            effectDiffs.effectDiff,
+            persistentState.activeAnnotations,
+            persistentState.nextPersistentId,
+            frameContext = frameContext,
+            keywordDiff = effectDiffs.keywordDiff,
+            grantedAbilityDiff = effectDiffs.grantedAbilityDiff,
+            removalDiff = effectDiffs.removalDiff,
+            combatResult = combatResult,
+            persistentFeeds = feedPlan.persistentFeeds,
+            returningExiles = persistentFeedFacts.returningExiles,
+            convokePaymentsBySource = annotated.convokePaymentsBySource,
+            transferResult = transferResult,
+            sacrificePaymentUnitsByCastEvent = transferAnnotations.sacrificePaymentUnitsByCastEvent,
+            annotationJournal = editor.annotations,
+        )
+    }
 
-        transferResult =
-            LinkedFaceCompanionProjector.append(
+    private fun FrameInputs.withCompanions(
+        transferResult: TransferResult,
+        frameIds: FrameIdResolver,
+        reveal: RevealPlan,
+    ): TransferResult =
+        LinkedFaceCompanionProjector
+            .append(
                 transferResult,
                 snap,
                 editor,
                 environment,
                 frameIds,
                 prev,
-                revealedHandSeat,
-                revealChooser.takeIf {
-                    activeReveal?.lookOnly ==
-                        true
+                reveal.revealedHandSeat,
+                reveal.revealChooser.takeIf {
+                    reveal.activeReveal?.lookOnly == true
                 },
-            )
+            ).withUnavailableCompanions(snap, environment)
+
+    /** A companion that is gone from outside the game stays known to the client as a Limbo object. */
+    private fun TransferResult.withUnavailableCompanions(
+        snap: GsmSnapshot,
+        environment: StateProjectionEnvironment,
+    ): TransferResult {
+        var transferResult = this
         for (seat in snap.seats) {
             val companion = seat.companion ?: continue
             if (companion.available) continue
@@ -817,121 +1172,90 @@ object StateMapper {
                         },
                 )
         }
-
-        val cardsByIid = snap.objects.values.associateBy { editor.identities.getOrAlloc(it.forgeCardId).value }
-        val activationProjection = ObjectMapper.planActivationOccurrences(transferResult.patchedObjects, cardsByIid)
-        transferResult = transferResult.copy(patchedObjects = activationProjection.objects)
-
-        val suppressedGrantIds =
-            suppressedGrantIds(
-                remaining.persistent,
-                effectPlanner.effects.activeKeywordEffects(),
-                effectPlanner.effects.activeGrantedAbilities(),
-                cardsByIid,
-            )
-        val previouslySuppressed = persistentState.suppressedGrantIds
-        val visibleBatch =
-            remaining.batch.copy(
-                allAnnotations = remaining.persistent.filterNot { it.id in suppressedGrantIds },
-                deletedIds =
-                    remaining.batch.deletedIds.filterNot { it in previouslySuppressed } +
-                        suppressedGrantIds.filter { it in persistSnapshot && it !in previouslySuppressed },
-            )
-
-        // ═══ ASSEMBLE: build the GSM proto ═══
-        val built =
-            assembleGsm(
-                gameStateId,
-                gameInfo,
-                frame,
-                transferResult,
-                remaining.copy(persistent = visibleBatch.allAnnotations),
-                combatResult,
-                teams,
-                players,
-                updateType,
-                actions,
-                actingSeat,
-            )
-
-        holderBatch.removed.forEach(editor.delayedTriggerHolders::remove)
-        holderBatch.added.forEach { editor.delayedTriggerHolders[it.iid] = it }
-        transferResult.lifecycle.applyTo(editor)
-        editor.persistentAnnotations =
-            editor.persistentAnnotations.copy(
-                activeAnnotations = remaining.batch.allAnnotations.associateBy { it.id },
-                nextPersistentId = remaining.batch.nextPersistentId,
-                nextCounterIdentity = remaining.batch.nextCounterIdentity,
-                imprintDisplayIds = remaining.batch.imprintDisplayIds,
-                exilePlaySourceIds = persistentFeedResult.exilePlaySourceIds,
-                suppressedGrantIds = suppressedGrantIds,
-            )
-        editor.transientTransferObjectIds =
-            transferResult.transientTransferObjectIds.mapTo(mutableSetOf(), ::InstanceId)
-
-        // ═══ COLLECT assembly metadata (always) ═══
-        val output =
-            ProjectionOutput(
-                idReallocations = transferResult.idReallocations,
-                persistentBatch = visibleBatch,
-                promptFactConsumption =
-                    PromptFactConsumption(
-                        choiceResults = promptFacts.choiceResults.map { it.key },
-                        staleReveals = staleReveals.map { it.key },
-                        convokePayments = convokePlan.consumedPayments.map { it.key },
-                        collectEvidenceCosts =
-                            promptFacts.collectEvidenceCosts
-                                .filter { fact ->
-                                    eventsMutable.any { it is GameEvent.SpellCast && it.cardId == fact.context.sourceForgeCardId }
-                                }.map { it.key },
-                        targetSpecs = remaining.consumedTargetSpecs.map { it.key },
-                    ),
-                holderBatch = holderBatch,
-                diffDeletedInstanceIds =
-                    (
-                        stackTransferDeletedIds(transferResult) + resolvedStackAbilityIids +
-                            transferResult.stackAbilityDisappearances.filter { it.fromPending }.map { it.abilityInstanceId } +
-                            eventsMutable.filterIsInstance<GameEvent.LibraryShuffled>().flatMap { it.retiredIds }
-                    ).distinct()
-                        .map { InstanceId(it) },
-                openingHandAbilityDeletedInstanceIds =
-                    transferResult.transfers
-                        .map { it.openingHandAbilityInstanceId }
-                        .filter { it != 0 }
-                        .distinct()
-                        .map(::InstanceId),
-                consumedEarthbendResolutionVersions = earthbendResolutions.mapTo(mutableSetOf()) { it.version },
-                priorPersistentAnnotations = persistSnapshot - previouslySuppressed,
-                activationOccurrences = activationProjection.occurrences,
-            )
-
-        return Draft(
-            gsm = built,
-            projectionSnapshot = snap,
-            output = output,
-            firstAnnotationId = startAnnotationId,
-            idResolver = frameIds,
-            objectRefreshInstanceIds =
-                (
-                    snap.objects.values
-                        .filter {
-                            it.activationOccurrences.isNotEmpty() ||
-                                prev
-                                    ?.objects
-                                    ?.get(it.forgeCardId)
-                                    ?.activationOccurrences
-                                    ?.isNotEmpty() == true
-                        }.map { editor.identities.getOrAlloc(it.forgeCardId).value } +
-                        keywordDiff.created.map { it.cardInstanceId } +
-                        keywordDiff.destroyed.map { it.cardInstanceId } +
-                        grantedAbilityDiff.created.map { it.cardInstanceId } +
-                        grantedAbilityDiff.destroyed.map { it.cardInstanceId } +
-                        removalDiff.created.map { it.cardInstanceId } +
-                        removalDiff.destroyed.map { it.cardInstanceId } +
-                        lookedAtLibraryCards.map { editor.identities.getOrAlloc(it).value }
-                ).toSet(),
-        )
+        return transferResult
     }
+
+    @Suppress("LongParameterList")
+    private fun FrameInputs.projectionOutput(
+        transfers: TransferPlan,
+        transferResult: TransferResult,
+        visibleBatch: PersistentAnnotationStore.BatchResult,
+        staleReveals: List<PromptProjectionFacts.RevealFact>,
+        convokePlan: ConvokeContributor.Plan,
+        consumedTargetSpecs: List<TargetSpecFact>,
+        holderBatch: HolderBatch,
+        priorPersistentAnnotations: Map<Int, AnnotationInfo>,
+        activationOccurrences: Map<ForgeCardId, Map<SeatId, List<ActivatedAbilityOccurrence>>>,
+    ): ProjectionOutput =
+        ProjectionOutput(
+            idReallocations = transferResult.idReallocations,
+            persistentBatch = visibleBatch,
+            promptFactConsumption =
+                promptFactConsumption(staleReveals, convokePlan, consumedTargetSpecs),
+            holderBatch = holderBatch,
+            diffDeletedInstanceIds = deletedStackAndLibraryIds(transfers, transferResult),
+            openingHandAbilityDeletedInstanceIds =
+                transferResult.transfers
+                    .map { it.openingHandAbilityInstanceId }
+                    .filter { it != 0 }
+                    .distinct()
+                    .map(::InstanceId),
+            consumedEarthbendResolutionVersions = effectFacts.pendingEarthbendResolutions.mapTo(mutableSetOf()) { it.version },
+            priorPersistentAnnotations = priorPersistentAnnotations,
+            activationOccurrences = activationOccurrences,
+        )
+
+    private fun FrameInputs.promptFactConsumption(
+        staleReveals: List<PromptProjectionFacts.RevealFact>,
+        convokePlan: ConvokeContributor.Plan,
+        consumedTargetSpecs: List<TargetSpecFact>,
+    ): PromptFactConsumption =
+        PromptFactConsumption(
+            choiceResults = promptFacts.choiceResults.map { it.key },
+            staleReveals = staleReveals.map { it.key },
+            convokePayments = convokePlan.consumedPayments.map { it.key },
+            collectEvidenceCosts =
+                promptFacts.collectEvidenceCosts
+                    .filter { fact ->
+                        eventsMutable.any { it is GameEvent.SpellCast && it.cardId == fact.context.sourceForgeCardId }
+                    }.map { it.key },
+            targetSpecs = consumedTargetSpecs.map { it.key },
+        )
+
+    private fun FrameInputs.deletedStackAndLibraryIds(
+        transfers: TransferPlan,
+        transferResult: TransferResult,
+    ): List<InstanceId> =
+        (
+            stackTransferDeletedIds(transferResult) + transfers.resolvedStackAbilityIids +
+                transferResult.stackAbilityDisappearances.filter { it.fromPending }.map { it.abilityInstanceId } +
+                eventsMutable.filterIsInstance<GameEvent.LibraryShuffled>().flatMap { it.retiredIds }
+        ).distinct()
+            .map { InstanceId(it) }
+
+    /** Objects to send again although their [CardSnapshot] may be unchanged. */
+    private fun FrameInputs.objectRefreshInstanceIds(
+        effectDiffs: EffectDiffs,
+        lookedAtLibraryCards: Set<ForgeCardId>,
+    ): Set<Int> =
+        (
+            snap.objects.values
+                .filter {
+                    it.activationOccurrences.isNotEmpty() ||
+                        prev
+                            ?.objects
+                            ?.get(it.forgeCardId)
+                            ?.activationOccurrences
+                            ?.isNotEmpty() == true
+                }.map { editor.identities.getOrAlloc(it.forgeCardId).value } +
+                effectDiffs.keywordDiff.created.map { it.cardInstanceId } +
+                effectDiffs.keywordDiff.destroyed.map { it.cardInstanceId } +
+                effectDiffs.grantedAbilityDiff.created.map { it.cardInstanceId } +
+                effectDiffs.grantedAbilityDiff.destroyed.map { it.cardInstanceId } +
+                effectDiffs.removalDiff.created.map { it.cardInstanceId } +
+                effectDiffs.removalDiff.destroyed.map { it.cardInstanceId } +
+                lookedAtLibraryCards.map { editor.identities.getOrAlloc(it).value }
+        ).toSet()
 
     private fun recordParadigmSourceStackIids(
         transferResult: TransferResult,
@@ -1266,7 +1590,7 @@ object StateMapper {
         includePrivateObjects: Boolean,
     ): GameStateMessage = shared.forViewer(viewingSeatId, includePrivateObjects, actions).gsm
 
-    @Suppress("LongMethod", "CyclomaticComplexMethod", "ComplexCondition", "LongParameterList")
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
     private fun buildDiffInternal(
         prev: GsmSnapshot?,
         cur: GsmSnapshot,
@@ -1356,12 +1680,7 @@ object StateMapper {
                 mechanicSourceFacts = mechanicSourceFacts,
                 abilityExhaustionFacts = abilityExhaustionFacts,
             )
-        val current = fullResult.gsm
-        val projectedCur = fullResult.projectionSnapshot
-        val currentCompanionIds =
-            current.gameObjectsList
-                .filter { LinkedFaceCompanionProjector.isCompanionType(it.type) }
-                .mapTo(mutableSetOf()) { it.instanceId }
+        val currentCompanionIds = companionIds(fullResult.gsm)
         val previousCompanionIds =
             LinkedFaceCompanionProjector.instanceIds(
                 prev,
@@ -1371,17 +1690,61 @@ object StateMapper {
             )
         val previousTransientTransferObjectIds = priorProjection.transientTransferObjectIds.map { it.value }
 
-        // Cards that kept their Forge id but received a new instance id since the prior projection,
-        // such as a permanent that left and returned within one update. Snapshots are keyed by Forge
-        // id, so these cards and their zones can be field-equal while the client still holds the old id.
-        val reidentifiedFids =
-            projectedCur.objects.keys
-                .asSequence()
-                .filter { fid ->
-                    val priorIid = priorProjection.identities.keyToInstanceId[fid]
-                    priorIid != null && priorIid != fullResult.idResolver.cardIid(fid)
-                }.toSet()
+        val reidentifiedFids = reidentifiedCards(fullResult, priorProjection)
+        val inputs = DiffInputs(prev, fullResult, editor, viewingSeatId, promptFacts.activeReveal, reidentifiedFids)
+        val changedZones = inputs.changedZones()
 
+        val prevDisturbBackSourceFids = projectedDisturbBackSourceFids(prev)
+        val curDisturbBackSourceFids = projectedDisturbBackSourceFids(fullResult.projectionSnapshot)
+        val changedInstanceIds = inputs.changedInstanceIds(prevDisturbBackSourceFids, curDisturbBackSourceFids)
+        val prevInstanceIds = inputs.previousInstanceIds(prevDisturbBackSourceFids, previousCompanionIds)
+        val changedObjects = inputs.changedObjects(changedInstanceIds, prevInstanceIds)
+        val deletedIds =
+            inputs.deletedInstanceIds(
+                disturbBackSourceFids = prevDisturbBackSourceFids - curDisturbBackSourceFids,
+                companionIds = previousCompanionIds - currentCompanionIds,
+            ) + previousTransientTransferObjectIds
+
+        val draft =
+            Draft(
+                gsm = inputs.diffMessage(changedZones, changedObjects, deletedIds, events, gameStateId, updateType, actions),
+                projectionSnapshot = fullResult.projectionSnapshot,
+                output = fullResult.output,
+                firstAnnotationId = fullResult.firstAnnotationId,
+                idResolver = fullResult.idResolver,
+                objectRefreshInstanceIds = fullResult.objectRefreshInstanceIds,
+            )
+        return draft.forViewer(viewingSeatId, includePrivateObjects, actions)
+    }
+
+    private fun companionIds(gsm: GameStateMessage): Set<Int> =
+        gsm.gameObjectsList
+            .filter { LinkedFaceCompanionProjector.isCompanionType(it.type) }
+            .mapTo(mutableSetOf()) { it.instanceId }
+
+    /** Instance ids tracked in the prev snapshot, to detect truly new objects like RevealedCard proxies. */
+    private fun DiffInputs.previousInstanceIds(
+        disturbBackSourceFids: Set<ForgeCardId>,
+        companionIds: Set<Int>,
+    ): Set<Int> =
+        prev.objects.keys
+            .map { editor.identities.getOrAlloc(it).value }
+            .toSet() +
+            disturbBackInstanceIds(disturbBackSourceFids, editor.identities) +
+            companionIds
+
+    private fun reidentifiedCards(
+        fullResult: Draft,
+        priorProjection: ProjectionState,
+    ): Set<ForgeCardId> =
+        fullResult.projectionSnapshot.objects.keys
+            .asSequence()
+            .filter { fid ->
+                val priorIid = priorProjection.identities.keyToInstanceId[fid]
+                priorIid != null && priorIid != fullResult.idResolver.cardIid(fid)
+            }.toSet()
+
+    private fun DiffInputs.changedZones(): List<ZoneInfo> {
         // Snap-vs-snap zone delta: any zone whose snapshot field-equality differs.
         val changedZoneIds =
             projectedCur.zones.keys
@@ -1390,45 +1753,44 @@ object StateMapper {
                     prev.zones[id] != projectedCur.zones[id] ||
                         projectedCur.zones[id]?.contents?.any { it in reidentifiedFids } == true
                 }.toSet()
-        val opponentHandZones = if (viewingSeatId > 0) ZoneIds.hands - ZoneIds.handOf(viewingSeatId) else emptySet()
-        val opponentSideboardZones = if (viewingSeatId > 0) ZoneIds.sideboards - ZoneIds.sideboardOf(viewingSeatId) else emptySet()
-        val activeReveal = promptFacts.activeReveal
-        val hasActiveReveal = activeReveal != null
         // Protocol-only zones not tracked in GsmSnapshot must always be included when non-empty:
         //   - Limbo (id=30): grows monotonically; always send when it has content.
         //   - REVEALED_P1/P2 (id=18/19): synthesized by applyRevealProxies during active reveal.
         //   - Hand zone of revealed seat: visibility flipped to Public by buildFromSnapshot but
         //     ZoneSnapshot still records Private, so snap equality check misses the change.
         val opponentRevealedHandZoneId: Int? =
-            when {
-                hasActiveReveal ->
-                    activeReveal.reveal.ownerSeatId.value
-                        .let { ZoneIds.handOf(it) }
-                else -> null
-            }
+            activeReveal
+                ?.reveal
+                ?.ownerSeatId
+                ?.value
+                ?.let { ZoneIds.handOf(it) }
         val hasStackRetirement = fullResult.output.diffDeletedInstanceIds.isNotEmpty()
         // Ability membership is projected from stack entries, outside ZoneSnapshot.contents.
         val hasStackChanges = prev.stack != projectedCur.stack || hasStackRetirement
-        val changedZones =
-            current.zonesList
-                .filter { zone ->
-                    zone.zoneId in changedZoneIds ||
-                        (zone.zoneId == ZoneIds.STACK && hasStackChanges) ||
-                        (zone.zoneId == ZoneIds.PENDING && prev.stack.pending != projectedCur.stack.pending) ||
-                        (
-                            zone.zoneId == ZoneIds.LIMBO &&
-                                (
-                                    zone.objectInstanceIdsCount > 0 ||
-                                        fullResult.output.holderBatch.removed
-                                            .isNotEmpty()
-                                )
-                        ) ||
-                        zone.zoneId in ZoneIds.revealed ||
-                        (opponentRevealedHandZoneId != null && zone.zoneId == opponentRevealedHandZoneId)
-                }.map { zone ->
-                    redactOpponentSideboardZone(zone, opponentSideboardZones)
-                }
+        return current.zonesList
+            .filter { zone ->
+                zone.zoneId in changedZoneIds ||
+                    (zone.zoneId == ZoneIds.STACK && hasStackChanges) ||
+                    (zone.zoneId == ZoneIds.PENDING && prev.stack.pending != projectedCur.stack.pending) ||
+                    (
+                        zone.zoneId == ZoneIds.LIMBO &&
+                            (
+                                zone.objectInstanceIdsCount > 0 ||
+                                    fullResult.output.holderBatch.removed
+                                        .isNotEmpty()
+                            )
+                    ) ||
+                    zone.zoneId in ZoneIds.revealed ||
+                    (opponentRevealedHandZoneId != null && zone.zoneId == opponentRevealedHandZoneId)
+            }.map { zone ->
+                redactOpponentSideboardZone(zone, opponentSideboardZones)
+            }
+    }
 
+    private fun DiffInputs.changedInstanceIds(
+        prevDisturbBackSourceFids: Set<ForgeCardId>,
+        curDisturbBackSourceFids: Set<ForgeCardId>,
+    ): Set<Int> {
         // Snap-vs-snap object delta: any card whose CardSnapshot field-equality differs.
         // Plus opponent-hand filter + active-reveal exception preserved.
         val cardSnapshotChangedFids =
@@ -1452,8 +1814,6 @@ object StateMapper {
                 .filter { fid -> prevZoneOf[fid] != curZoneOf[fid] }
                 .toSet()
 
-        val prevDisturbBackSourceFids = projectedDisturbBackSourceFids(prev)
-        val curDisturbBackSourceFids = projectedDisturbBackSourceFids(projectedCur)
         val changedFids = cardSnapshotChangedFids + zoneMovedFids + reidentifiedFids
         val currentParentIds =
             changedFids.mapTo(mutableSetOf()) { fid ->
@@ -1468,91 +1828,85 @@ object StateMapper {
                 changedFids.filter { it in prevDisturbBackSourceFids || it in curDisturbBackSourceFids },
                 editor.identities,
             )
-        val changedInstanceIds =
-            changedFids.map { editor.identities.getOrAlloc(it).value }.toSet() +
-                changedDisturbBackIds +
-                changedCompanionIds +
-                fullResult.objectRefreshInstanceIds
-        // instanceIds tracked in the prev snapshot (to detect truly new objects like RevealedCard proxies)
-        val prevInstanceIds =
-            prev.objects.keys
-                .map { editor.identities.getOrAlloc(it).value }
-                .toSet() +
-                disturbBackInstanceIds(prevDisturbBackSourceFids, editor.identities) +
-                previousCompanionIds
-        val changedObjects =
-            current.gameObjectsList.filter { obj ->
-                // Always include new objects absent from prev (e.g. RevealedCard proxies synthesized mid-diff).
-                if (obj.instanceId !in prevInstanceIds) {
-                    // Opponent hand objects require a current viewer permission or active public reveal.
-                    if (obj.zoneId in opponentHandZones) {
-                        return@filter obj.type == GameObjectType.RevealedCard ||
-                            (hasActiveReveal && obj.visibility == Visibility.Public) ||
-                            (obj.visibility == Visibility.Private && viewingSeatId in obj.viewersList)
-                    }
-                    if (obj.zoneId in opponentSideboardZones) return@filter false
-                    return@filter true
-                }
-                if (obj.instanceId !in changedInstanceIds) {
-                    // During active reveal, always include opponent hand cards (visibility changed outside CardSnapshot)
-                    if (hasActiveReveal &&
-                        obj.zoneId in opponentHandZones &&
-                        (
-                            obj.type == GameObjectType.RevealedCard ||
-                                obj.visibility == Visibility.Public ||
-                                (obj.visibility == Visibility.Private && viewingSeatId in obj.viewersList)
-                        )
-                    ) {
-                        return@filter true
-                    }
-                    return@filter false
-                }
+        return changedFids.map { editor.identities.getOrAlloc(it).value }.toSet() +
+            changedDisturbBackIds +
+            changedCompanionIds +
+            fullResult.objectRefreshInstanceIds
+    }
+
+    @Suppress("ComplexCondition")
+    private fun DiffInputs.changedObjects(
+        changedInstanceIds: Set<Int>,
+        prevInstanceIds: Set<Int>,
+    ): List<GameObjectInfo> =
+        current.gameObjectsList.filter { obj ->
+            // Always include new objects absent from prev (e.g. RevealedCard proxies synthesized mid-diff).
+            if (obj.instanceId !in prevInstanceIds) {
+                // Opponent hand objects require a current viewer permission or active public reveal.
                 if (obj.zoneId in opponentHandZones) {
-                    if (obj.type == GameObjectType.RevealedCard ||
+                    return@filter obj.type == GameObjectType.RevealedCard ||
                         (hasActiveReveal && obj.visibility == Visibility.Public) ||
                         (obj.visibility == Visibility.Private && viewingSeatId in obj.viewersList)
-                    ) {
-                        // fall through
-                    } else {
-                        return@filter false
-                    }
                 }
                 if (obj.zoneId in opponentSideboardZones) return@filter false
-                true
+                return@filter true
             }
+            if (obj.instanceId !in changedInstanceIds) {
+                // During active reveal, always include opponent hand cards (visibility changed outside CardSnapshot)
+                if (hasActiveReveal &&
+                    obj.zoneId in opponentHandZones &&
+                    (
+                        obj.type == GameObjectType.RevealedCard ||
+                            obj.visibility == Visibility.Public ||
+                            (obj.visibility == Visibility.Private && viewingSeatId in obj.viewersList)
+                    )
+                ) {
+                    return@filter true
+                }
+                return@filter false
+            }
+            if (obj.zoneId in opponentHandZones) {
+                if (obj.type == GameObjectType.RevealedCard ||
+                    (hasActiveReveal && obj.visibility == Visibility.Public) ||
+                    (obj.visibility == Visibility.Private && viewingSeatId in obj.viewersList)
+                ) {
+                    // fall through
+                } else {
+                    return@filter false
+                }
+            }
+            if (obj.zoneId in opponentSideboardZones) return@filter false
+            true
+        }
 
-        // Deleted IDs: in prev.objects but not in cur.objects, minus IDs still tracked
-        // in cur zone listings (limbo-retired IDs that still appear in zone contents).
+    /**
+     * In prev.objects but not in cur.objects, minus IDs still tracked
+     * in cur zone listings (limbo-retired IDs that still appear in zone contents).
+     */
+    private fun DiffInputs.deletedInstanceIds(
+        disturbBackSourceFids: Set<ForgeCardId>,
+        companionIds: Set<Int>,
+    ): List<Int> {
         val currentObjIds = current.gameObjectsList.map { it.instanceId }.toSet()
         val currentZoneTrackedIds = current.zonesList.flatMap { it.objectInstanceIdsList }.toSet()
-        val deletedDisturbBackIds =
-            disturbBackInstanceIds(prevDisturbBackSourceFids - curDisturbBackSourceFids, editor.identities)
-        val deletedCompanionIds = previousCompanionIds - currentCompanionIds
-        val deletedIds =
-            (
-                (prev.objects.keys - projectedCur.objects.keys).map { editor.identities.getOrAlloc(it).value } +
-                    deletedDisturbBackIds +
-                    deletedCompanionIds
-            ).filter { it !in currentObjIds && it !in currentZoneTrackedIds } +
-                previousTransientTransferObjectIds
+        val deletedDisturbBackIds = disturbBackInstanceIds(disturbBackSourceFids, editor.identities)
+        return (
+            (prev.objects.keys - projectedCur.objects.keys).map { editor.identities.getOrAlloc(it).value } +
+                deletedDisturbBackIds +
+                companionIds
+        ).filter { it !in currentObjIds && it !in currentZoneTrackedIds }
+    }
 
-        val previousTurnInfo = GsmFrame.Companion.from(prev).turnInfo()
-        val includeTurnInfo =
-            current.turnInfo != previousTurnInfo ||
-                current.annotationsList.any { ann ->
-                    AnnotationType.PhaseOrStepModified in ann.typeList ||
-                        AnnotationType.ResolutionStart in ann.typeList ||
-                        AnnotationType.ResolutionComplete in ann.typeList
-                }
-        val previousPlayers = prev.seats.map { PlayerMapper.buildFromSnapshot(prev, it.seatId.value) }
-        val playerPayloadNeeded =
-            events.events.any { it is GameEvent.ManaAbilityActivated } ||
-                current.annotationsList.any { ann ->
-                    AnnotationType.ModifiedLife in ann.typeList || AnnotationType.LossOfGame_af5a in ann.typeList
-                }
-        val includePlayers =
-            current.playersList != previousPlayers || playerPayloadNeeded
-
+    @Suppress("LongParameterList")
+    private fun DiffInputs.diffMessage(
+        changedZones: List<ZoneInfo>,
+        changedObjects: List<GameObjectInfo>,
+        deletedIds: List<Int>,
+        events: FrameEventLog,
+        gameStateId: Int,
+        updateType: GameStateUpdate,
+        actions: ActionsAvailableReq?,
+    ): GameStateMessage {
         val builder =
             GameStateMessage
                 .newBuilder()
@@ -1575,50 +1929,67 @@ object StateMapper {
                 .addAllTimers(PlayerMapper.buildTimers(current.playersList.map { it.systemSeatNumber }))
                 .setUpdate(updateType)
 
-        if (includeTurnInfo) builder.setTurnInfo(current.turnInfo)
-        if (includePlayers) builder.addAllPlayers(current.playersList)
+        if (turnInfoNeeded()) builder.setTurnInfo(current.turnInfo)
+        if (playersNeeded(events)) builder.addAllPlayers(current.playersList)
         if (projectedCur.seats.any { seat -> prev.seats.find { it.seatId == seat.seatId }?.eliminated != seat.eliminated }) {
             builder.addAllTeams(current.teamsList)
         }
 
-        // Fold TriggerHolder gameObjects retired this GSM into the delete list.
-        // The batch is compute metadata; the transition already contains its next state.
-        val holderDeletions = fullResult.output.holderBatch.removed
-        val allDeletedIds =
-            (
-                deletedIds +
-                    holderDeletions +
-                    fullResult.output.diffDeletedInstanceIds.map { it.value } +
-                    fullResult.output.openingHandAbilityDeletedInstanceIds.map { it.value }
-            ).distinct()
+        val allDeletedIds = allDeletedInstanceIds(deletedIds)
         if (allDeletedIds.isNotEmpty()) {
             builder.addAllDiffDeletedInstanceIds(allDeletedIds)
         }
 
         // Embed stripped actions + set pendingMessageCount when AAR follows
-        if (actions != null) {
-            builder.setPendingMessageCount(1)
-            val activeSeat = current.turnInfo.priorityPlayer
-            for (action in actions.actionsList) {
-                builder.addActions(
-                    ActionInfo
-                        .newBuilder()
-                        .setSeatId(activeSeat)
-                        .setAction(ActionMapper.stripActionForGsm(action)),
-                )
-            }
-        }
+        if (actions != null) builder.embedActions(actions, current.turnInfo.priorityPlayer)
+        return builder.build()
+    }
 
-        val draft =
-            Draft(
-                gsm = builder.build(),
-                projectionSnapshot = projectedCur,
-                output = fullResult.output,
-                firstAnnotationId = fullResult.firstAnnotationId,
-                idResolver = fullResult.idResolver,
-                objectRefreshInstanceIds = fullResult.objectRefreshInstanceIds,
+    private fun DiffInputs.turnInfoNeeded(): Boolean {
+        val previousTurnInfo = GsmFrame.Companion.from(prev).turnInfo()
+        return current.turnInfo != previousTurnInfo ||
+            current.annotationsList.any { ann ->
+                AnnotationType.PhaseOrStepModified in ann.typeList ||
+                    AnnotationType.ResolutionStart in ann.typeList ||
+                    AnnotationType.ResolutionComplete in ann.typeList
+            }
+    }
+
+    private fun DiffInputs.playersNeeded(events: FrameEventLog): Boolean {
+        val previousPlayers = prev.seats.map { PlayerMapper.buildFromSnapshot(prev, it.seatId.value) }
+        val playerPayloadNeeded =
+            events.events.any { it is GameEvent.ManaAbilityActivated } ||
+                current.annotationsList.any { ann ->
+                    AnnotationType.ModifiedLife in ann.typeList || AnnotationType.LossOfGame_af5a in ann.typeList
+                }
+        return current.playersList != previousPlayers || playerPayloadNeeded
+    }
+
+    private fun DiffInputs.allDeletedInstanceIds(deletedIds: List<Int>): List<Int> {
+        // Fold TriggerHolder gameObjects retired this GSM into the delete list.
+        // The batch is compute metadata; the transition already contains its next state.
+        val holderDeletions = fullResult.output.holderBatch.removed
+        return (
+            deletedIds +
+                holderDeletions +
+                fullResult.output.diffDeletedInstanceIds.map { it.value } +
+                fullResult.output.openingHandAbilityDeletedInstanceIds.map { it.value }
+        ).distinct()
+    }
+
+    private fun GameStateMessage.Builder.embedActions(
+        actions: ActionsAvailableReq,
+        activeSeat: Int,
+    ) {
+        setPendingMessageCount(1)
+        for (action in actions.actionsList) {
+            addActions(
+                ActionInfo
+                    .newBuilder()
+                    .setSeatId(activeSeat)
+                    .setAction(ActionMapper.stripActionForGsm(action)),
             )
-        return draft.forViewer(viewingSeatId, includePrivateObjects, actions)
+        }
     }
 
     private fun Draft.forViewer(
