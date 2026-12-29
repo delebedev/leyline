@@ -1,0 +1,25 @@
+# protocol: OptionalActionMessage.commander-after-library-choice
+name: A commander's owner chooses top or bottom before the command zone is offered
+scenario: {suite: resolution-choice, id: commander-top-or-bottom}
+frames:
+  - id: choice
+    events:
+      - id: choice
+        type: SelectNReq
+        lane: prompt
+        fields:
+          raw.selectNReq.idType: PromptParameterIndex
+          raw.selectNReq.ids: [1, 2]
+          raw.selectNReq.minSel: 1
+          raw.selectNReq.maxSel: 1
+  - id: offer
+    events:
+      - id: offer
+        type: OptionalActionMessage
+        lane: prompt
+        fields: {raw.prompt.promptId: 144}
+counts:
+  - match: {type: SelectNReq, lane: prompt}
+    exactly: 1
+  - match: {type: OptionalActionMessage, lane: prompt}
+    exactly: 1

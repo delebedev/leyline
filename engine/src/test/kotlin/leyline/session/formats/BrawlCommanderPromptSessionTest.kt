@@ -197,4 +197,34 @@ class BrawlCommanderPromptSessionTest :
                 assertAccumulatorConsistent("after accepted commander exile return")
             }
         }
+
+        for (end in listOf("Top", "Bottom")) {
+            session(
+                "a commander's owner chooses ${end.lowercase()} before the command zone is offered",
+                puzzleFile = "data/puzzles/commander-top-or-bottom.pzl",
+                fullControl = true,
+            ) {
+                val commanderName = "Arabella, Abandoned Doll"
+                val commander = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
+
+                castSpellByName("Plan for All Outcomes").shouldBeTrue()
+                passPriority()
+                val beforeChoice = messageSnapshot()
+                selectTargets(listOf(commander))
+                passPriority()
+
+                val choice = messagesSince(beforeChoice).firstOrNull { it.hasSelectNReq() }
+                choice.shouldNotBeNull()
+                val labels =
+                    choice.selectNReq.prompt.parametersList
+                        .map { it.stringValue }
+                labels shouldBe listOf("Top", "Bottom")
+                holdNextOptionalAction()
+                respondToSelectN(listOf(choice.selectNReq.idsList[labels.indexOf(end)]))
+                respondToOptionalAction(accept = false)
+
+                val library = human.getZone(ZoneType.Library).cards
+                (if (end == "Top") library.first() else library.last()).name shouldBe commanderName
+            }
+        }
     })

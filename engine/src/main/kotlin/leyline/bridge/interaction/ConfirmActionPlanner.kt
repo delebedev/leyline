@@ -91,7 +91,10 @@ object ConfirmActionPlanner {
         return when {
             SpellAbilityShapes.isParadigmCopyCast(sa) || SpellAbilityShapes.isParadigmCopyCard(cardToShow) ->
                 ConfirmActionPlan.Automatic(AutomaticAnswerRule.ParadigmCopyCast)
-            mode == PlayerActionConfirmMode.ChangeZoneToAltDestination && hostCard?.isRealCommander == true ->
+            // With labels, the same mode asks an effect's choice between two destinations.
+            mode == PlayerActionConfirmMode.ChangeZoneToAltDestination &&
+                options.isNullOrEmpty() &&
+                hostCard?.isRealCommander == true ->
                 ConfirmActionPlan.CommanderReturn(hostCard)
             mode == PlayerActionConfirmMode.ChangeZoneFromAltSource &&
                 sa?.hasParam("OriginAlternative") == true &&
