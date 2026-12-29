@@ -17,8 +17,8 @@ import wotc.mtgo.gre.external.messaging.Messages.*
  * 3. [MatchHandler] dispatches to [onNumericInputResp] → submits the value →
  *    engine unblocks → cost/announce resolves with the chosen value.
  *
- * Requests use `stepSize = 1`: `ChooseAnyAmount` for a number with an instruction
- * (life bids, assist, casting exile counts), `ChooseX_ad80` otherwise. ChooseDieRoll is not emitted.
+ * Requests use `stepSize = 1`: `ChooseAnyAmount` for a number with an instruction,
+ * `ChooseX_ad80` for the card's X. ChooseDieRoll is not emitted.
  */
 class NumericInputHandler(
     private val ctx: SessionContext,

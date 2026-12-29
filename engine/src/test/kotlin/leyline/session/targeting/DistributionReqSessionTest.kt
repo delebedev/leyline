@@ -214,7 +214,9 @@ class DistributionReqSessionTest :
                 trigger.type shouldBe GameObjectType.Ability
                 trigger.parentId shouldBe lathielIid
                 trigger.grpId shouldBeGreaterThan 0
-                numeric.prompt.parametersList.map { it.parameterName to it.numberValue } shouldBe listOf("CardId" to lathielIid)
+                val (instruction, card) = numeric.prompt.parametersList.partition { it.parameterName == "instruction" }
+                card.map { it.parameterName to it.numberValue } shouldBe listOf("CardId" to lathielIid)
+                instruction.single().stringValue shouldBe "How many?"
                 // DistributionReq.prompt: the split names the same trigger.
                 distribution.distributionReq.sourceId shouldBe triggerIid
                 distribution.prompt.parametersList.map { it.parameterName to it.numberValue } shouldBe listOf("CardId" to lathielIid)

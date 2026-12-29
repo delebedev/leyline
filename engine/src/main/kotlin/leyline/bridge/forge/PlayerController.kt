@@ -64,6 +64,7 @@ import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import forge.player.PlayerControllerHuman
 import forge.player.TargetSelectionResult
+import forge.util.Localizer
 import forge.util.collect.FCollection
 import forge.util.collect.FCollectionView
 import leyline.bridge.ActionAvailability
@@ -2122,6 +2123,7 @@ class PlayerController(
                         max = payableMax,
                         defaultOnTimeout = 0,
                         logContext = "chooseNumberForKeywordCost",
+                        instruction = prompt,
                         sourceAbilityIds = numericSourceAbilityIds(sa),
                     )
                 }
@@ -2144,7 +2146,18 @@ class PlayerController(
         title: String,
         min: Int,
         max: Int,
-    ): Int = chooseNumericInput(sa, min, max)
+    ): Int = chooseNumericInput(sa, min, max, numberInstruction(sa, title))
+
+    /** Forge's question as a sentence. A script's `ListTitle` is only a noun phrase ("amount of life to pay"). */
+    private fun numberInstruction(
+        sa: SpellAbility,
+        title: String,
+    ): String =
+        if (title.firstOrNull()?.isLowerCase() == true) {
+            Localizer.getInstance().getMessage("lblChooseAnnounceForCard", title, sa.hostCard.translatedName)
+        } else {
+            title
+        }
 
     private fun chooseNumericInput(
         sa: SpellAbility,
@@ -2192,6 +2205,7 @@ class PlayerController(
             max = max,
             defaultOnTimeout = min,
             logContext = "chooseNumber(params)",
+            instruction = numberInstruction(sa, string),
             sourceAbilityIds = numericSourceAbilityIds(sa),
         )
     }
@@ -2232,14 +2246,26 @@ class PlayerController(
 
         if (min > effectiveMax) return null
 
-        val instruction =
-            if (announce == "Exiled" && ability.isSpell && ability.getParam("Announce") == announce) {
-                ability.getParam("AnnounceTitle")?.let { "Choose $it for ${ability.hostCard.translatedName}" }
-            } else {
-                null
-            }
-        return chooseNumericInput(ability, min, effectiveMax, instruction)
+        return chooseNumericInput(ability, min, effectiveMax, announceInstruction(ability, announce))
     }
+
+    /** What an announced number is for, in Forge's words; null for the card's X and for a variable without a title. */
+    private fun announceInstruction(
+        ability: SpellAbility,
+        announce: String,
+    ): String? =
+        when {
+            announce == "X" -> ability.getParam("XAnnounceTitle")?.let { numberInstruction(ability, it) }
+            // ChooseNumberEffect passes its question where a cost passes the name of its variable.
+            ability.api == ApiType.ChooseNumber -> numberInstruction(ability, announce)
+            announce == "NumTimes" ->
+                Localizer.getInstance().getMessage(
+                    "lblHowManyTimesToPay",
+                    ability.payCosts.totalMana,
+                    ability.hostCard.translatedName,
+                )
+            else -> ability.getParam("AnnounceTitle")?.let { numberInstruction(ability, it) }
+        }
 
     // -- Play spell --------------------------------------------------------
     // PCHuman uses HumanPlay + HumanPlaySpellAbility (desktop Input classes)

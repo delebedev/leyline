@@ -7,8 +7,6 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
-import leyline.copilot.DefaultDecisions
-import leyline.copilot.SimDecision
 import leyline.game.data.CardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.game.data.ModalAbilityInfo
@@ -254,9 +252,10 @@ class LabelledModeChoiceTest :
 
             val count = allMessages.single { it.hasNumericInputReq() }
             assertSoftly {
-                count.numericInputReq.numericInputType shouldBe NumericInputType.ChooseX_ad80
-                count.prompt.parametersList.none { it.parameterName == "instruction" } shouldBe true
-                DefaultDecisions.numericInput(count) shouldBe SimDecision.NumericInput(3)
+                count.numericInputReq.numericInputType shouldBe NumericInputType.ChooseAnyAmount
+                count.prompt.parametersList
+                    .single { it.parameterName == "instruction" }
+                    .stringValue shouldBe "How many times do you want to pay {G} for Tranquil Frillback?"
                 human.life shouldBe 24
             }
         }
