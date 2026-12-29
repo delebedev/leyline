@@ -1,0 +1,17 @@
+[metadata]
+Name:Commander Top Or Bottom
+Goal:Put a commander on the top or bottom of its owner's library.
+Turns:3
+Difficulty:Tutorial
+Description:Arabella starts on the battlefield as the human commander with Plan for All Outcomes ready.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=25
+AILife=25
+
+humanhand=Plan for All Outcomes
+humanbattlefield=Arabella, Abandoned Doll|IsCommander;Island;Island;Island;Island
+humanlibrary=Island;Island;Island;Island;Island
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain

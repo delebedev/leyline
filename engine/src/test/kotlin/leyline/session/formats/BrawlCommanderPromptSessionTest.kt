@@ -219,65 +219,33 @@ class BrawlCommanderPromptSessionTest :
             }
         }
 
-        session(
-            "a commander's owner chooses top before the command zone is offered",
-            puzzle = COMMANDER_TOP_OR_BOTTOM_PUZZLE,
-            fullControl = true,
-        ) {
-            val commanderName = "Arabella, Abandoned Doll"
-            val commander = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
+        for (end in listOf("Top", "Bottom")) {
+            session(
+                "a commander's owner chooses ${end.lowercase()} before the command zone is offered",
+                puzzle = COMMANDER_TOP_OR_BOTTOM_PUZZLE,
+                fullControl = true,
+            ) {
+                val commanderName = "Arabella, Abandoned Doll"
+                val commander = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
 
-            castSpellByName("Plan for All Outcomes").shouldBeTrue()
-            passPriority()
-            val beforeChoice = messageSnapshot()
-            selectTargets(listOf(commander))
-            passPriority()
+                castSpellByName("Plan for All Outcomes").shouldBeTrue()
+                passPriority()
+                val beforeChoice = messageSnapshot()
+                selectTargets(listOf(commander))
+                passPriority()
 
-            val choice = messagesSince(beforeChoice).firstOrNull { it.hasSelectNReq() }
-            choice.shouldNotBeNull()
-            val labels =
-                choice.selectNReq.prompt.parametersList
-                    .map { it.stringValue }
-            labels shouldBe listOf("Top", "Bottom")
-            holdNextOptionalAction()
-            respondToSelectN(listOf(choice.selectNReq.idsList[labels.indexOf("Top")]))
-            respondToOptionalAction(accept = false)
+                val choice = messagesSince(beforeChoice).firstOrNull { it.hasSelectNReq() }
+                choice.shouldNotBeNull()
+                val labels =
+                    choice.selectNReq.prompt.parametersList
+                        .map { it.stringValue }
+                labels shouldBe listOf("Top", "Bottom")
+                holdNextOptionalAction()
+                respondToSelectN(listOf(choice.selectNReq.idsList[labels.indexOf(end)]))
+                respondToOptionalAction(accept = false)
 
-            human
-                .getZone(ZoneType.Library)
-                .cards
-                .first()
-                .name shouldBe commanderName
-        }
-
-        session(
-            "a commander's owner chooses bottom before the command zone is offered",
-            puzzle = COMMANDER_TOP_OR_BOTTOM_PUZZLE,
-            fullControl = true,
-        ) {
-            val commanderName = "Arabella, Abandoned Doll"
-            val commander = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
-
-            castSpellByName("Plan for All Outcomes").shouldBeTrue()
-            passPriority()
-            val beforeChoice = messageSnapshot()
-            selectTargets(listOf(commander))
-            passPriority()
-
-            val choice = messagesSince(beforeChoice).firstOrNull { it.hasSelectNReq() }
-            choice.shouldNotBeNull()
-            val labels =
-                choice.selectNReq.prompt.parametersList
-                    .map { it.stringValue }
-            labels shouldBe listOf("Top", "Bottom")
-            holdNextOptionalAction()
-            respondToSelectN(listOf(choice.selectNReq.idsList[labels.indexOf("Bottom")]))
-            respondToOptionalAction(accept = false)
-
-            human
-                .getZone(ZoneType.Library)
-                .cards
-                .last()
-                .name shouldBe commanderName
+                val library = human.getZone(ZoneType.Library).cards
+                (if (end == "Top") library.first() else library.last()).name shouldBe commanderName
+            }
         }
     })

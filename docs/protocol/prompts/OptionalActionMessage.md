@@ -125,6 +125,10 @@ The response does not repeat the source or the hints.
 - <a id="OptionalActionMessage.commander-accept"></a>**OptionalActionMessage.commander-accept.**
   When that request is accepted, the next state `MUST` move the commander to
   the command zone with an `ObjectIdChanged` whose `orig_id` is the recipient.
+- <a id="OptionalActionMessage.commander-after-library-choice"></a>**OptionalActionMessage.commander-after-library-choice.** *(provisional)*
+  When a resolving effect lets a commander's owner choose between the top and
+  the bottom of their library, the `SelectNReq` for that choice `MUST` come
+  before any command-zone request.
 - <a id="OptionalActionMessage.resp-binary"></a>**OptionalActionMessage.resp-binary.**
   The server `MUST` treat `Allow_Yes` as accepting the effect and
   `OptionResponse_Cancel_No` as declining it, and `MUST NOT` treat a decline

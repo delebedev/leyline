@@ -214,3 +214,20 @@ scenarios:
             - our_life: 6
             - opponent_life: 20
             - stack_empty: true
+  - id: commander-top-or-bottom
+    puzzle: commander-top-or-bottom
+    headless: { full_control: true }
+    run: cast Plan for All Outcomes on your commander, choose the top of the library, then decline the command zone
+    expect: the owner is asked top or bottom before the command zone is offered, and the commander reaches the library
+    steps:
+      - cast: Plan for All Outcomes
+      - pass_until: { prompt: SelectTargetsReq, max_passes: 8 }
+      - target: { side: ours, zone: battlefield, card: "Arabella, Abandoned Doll" }
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - choose: { label: Top }
+      - optional_action: { accept: false }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: library, card: "Arabella, Abandoned Doll" }
+            - stack_empty: true
