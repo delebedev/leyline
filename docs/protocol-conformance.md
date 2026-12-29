@@ -81,6 +81,7 @@ Current contracts cover:
 | `mechanics-protocol/stock-up-bottom-order` | Resolution begins before selection, exact selection bounds, Put transfers, bottom-order domain and source, and no repeated selection. |
 | `resolution-choice/alter-reality-color-words` | Complete color list for the replaced word, then a restricted card-color list holding exactly the four other colors for the replacement, from the same source. |
 | `search-owner/own-revealed-split` | Cultivate's split of its revealed lands as one single-pick choice with the split prompt naming the spell and no unfiltered list. |
+| `resolution-choice/draw-up-to-two` | "Draw up to two cards" is asked as `ChooseAnyAmount` with a maximum of two, not as an X. |
 | `card-name/spyglass-look-then-name` | A hand looked at before a card is named: private `RevealedCard` views for the chooser in the state the name request follows, their retirement after the answer, and no public reveal rows. |
 | `resolution-choice/extort-paid` | One declinable payment and a life gain naming the extort trigger on the stack, with no yes/no question while the trigger is there. |
 | `resolution-choice/rals-dispersal-search-zones` | One zone choice over the searcher's library and graveyard zone IDs, with no per-zone yes/no question. |

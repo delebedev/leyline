@@ -1,7 +1,11 @@
 package leyline.bridge.handoff
 
 import forge.game.card.Card
+import forge.game.player.PlayerController
 import leyline.bridge.types.ForgeCardId
+
+/** A request for a number as Forge put it, ready to put to another controller of the same player. */
+typealias ForgeAmountQuestion = (PlayerController) -> Int?
 
 /**
  * Publishes coordinator-owned numeric interactions for integer ranges,
@@ -21,6 +25,11 @@ class NumericInputGate(
     /** False when the host has no prompt failsafe: the prompt then waits for the player. */
     private val promptDeadlines: Boolean,
 ) {
+    /** Forge's question behind the number that is open now; null when none is open or the site names none. */
+    @Volatile
+    var openQuestion: ForgeAmountQuestion? = null
+        private set
+
     @Suppress("UnusedParameter")
     fun await(
         sourceCard: Card?,
@@ -30,18 +39,24 @@ class NumericInputGate(
         logContext: String,
         instruction: String? = null,
         sourceAbilityIds: List<Int> = emptyList(),
+        question: ForgeAmountQuestion? = null,
     ): Int {
         if (sourceCard == null) return min
-        return interactionRuntime.awaitNumeric(
-            BlockingInteraction.Numeric(
-                sourceId = ForgeCardId(sourceCard.id),
-                min = min,
-                max = max,
-                defaultValue = defaultOnTimeout,
-                instruction = instruction,
-                sourceAbilityIds = sourceAbilityIds,
-            ),
-            timeoutMs = blockingPromptTimeout(promptDeadlines, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS),
-        )
+        openQuestion = question
+        return try {
+            interactionRuntime.awaitNumeric(
+                BlockingInteraction.Numeric(
+                    sourceId = ForgeCardId(sourceCard.id),
+                    min = min,
+                    max = max,
+                    defaultValue = defaultOnTimeout,
+                    instruction = instruction,
+                    sourceAbilityIds = sourceAbilityIds,
+                ),
+                timeoutMs = blockingPromptTimeout(promptDeadlines, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS),
+            )
+        } finally {
+            openQuestion = null
+        }
     }
 }

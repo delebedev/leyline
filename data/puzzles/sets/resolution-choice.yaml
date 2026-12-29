@@ -169,6 +169,20 @@ scenarios:
             - battlefield_stats: { side: ours, card: Grizzly Bears, power: 3, toughness: 3 }
             - battlefield_stats: { side: ours, card: Tester of the Tangential, power: 2, toughness: 2 }
             - stack_empty: true
+  - id: draw-up-to-two
+    puzzle: resolution-draw-up-to-two
+    run: cast Temporary Truce and draw one of the two cards
+    expect: the caster is asked for a number from 0 to 2 and gains 2 life for the card not drawn
+    steps:
+      - cast: Temporary Truce
+      - optional_action: { accept: true }
+      - expect: { prompt: NumericInputReq }
+      - numeric_input: 1
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 22
+            - stack_empty: true
   - id: extort-paid
     puzzle: resolution-extort
     run: cast Raging Goblin and pay for the extort trigger of Syndic of Tithes

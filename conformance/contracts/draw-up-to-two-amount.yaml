@@ -1,0 +1,12 @@
+# protocol: NumericInputReq.effect-amount
+name: A number chosen by a resolving effect is an amount, not an X
+scenario: {suite: resolution-choice, id: draw-up-to-two}
+frames:
+  - id: count
+    events:
+      - id: prompt
+        type: NumericInputReq
+        lane: prompt
+        fields:
+          raw.numericInputReq.numericInputType: ChooseAnyAmount
+          raw.numericInputReq.maxValue: 2

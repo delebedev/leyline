@@ -1,0 +1,17 @@
+[metadata]
+Name:Draw Up To Two
+Goal:Win
+Turns:2
+Difficulty:Easy
+Description:Cast Temporary Truce and choose how many cards to draw.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Temporary Truce
+humanbattlefield=Plains;Plains
+humanlibrary=Plains;Plains;Plains;Plains;Plains
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
