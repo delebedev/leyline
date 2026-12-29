@@ -14,6 +14,7 @@ import leyline.game.data.TRIGGER_ABILITY_CATEGORY
 import leyline.game.data.forgeParams
 import leyline.game.data.grantedTraitText
 import leyline.game.data.grantedTraitVariables
+import leyline.game.state.AbilityRemoval.Companion.hasStatic
 
 /** One ability an effect currently gives a card, with the trait timestamp and static id that own its lifetime. */
 internal class TraitGrant(
@@ -128,6 +129,19 @@ internal fun grantedTriggerGrpId(
     registryLookup: (Card, CardData?) -> AbilityRegistry?,
 ): Int? = resolveGrantedTrait(card, trigger, cardDataLookup, registryLookup)?.abilityGrpId
 
+/**
+ * The card whose effect gives this ability. A copy's static keeps the state of the card it copied, so [definer], whose
+ * catalog names the row, gives the ability only while it has the granting static itself.
+ */
+private fun TraitGrant.giver(
+    recipient: Card,
+    definer: Card,
+): Card {
+    val state = trait.cardState.card
+    if (staticId == 0L || state.hasStatic(staticId)) return definer
+    return AbilityRemoval.staticHost(recipient, staticId)?.let(AbilityRegistry::catalogHost) ?: definer
+}
+
 /** Grant facts for [grants], the triggers, statics and replacements that effects currently give [card]. */
 internal fun grantedTraitEntries(
     card: Card,
@@ -148,7 +162,7 @@ internal fun grantedTraitEntries(
                     grant.staticId,
                     row,
                     uniqueAbilityId = 0,
-                    ForgeCardId(source.id),
+                    ForgeCardId((if (original == null) grant.giver(card, source) else source).id),
                     original?.let { ForgeCardId(it.id) },
                 )
         }

@@ -10,9 +10,12 @@ import forge.game.spellability.SpellAbility
 import leyline.game.codes.DetailKeys
 import leyline.game.data.CardData
 import leyline.game.data.EvergreenKeywords
+import leyline.game.data.forgeParams
+import leyline.game.data.grantedTraitVariables
 import leyline.game.mapping.ZoneMapper
 import leyline.game.state.AbilityRegistry
 import leyline.game.state.GameBridge
+import leyline.game.state.resolveGrantedTrait
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
@@ -101,7 +104,11 @@ internal object SnapshotGainedAbilities {
         effect: SpellAbility,
     ): List<Int> {
         val activated = activatedAbilities(card, effect)
-        if (effect.hasParam("Triggers") || effect.hasParam("staticAbilities")) return listOfNotNull(onlyGrant(bridge, card))
+        val traits = grantedTraitVariables(effect.originalMapParams).keys
+        if (traits.isNotEmpty()) {
+            val rows = cardData(bridge, card)?.grantedTraitIds.orEmpty()
+            return traits.mapNotNull { rows[forgeParams(card.getSVar(it))] }.ifEmpty { listOfNotNull(onlyGrant(bridge, card)) }
+        }
         return activated.mapNotNull { abilityGrpId(bridge, it) }
     }
 
@@ -193,9 +200,11 @@ internal object SnapshotGainedAbilities {
                 .values()
                 .flatMap { it.keywords }
                 .mapNotNull { bridge.grantedKeywordAbilityGrpId(it, bridge::cardGrpId) }
-        val gaveItselfAnother =
-            added.any { it.getTriggers().isNotEmpty() || it.getStaticAbilities().isNotEmpty() } && selfChangingChapters(card).isNotEmpty()
-        return activated + keywords + if (gaveItselfAnother) listOfNotNull(onlyGrant(bridge, card)) else emptyList()
+        val traits = added.flatMap { it.getTriggers() + it.getStaticAbilities() + it.getReplacements() }
+        val named = traits.mapNotNull { resolveGrantedTrait(card, it, { host -> cardData(bridge, host) }, bridge::abilityRegistryFor) }
+        val gaveItselfAnother = named.isEmpty() && traits.isNotEmpty() && selfChangingChapters(card).isNotEmpty()
+        return activated + keywords + named.map { it.abilityGrpId } +
+            if (gaveItselfAnother) listOfNotNull(onlyGrant(bridge, card)) else emptyList()
     }
 
     /** Uses the read-only card lookup: rebuilt tokens and face-down cards often have no catalog card. */

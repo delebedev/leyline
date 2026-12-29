@@ -239,6 +239,9 @@ data class CardSnapshot(
         timestamp: Long,
         keyword: String,
     ): Boolean = abilityRemovals.any { it.suppressesGrant(timestamp, keyword) }
+
+    /** Whether Forge's ability-removal effects hide an ability other than a keyword given at [timestamp]. */
+    internal fun suppressesAbilityGrant(timestamp: Long): Boolean = abilityRemovals.any { it.suppressesGrant(timestamp, keyword = null) }
 }
 
 data class EarthbendProjection(

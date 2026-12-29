@@ -112,23 +112,25 @@ data class AbilityRemoval(
                         timestamp = timestamp,
                         staticId = staticId,
                         scope = it,
-                        sourceForgeCardId = staticHost(card, staticId),
+                        sourceForgeCardId = staticHost(card, staticId)?.let { ForgeCardId(it.id) },
                         cantHave = it is Scope.Keywords && it.names.all { name -> name in cantHaveNames },
                     )
                 }
             }
         }
 
-        private fun staticHost(
+        /** The permanent that has the static ability [staticId]. */
+        internal fun staticHost(
             card: Card,
             staticId: Long,
-        ): ForgeCardId? =
+        ): Card? =
             staticId.takeIf { it > 0 }?.let { id ->
                 card.game
                     .getCardsIn(ZoneType.Battlefield)
-                    .firstOrNull { host -> host.staticAbilities.any { it.id.toLong() == id } }
-                    ?.let { ForgeCardId(it.id) }
+                    .firstOrNull { it.hasStatic(id) }
             }
+
+        internal fun Card.hasStatic(id: Long): Boolean = staticAbilities.any { it.id.toLong() == id }
 
         private fun sameKeyword(
             a: String,

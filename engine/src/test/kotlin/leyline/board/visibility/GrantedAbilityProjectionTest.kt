@@ -120,6 +120,35 @@ class GrantedAbilityProjectionTest :
             }
         }
 
+        test("the row of a trigger an Equipment gives is hidden while an Aura removes all abilities") {
+            lateinit var bears: Card
+            lateinit var frogify: Card
+            val board =
+                startWithBoard { game, human, _ ->
+                    bears = addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                    addCard("Diamond Pick-Axe", human, ZoneType.Battlefield).attachToEntity(bears, null, true)
+                    game.action.checkStaticAbilities(false)
+                    frogify = addCard("Frogify", human, ZoneType.Battlefield)
+                }
+
+            fun rows(): Pair<Int, Int> {
+                board.game.action.checkStaticAbilities(false)
+                val gsm = opponentGrantProjection(board)
+                val iid = board.instanceId(bears.id)
+                return gsm.gameObjectsList.single { it.instanceId == iid }.uniqueAbilitiesCount to
+                    gsm.persistentAnnotationsList.count { AnnotationType.AddAbility_af5a in it.typeList && iid in it.affectedIdsList }
+            }
+            val equipped = rows()
+            frogify.attachToEntity(bears, null, true)
+            val enchanted = rows()
+            frogify.unattachFromEntity(bears, null)
+            assertSoftly {
+                equipped shouldBe (1 to 1)
+                enchanted shouldBe (0 to 0)
+                rows() shouldBe (1 to 1)
+            }
+        }
+
         test("ward and type-derived mana rows cannot collide with an explicit public grant") {
             val (board, cards, auras) = grantedBoard()
             cards[1].setCloaked(auras[1].spellAbilities.first())

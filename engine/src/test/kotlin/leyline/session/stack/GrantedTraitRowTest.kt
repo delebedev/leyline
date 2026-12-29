@@ -102,6 +102,27 @@ class GrantedTraitRowTest :
         }
 
         session(
+            "a copy of a permanent is the source of the abilities it gives",
+            puzzle =
+                board(
+                    "humanbattlefield=Muscle Sliver;Mountain;Island;Island;Island;Island",
+                    "humanhand=Clone",
+                    "aibattlefield=Thorncaster Sliver",
+                ),
+            fullControl = true,
+        ) {
+            castSpellByName("Clone")
+            passUntil(maxPasses = 4) { allMessages.last().hasOptionalActionMessage() }
+            respondToOptionalAction(accept = true)
+            respondToSelectN(listOf(ai.battlefield.iid("Thorncaster Sliver")))
+            passUntil(maxPasses = 4) { game().stack.isEmpty }
+            val muscle = human.battlefield.iid("Muscle Sliver")
+            val clone = human.battlefield.iid("Thorncaster Sliver")
+            val row = grantRows(muscle).single { "attacks" in text(it.grpId) }.grpId
+            grantAnnotation(muscle, row).affectorId shouldBe clone
+        }
+
+        session(
             "a granted ability speaks of the creature that has it and names the card that gave it",
             puzzle = board("humanbattlefield=Grizzly Bears|Id:1;Trickster's Talisman|AttachedTo:1"),
         ) {

@@ -2069,7 +2069,7 @@ Accepted, not decisions Leyline makes for the player:
 
 #### AddAbility
 
-For layered keyword grants, `StateMapper` hides the grant row when the same
+For layered grants, `StateMapper` hides the grant row when the same
 ability removal hides its slot on the recipient
 ([slot linkage](annotations/AddAbility.md#AddAbility.unique-ability-slot)).
 Suppression changes the public row without ending the installed effect.
@@ -2084,6 +2084,22 @@ Suppression changes the public row without ending the installed effect.
     With the Forge catalog, such a grant from a static ability instead uses
     the row the catalog generates for the keyword.
   - Owner: `KeywordGrpIds`, `CardRepository.findGrantedKeywordAbilityGrpId`
+- **`absent`** — [Fields](annotations/AddAbility.md#fields), an activated ability given by a resolving effect
+  - Contract: the grant has a row, whatever kind of ability it gives.
+  - Leyline: offers the ability but sends no row for it, as with Banishing Knack.
+  - Owner: `AbilityRegistry.resolveActivated`
+- **`absent`** — [Fields](annotations/AddAbility.md#fields), a granted ability that no catalog row names
+  - Contract: `grpid` is the ability's definition.
+  - Leyline: sends no row when neither the giving card's catalog entry nor the
+    source card's printed rows name the ability. With the Forge catalog this
+    covers the abilities of Class levels and scripts that Forge rewrites while
+    granting, such as Bludgeon Brawl's.
+  - Owner: `AbilityRegistry.grantedAbilityEntries`
+- **`compat`** — [Variants](annotations/AddAbility.md#variants), packed and shared grants of abilities other than keywords
+  - Contract: one row lists every ability and every recipient of an effect.
+  - Leyline: sends one row and one effect identity for each ability and
+    recipient.
+  - Owner: `MechanicAnnotations`
 
 #### BoonInfo
 

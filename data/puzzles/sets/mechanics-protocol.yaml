@@ -1973,3 +1973,22 @@ scenarios:
           all:
             - opponent_life: 19
             - stack_empty: true
+  - id: koh-chosen-card-abilities
+    puzzle: koh-chosen-card-abilities
+    run: pay 1 life for Koh and choose Soul Warden, then pay again and choose Elvish Visionary
+    expect: each choice costs 1 life and both cards stay in exile
+    steps:
+      - activate: { card: "Koh, the Face Stealer" }
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - select_card: { side: ours, zone: exile, card: Soul Warden }
+      - resolve_stack: {}
+      - activate: { card: "Koh, the Face Stealer" }
+      - pass_until: { prompt: SelectNReq, max_passes: 8 }
+      - select_card: { side: ours, zone: exile, card: Elvish Visionary }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - our_life: 18
+            - zone_contains: { side: ours, zone: exile, card: Soul Warden }
+            - zone_contains: { side: ours, zone: exile, card: Elvish Visionary }
+            - stack_empty: true

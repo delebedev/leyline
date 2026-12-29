@@ -140,7 +140,7 @@ class AbilityIdentities(
 
     /**
      * Trigger chain: the registry, the pending trigger's cleanup row, the pending trigger's row, then the ability
-     * that spawned a delayed trigger.
+     * that spawned a delayed trigger, then the row of a trigger an effect gave the card.
      */
     private fun lookupTrigger(
         card: Card,
