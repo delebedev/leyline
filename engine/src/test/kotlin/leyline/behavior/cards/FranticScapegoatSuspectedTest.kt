@@ -155,4 +155,18 @@ class FranticScapegoatSuspectedTest :
                     .shouldBeTrue()
             }
         }
+
+        session("Frantic Scapegoat stays suspected when its controller picks no creature", puzzle = PUZZLE) {
+            castSpellByName("Frantic Scapegoat").shouldBeTrue()
+            passUntilResolved(maxPasses = 8)
+            castSpellByName("Grizzly Bears").shouldBeTrue()
+            passUntil(maxPasses = 8) { allMessages.last().hasSelectNReq() }.shouldBeTrue()
+            respondToSelectN(emptyList())
+            passUntilResolved(maxPasses = 8)
+
+            assertSoftly {
+                human.battlefield.card("Frantic Scapegoat").isSuspected shouldBe true
+                human.battlefield.card("Grizzly Bears").isSuspected shouldBe false
+            }
+        }
     })

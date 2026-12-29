@@ -155,4 +155,56 @@ class LearnLessonTest :
                 human.life shouldBe 24
             }
         }
+
+        fun learnBoard(
+            hand: String,
+            sideboard: String,
+        ) = """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+
+            humanhand=$hand
+            humanbattlefield=Swamp;Swamp
+            humanlibrary=Swamp;Swamp;Swamp
+            humansideboard=$sideboard
+            ailibrary=Mountain;Mountain;Mountain
+            """.trimIndent()
+
+        // protocol: Learn.prompt
+        for ((offer, prompt, board) in listOf(
+            Triple("a Lesson or a discard", 147, learnBoard("Cram Session;Forest", "Environmental Sciences")),
+            Triple("only a Lesson", 148, learnBoard("Cram Session", "Environmental Sciences")),
+            Triple("only a discard", 149, learnBoard("Cram Session;Forest", "")),
+        )) {
+            session("a learner offered $offer may take neither", puzzle = board) {
+                val req = castSpellUntilSelectNReq("Cram Session")
+                val request = allMessages.last { it.hasSelectNReq() }
+                val handBefore = human.getZone(ZoneType.Hand).cards.map { it.name }
+                respondToSelectN(emptyList())
+                passUntilResolved()
+
+                assertSoftly {
+                    request.prompt.promptId shouldBe prompt
+                    request.allowCancel shouldBe AllowCancel.Continue
+                    req.minSel shouldBe 1
+                    human.getZone(ZoneType.Hand).cards.map { it.name } shouldBe handBefore
+                    human.getZone(ZoneType.Library).cards shouldHaveSize 3
+                    "Cram Session" should beInGraveyardOf(human, count = 1)
+                }
+            }
+        }
+
+        // protocol: Learn.prompt
+        session("a learner without a Lesson discards a card to draw one", puzzle = learnBoard("Cram Session;Forest", "")) {
+            castSpellUntilSelectNReq("Cram Session")
+            respondToSelectN(listOf(instanceIdOf("Forest", human, ZoneType.Hand)))
+            passUntilResolved()
+
+            assertSoftly {
+                "Forest" should beInGraveyardOf(human, count = 1)
+                human.getZone(ZoneType.Hand).cards.map { it.name } shouldBe listOf("Swamp")
+            }
+        }
     })

@@ -223,7 +223,6 @@ JumpStart.offer
 JumpStart.resolve-exile
 LayeredEffectCreated.introduces-effect-id
 LayeredEffectCreated.single-effect
-Learn.prompt
 LinkInfo.choice-with-result
 LinkInfo.persistent
 LoopCount.count
