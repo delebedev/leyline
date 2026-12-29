@@ -81,9 +81,11 @@ class DamageRedirectionChoiceTest :
                     .first { it.hasSelectNReq() }
                     .selectNReq.prompt.parametersList
                     .map { it.stringValue }
-            labels shouldHaveSize 4
-            labels.toSet() shouldHaveSize 4
-            labels.count { "damage to Nomads en-Kor" in it } shouldBe 2
+            assertSoftly {
+                labels shouldHaveSize 4
+                labels.toSet() shouldHaveSize 4
+                labels.count { "damage to Nomads en-Kor" in it } shouldBe 2
+            }
         }
     })
 
