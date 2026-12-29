@@ -6,7 +6,6 @@ import forge.game.ability.AbilityKey
 import forge.game.card.Card
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
-import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -170,7 +169,8 @@ class GrantedAbilityProjectionTest :
                 gsm.gameObjectsList
                     .single { it.instanceId == iid }
                     .uniqueAbilitiesList
-                    .map { it.id to it.grpId } shouldContain (row.detailInt("UniqueAbilityId") to row.detailInt("grpid"))
+                    .single { it.grpId == row.detailInt("grpid") }
+                    .id shouldBe row.detailInt("UniqueAbilityId")
             }
         }
 
