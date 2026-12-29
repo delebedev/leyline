@@ -174,4 +174,39 @@ class NumberChoiceResultTest :
                 rows.single().detailInt(DetailKeys.CHOICE_SENTIMENT) shouldBe 5
             }
         }
+
+        session(
+            "Goblin Game resolves with an opponent at 1 life and the match goes on",
+            puzzle =
+                """
+                [metadata]
+                Name:Goblin Game at one life
+                Players:3
+                Goal:Win
+                Turns:3
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=1
+                p2life=20
+                humanhand=Goblin Game
+                humanbattlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+                humanlibrary=Mountain;Mountain;Mountain
+                ailibrary=Forest;Forest;Forest
+                p2library=Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            nextNumericInput(3)
+            castSpellByName("Goblin Game") shouldBe true
+            passUntilResolved()
+
+            // Both opponents can only hide one item, so both are fewest.
+            assertSoftly {
+                game().registeredPlayers.map { it.life } shouldBe listOf(17, 0, 9)
+                game().registeredPlayers[1].hasLost() shouldBe true
+                game().isGameOver shouldBe false
+            }
+        }
     })
