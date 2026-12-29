@@ -7,8 +7,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
-import leyline.copilot.DefaultDecisions
-import leyline.copilot.SimDecision
+import leyline.copilot.consult
 import leyline.game.data.CardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.game.data.ModalAbilityInfo
@@ -244,19 +243,25 @@ class LabelledModeChoiceTest :
             }
         }
 
-        labelled("mana paid on entering asks up to that many modes", board("Forest;Forest;Forest;Forest", "Tranquil Frillback")) {
-            nextNumericInput(1)
+        labelled(
+            "mana paid on entering asks up to that many modes",
+            board("Forest;Forest;Forest;Forest;Forest", "Tranquil Frillback"),
+        ) {
+            holdNextNumericInput()
             castSpellByName("Tranquil Frillback")
             passUntil(maxPasses = 4) { allMessages.last().type == GREMessageType.OptionalActionMessage_695e }
             respondToOptionalAction(true)
+            consult("live", allMessages.last { it.hasNumericInputReq() }).numericValue shouldBe 2
+            respondToNumericInput(1)
             passUntilLabelRequest()
             choosePlacedMode("gain 4 life")
 
             val count = allMessages.single { it.hasNumericInputReq() }
             assertSoftly {
-                count.numericInputReq.numericInputType shouldBe NumericInputType.ChooseX_ad80
-                count.prompt.parametersList.none { it.parameterName == "instruction" } shouldBe true
-                DefaultDecisions.numericInput(count) shouldBe SimDecision.NumericInput(3)
+                count.numericInputReq.numericInputType shouldBe NumericInputType.ChooseAnyAmount
+                count.prompt.parametersList
+                    .single { it.parameterName == "instruction" }
+                    .stringValue shouldBe "How many times do you want to pay {G} for Tranquil Frillback?"
                 human.life shouldBe 24
             }
         }

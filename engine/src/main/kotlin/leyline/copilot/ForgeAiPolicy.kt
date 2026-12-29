@@ -76,6 +76,7 @@ import wotc.mtgo.gre.external.messaging.Messages.CounterPair
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputReq
 import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.OptionContext
 import wotc.mtgo.gre.external.messaging.Messages.SelectAction
@@ -797,7 +798,7 @@ class ForgeAiPolicy(
         if (!msg.hasNumericInputReq()) return null
         val req = msg.numericInputReq
         // A named amount is not the card's X, even when the same spell asks for both.
-        if (req.numericInputType == NumericInputType.ChooseAnyAmount) return null
+        if (req.numericInputType == NumericInputType.ChooseAnyAmount) return chooseEffectAmount(req)
         // A consult against a hydrated game hosts no cast, so the card's own ability stands in for it.
         val card = cardForInstance(req.sourceId) ?: return null
         // A permanent keeps the spell it was cast with, but asks for the X of an ability.
@@ -805,6 +806,16 @@ class ForgeAiPolicy(
 
         val min = req.minValue.coerceAtLeast(0)
         return askAi("chooseNumericInput") { choosePayableX(ability, seatPlayer, aiController, min, req.maxValue) }
+    }
+
+    /**
+     * Forge AI's number for the resolving effect that asks for one; null for an amount paid while casting, and on a
+     * rebuilt board: its stack holds the ability but not the step that asks, so the minimum is the answer there.
+     */
+    private fun chooseEffectAmount(req: NumericInputReq): Int? {
+        if (SnapshotStackImport.isHydrated(game())) return null
+        val question = (seatPlayer.controller as? PlayerController)?.openAmountQuestion ?: return null
+        return askAi("chooseEffectAmount") { question(aiController) }?.coerceIn(req.minValue, req.maxValue)
     }
 
     private fun paysX(ability: SpellAbility): Boolean =

@@ -56,10 +56,8 @@ sealed interface BlockingInteraction {
     )
 
     /**
-     * [instruction] names a life bid, assist payment or cards to exile for a casting cost.
-     * The request then goes out as `ChooseAnyAmount` and
-     * the text says what the number is for. Every other number, other effect amounts included, has none and
-     * goes out as `ChooseX`.
+     * [instruction] says what the number is for, and the request then goes out as `ChooseAnyAmount`.
+     * The card's X has none and goes out as `ChooseX`.
      *
      * [sourceAbilityIds] are the Forge IDs the non-spell ability making the choice may be
      * projected under. The first one projected (on the stack, or reserved there) is the
