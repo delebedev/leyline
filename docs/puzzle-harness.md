@@ -40,7 +40,7 @@ Choose the goal by how it can pass for the wrong reason:
 
 Do not rely on Forge AI to make the obvious play. It may refuse an attack that loses a creature, or keep a spell it does not need. Force the action instead:
 
-- Attack with a creature that must attack, such as `Juggernaut`. With the human at exactly lethal life, `Survive` then passes only if the defense worked.
+- Attack with a creature that must attack, such as `Juggernaut`. Put the human at exactly lethal life and set `Turns` to at least the opponent's attacking turn: a puzzle that starts on the human's turn 1 needs `Turns:2`. `Survive` then passes only if the defense worked.
 - To make the AI cast a spell, let the human threaten lethal and leave that spell as its only way out. Assert that it was cast.
 
 When one puzzle cannot tell a broken block from an AI that stayed home, write two on the same board. If `Survive` passes and `Destroy Specified Creatures` fails, check whether the AI attacked at all.
@@ -117,7 +117,8 @@ Add more seeders only for stable facts that can be read from current engine stat
   of game turn `Turns`, so with `Turns:1` a scenario that crosses into the next
   turn waits on a game that has already ended. Set `Turns` above the last turn
   the scenario plays; `SessionTest.session(turns = ...)` sets it for a
-  `[state]` body. `Survive` turns this around: see
+  `[state]` body. Under `Survive` a value that is too low passes
+  early instead: see
   [One Behavior, One Way To Win](#one-behavior-one-way-to-win).
 - `just puzzle-check` accepts only names the client card database holds, while
   session tests and acceptance resolve any Forge card. A fixture the live client
