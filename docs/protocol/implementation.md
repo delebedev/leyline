@@ -1909,8 +1909,10 @@ An unanswered confirmation declines the cost.
     `SelectNReq` of their source cards where choosing none declines them
     all; other competing effects are a `SelectNReq` that asks which one
     applies next, repeated while more than one applies. Copies of one effect
-    apply without a request, and one-off damage redirections that would do the
-    same thing are offered once, named by where the damage goes.
+    apply without a request. Redirections of the next N damage
+    (`ReplaceSplitDamage`) that would do the same thing are offered once, named
+    by what they protect and where the damage goes; other redirections are
+    listed under Forge's description.
   - Owner: `PlayerController.chooseSingleReplacementEffect` asks for the choice.
     `OptionalReplacementRun` remembers the answer across Forge confirmations.
 

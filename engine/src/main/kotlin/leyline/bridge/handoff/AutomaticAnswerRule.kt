@@ -64,7 +64,8 @@ enum class AutomaticAnswerRule(
     /**
      * The order of replacement effects that are copies of one effect: the same script on
      * permanents with the same name, such as several token doublers, that never refer to
-     * their own source.
+     * their own source; or one-off damage redirections with the same script and the same
+     * referenced objects, such as two en-Kor shields aimed at one creature.
      */
     InterchangeableReplacementOrder(
         "every candidate is the same effect with the same result; any order gives the same outcome",

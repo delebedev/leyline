@@ -1116,16 +1116,7 @@ class PlayerController(
             bridge.recordAutomaticAnswer(request, AutomaticAnswerRule.InterchangeableReplacementOrder, listOf(0))
             return distinct.first()
         }
-        val labelled = LinkedHashMap<String, ReplacementEffect>()
-        for (effect in distinct) {
-            val label = effect.choiceLabel()
-            var unique = label
-            var copy = 2
-            while (unique in labelled) unique = "$label (${copy++})"
-            labelled[unique] = effect
-        }
-        val chosen = getGui().one(request.message, labelled.keys.toList())
-        return labelled[chosen] ?: distinct.first()
+        return getGui().one(request.message, distinct) { it.choiceLabel() }
     }
 
     /**
@@ -1141,24 +1132,27 @@ class PlayerController(
             mapParams,
             apply.mapParams,
             host.sVars,
-            host.effectSource,
+            host.effectSource.takeIf { readsEffectSource(apply) },
             host.remembered.toList(),
             host.imprintedCards.toList(),
             host.chosenCards.toList(),
         )
     }
 
+    private fun ReplacementEffect.readsEffectSource(apply: SpellAbility): Boolean =
+        (mapParams - "Description").values.plus(apply.mapParams.values).any { "EffectSource" in it }
+
+    /** Names what a redirection protects and where the damage goes; Forge's text for any other effect. */
     private fun ReplacementEffect.choiceLabel(): String {
         val apply = ensureAbility()?.takeIf { it.api == ApiType.ReplaceSplitDamage } ?: return toString()
         val host = hostCard ?: return toString()
-        val recipients =
-            when (apply.getParam("DamageTarget")) {
-                "Remembered" -> host.remembered.toList()
-                "Imprinted" -> host.imprintedCards.toList()
-                else -> emptyList()
-            }
-        val recipient = recipients.singleOrNull() ?: return toString()
-        return "${host.name}: damage goes to $recipient"
+        val recipient =
+            AbilityUtils.getDefinedObjects(host, apply.getParam("DamageTarget"), apply).firstOrNull()
+                ?: return toString()
+        val protected =
+            host.effectSource?.takeIf { "EffectSource" in getParamOrDefault("ValidTarget", "") }
+                ?: return "$this - damage goes to $recipient"
+        return "${host.name}: damage to $protected goes to $recipient"
     }
 
     /**

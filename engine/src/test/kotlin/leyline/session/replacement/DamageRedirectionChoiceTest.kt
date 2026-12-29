@@ -1,6 +1,5 @@
 package leyline.session.replacement
 
-import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
@@ -26,43 +25,65 @@ class DamageRedirectionChoiceTest :
                 val asked = allMessages.last { it.hasSelectNReq() }.selectNReq
                 val labels = asked.prompt.parametersList.map { it.stringValue }
                 labels shouldHaveSize 2
-                respondToSelectN(listOf(asked.idsList[labels.indexOfFirst { chosen in it }]))
+                respondToSelectN(listOf(asked.idsList[labels.indexOfFirst { "goes to $chosen" in it }]))
                 resolveStack()
 
                 assertSoftly {
-                    damageOn(chosen) shouldBe 1
-                    damageOn("Shaman en-Kor") shouldBe 0
+                    human.battlefield.card(chosen).damage shouldBe 1
+                    human.battlefield.card("Shaman en-Kor").damage shouldBe 0
                     allMessages.filter { it.hasSelectNReq() } shouldHaveSize 1
                 }
             }
         }
 
         session(
-            "two points ask once, then the remaining destination applies by itself",
+            "two points ask once, then the remaining equal shields apply by themselves",
             puzzle = SHAMAN_PUZZLE,
             fullControl = true,
         ) {
+            shield("Grizzly Bears")
             shield("Grizzly Bears")
             shield("Runeclaw Bear")
             castSpellByName("Shock") shouldBe true
             selectTargets(listOf(human.battlefield.iid("Shaman en-Kor")))
             passUntil(maxPasses = 5) { allMessages.any { it.hasSelectNReq() } }
-            respondToSelectN(
-                listOf(
-                    allMessages
-                        .last { it.hasSelectNReq() }
-                        .selectNReq.idsList
-                        .first(),
-                ),
-            )
+            val asked = allMessages.last { it.hasSelectNReq() }.selectNReq
+            val labels = asked.prompt.parametersList.map { it.stringValue }
+            labels shouldHaveSize 2
+            respondToSelectN(listOf(asked.idsList[labels.indexOfFirst { "goes to Runeclaw Bear" in it }]))
             resolveStack()
 
             assertSoftly {
-                damageOn("Grizzly Bears") shouldBe 1
-                damageOn("Runeclaw Bear") shouldBe 1
-                damageOn("Shaman en-Kor") shouldBe 0
+                human.battlefield.card("Grizzly Bears").damage shouldBe 1
+                human.battlefield.card("Runeclaw Bear").damage shouldBe 1
+                human.battlefield.card("Shaman en-Kor").damage shouldBe 0
                 allMessages.filter { it.hasSelectNReq() } shouldHaveSize 1
             }
+        }
+
+        session(
+            "shields on two damaged en-Kor each name their own creature",
+            puzzle = SHAMAN_PUZZLE.replace("Mountain", "Mountain;Mountain;Mountain;Nomads en-Kor").replace("Shock", "Pyroclasm"),
+            fullControl = true,
+        ) {
+            for (protected in listOf("Shaman en-Kor", "Nomads en-Kor")) {
+                for (recipient in listOf("Grizzly Bears", "Runeclaw Bear")) {
+                    activateAbility(protected) shouldBe true
+                    selectTargets(listOf(human.battlefield.iid(recipient)))
+                    resolveStack()
+                }
+            }
+            castSpellByName("Pyroclasm") shouldBe true
+            passUntil(maxPasses = 5) { allMessages.any { it.hasSelectNReq() } }
+
+            val labels =
+                allMessages
+                    .first { it.hasSelectNReq() }
+                    .selectNReq.prompt.parametersList
+                    .map { it.stringValue }
+            labels shouldHaveSize 4
+            labels.toSet() shouldHaveSize 4
+            labels.count { "damage to Nomads en-Kor" in it } shouldBe 2
         }
     })
 
@@ -82,13 +103,6 @@ private fun MatchFlowHarness.shield(recipient: String) {
     selectTargets(listOf(human.battlefield.iid(recipient)))
     resolveStack()
 }
-
-private fun MatchFlowHarness.damageOn(name: String): Int =
-    human
-        .getZone(ZoneType.Battlefield)
-        .cards
-        .single { it.name == name }
-        .damage
 
 /** Passes until the stack is empty; a full-control seat gets priority between resolutions. */
 private fun MatchFlowHarness.resolveStack() {
