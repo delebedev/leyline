@@ -150,6 +150,18 @@ class CopilotAttackRecipientTest :
             val advised = service.propose(prompt)
             advised.decisionSource shouldBe "ForgeAi"
             advised.combatPlan shouldBe mapOf(goblin to liliana)
+            val implicit =
+                prompt
+                    .toBuilder()
+                    .setDeclareAttackersReq(
+                        request.toBuilder().clearAttackers().clearQualifiedAttackers().addQualifiedAttackers(
+                            request.qualifiedAttackersList
+                                .first { it.attackerInstanceId == goblin }
+                                .toBuilder()
+                                .clearLegalDamageRecipients(),
+                        ),
+                    ).build()
+            service.realize(implicit, attack).combatPlan shouldBe mapOf(goblin to null)
             val explicit = attack.copy(attackRecipients = listOf(AttackRecipient(goblin, liliana)))
             assertSoftly {
                 service.realize(prompt, attack).attackRecipients shouldBe listOf(AttackRecipient(goblin, 2))

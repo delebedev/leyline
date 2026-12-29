@@ -63,7 +63,13 @@ class CopilotProposalService(
                         log.warn("copilot proposal for {} failed: {}", prompt.type, t.message, t)
                         CopilotProposalRealizer.unrealizable(prompt.type, seatId.value, "consult failed: ${t.message}")
                     }
-            stampPrompt(proposal, prompt)
+            val sourced =
+                if (proposal.decisionSource == null && proposal.intent != "unrealizable") {
+                    proposal.copy(decisionSource = PromptDecisionSource.Default.name)
+                } else {
+                    proposal
+                }
+            stampPrompt(sourced, prompt)
         }
 
     /**
@@ -139,7 +145,7 @@ class CopilotProposalService(
                 val correction = if (committed.isEmpty()) null else CombatDeclarationDiff.correctionStep(committed, decision.assignments)
                 when {
                     unqualified.isNotEmpty() -> refuse("prompt does not offer blocks $unqualified")
-                    correction != null -> proposalFor(correction, prompt)
+                    correction != null -> proposalFor(correction, prompt).copy(combatPlan = blockPlan(req, decision.assignments))
                     // A committed required block the plan leaves out stays; the plan's own blocks are still declared.
                     else -> blockerStep(prompt, decision, committed)
                 }
@@ -147,13 +153,15 @@ class CopilotProposalService(
             // A supplied submit still declares the blocks the prompt requires first.
             SimDecision.SubmitBlockers ->
                 if (prompt.type == GREMessageType.DeclareBlockersReq_695e) {
-                    blockerStep(prompt, NO_BLOCKS)
+                    blockerStep(prompt, NO_BLOCKS).copy(combatPlan = null)
                 } else {
                     proposalFor(decision, prompt)
                 }
             SimDecision.DeclareNoBlockers -> {
                 val committed = suppliedCommittedBlocks(prompt.declareBlockersReq, emptySet())
-                CombatDeclarationDiff.correctionStep(committed, emptyMap())?.let { proposalFor(it, prompt) } ?: noBlocksProposal(prompt)
+                CombatDeclarationDiff.correctionStep(committed, emptyMap())?.let {
+                    proposalFor(it, prompt).copy(combatPlan = blockPlan(prompt.declareBlockersReq, emptyMap()))
+                } ?: noBlocksProposal(prompt)
             }
             else -> proposalFor(decision, prompt)
         }
@@ -315,7 +323,7 @@ class CopilotProposalService(
             ) {
                 return unavailableProposal(prompt, result)
             }
-            return advisedBlockerStep(prompt, NO_BLOCKS)
+            return advisedBlockerStep(prompt, NO_BLOCKS).copy(combatPlan = null)
         }
         val decision = (result as PromptDecisionResult.Chosen).decision
         if (decision == SimDecision.DeclareNoBlockers) {
@@ -382,7 +390,16 @@ class CopilotProposalService(
                 "the prompt still warns about the declared blocks and no required block is left to declare",
             )
         }
-        return proposalFor(step, prompt).copy(combatPlan = desired + required)
+        return proposalFor(step, prompt).copy(combatPlan = blockPlan(req, desired, required))
+    }
+
+    private fun blockPlan(
+        req: DeclareBlockersReq,
+        desired: Map<Int, Int>,
+        required: Map<Int, Int> = CombatDeclarationDiff.requiredBlocks(req, desired),
+    ): Map<Int, Int> {
+        val forced = CombatDeclarationDiff.committedRequiredBlockers(req)
+        return CombatDeclarationDiff.committedBlocks(req).filterKeys { it in forced } + desired + required
     }
 
     /** No blocks of its own: submit as is, or first declare the blocks the prompt requires. */
@@ -390,7 +407,7 @@ class CopilotProposalService(
         val req = prompt.declareBlockersReq
         val met = CombatDeclarationDiff.requiredBlocks(req).isEmpty() && !CombatDeclarationDiff.warnsOfRefusal(req)
         if (!met) return blockerStep(prompt, NO_BLOCKS)
-        return proposalFor(SimDecision.DeclareNoBlockers, prompt).copy(combatPlan = emptyMap())
+        return proposalFor(SimDecision.DeclareNoBlockers, prompt).copy(combatPlan = blockPlan(req, emptyMap()))
     }
 
     /**

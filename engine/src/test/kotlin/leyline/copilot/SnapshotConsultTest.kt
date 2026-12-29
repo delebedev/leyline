@@ -1458,6 +1458,7 @@ class SnapshotConsultTest :
 
             result.fidelity.unavailableReasons shouldBe listOf("mana_pool:missing")
             result.proposal.intent shouldBe "pass"
+            result.proposal.decisionSource shouldBe "CopilotSafeguard"
             val response = result.proposal.singleResponse()
             response.gameStateId shouldBe 39
             response.respId shouldBe 17

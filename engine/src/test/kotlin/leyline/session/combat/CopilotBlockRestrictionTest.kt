@@ -82,8 +82,22 @@ class CopilotBlockRestrictionTest :
                 val pair = SuppliedDecision("block", blocks = listOf(SuppliedBlock(bears, brute), SuppliedBlock(giant, brute)))
                 walk.service.realize(walk.request(), pair).combatPlan shouldBe mapOf(bears to brute, giant to brute)
                 walk.supply(bears to brute) shouldBe listOf("block", "unrealizable")
+                val partial = walk.request()
+                walk.service.realize(partial, pair).combatPlan shouldBe mapOf(bears to brute, giant to brute)
                 walk.supply(bears to brute, giant to brute) shouldBe listOf("block", "submit_blockers")
                 walk.committed() shouldBe mapOf(bears to brute, giant to brute)
+                val req = walk.request().declareBlockersReq
+                val index = req.blockersList.indexOfFirst { it.blockerInstanceId == bears }
+                val forced =
+                    walk
+                        .request()
+                        .toBuilder()
+                        .setDeclareBlockersReq(
+                            req.toBuilder().setBlockers(index, req.getBlockers(index).toBuilder().setMustBlock(true)),
+                        ).build()
+                walk.service.realize(forced, SuppliedDecision("block")).combatPlan shouldBe mapOf(bears to brute)
+                walk.service.realize(walk.request(), SuppliedDecision("submit_blockers")).combatPlan shouldBe null
+                walk.service.realize(walk.request(), SuppliedDecision("block")).combatPlan shouldBe emptyMap<Int, Int>()
                 walk.supply() shouldBe listOf("unblock", "unblock", "block")
                 walk.committed() shouldBe emptyMap()
             }
@@ -105,6 +119,17 @@ class CopilotBlockRestrictionTest :
                 walk.supply(giant to dreadmaw) shouldBe listOf("unblock", "block", "submit_blockers")
                 walk.committed() shouldBe mapOf(giant to dreadmaw)
             }
+        }
+
+        session(
+            "Forge AI can choose to take damage and keep its creature",
+            puzzle = board("Grizzly Bears", "Craw Wurm"),
+            aiScript = attackWith("Craw Wurm"),
+        ) {
+            val walk = BlockWalk(this)
+            val advice = walk.service.propose(walk.request())
+            advice.combatPlan shouldBe emptyMap<Int, Int>()
+            advice.decisionSource shouldBe "ForgeAi"
         }
 
         session(

@@ -517,11 +517,8 @@ class ForgeAiPolicy(
      * attackers. Uses a probe [Combat] so the consult does not mutate Forge's
      * live combat before the bridge receives a DeclareBlockers response.
      * Returns a `blockerInstanceId → attackerInstanceId` map ready for
-     * [leyline.tooling.headless.MatchFlowHarness.declareBlockers], or null when
-     * there are no blocks.
-     *
-     * For multi-block (one blocker assigned to several attackers) we emit one
-     * entry per (blocker, attacker) pair.
+     * [leyline.tooling.headless.MatchFlowHarness.declareBlockers], empty when
+     * the AI chose no blocks, or null when the consult could not answer.
      */
     fun chooseBlockers(msg: GREToClientMessage? = null): Map<Int, Int>? {
         val probeCombat = liveProbeCombat() ?: rebuiltCombat(msg) ?: return null
@@ -536,7 +533,6 @@ class ForgeAiPolicy(
                 pairs += blockerId to attackerId
             }
         }
-        if (pairs.isEmpty()) return null
         // declareBlockers takes Map<blockerInstanceId, attackerInstanceId>; the
         // multi-block case (same blocker → multiple attackers) collapses to the
         // last assignment per blocker. Acceptable for iteration 2; refine if AI
