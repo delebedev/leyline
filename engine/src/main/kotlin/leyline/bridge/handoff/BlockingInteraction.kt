@@ -56,7 +56,8 @@ sealed interface BlockingInteraction {
     )
 
     /**
-     * [instruction] is set only for a life bid and for assist: the request goes out as `ChooseAnyAmount` and
+     * [instruction] names a life bid, assist payment or cards to exile for a casting cost.
+     * The request then goes out as `ChooseAnyAmount` and
      * the text says what the number is for. Every other number, other effect amounts included, has none and
      * goes out as `ChooseX`.
      *
