@@ -1846,6 +1846,12 @@ An unanswered confirmation declines the cost.
     than `SearchReq`. It shows the revealed cards still in the library; a card
     already moved by a previous pick is no longer shown or selectable.
   - Owner: `TargetingCoordinator.chooseCardsForEffectMultiple`, `TargetingCoordinator.chooseSingleEntity`, `CardSelectWindowMaterializer`
+- **`compat`** — [Open points](prompts/SelectNReq.md#open-points), a choice over the chooser's hand and the top of their library
+  - Contract: unknown which outer prompt the choice carries.
+  - Leyline: asks one `Resolution` choice under the choose-a-card outer prompt,
+    with the hand and the top card in `ids` and `unfilteredIds` (Eladamri,
+    Korvecdal). Only the chooser is sent the offered cards.
+  - Owner: `ChooseCardsForEffectPlanner`, `CardSelectWindowMaterializer`
 - **`compat`** — [SelectNReq.discard-unless-type-refused](prompts/SelectNReq.md#SelectNReq.discard-unless-type-refused) *(provisional statement)*
   - Contract: a refused selection is asked again.
   - Leyline: after five refused selections in a row, discards one card of the

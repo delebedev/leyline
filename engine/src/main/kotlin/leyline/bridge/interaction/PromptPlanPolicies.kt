@@ -62,6 +62,7 @@ fun resolutionRouteInput(
     optionCount: Int,
     abilityShape: ResolutionAbilityShape,
     allCandidatesProjectable: Boolean,
+    handCandidatesAreChoosers: Boolean = false,
 ): ResolutionRouteInput =
     ResolutionRouteInput(
         optionCount = optionCount,
@@ -70,6 +71,7 @@ fun resolutionRouteInput(
         candidateZones = refs.mapTo(linkedSetOf()) { it.zone },
         abilityShape = abilityShape,
         allCandidatesProjectable = allCandidatesProjectable,
+        handCandidatesAreChoosers = handCandidatesAreChoosers,
     )
 
 val AutoReturnPolicy.shouldReturnAll: Boolean

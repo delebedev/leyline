@@ -137,7 +137,7 @@ val CardSelectKind.hasPrivateCandidates: Boolean
 enum class ResolutionAbilityShape {
     Dig,
 
-    /** A card choice among library cards that the resolving effect shows its chooser, outside Dig. */
+    /** A card choice among library cards, alone or with the chooser's hand, that the resolving effect shows its chooser, outside Dig. */
     LibraryChoice,
 
     /** The chooser's own pick of one revealed library card for the battlefield; the rest go to hand. */
@@ -153,6 +153,7 @@ data class ResolutionRouteInput(
     val candidateZones: Set<String?>,
     val abilityShape: ResolutionAbilityShape,
     val allCandidatesProjectable: Boolean,
+    val handCandidatesAreChoosers: Boolean = false,
 ) {
     val isCompleteCardChoice: Boolean
         get() = candidateCount == optionCount && candidateKinds == setOf(PromptCandidateKind.Card)
@@ -162,10 +163,19 @@ data class ResolutionRouteInput(
             isCompleteCardChoice &&
                 candidateZones == setOf("Library")
 
+    /** A pick over the library and the chooser's own hand together ("from your hand or the top of your library"). */
+    private val isOwnHandAndLibraryCardChoice: Boolean
+        get() =
+            isCompleteCardChoice &&
+                handCandidatesAreChoosers &&
+                candidateZones == setOf("Hand", "Library") &&
+                abilityShape == ResolutionAbilityShape.LibraryChoice
+
     val isHiddenLibraryCardChoice: Boolean
         get() =
             isCompleteLibraryCardChoice &&
-                abilityShape != ResolutionAbilityShape.Other
+                abilityShape != ResolutionAbilityShape.Other ||
+                isOwnHandAndLibraryCardChoice
 
     val isMappedCardChoice: Boolean
         get() = isCompleteCardChoice && allCandidatesProjectable && !isHiddenLibraryCardChoice

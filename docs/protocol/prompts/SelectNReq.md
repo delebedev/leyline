@@ -221,6 +221,9 @@ The response rule shared by every request applies here:
 - Which outer prompt does a choice per card category among revealed cards
   ("you may put a creature card and/or a land card from among them") carry,
   and does each category get its own request?
+- Which outer prompt does a choice over the chooser's hand and the top of their
+  library together ("reveal a card from your hand or the top of your library")
+  carry?
 - Does a zone choice for a search the player must make (no "may") set
   `minSel` to `1`, and does its `sourceId` name the resolving ability or the
   card?

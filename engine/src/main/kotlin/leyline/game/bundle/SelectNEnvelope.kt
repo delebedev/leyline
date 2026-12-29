@@ -90,7 +90,10 @@ data class SelectNEnvelope(
                 gameStateAugmentation = GameStateAugmentation.LookAndPick,
             )
 
-        /** A pick among library cards the effect shows its chooser; the count lives in the request bounds. */
+        /**
+         * A pick among library cards the effect shows its chooser, alone or with the chooser's hand;
+         * the count lives in the request bounds.
+         */
         fun libraryChoice(req: SelectNReq): SelectNEnvelope =
             mappedResolution(req).copy(prompt = Prompt.newBuilder().setPromptId(PromptIds.CHOOSE_CARD).build())
 

@@ -497,6 +497,7 @@ class TargetingCoordinator(
                     candidateRefs = candidateRefs,
                     activeReveal = reveal != null,
                     allCandidatesProjectable = allCandidatesProjectable(sourceList),
+                    handCandidatesAreChoosers = sourceList.all { !it.isInZone(ZoneType.Hand) || it.isProjectableToChooser() },
                 ),
             )
         if (plan.semantic == PromptSemantic.RevealChoose && reveal != null) {

@@ -13,6 +13,7 @@ data class ChooseCardsForEffectContext(
     val candidateRefs: List<PromptCandidateRefDto>,
     val activeReveal: Boolean,
     val allCandidatesProjectable: Boolean,
+    val handCandidatesAreChoosers: Boolean = false,
 )
 
 data class ChooseCardsForEffectPlan(
@@ -32,6 +33,7 @@ object ChooseCardsForEffectPlanner {
                 context.optionCount,
                 lookAndPickShape(context.sa),
                 context.allCandidatesProjectable,
+                context.handCandidatesAreChoosers,
             )
         return when {
             context.activeReveal ->
@@ -87,8 +89,8 @@ object ChooseCardsForEffectPlanner {
 
     /**
      * ChooseCard, or a zone change without searching, over library cards picks among cards its effect
-     * shows the chooser. DigMultiple asks once per category over the library cards it revealed, so it
-     * is such a pick too: a look-and-pick sentence would misstate it.
+     * shows the chooser, alone or with the chooser's hand. DigMultiple asks once per category over the
+     * library cards it revealed, so it is such a pick too: a look-and-pick sentence would misstate it.
      */
     private fun lookAndPickShape(sa: SpellAbility?): ResolutionAbilityShape =
         when {
