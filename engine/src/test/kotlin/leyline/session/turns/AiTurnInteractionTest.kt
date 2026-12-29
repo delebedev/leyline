@@ -1,5 +1,6 @@
 package leyline.session.turns
 
+import forge.StaticData
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -121,6 +122,37 @@ class AiTurnInteractionTest :
         }
 
         // ─── AI-turn message properties (puzzle-based, deterministic) ───────────
+
+        session(
+            "AI equips Psychic Paper and names a creature when the opponent has no creature cards",
+            forgeCatalog = true,
+            turns = 3,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Blasphemous Act
+                humanlibrary=Forest;Forest;Forest
+                aibattlefield=Psychic Paper;Savannah Lions;Plains;Plains
+                ailibrary=Plains;Plains;Plains
+                """,
+        ) {
+            val paper = ai.battlefield.card("Psychic Paper")
+
+            passUntil(maxPasses = 20) { paper.equipping != null } shouldBe true
+            paper.equipping.paperCard.name shouldBe "Savannah Lions"
+
+            val face =
+                StaticData
+                    .instance()
+                    .commonCards
+                    .getFaceByName(paper.namedCard)
+                    .shouldNotBeNull()
+            withClue("Psychic Paper named ${face.name}") {
+                face.type.isCreature shouldBe true
+            }
+        }
 
         session(
             "AI turn — every phase transition annotated with PhaseOrStepModified",

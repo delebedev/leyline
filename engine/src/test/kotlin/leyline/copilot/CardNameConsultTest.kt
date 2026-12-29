@@ -74,14 +74,14 @@ class CardNameConsultTest :
                 val proposal = consult(source, namePrompt())
                 assertSoftly(proposal) {
                     intent shouldBe "card_name"
-                    // Forge AI starts from the opponent's nonland cards here, so the name is a fixed one and says so.
-                    reason.shouldNotBeNull() shouldStartWith "unconsidered:"
+                    reason shouldBe null
                     val type =
                         StaticData
                             .instance()
                             .commonCards
-                            .getCard(cardName)
-                            .rules.type
+                            .getFaceByName(cardName)
+                            .shouldNotBeNull()
+                            .type
                     type.isLand shouldBe true
                     type.isBasicLand shouldBe false
                 }
@@ -104,11 +104,12 @@ class CardNameConsultTest :
             respondToCardName("Grizzly Bears")
             val prompt = allMessages.last { it.hasStringInputReq() }
             allMessages.count { it.hasStringInputReq() } shouldBe 2
-            deliver(consult("live", prompt))
+            val proposal = consult("live", prompt)
+            deliver(proposal)
             passUntilResolved()
             assertSoftly {
                 allMessages.count { it.hasStringInputReq() } shouldBe 2
-                human.battlefield.card("Alpine Moon").namedCard shouldBe "Mutavault"
+                human.battlefield.card("Alpine Moon").namedCard shouldBe proposal.cardName
             }
         }
 
