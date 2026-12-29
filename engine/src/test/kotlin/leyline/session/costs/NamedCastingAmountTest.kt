@@ -8,6 +8,8 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.copilot.DefaultDecisions
+import leyline.copilot.SimDecision
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.beInExileOf
@@ -174,6 +176,7 @@ private fun MatchFlowHarness.startMarch(
     assertSoftly {
         first.numericInputReq.numericInputType shouldBe NumericInputType.ChooseAnyAmount
         first.numericInputReq.minValue shouldBe 0
+        DefaultDecisions.numericInput(first) shouldBe SimDecision.NumericInput(0)
         val instruction = first.prompt.parametersList.singleOrNull { it.parameterName == "instruction" }
         instruction?.type shouldBe ParameterType.NonLocalizedString
         instruction?.stringValue shouldBe "Choose how many $color cards to exile for $card"

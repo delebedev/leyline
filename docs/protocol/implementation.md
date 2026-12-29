@@ -1441,8 +1441,8 @@ An unanswered confirmation declines the cost.
   - Contract: a number chosen by a resolving effect uses
     `NumericInputType_ChooseAnyAmount` and a prompt specific to the effect.
   - Leyline: sends a life bid (the opening bid and each raise), the mana
-    another player pays for a spell with assist, and a named non-X casting
-    announcement (the number of cards to exile for a March) as
+    another player pays for a spell with assist, and the number of cards to
+    exile as an additional casting cost (the March spells) as
     `NumericInputType_ChooseAnyAmount` with prompt `51`; every other number,
     including other effect amounts, as `NumericInputType_ChooseX` with prompt
     `51`. The assist request goes to the helping player while the spell is
@@ -1451,8 +1451,8 @@ An unanswered confirmation declines the cost.
   - Owner: `BlockingInteractionMaterializer.numeric`, `LifeBidding`, `PlayerController.announceRequirements`
 - **`diverges`** — [NumericInputReq.source-card](prompts/NumericInputReq.md#NumericInputReq.source-card)
   - Contract: the outer prompt carries exactly one parameter, the `CardId`.
-  - Leyline: a life bid, an assist payment and a named non-X casting
-    announcement add a second parameter, `instruction` (`NonLocalizedString`),
+  - Leyline: a life bid, an assist payment and a named exile count for an
+    additional casting cost add a second parameter, `instruction` (`NonLocalizedString`),
     for clients that show it. The actual X announcement has no instruction.
     How the Arena client presents this request is unconfirmed.
   - Owner: `LifeBidding`, `PlayerController.helpPayForAssistSpell`,

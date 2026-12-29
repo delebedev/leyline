@@ -2159,7 +2159,6 @@ class PlayerController(
         max: Int,
         announce: String,
     ): Int? {
-        val host = ability.hostCard
         val cost: Cost? = ability.payCosts
         var effectiveMax = max
 
@@ -2174,11 +2173,10 @@ class PlayerController(
         if (min > effectiveMax) return null
 
         val instruction =
-            if (announce == "X") {
-                null
+            if (announce == "Exiled" && ability.isSpell && ability.getParam("Announce") == announce) {
+                ability.getParam("AnnounceTitle")?.let { "Choose $it for ${ability.hostCard.translatedName}" }
             } else {
-                val title = ability.getParamOrDefault("AnnounceTitle", announce)
-                "Choose $title for ${host?.translatedName ?: "spell"}"
+                null
             }
         return chooseNumericInput(ability, min, effectiveMax, instruction)
     }

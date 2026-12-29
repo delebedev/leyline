@@ -796,7 +796,7 @@ class ForgeAiPolicy(
     fun chooseNumericInput(msg: GREToClientMessage): Int? {
         if (!msg.hasNumericInputReq()) return null
         val req = msg.numericInputReq
-        // Not an X: an assist request names another player's spell.
+        // A named amount is not the card's X, even when the same spell asks for both.
         if (req.numericInputType == NumericInputType.ChooseAnyAmount) return null
         // A consult against a hydrated game hosts no cast, so the card's own ability stands in for it.
         val card = cardForInstance(req.sourceId) ?: return null
