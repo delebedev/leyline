@@ -62,27 +62,6 @@ private val COMMANDER_RETURN_SWORDS_PUZZLE =
     ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
     """.trimIndent()
 
-private val COMMANDER_TOP_OR_BOTTOM_PUZZLE =
-    """
-    [metadata]
-    Name:Commander Top Or Bottom
-    Goal:Put a commander on the top or bottom of its owner's library.
-    Turns:3
-    Difficulty:Tutorial
-    Description:Arabella starts on the battlefield as the human commander with Plan for All Outcomes ready.
-
-    [state]
-    ActivePlayer=Human
-    ActivePhase=Main1
-    HumanLife=25
-    AILife=25
-
-    humanhand=Plan for All Outcomes
-    humanbattlefield=Arabella, Abandoned Doll|IsCommander;Island;Island;Island;Island
-    humanlibrary=Island;Island;Island;Island;Island
-    ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
-    """.trimIndent()
-
 class BrawlCommanderPromptSessionTest :
     SessionTest({
         session(
@@ -222,7 +201,7 @@ class BrawlCommanderPromptSessionTest :
         for (end in listOf("Top", "Bottom")) {
             session(
                 "a commander's owner chooses ${end.lowercase()} before the command zone is offered",
-                puzzle = COMMANDER_TOP_OR_BOTTOM_PUZZLE,
+                puzzleFile = "data/puzzles/commander-top-or-bottom.pzl",
                 fullControl = true,
             ) {
                 val commanderName = "Arabella, Abandoned Doll"

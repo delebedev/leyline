@@ -127,8 +127,8 @@ The response does not repeat the source or the hints.
   the command zone with an `ObjectIdChanged` whose `orig_id` is the recipient.
 - <a id="OptionalActionMessage.commander-after-library-choice"></a>**OptionalActionMessage.commander-after-library-choice.** *(provisional)*
   When a resolving effect lets a commander's owner choose between the top and
-  the bottom of their library, the `SelectNReq` for that choice `MUST` come
-  before any command-zone request.
+  the bottom of their library, the request for that choice `MUST` come before
+  any command-zone request.
 - <a id="OptionalActionMessage.resp-binary"></a>**OptionalActionMessage.resp-binary.**
   The server `MUST` treat `Allow_Yes` as accepting the effect and
   `OptionResponse_Cancel_No` as declining it, and `MUST NOT` treat a decline
