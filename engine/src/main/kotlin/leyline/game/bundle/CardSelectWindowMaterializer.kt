@@ -138,10 +138,10 @@ internal class CardSelectWindowMaterializer {
             CardSelectKind.Learn ->
                 SelectNEnvelope.learnLesson(
                     request,
-                    if (window.candidates.any { it.originZone == CardSelectOriginZone.Hand }) {
-                        PromptIds.LEARN_LESSON_OR_DISCARD
-                    } else {
-                        PromptIds.LEARN_LESSON_ONLY
+                    when (window.candidates.map { it.originZone }.toSet()) {
+                        setOf(CardSelectOriginZone.Hand) -> PromptIds.LEARN_DISCARD_ONLY
+                        setOf(CardSelectOriginZone.Sideboard) -> PromptIds.LEARN_LESSON_ONLY
+                        else -> PromptIds.LEARN_LESSON_OR_DISCARD
                     },
                 )
             CardSelectKind.CleanupDiscard -> SelectNEnvelope.cleanupDiscard(request)

@@ -308,6 +308,35 @@ class DiscardInteractionTest :
             }
         }
 
+        session(
+            "the player who looks for Deep-Cavern Bat may exile nothing",
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Deep-Cavern Bat
+                humanbattlefield=Swamp;Swamp
+                humanlibrary=Swamp;Swamp;Swamp
+                aihand=Divination;Swamp
+                ailibrary=Island;Island;Island
+                """,
+        ) {
+            castSpellByName("Deep-Cavern Bat") shouldBe true
+            passUntil(maxPasses = 10) { allMessages.last().hasSelectTargetsReq() } shouldBe true
+            selectTargets(listOf(2))
+            passUntil(maxPasses = 10) { allMessages.last().hasSelectNReq() } shouldBe true
+            val answer = after { respondToSelectN(emptyList()) }
+            passUntilResolved()
+
+            assertSoftly {
+                answer.messages.count { it.type == GREMessageType.IllegalRequest } shouldBe 0
+                bridge.hasPendingNonActionInteraction() shouldBe false
+                game().stack.isEmpty shouldBe true
+                ai.getZone(ForgeZoneType.Hand).cards.map { it.name } shouldBe listOf("Divination", "Swamp")
+            }
+        }
+
         // protocol: ObjectIdChanged.precedes-transfer
         session(
             "revealing and exiling another Deep-Cavern Bat preserves the Bat on the battlefield",

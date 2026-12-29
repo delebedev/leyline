@@ -1,0 +1,18 @@
+# protocol: Learn.prompt
+name: Learning without a Lesson asks about the discard alone
+scenario: {suite: mechanics-warmup, id: learn-discard-only}
+frames:
+  - id: choice
+    events:
+      - id: choice
+        type: SelectNReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 149
+          raw.allowCancel: Continue
+          raw.selectNReq.ids.length: 1
+          raw.selectNReq.minSel: 1
+          raw.selectNReq.maxSel: 1
+counts:
+  - match: {type: SelectNReq, lane: prompt}
+    exactly: 1

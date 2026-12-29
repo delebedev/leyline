@@ -1,5 +1,6 @@
 package leyline.bridge.bootstrap
 
+import forge.card.ColorSet
 import forge.deck.Deck
 import forge.deck.DeckSection
 import forge.game.GameType
@@ -37,5 +38,13 @@ class ForgeGamesVariantTest :
                 defaultGame.rules.gameType shouldBe GameType.Constructed
                 standardGame.rules.gameType shouldBe GameType.Constructed
             }
+        }
+
+        test("a commander's extra deck color is on the deck each player starts with") {
+            val list = DeckSource.ForgeText("[Commander]\n1 Tolabow, Loch Rascal\n[Deck]\n98 Island\n1 Lightning Bolt")
+            val game = ForgeGames.createDeckGame(List(2) { DeckLoader.load(list) }, "commander")
+
+            game.players.map { player -> player.registeredPlayer.commanders.map { it.markedColors } } shouldBe
+                List(2) { listOf(ColorSet.fromNames("red")) }
         }
     })

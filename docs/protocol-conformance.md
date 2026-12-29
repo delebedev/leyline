@@ -24,6 +24,7 @@ Current contracts cover:
 | `warmup/attack-main2` | Offered and selected attacker identity, recipient, tap and attacking state, combat damage and second-main continuation. |
 | `combat-warmup/lifelink-pair` | Two one-point hits, a combined loss, then a separate gain for each attacker. |
 | `mechanics-warmup/learn-lesson` | Cram Session owns its four-life gain. |
+| `mechanics-warmup/learn-discard-only` | Without a Lesson, Learn asks once with prompt `149`, over the one card in hand, and allows continuing. |
 | `combat-warmup/block-trade` | Offered and selected blocker relationship, reciprocal combat damage and independently ordered graveyard identity chains. Two contracts share one execution. |
 | `combat-warmup/instant-before-attack` | No action request between the main phase and the attackers request when an instant is the only thing to play. |
 | `core-actions/opponent-land-play` | Opponent seat attribution and the played land's battlefield identity. |

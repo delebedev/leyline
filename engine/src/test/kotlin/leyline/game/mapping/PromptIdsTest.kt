@@ -57,6 +57,7 @@ class PromptIdsTest :
                 PromptIds.GROUP_SURVEIL shouldBe 129
                 PromptIds.LEARN_LESSON_OR_DISCARD shouldBe 147
                 PromptIds.LEARN_LESSON_ONLY shouldBe 148
+                PromptIds.LEARN_DISCARD_ONLY shouldBe 149
                 PromptIds.DISCARD_COST shouldBe 1024
                 PromptIds.SELECT_N shouldBe 1243
                 PromptIds.SEARCH_BASIC_LAND shouldBe 1065

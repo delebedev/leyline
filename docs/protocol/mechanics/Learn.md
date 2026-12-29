@@ -28,7 +28,7 @@ your hand." (CR 701.48a).
 ## Choice
 
 The learning player receives a `SelectNReq` with `allowCancel` `Continue`;
-declining picks neither branch. The request has `context`
+an empty `selectNResp` declines and picks neither branch. The request has `context`
 `SelectionContext_Resolution`, `optionContext` `OptionContext_Resolution`,
 `listType` `SelectionListType_Dynamic`, `idType` `IdType_InstanceId`,
 `minSel` `1` and `maxSel` `1`, and its `sourceId` is the object whose

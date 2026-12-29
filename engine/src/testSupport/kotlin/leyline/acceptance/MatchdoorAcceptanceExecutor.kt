@@ -476,7 +476,7 @@ private class ScenarioRun(
             }
         }
         if (step.zone == AcceptanceZone.Sideboard) {
-            require(prompt.prompt.promptId == PromptIds.LEARN_LESSON_OR_DISCARD || prompt.prompt.promptId == PromptIds.LEARN_LESSON_ONLY) {
+            require(prompt.prompt.promptId in PromptIds.LEARN) {
                 "$context sideboard selection expected Learn prompt, got promptId=${prompt.prompt.promptId}"
             }
         }

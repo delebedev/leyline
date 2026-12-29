@@ -20,6 +20,7 @@ import leyline.testkit.persistentAnnotationsOfType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
 private val PUZZLE =
     """
@@ -153,6 +154,23 @@ class FranticScapegoatSuspectedTest :
                     .gameStateMessages()
                     .any { gsm -> bearGain in gsm.annotationsList && scapegoatLoss in gsm.annotationsList }
                     .shouldBeTrue()
+            }
+        }
+
+        session("Frantic Scapegoat stays suspected when its controller picks no creature", puzzle = PUZZLE) {
+            castSpellByName("Frantic Scapegoat").shouldBeTrue()
+            passUntilResolved(maxPasses = 8)
+            castSpellByName("Grizzly Bears").shouldBeTrue()
+            passUntil(maxPasses = 8) { allMessages.last().hasSelectNReq() }.shouldBeTrue()
+            val answer = after { respondToSelectN(emptyList()) }
+            passUntilResolved(maxPasses = 8)
+
+            assertSoftly {
+                answer.messages.count { it.type == GREMessageType.IllegalRequest } shouldBe 0
+                bridge.hasPendingNonActionInteraction() shouldBe false
+                game().stack.isEmpty shouldBe true
+                human.battlefield.card("Frantic Scapegoat").isSuspected shouldBe true
+                human.battlefield.card("Grizzly Bears").isSuspected shouldBe false
             }
         }
     })
