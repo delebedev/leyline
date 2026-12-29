@@ -69,9 +69,12 @@ fun grantedTraitVariables(params: Map<String, String>): Map<String, Int> {
         }.toMap()
 }
 
-/** The rules text of a granted trigger, static or replacement; null for one a player reads as part of another ability. */
+/**
+ * The rules text of a trigger, static or replacement; null for a bookkeeping one that no player reads. Forge scripts
+ * one ability with two events, such as "enters or leaves", as two triggers with the same text.
+ */
 fun grantedTraitText(params: Map<String, String>): String? =
-    (params["TriggerDescription"] ?: params["Description"])?.takeIf { it.isNotBlank() && "Secondary" !in params }
+    (params["TriggerDescription"] ?: params["Description"])?.takeIf(String::isNotBlank)
 
 /** [script]'s parameters as Forge keeps them on the ability it builds, so a live ability finds the row of its script. */
 internal fun forgeParams(script: String): Map<String, String> =

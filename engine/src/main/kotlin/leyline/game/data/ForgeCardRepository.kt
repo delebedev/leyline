@@ -347,9 +347,8 @@ class ForgeCardRepository private constructor(
                     add("$prefix:granted-ability:$variable")
                 }
             }
-            (resolutionGrantedAbilities(face) + effectGrantedAbilities(face) + grantedTraits(face).keys).forEach { variable ->
-                add("$prefix:granted-ability:$variable")
-            }
+            val granted = resolutionGrantedAbilities(face) + effectGrantedAbilities(face) + grantedTraits(face).keys.map { it.first() }
+            granted.forEach { variable -> add("$prefix:granted-ability:$variable") }
             grantedKeywordDeclarations(face).forEach { add("granted-keyword:$it") }
             addRows(face.replacements)
             emblemAbilityDefinitions(face).forEach { (variable, _) ->
@@ -415,13 +414,19 @@ class ForgeCardRepository private constructor(
             return (variables.values.flatMap(::continuousGrants) - printed.toSet()).filter { it in variables }.distinct()
         }
 
-        /** Variables of the triggers, statics and replacements the face gives to cards, with their category. */
-        private fun grantedTraits(face: ICardFace): Map<String, Int> {
+        /**
+         * Categories of the triggers, statics and replacements the face gives to cards, by the variables that script
+         * each one. An ability with two events is several variables and one row, keyed by the first.
+         */
+        private fun grantedTraits(face: ICardFace): Map<List<String>, Int> {
             val variables = face.variables.associate { it.key to it.value }
             return (face.abilities + face.triggers + face.staticAbilities + variables.values)
                 .flatMap { grantedTraitVariables(parseParams(it)).entries }
-                .filter { (variable, _) -> variables[variable]?.let { grantedTraitText(parseParams(it)) } != null }
-                .associate { it.toPair() }
+                .distinct()
+                .groupBy { (variable, category) -> variables[variable]?.let { grantedTraitText(parseParams(it)) } to category }
+                .filterKeys { (text, _) -> text != null }
+                .entries
+                .associate { (key, grants) -> grants.map { it.key } to key.second }
         }
 
         private fun continuousGrants(raw: String): List<String> = parseParams(raw)["AddAbility"]?.split(" & ").orEmpty()
@@ -735,6 +740,7 @@ class ForgeCardRepository private constructor(
         val abilities = faceRows.flatMap { it.abilityIds }
         val kinds = faceRows.flatMap { it.abilityKinds }
         val categories = faceRows.flatMap { it.abilityCategories }
+        val grantedTraits = faceRows.flatMap { it.grantedTraitIds.entries }.associate { it.toPair() }
         rows.registerData(
             CardData(
                 grpId = parentId,
@@ -757,6 +763,7 @@ class ForgeCardRepository private constructor(
                         SuperType.values().filter { it.name != "UNRECOGNIZED" }.map { it.name to it.number },
                     ),
                 abilityIds = abilities,
+                hiddenAbilityIds = grantedTraits.values.distinct().map { it to it },
                 abilityKinds = kinds,
                 abilityCategories = categories,
                 manaCost = ManaColorMapping.deriveManaCost(rules.manaCost),
@@ -765,6 +772,7 @@ class ForgeCardRepository private constructor(
                 subtypeNames = subtypeNames,
                 keywordNames = faceRows.flatMap { it.keywordNames }.distinct(),
                 grantedKeywordAbilityIds = faceRows.flatMap { it.grantedKeywordAbilityIds.entries }.associate { it.toPair() },
+                grantedTraitIds = grantedTraits,
             ),
             rules.name,
         )
@@ -892,12 +900,7 @@ class ForgeCardRepository private constructor(
             effectGrantedAbilities(face)
                 .associateWith { checkNotNull(registerGrantedAbility(identityPrefix, it, variables)) }
         hiddenAbilities += effectGranted.values
-        val grantedTraits =
-            grantedTraits(face).entries.associate { (variable, category) ->
-                forgeParams(variables.getValue(variable)) to
-                    registerGrantedTrait(identityPrefix, variable, variables.getValue(variable), category)
-            }
-        hiddenAbilities += grantedTraits.values.map { it to it }
+        val grantedTraits = registerGrantedTraits(face, identityPrefix, variables)
         face.replacements.forEach { raw -> addRow(raw, 3, SlotKind.Intrinsic) }
         val emblemAbilityIds = registerEmblemAbilities(face, identityPrefix, variables)
         if (face.type.isBasicLand) {
@@ -936,7 +939,7 @@ class ForgeCardRepository private constructor(
                         },
                     ),
                 abilityIds = abilities,
-                hiddenAbilityIds = (hiddenAbilities + emblemAbilityIds.values.map { it to it }).distinct(),
+                hiddenAbilityIds = (hiddenAbilities + (grantedTraits.values + emblemAbilityIds.values).map { it to it }).distinct(),
                 abilityKinds = kinds,
                 abilityCategories = categories,
                 manaCost = ManaColorMapping.deriveManaCost(face.manaCost),
@@ -990,17 +993,19 @@ class ForgeCardRepository private constructor(
         return id to id
     }
 
-    private fun registerGrantedTrait(
+    private fun registerGrantedTraits(
+        face: ICardFace,
         identityPrefix: String,
-        variable: String,
-        script: String,
-        category: Int,
-    ): Int {
-        val id = identityId("$identityPrefix:granted-ability:$variable")
-        rows.registerAbilityInfo(id, AbilityInfo(0, emptyList(), category))
-        rows.registerAbilityLocalization(id, AbilityLocalization(grantedTraitText(parseParams(script)) ?: script))
-        return id
-    }
+        variables: Map<String, String>,
+    ): Map<Map<String, String>, Int> =
+        grantedTraits(face)
+            .flatMap { (grants, category) ->
+                val scripts = grants.map(variables::getValue)
+                val id = identityId("$identityPrefix:granted-ability:${grants.first()}")
+                rows.registerAbilityInfo(id, AbilityInfo(0, emptyList(), category))
+                rows.registerAbilityLocalization(id, AbilityLocalization(checkNotNull(grantedTraitText(parseParams(scripts.first())))))
+                scripts.map { forgeParams(it) to id }
+            }.toMap()
 
     private fun identityId(key: String): Int =
         requireNotNull(catalogIdentityIds[key]) {

@@ -70,6 +70,18 @@ class GrantedTraitRowTest :
             }
         }
 
+        for ((name, printed) in mapOf("Spell Queller" to "leaves the battlefield", "Primeval Titan" to "enters")) {
+            session(
+                "Koh lists the one triggered ability a player reads on $name",
+                puzzle = board("humanbattlefield=$KOH|Id:1;Swamp", "humanexile=$name|ExiledWith:1"),
+                fullControl = true,
+            ) {
+                chooseCardWithKoh()
+                grantedTexts(KOH).filter { printed in it } shouldHaveSize 1
+                grantedTexts(KOH).filter { "Mode$" in it }.shouldBeEmpty()
+            }
+        }
+
         session(
             "Equipment lists its trigger on the creature and names the attack trigger by the same row",
             puzzle = board("humanbattlefield=Grizzly Bears|Id:1;Diamond Pick-Axe|AttachedTo:1;Mountain"),
@@ -99,6 +111,15 @@ class GrantedTraitRowTest :
             grantedTexts("Grizzly Bears").single().startsWith(DIES).shouldBeTrue()
             passUntilTurn(2)
             grantedTexts("Grizzly Bears").shouldBeEmpty()
+        }
+
+        session(
+            "a split card's half lists the trigger it gave after the card has left the stack",
+            puzzle = board("humanbattlefield=Grizzly Bears;Forest;Forest", "humanhand=Driven // Despair"),
+        ) {
+            submitAction(accumulator.actions!!.actionsList.first { it.actionType == ActionType.Cast })
+            passUntil(maxPasses = 6) { game().stack.isEmpty }.shouldBeTrue()
+            grantedTexts("Grizzly Bears").map { it.take(42) } shouldBe listOf("Whenever this creature deals combat damage")
         }
 
         session(
