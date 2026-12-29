@@ -11,7 +11,6 @@ import leyline.game.data.KeywordAbilityIds
 import leyline.game.event.GameEvent
 import leyline.game.event.abilityShuffling
 import leyline.game.event.combatDamageFact
-import leyline.game.event.nextResolvedAbility
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.PersistentFeedSet
 import leyline.game.mapping.StateZoneProjection
@@ -452,7 +451,6 @@ object AnnotationPipeline {
         val payloadsByAffector = linkedMapOf<Int, MutableList<AnnotationInfo>>()
         val unmatched = mutableListOf<AnnotationInfo>()
         val damageResiduals = mutableListOf<AnnotationInfo>()
-        val unclaimedDamageBySeat = mutableMapOf<Int, Int>()
         val lastHit = if (damageOwner == null) -1 else events.indexOfLast { it.combatDamageFact() == false }
         val gainsAfterDamage = mutableListOf<AnnotationInfo>()
 
@@ -469,8 +467,6 @@ object AnnotationPipeline {
 
         events.forEachIndexed { index, event ->
             when (event) {
-                is GameEvent.DamageDealtToPlayer if event.changesLife ->
-                    unclaimedDamageBySeat.merge(event.targetSeatId.value, event.amount, Int::plus)
                 is GameEvent.CardPhased -> {
                     if (!event.phasedOut) return@forEachIndexed
                     val affector = resolvingAffector(ctx, event.affectorAbilityForgeId, event.affectorSpellCardId)
@@ -495,31 +491,29 @@ object AnnotationPipeline {
                     addPayload(affector, AnnotationBuilder.dieRoll(InstanceId(affector).takeIf { affector != 0 }, event))
                 }
                 is GameEvent.LifeChanged -> {
-                    val coverage = consumeDamageOwnedLifeDelta(event, unclaimedDamageBySeat)
-                    val delta = coverage.uncoveredDelta
+                    if (index in combat.damageLifeEvents) return@forEachIndexed
+                    val delta = event.newLife - event.oldLife
                     if (delta == 0) return@forEachIndexed
                     // protocol: ModifiedLife.affector. One loss can cover several hits, but each
                     // gain keeps the source Forge supplied, even when the creature dies.
-                    val hitSource = event.gainSource?.takeIf { event.lifelink }?.let(combat.hitSources::get)
+                    val hitSource = event.source?.takeIf { event.lifelink }?.let(combat.hitSources::get)
                     if (hitSource != null) {
                         val gain = AnnotationBuilder.modifiedLife(event.seatId, delta, hitSource)
                         if (damageOwner != null) gainsAfterDamage.add(gain) else damageResiduals.add(gain)
                         return@forEachIndexed
                     }
-                    if (coverage.coveredLoss == 0) {
-                        val payment = etbLifePayment(ctx, event, delta)
-                        if (payment != null) {
-                            val playIndex = payment.playIndex(annotations)
-                            if (playIndex >= 0) annotations.addAll(playIndex, payment.rows) else unmatched.addAll(payment.rows)
-                            return@forEachIndexed
-                        }
+                    val payment = etbLifePayment(ctx, event, delta)
+                    if (payment != null) {
+                        val playIndex = payment.playIndex(annotations)
+                        if (playIndex >= 0) annotations.addAll(playIndex, payment.rows) else unmatched.addAll(payment.rows)
+                        return@forEachIndexed
                     }
                     val affector = lifeAffector(ctx, events, index, event)
                     val annotation =
                         AnnotationBuilder.modifiedLife(event.seatId, delta, InstanceId(affector).takeIf { affector != 0 })
                     if (delta > 0 && damageOwner == affector && index > lastHit) {
                         gainsAfterDamage.add(annotation)
-                    } else if (coverage.coveredLoss > 0) {
+                    } else if (combat.followsDamage(event, index, annotations, affector)) {
                         damageResiduals.add(annotation)
                     } else {
                         lifeCostCue(event, affector, delta)?.let { addPayload(affector, it) }
@@ -539,6 +533,18 @@ object AnnotationPipeline {
             gainsAfterDamage,
         )
         return damageResiduals
+    }
+
+    /** A separate loss follows the same seat's combat loss unless a cost or resolution owns it. */
+    private fun CombatAnnotationResult.followsDamage(
+        event: GameEvent.LifeChanged,
+        index: Int,
+        annotations: List<AnnotationInfo>,
+        affector: Int,
+    ): Boolean {
+        if (!hasCombatDamage || event.newLife >= event.oldLife || event.paidFor != null) return false
+        if (damageLifeEvents.none { (hit, seat) -> hit < index && seat == event.seatId }) return false
+        return annotations.none { it.affectorId == affector && AnnotationType.ResolutionStart in it.typeList }
     }
 
     private fun orderResolutionPayloads(
@@ -604,8 +610,7 @@ object AnnotationPipeline {
         event: GameEvent.LifeChanged,
         delta: Int,
     ): EtbLifePayment? {
-        val (row, transfer) = etbLifePaymentReplacement(ctx) ?: return null
-        val affector = InstanceId(row.affectorId)
+        val (affector, transfer) = etbLifePaymentReplacement(ctx, event) ?: return null
         return EtbLifePayment(
             listOf(
                 AnnotationBuilder.syntheticEvent(affector, event.seatId),
@@ -615,15 +620,27 @@ object AnnotationPipeline {
         )
     }
 
-    private fun etbLifePaymentReplacement(ctx: AnnotationContext): Pair<AnnotationInfo, AppliedTransfer>? {
-        val transfer = ctx.transferResult?.transfers?.singleOrNull { it.category == TransferCategory.PlayLand } ?: return null
+    /**
+     * Life paid as a land enters names its offer's replacement row. A land without a catalog row
+     * has no such row, so its payment names the land itself.
+     */
+    private fun etbLifePaymentReplacement(
+        ctx: AnnotationContext,
+        event: GameEvent.LifeChanged,
+    ): Pair<InstanceId, AppliedTransfer>? {
+        if (event.newLife >= event.oldLife || event.paidFor != null || event.sourceAbilityForgeId != 0) return null
+        val transfer =
+            ctx.transferResult?.transfers?.singleOrNull {
+                it.category == TransferCategory.PlayLand && it.forgeCardId == event.source
+            } ?: return null
         val row =
             ctx.editor.persistentAnnotations.activeAnnotations.values.singleOrNull { annotation ->
                 annotation.typeList.any { it.number == 62 } &&
                     transfer.newId in annotation.affectedIdsList &&
                     annotation.detailInt(DetailKeys.REPLACEMENT_SOURCE_ZCID) == transfer.origId
-            } ?: return null
-        return row to transfer
+            }
+        val affector = row?.affectorId ?: transfer.newId
+        return InstanceId(affector) to transfer
     }
 
     /** Life paid as a cost is cued like any other loss. protocol: SyntheticEvent.precedes-life-loss */
@@ -642,17 +659,8 @@ object AnnotationPipeline {
         index: Int,
         event: GameEvent.LifeChanged,
     ): Int {
-        event.gainSource?.let { source ->
-            val ability = events.nextResolvedAbility(index)?.takeIf { it.cardId == source }
-            return ability?.let { ctx.stackAbilityIid(it.abilityForgeId, source) }
-                ?: resolvingAffector(ctx, 0, source)
-        }
-        val payer = event.paidFor
-        return payer?.let { costPaidAffector(ctx, events, index, it) }
-            ?: events.nextResolvedAbility(index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
-            ?: payer?.let { ctx.frameIds.cardIid(it.cardId).value }
-            ?: previousActivatedAbility(events, index)?.let { ctx.stackAbilityIid(it.abilityForgeId, it.cardId) }
-            ?: 0
+        val payment = event.paidFor?.let { costPaidAffector(ctx, events, index, it) }
+        return payment ?: resolvingAffector(ctx, event.sourceAbilityForgeId, event.source)
     }
 
     /** The resolving spell or ability, or the affector fixed before a split cut, else the source card. */
@@ -733,34 +741,6 @@ object AnnotationPipeline {
                 .filterIsInstance<GameEvent.SpellCast>()
                 .firstOrNull { it.cardId == payer.cardId && !it.isTrigger }
         return cast?.let(ctx::castStackIid)?.value
-    }
-
-    private fun previousActivatedAbility(
-        events: List<GameEvent>,
-        beforeIndex: Int,
-    ): GameEvent.SpellCast? =
-        events
-            .asSequence()
-            .take(beforeIndex)
-            .filterIsInstance<GameEvent.SpellCast>()
-            .lastOrNull { it.isAbility || it.isTrigger }
-
-    private data class DamageCoverage(
-        val uncoveredDelta: Int,
-        val coveredLoss: Int,
-    )
-
-    private fun consumeDamageOwnedLifeDelta(
-        life: GameEvent.LifeChanged,
-        unclaimedDamageBySeat: MutableMap<Int, Int>,
-    ): DamageCoverage {
-        val delta = life.newLife - life.oldLife
-        if (delta >= 0) return DamageCoverage(delta, coveredLoss = 0)
-        val seat = life.seatId.value
-        val unclaimedDamage = unclaimedDamageBySeat[seat] ?: 0
-        val coveredLoss = minOf(-delta, unclaimedDamage)
-        unclaimedDamageBySeat[seat] = unclaimedDamage - coveredLoss
-        return DamageCoverage(delta + coveredLoss, coveredLoss)
     }
 
     /**

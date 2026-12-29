@@ -4,6 +4,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.UnitTag
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
@@ -64,7 +65,7 @@ class DamageLifeOwnershipTest :
                                 sourceKind = DamageSourceKind.SpellOrAbility,
                                 changesLife = true,
                             ),
-                            GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 17),
+                            GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 17, damage = true),
                         ),
                     transfers = listOf(resolvingSpellTransfer()),
                 )
@@ -205,7 +206,7 @@ class DamageLifeOwnershipTest :
                                 sourceKind = DamageSourceKind.SpellOrAbility,
                                 changesLife = true,
                             ),
-                            GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 19),
+                            GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 19, damage = true),
                             GameEvent.SpellResolved(
                                 cardId = ForgeCardId(10),
                                 hasFizzled = false,
@@ -271,7 +272,7 @@ class DamageLifeOwnershipTest :
                             sourceKind = DamageSourceKind.Combat,
                             changesLife = true,
                         ),
-                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 15),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 15, damage = true),
                     ),
                 )
 
@@ -297,7 +298,7 @@ class DamageLifeOwnershipTest :
                             sourceKind = DamageSourceKind.Combat,
                             changesLife = true,
                         ),
-                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 23, gainSource = ForgeCardId(10)),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 23, source = ForgeCardId(10)),
                     ),
                     listOf(resolvingSpellTransfer()),
                 )
@@ -326,7 +327,7 @@ class DamageLifeOwnershipTest :
                 damageFrame(
                     listOf(
                         hit(20, 30),
-                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 21, gainSource = ForgeCardId(20), lifelink = true),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 21, source = ForgeCardId(20), lifelink = true),
                         hit(30, 20),
                     ),
                     listOf(resolvingSpellTransfer(), death),
@@ -348,8 +349,8 @@ class DamageLifeOwnershipTest :
                 damageFrame(
                     listOf(
                         GameEvent.DamageDealtToCard(creature, ForgeCardId(30), amount = 2, sourceKind = DamageSourceKind.SpellOrAbility),
-                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 22, gainSource = creature, lifelink = true),
-                        GameEvent.LifeChanged(SeatId(1), oldLife = 22, newLife = 25, gainSource = creature),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 20, newLife = 22, source = creature, lifelink = true),
+                        GameEvent.LifeChanged(SeatId(1), oldLife = 22, newLife = 25, source = creature, sourceAbilityForgeId = 91),
                         GameEvent.SpellResolved(creature, false, isTrigger = true, abilityForgeId = 91, abilityGrpId = 100),
                     ),
                 )
@@ -374,7 +375,7 @@ class DamageLifeOwnershipTest :
                             sourceKind = DamageSourceKind.Combat,
                             changesLife = true,
                         ),
-                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 17),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 17, damage = true),
                     ),
                 )
 
@@ -383,11 +384,117 @@ class DamageLifeOwnershipTest :
             annotations.last().detailInt("life") shouldBe -3
         }
 
+        // protocol: ModifiedLife.affector
+        test("each seat's loss and cue name its first life-changing hit") {
+            fun hit(
+                id: Int,
+                seat: Int,
+                life: Boolean,
+            ) = GameEvent.DamageDealtToPlayer(
+                ForgeCardId(id),
+                SeatId(seat),
+                amount = 1,
+                sourceKind = DamageSourceKind.Combat,
+                changesLife = life,
+            )
+            val hits = listOf(hit(10, 2, false), hit(11, 1, true), hit(12, 2, true), hit(13, 1, true))
+            val lost =
+                listOf(GameEvent.LifeChanged(SeatId(1), 20, 18, damage = true), GameEvent.LifeChanged(SeatId(2), 20, 19, damage = true))
+            val rows = damageFrame(hits + lost)
+            val hitRows = rows.filter { AnnotationType.DamageDealt_af5a in it.typeList }
+            val losses = rows.filter { AnnotationType.ModifiedLife in it.typeList }
+            val owners = listOf(hitRows[1].affectorId, hitRows[2].affectorId)
+            assertSoftly {
+                losses.sortedBy { it.getAffectedIds(0) }.map { it.affectorId } shouldBe owners
+                losses.sortedBy { it.getAffectedIds(0) }.map { it.detailInt("life") } shouldBe listOf(-2, -1)
+                rows.filter { AnnotationType.SyntheticEvent in it.typeList }.map { it.affectorId }.toSet() shouldBe owners.toSet()
+            }
+        }
+
         test("life loss without damage keeps generic narration") {
-            val annotations = damageFrame(listOf(GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 18)))
+            val annotations = damageFrame(listOf(GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 18, damage = true)))
 
             annotations.map { it.getType(0) } shouldBe listOf(AnnotationType.ModifiedLife)
             annotations.single().detailInt("life") shouldBe -2
+        }
+
+        // protocol: ModifiedLife.affector
+        test("a replacement doubles the loss without changing the hit or splitting attribution") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(ForgeCardId(10), SeatId(2), 2, DamageSourceKind.Combat, changesLife = true),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 16, damage = true),
+                    ),
+                )
+            val hit = rows.single { AnnotationType.DamageDealt_af5a in it.typeList }
+            val loss = rows.single { AnnotationType.ModifiedLife in it.typeList }
+            assertSoftly {
+                hit.detailInt("damage") shouldBe 2
+                loss.detailInt("life") shouldBe -4
+                loss.affectorId shouldBe hit.affectorId
+            }
+        }
+
+        test("a payment after doubled damage keeps its own cue and source") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(ForgeCardId(10), SeatId(2), 2, DamageSourceKind.Combat, changesLife = true),
+                        GameEvent.DamageDealtToPlayer(ForgeCardId(11), SeatId(2), 2, DamageSourceKind.Combat, changesLife = true),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 12, damage = true),
+                        GameEvent.LifeChanged(SeatId(2), 12, 11, paidFor = GameEvent.CostPayer(ForgeCardId(12), manaAbility = true)),
+                    ),
+                )
+            val hit = rows.first { AnnotationType.DamageDealt_af5a in it.typeList }
+            val losses = rows.filter { AnnotationType.ModifiedLife in it.typeList }
+            val payment = losses.single { it.detailInt("life") == -1 }
+            assertSoftly {
+                losses.single { it.detailInt("life") == -8 }.affectorId shouldBe hit.affectorId
+                payment.affectorId shouldNotBe hit.affectorId
+                rows.count { AnnotationType.SyntheticEvent in it.typeList && it.affectorId == payment.affectorId } shouldBe 1
+            }
+        }
+
+        // protocol: ModifiedLife.affector
+        test("a pain land's damage during a cost payment owns its loss once") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(ForgeCardId(10), SeatId(1), 1, DamageSourceKind.SpellOrAbility, changesLife = true),
+                        GameEvent.LifeChanged(SeatId(1), 20, 19, damage = true),
+                    ),
+                )
+            val hit = rows.single { AnnotationType.DamageDealt_af5a in it.typeList }
+            val loss = rows.single { AnnotationType.ModifiedLife in it.typeList }
+            assertSoftly {
+                loss.detailInt("life") shouldBe -1
+                loss.affectorId shouldBe hit.affectorId
+                rows.single { AnnotationType.SyntheticEvent in it.typeList }.affectorId shouldBe hit.affectorId
+            }
+        }
+
+        // protocol: ModifiedLife.affector
+        test("a hit that costs no life leaves the next life payment to its own source") {
+            val rows =
+                damageFrame(
+                    listOf(
+                        GameEvent.DamageDealtToPlayer(ForgeCardId(10), SeatId(1), 1, DamageSourceKind.SpellOrAbility, changesLife = true),
+                        GameEvent.LifeChanged(
+                            SeatId(1),
+                            20,
+                            19,
+                            paidFor = GameEvent.CostPayer(ForgeCardId(12), manaAbility = true),
+                        ),
+                    ),
+                )
+            val hit = rows.single { AnnotationType.DamageDealt_af5a in it.typeList }
+            val payment = rows.single { AnnotationType.ModifiedLife in it.typeList }
+            assertSoftly {
+                payment.detailInt("life") shouldBe -1
+                payment.affectorId shouldNotBe hit.affectorId
+                rows.single { AnnotationType.SyntheticEvent in it.typeList }.affectorId shouldBe payment.affectorId
+            }
         }
 
         test("damage and unrelated life loss keep separate owned narration") {
@@ -401,7 +508,8 @@ class DamageLifeOwnershipTest :
                             sourceKind = DamageSourceKind.Combat,
                             changesLife = true,
                         ),
-                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 15),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 17, damage = true),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 17, newLife = 15, source = ForgeCardId(11)),
                     ),
                 )
 
@@ -428,7 +536,7 @@ class DamageLifeOwnershipTest :
                             sourceKind = DamageSourceKind.Combat,
                             changesLife = false,
                         ),
-                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 18),
+                        GameEvent.LifeChanged(SeatId(2), oldLife = 20, newLife = 18, damage = true),
                     ),
                 )
 

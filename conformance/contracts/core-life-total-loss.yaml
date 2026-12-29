@@ -1,6 +1,26 @@
+# protocol: ModifiedLife.affector
 name: Lethal spell life-total loss
 scenario: {suite: core-turns, id: lethal-spell}
 frames:
+  - id: cast
+    events:
+      - id: bolt
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 27}}
+  - id: resolution
+    events:
+      - id: hit
+        type: DamageDealt
+        lane: transient
+        fields: {affectedIds: [2], details.damage: [3]}
+        equals: {affectorId: bolt.affectorId}
+      - id: life
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [2], details.life: [-3]}
+        equals: {affectorId: bolt.affectorId}
   - id: terminal
     events:
       - id: loss

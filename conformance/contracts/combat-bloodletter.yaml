@@ -1,0 +1,18 @@
+# protocol: ModifiedLife.affector
+name: Bloodletter doubles the loss while the hit stays at two
+scenario: {suite: combat-warmup, id: bloodletter}
+frames:
+  - id: combat
+    events:
+      - id: hit
+        type: DamageDealt
+        lane: transient
+        fields: {affectedIds: [2], details.damage: [2]}
+      - id: loss
+        type: ModifiedLife
+        lane: transient
+        fields: {affectedIds: [2], details.life: [-4]}
+        equals: {affectorId: hit.affectorId}
+counts:
+  - match: {lane: transient, type: ModifiedLife}
+    exactly: 1

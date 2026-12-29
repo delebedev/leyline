@@ -1431,23 +1431,39 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventPlayerLivesChanged) {
         val seat = bridge.seatOf(ev.player()) ?: return
-        // Forge holds a cost-payment entry while a cost is paid; a loss then is life paid by its ability.
-        val payer =
-            openCostPayment()?.takeIf { ev.newLives() < ev.oldLives() && it.activatingPlayer?.id == ev.player().id }
-        val gainSource = ev.gainSourceId().takeIf { it > 0 }?.let(::ForgeCardId)
-        val lifelink = gainSource != null && isLifelinkGain(gainSource)
+        val cause = ev.cause()
+        val source = (ev.gainSourceId().takeIf { it > 0 } ?: cause?.sourceCardId()?.takeIf { it > 0 })?.let(::ForgeCardId)
+        val lifelink = ev.gainSourceId() > 0 && source != null && isLifelinkGain(source)
         lastHit = null
+        val payer = openCostPayment()?.takeIf { ev.newLives() < ev.oldLives() && it.rootAbility.id == cause?.rootAbilityId() }
         frame.add(
             GameEvent.LifeChanged(
                 seatId = seat,
                 oldLife = ev.oldLives(),
                 newLife = ev.newLives(),
-                gainSource = gainSource,
+                damage = ev.damage(),
+                source = source,
+                sourceAbilityForgeId = cause?.let(::resolvingAbilityId) ?: 0,
                 lifelink = lifelink,
                 paidFor =
                     payer?.hostCard?.let { GameEvent.CostPayer(ForgeCardId(it.id), payer.isManaAbility) },
             ),
         )
+    }
+
+    /**
+     * The stack ID of the ability [cause] belongs to while it resolves, else 0. A trigger's stack ID is its wrapper's;
+     * its first effect names the wrapped ability as root, a later one can name the wrapper (Extort's gain).
+     */
+    private fun resolvingAbilityId(cause: GameEventZoneChangeCause): Int {
+        val resolving =
+            bridge
+                .getGame()
+                ?.stack
+                ?.resolvingAbility
+                ?.takeUnless { it.isSpell } ?: return 0
+        val root = (resolving as? WrappedAbility)?.wrappedAbility ?: resolving
+        return resolving.id.takeIf { cause.rootAbilityId() == it || cause.rootAbilityId() == root.rootAbility.id } ?: 0
     }
 
     private fun ForgeDamageSourceKind.toLeyline(): DamageSourceKind =

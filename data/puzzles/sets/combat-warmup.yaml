@@ -77,3 +77,16 @@ scenarios:
             - our_life: 22
             - opponent_life: 18
             - phase: Main2
+  - id: bloodletter
+    puzzle: combat-bloodletter
+    run: attack with Bloodletter of Aclazotz and advance to second main
+    expect: two damage causes a single loss of four life
+    steps:
+      - pass_until: { prompt: DeclareAttackersReq }
+      - attack_all: {}
+      - pass_until: { phase: Main2 }
+      - expect:
+          all:
+            - our_life: 20
+            - opponent_life: 16
+            - phase: Main2

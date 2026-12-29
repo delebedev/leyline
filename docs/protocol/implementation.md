@@ -172,7 +172,7 @@ activation and the emblem's own abilities.
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | `SnapshotCapture`, `HandLimitEffects`, `AnnotationBuilder.handLimit` | `partial` |
 | [ModifiedCost](annotations/ModifiedCost.md) | `RoomState`, `EffectTracker`, `AnnotationBuilder.removeAbility`, `ObjectMapper` | `partial` |
-| [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (gain source and life cost payer), `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
+| [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (gain source, resolving loss and life cost payer), `InvariantChecker`, `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
 | [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
 | [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind` | `partial` |
@@ -1233,6 +1233,13 @@ An unanswered confirmation declines the cost.
     before reducers such as convoke run. Chosen life is committed only after
     the remaining cost is paid.
   - Owner: `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `HybridManaChoices`, `CostPaymentCoordinator.withManaPayment`
+- **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), a token copy choosing a mode as it enters
+  - Contract: `affectedId` and `affectorId` name an object published on the
+    stack before the request.
+  - Leyline: the copy is in no zone when it chooses, so both fields carry the
+    instance id reserved for it. No object is sent before the answer; the token
+    has that id on the battlefield afterwards.
+  - Owner: `BundleBuilder.prepareModalChoiceWindow`, `ModalChoiceWindowMaterializer`
 - **`compat`** — [CastingTimeOptionsReq.resp-mana-types](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.resp-mana-types), an unpayable hybrid payment answer
   - Contract: the server must accept a hybrid payment answer with one entry
     per `ManaType` row, each naming one of that row's `manaColors`; what it
@@ -2381,15 +2388,20 @@ is an open point.
     [life gain checks](../protocol-conformance.md#life-gain).
   - When a prompt ends the frame before an ability finishes resolving, a
     gain before that prompt names the source card, not the ability instance.
-  - Changes without a supplied source can still omit the affector or take
-    an unrelated ability in the same frame. Combat loss names the first
-    source that damaged any player for every damaged seat. Life paid as a cost before a
+  - For direct loss Leyline reads the resolving spell or ability when
+    Forge changes life. Combined damage names the first life-changing
+    source for each seat. The following life change supplies the amount
+    after replacement effects. [Life loss checks](../protocol-conformance.md#life-loss)
+    bind the source and reject missing affectors in validated streams.
+  - A pay-life land without a catalog row has no replacement row to name;
+    its payment names the entering land.
+  - Life paid as a cost before a
     later cost part prompts names the paying permanent, not the ability: no
     ability object is sent before that prompt. The same activation names
     the ability when the life is paid after the instance exists, so the
     affector depends on payment timing; see
     [Open points](annotations/ModifiedLife.md#open-points).
-  - Owner: `AnnotationPipeline`, `CombatAnnotations`
+  - Owner: `GameEventCollector`, `AnnotationPipeline`, `CombatAnnotations`, `InvariantChecker`
 - **`diverges`** — [AnnotationOrdering.resolution-bracket](stream/annotation-ordering.md#AnnotationOrdering.resolution-bracket), `ModifiedLife` rows without an affector
   - Contract: an effect's rows sit between its `ResolutionStart` and
     `ResolutionComplete`.
@@ -2481,10 +2493,11 @@ is an open point.
 - **`compat`** — [Open points](annotations/ReplacementEffect.md#open-points), other choices made before a permanent enters
   - Contract: unknown whether choices other than the pay-life entry choice are
     bracketed by a persistent row.
-  - Leyline: publishes those choices, for example an optional copy entry, as an
-    `OptionalActionMessage` sourced from the host card, with no
-    `ReplacementEffect` row.
-  - Owner: `PlayerController.confirmReplacementEffect`
+  - Leyline: publishes none of them with a `ReplacementEffect` row. An
+    optional copy entry is an `OptionalActionMessage` sourced from the host
+    card, a mode choice a `CastingTimeOptionsReq` and a card choice a
+    `SelectNReq`.
+  - Owner: `PlayerController.confirmReplacementEffect`, `BundleBuilder.prepareModalChoiceWindow`, `BundleBuilder.prepareCardSelectWindow`
 
 #### RemoveAbility
 

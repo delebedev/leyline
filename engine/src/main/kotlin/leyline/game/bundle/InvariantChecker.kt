@@ -103,6 +103,9 @@ class InvariantChecker(
             if (selection.includes(InvariantCheck.ResolutionTransferOrdering)) {
                 checkResolutionTransferOrdering(gsm)
             }
+            if (selection.includes(InvariantCheck.ModifiedLifeAffector)) {
+                checkLifeSources(gsm)
+            }
             if (selection.includes(InvariantCheck.AidAffector)) {
                 val aidIids = checkAidAffectorConsistency(gsm)
                 recordAicAffectorHistory(gsm, aidIids)
@@ -410,6 +413,19 @@ class InvariantChecker(
                 InvariantCheck.NextStep.id,
                 "turnInfo at ${turn.phase}/${turn.step} names ${turn.nextPhase}/${turn.nextStep} as next (gsId=${gsm.gameStateId})",
             )
+        }
+    }
+
+    // protocol: ModifiedLife.affector
+    private fun checkLifeSources(gsm: GameStateMessage) {
+        for (row in gsm.annotationsList) {
+            if (AnnotationType.ModifiedLife in row.typeList && row.affectorId == 0) {
+                record(
+                    gsm.gameStateId,
+                    InvariantCheck.ModifiedLifeAffector.id,
+                    "ModifiedLife id=${row.id} affected=${row.affectedIdsList} has no source",
+                )
+            }
         }
     }
 
