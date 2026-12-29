@@ -6,6 +6,7 @@ import leyline.bridge.types.SeatId
 import leyline.game.bundle.RequestBuilder
 import leyline.game.state.GameBridge
 import org.slf4j.LoggerFactory
+import wotc.mtgo.gre.external.messaging.Messages.BlockWarningType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.DeclareBlockersReq
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
@@ -357,11 +358,14 @@ class CopilotProposalService(
     }
 
     /** Whether the request for a declaration of [blocks] would warn of no broken restriction. */
-    private fun standsTogether(blocks: Map<Int, Int>): Boolean {
-        val game = bridge.getGame() ?: return true
-        val defender = bridge.getPlayer(seatId) ?: return true
-        val echo = RequestBuilder.buildDeclareBlockersReq(game, defender, bridge, blocks.mapValues { listOf(it.value) })
-        return !CombatDeclarationDiff.breaksRestriction(echo)
+    private fun standsTogether(blocks: Map<Int, Int>): Boolean =
+        blockEcho(blocks)?.let { !CombatDeclarationDiff.breaksRestriction(it) } ?: true
+
+    private fun blockEcho(blocks: Map<Int, Int>): DeclareBlockersReq? {
+        val game = bridge.getGame() ?: return null
+        val defender = bridge.getPlayer(seatId) ?: return null
+        if (game.phaseHandler.combat == null) return null
+        return RequestBuilder.buildDeclareBlockersReq(game, defender, bridge, blocks.mapValues { listOf(it.value) })
     }
 
     /**
@@ -397,9 +401,43 @@ class CopilotProposalService(
         req: DeclareBlockersReq,
         desired: Map<Int, Int>,
         required: Map<Int, Int> = CombatDeclarationDiff.requiredBlocks(req, desired),
-    ): Map<Int, Int> {
+    ): Map<Int, Int>? {
         val forced = CombatDeclarationDiff.committedRequiredBlockers(req)
-        return CombatDeclarationDiff.committedBlocks(req).filterKeys { it in forced } + desired + required
+        val kept = CombatDeclarationDiff.committedBlocks(req).filterKeys { it in forced && it !in desired }
+        if (required.isEmpty() && kept.values.none { it in desired.values }) return kept + desired
+
+        // Several rows can satisfy the same requirement. Ask Forge again after each addition.
+        val plan = (kept + desired).toMutableMap()
+        var echo = blockEcho(plan) ?: return snapshotBlockPlan(req, plan, required)
+        val stillForced = CombatDeclarationDiff.committedRequiredBlockers(echo)
+        for ((blocker, attacker) in kept) {
+            if (attacker in desired.values && blocker !in stillForced) plan.remove(blocker)
+        }
+        if (plan.size < kept.size + desired.size) echo = blockEcho(plan) ?: return null
+        while (true) {
+            val next = CombatDeclarationDiff.requiredBlocks(echo).entries.firstOrNull() ?: return plan
+            if (plan.put(next.key, next.value) != null) return null
+            echo = blockEcho(plan) ?: return null
+        }
+    }
+
+    /** Without live combat, only the request distinguishes a shared requirement from individual ones. */
+    private fun snapshotBlockPlan(
+        req: DeclareBlockersReq,
+        plan: MutableMap<Int, Int>,
+        required: Map<Int, Int>,
+    ): Map<Int, Int> {
+        val warnings = req.blockWarningsList.groupBy({ it.type }, { it.instanceId })
+        for ((blocker, attacker) in required) {
+            val covered = attacker in plan.values && attacker in warnings[BlockWarningType.MustBeBlocked].orEmpty()
+            if (!covered ||
+                blocker in warnings[BlockWarningType.MustBlock].orEmpty() ||
+                attacker in warnings[BlockWarningType.MustBeBlockedByAll].orEmpty()
+            ) {
+                plan.putIfAbsent(blocker, attacker)
+            }
+        }
+        return plan
     }
 
     /** No blocks of its own: submit as is, or first declare the blocks the prompt requires. */

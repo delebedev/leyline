@@ -70,6 +70,26 @@ private class BlockWalk(
 class CopilotBlockRestrictionTest :
     SessionTest({
         session(
+            "one blocker satisfies a shared requirement and the plan survives the echo",
+            puzzle = board("Grizzly Bears;Savannah Lions", "Gaea's Protector"),
+            aiScript = attackWith("Gaea's Protector"),
+        ) {
+            val walk = BlockWalk(this)
+            val none = SuppliedDecision("block")
+            val before = walk.service.realize(walk.request(), none)
+            val protector = ai.battlefield.iid("Gaea's Protector")
+            assertSoftly {
+                before.combatPlan?.values?.toList() shouldBe listOf(protector)
+                walk.supply() shouldBe listOf("block", "block")
+                walk.committed() shouldBe before.combatPlan
+                walk.service.realize(walk.request(), none).combatPlan shouldBe before.combatPlan
+                val other = listOf("Grizzly Bears", "Savannah Lions").map { human.battlefield.iid(it) }.single { it !in walk.committed() }
+                val swap = none.copy(blocks = listOf(SuppliedBlock(other, protector)))
+                walk.service.realize(walk.request(), swap).combatPlan shouldBe mapOf(other to protector)
+            }
+        }
+
+        session(
             "a supplied lone block on a menace attacker is corrected or taken back",
             puzzle = board("Grizzly Bears;Hill Giant", "Boggart Brute"),
             aiScript = attackWith("Boggart Brute"),
