@@ -197,7 +197,7 @@ class AbilityRegistry private constructor(
         internal fun identitySource(ability: SpellAbility): Card =
             ability.originalAbility?.let(::identitySource) ?: ability.grantorStatic?.hostCard?.let(::catalogHost) ?: ability.hostCard
 
-        /** The card whose catalog rows name what [host] grants: an effect has none, so the card that made it. An emblem finds its own. */
+        /** The card a grant made by [host] is named after: the card that made a plain effect, otherwise [host], an emblem included. */
         private fun catalogHost(host: Card): Card =
             host.takeIf { it.isEmblem || it.gamePieceType != GamePieceType.EFFECT } ?: host.effectSource ?: host
 
@@ -330,7 +330,8 @@ class AbilityRegistry private constructor(
                             staticId,
                             abilityGrpId,
                             uniqueAbilityId,
-                            ForgeCardId(grantor.id),
+                            // The client is never sent a plain effect, so its grant names the card that made it.
+                            ForgeCardId(catalogHost(grantor).id),
                         )
                     }
                 }

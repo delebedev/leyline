@@ -1,0 +1,17 @@
+[metadata]
+Name:Two Granted Abilities on One Land
+Goal:Verify that a land offers the abilities of an emblem and of an Aura side by side.
+Turns:3
+Difficulty:Easy
+Description:Make Koth's emblem, then kill Old-Growth Troll so that it returns as an Aura on Stomping Ground. The land should offer both granted abilities.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Go for the Throat
+humanbattlefield=Old-Growth Troll;Stomping Ground;Swamp;Swamp;Swamp;Koth of the Hammer|Counters:LOYALTY=8
+humanlibrary=Swamp;Swamp
+ailibrary=Island;Island

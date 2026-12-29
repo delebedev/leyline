@@ -1483,7 +1483,8 @@ class GameBridge(
      * game types (constructed, tokens, zone transfers), built on first access
      * from the live [card] + [cardData]. Rebuilt when Forge has regenerated the
      * card's spell ability instances, which invalidates definition-id rows.
-     * An emblem has no catalog entry of its own, so its rows always come from the card that made it.
+     * For an emblem [cardData] is ignored: its rows come from [EmblemSnapshot.abilityData], which reads the card
+     * that made it, or the fixed catalog for the Ring and the Monarch.
      */
     fun abilityRegistryFor(
         card: Card,

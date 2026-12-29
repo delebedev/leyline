@@ -2,6 +2,7 @@ package leyline.session.stack
 
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeUnique
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldHaveSize
@@ -10,12 +11,16 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import leyline.game.codes.DetailKeys
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.allGameObjects
+import leyline.testkit.detailInt
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 
 private const val LAND = "Stomping Ground"
 private const val DAMAGE = "deals 1 damage to any target"
@@ -48,6 +53,7 @@ class GrantedAbilityOfferTest :
                 rows shouldContainAll offers.map { it.uniqueAbilityId to it.abilityGrpId }
                 granted(DAMAGE).price() shouldBe 0
                 granted(TOKEN).price() shouldBe 1
+                allMessages.allGameObjects().last { it.instanceId == grantSource(granted(DAMAGE)) }.type shouldBe GameObjectType.Emblem
             }
         }
 
@@ -95,11 +101,14 @@ class GrantedAbilityOfferTest :
         ) {
             kill("Bronzehide Lion")
             val offer = offers("Bronzehide Lion").single()
-            offer.uniqueAbilityId shouldNotBe 0
-            bridge.cardRepository
-                .findAbilityLocalization(offer.abilityGrpId)
-                ?.text
-                .orEmpty() shouldContain "Enchanted creature gains indestructible"
+            assertSoftly {
+                offer.uniqueAbilityId shouldNotBe 0
+                bridge.cardRepository
+                    .findAbilityLocalization(offer.abilityGrpId)
+                    ?.text
+                    .orEmpty() shouldContain "Enchanted creature gains indestructible"
+                grantSource(offer) shouldBe human.battlefield.iid("Bronzehide Lion")
+            }
             submitAction(offer.compactReply())
             resolveStack()
             human.battlefield.card("Grizzly Bears").hasKeyword("Indestructible") shouldBe true
@@ -140,8 +149,17 @@ private fun MatchFlowHarness.kill(creature: String) {
 
 /** Abilities are on Forge's stack but not in its stack zone, which is all that passUntilResolved reads. */
 private fun MatchFlowHarness.resolveStack() {
-    var passes = 0
-    while (passes++ < 6 && !game().stack.isEmpty) passPriority()
+    passUntil(maxPasses = 6) { game().stack.isEmpty }.shouldBeTrue()
+}
+
+/** The object that the last grant row for [offer]'s ability names as its source. */
+private fun MatchFlowHarness.grantSource(offer: Action): Int {
+    val row =
+        allMessages
+            .flatMap { it.gameStateMessage.persistentAnnotationsList }
+            .last { AnnotationType.AddAbility_af5a in it.typeList && it.detailInt(DetailKeys.GRPID) == offer.abilityGrpId }
+    row.detailInt(DetailKeys.ORIGINAL_ABILITY_OBJECT_ZCID) shouldBe row.affectorId
+    return row.affectorId
 }
 
 private fun MatchFlowHarness.offers(card: String): List<Action> {
