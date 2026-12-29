@@ -1098,7 +1098,64 @@ class PlayerController(
         }
         return bridge.requestReplacement(request, possibleReplacers)?.handle
             ?: chooseOptionalReplacement(request, possibleReplacers)
-            ?: super.chooseSingleReplacementEffect(possibleReplacers)
+            ?: chooseReplacementToApplyNext(request, possibleReplacers)
+    }
+
+    /**
+     * Asks which effect applies next, and only that (CR 616.1): Forge asks again while more than
+     * one still applies. The desktop fallback would instead ask to order every candidate and then
+     * use only the first. Damage redirections that would do the same thing are offered once, named
+     * by where the damage goes.
+     */
+    private fun chooseReplacementToApplyNext(
+        request: PromptRequest,
+        possibleReplacers: List<ReplacementEffect>,
+    ): ReplacementEffect {
+        val distinct = possibleReplacers.distinctBy { it.redirectionKey() ?: it.toString() }
+        if (distinct.size == 1) {
+            bridge.recordAutomaticAnswer(request, AutomaticAnswerRule.InterchangeableReplacementOrder, listOf(0))
+            return distinct.first()
+        }
+        return getGui().one(request.message, distinct) { it.choiceLabel() }
+    }
+
+    /**
+     * What a one-off damage redirection does: its script and the objects it refers to. Two effects
+     * with equal keys leave the same game behind whichever applies. Null for any other effect.
+     */
+    private fun ReplacementEffect.redirectionKey(): List<Any?>? {
+        val host = hostCard?.takeIf { it.isImmutable } ?: return null
+        val apply = ensureAbility()?.takeIf { it.api == ApiType.ReplaceSplitDamage } ?: return null
+        return listOf(
+            host.name,
+            host.controller,
+            mapParams,
+            apply.mapParams,
+            host.sVars,
+            host.effectSource.takeIf { readsEffectSource(apply) },
+            host.remembered.toList(),
+            host.imprintedCards.toList(),
+            host.chosenCards.toList(),
+        )
+    }
+
+    private fun ReplacementEffect.readsEffectSource(apply: SpellAbility): Boolean =
+        (mapParams - "Description").values.plus(apply.mapParams.values).any { "EffectSource" in it }
+
+    /**
+     * Names where a redirection sends damage, and what it protects when that is the effect's own
+     * source (Forge's description otherwise). Forge's text alone for any other effect.
+     */
+    private fun ReplacementEffect.choiceLabel(): String {
+        val apply = ensureAbility()?.takeIf { it.api == ApiType.ReplaceSplitDamage } ?: return toString()
+        val host = hostCard ?: return toString()
+        val recipient =
+            AbilityUtils.getDefinedObjects(host, apply.getParam("DamageTarget"), apply).firstOrNull()
+                ?: return toString()
+        val protected =
+            host.effectSource?.takeIf { "EffectSource" in getParamOrDefault("ValidTarget", "") }
+                ?: return "$this - damage goes to $recipient"
+        return "${host.name}: damage to $protected goes to $recipient"
     }
 
     /**
