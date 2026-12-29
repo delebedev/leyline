@@ -1,0 +1,40 @@
+# protocol: Activate.source-identity
+name: Two abilities granted to one land are both offered
+scenario: {suite: mechanics-protocol, id: granted-abilities-emblem-and-aura}
+frames:
+  - id: aura
+    events:
+      - id: attached
+        type: AttachmentCreated
+        lane: transient
+  - id: land
+    events:
+      - id: land
+        type: Card
+        lane: object
+        where: {equals: {affectorId: "attached.affectedIds[0]"}}
+        equals: {affectorId: "attached.affectedIds[0]"}
+  - id: offers
+    events:
+      - id: emblem
+        type: Action
+        lane: action
+        op: offer
+        where: {fields: {raw.actionType: Activate}, equals: {raw.instanceId: land.affectorId}}
+        equals:
+          raw.instanceId: land.affectorId
+          raw.grpId: land.raw.grpId
+          raw.facetId: land.affectorId
+          raw.abilityGrpId: "land.raw.uniqueAbilities[1].grpId"
+          raw.uniqueAbilityId: "land.raw.uniqueAbilities[1].id"
+      - id: aura-token
+        type: Action
+        lane: action
+        op: offer
+        where: {fields: {raw.actionType: Activate}, equals: {raw.instanceId: land.affectorId}}
+        equals:
+          raw.instanceId: land.affectorId
+          raw.grpId: land.raw.grpId
+          raw.facetId: land.affectorId
+          raw.abilityGrpId: "land.raw.uniqueAbilities[3].grpId"
+          raw.uniqueAbilityId: "land.raw.uniqueAbilities[3].id"

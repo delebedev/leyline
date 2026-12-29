@@ -39,7 +39,7 @@ internal fun isQuestion(gre: GREToClientMessage) =
 
 /** Every question a person at a table meets in the scripted positions. */
 internal fun isTableQuestion(gre: GREToClientMessage) =
-    isQuestion(gre) || gre.hasDeclareBlockersReq() || gre.hasCastingTimeOptionsReq() || gre.hasNumericInputReq()
+    isQuestion(gre) || gre.hasDeclareBlockersReq() || gre.hasCastingTimeOptionsReq() || gre.hasNumericInputReq() || gre.hasPayCostsReq()
 
 internal val TABLE_LANDS = listOf("Forest", "Mountain", "Swamp", "Plains")
 
@@ -145,6 +145,9 @@ internal class HumanMatchFixture(
         }
     }
 
+    /** Runs while a message is on its way to a seat, before that seat's next message is handled. */
+    @Volatile var onDelivery: ((Int, MatchServiceToClientMessage) -> Unit)? = null
+
     private fun record(
         seat: Int,
         bytes: ByteArray,
@@ -159,6 +162,7 @@ internal class HumanMatchFixture(
         val item = seat to message
         history += item
         output.add(item)
+        onDelivery?.invoke(seat, message)
     }
 
     fun connect(seat: Int) {

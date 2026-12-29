@@ -343,11 +343,11 @@ class ForgeCardRepository private constructor(
             addRows(face.triggers)
             addRows(face.staticAbilities)
             face.staticAbilities.forEach { raw ->
-                parseParams(raw)["AddAbility"]?.split(" & ")?.forEach { variable ->
+                continuousGrants(raw).forEach { variable ->
                     add("$prefix:granted-ability:$variable")
                 }
             }
-            resolutionGrantedAbilities(face).forEach { variable ->
+            (resolutionGrantedAbilities(face) + effectGrantedAbilities(face)).forEach { variable ->
                 add("$prefix:granted-ability:$variable")
             }
             grantedKeywordDeclarations(face).forEach { add("granted-keyword:$it") }
@@ -407,6 +407,15 @@ class ForgeCardRepository private constructor(
                 .distinct()
                 .sorted()
         }
+
+        /** Ability variables granted only by statics the face does not print, because an effect creates them. */
+        private fun effectGrantedAbilities(face: ICardFace): List<String> {
+            val variables = face.variables.associate { it.key to it.value }
+            val printed = face.staticAbilities.flatMap(::continuousGrants) + resolutionGrantedAbilities(face)
+            return (variables.values.flatMap(::continuousGrants) - printed.toSet()).filter { it in variables }.distinct()
+        }
+
+        private fun continuousGrants(raw: String): List<String> = parseParams(raw)["AddAbility"]?.split(" & ").orEmpty()
 
         private fun grantedKeywordDeclarations(face: ICardFace): List<String> {
             val continuous = face.staticAbilities.flatMap { parseParams(it)["AddKeyword"]?.split(" & ").orEmpty() }
@@ -867,12 +876,13 @@ class ForgeCardRepository private constructor(
         face.staticAbilities.forEach { raw ->
             val category = if (parseParams(raw)["Mode"] == "AlternativeCost") 8 else 3
             addRow(raw, category, SlotKind.Intrinsic)
-            parseParams(raw)["AddAbility"]
-                ?.split(" & ")
-                ?.mapNotNull { registerGrantedAbility(identityPrefix, it, variables) }
-                ?.let(hiddenAbilities::addAll)
+            continuousGrants(raw).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(identityPrefix, it, variables) }
         }
         resolutionGrantedAbilities(face).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(identityPrefix, it, variables) }
+        val effectGranted =
+            effectGrantedAbilities(face)
+                .associateWith { checkNotNull(registerGrantedAbility(identityPrefix, it, variables)) }
+        hiddenAbilities += effectGranted.values
         face.replacements.forEach { raw -> addRow(raw, 3, SlotKind.Intrinsic) }
         val emblemAbilityIds = registerEmblemAbilities(face, identityPrefix, variables)
         if (face.type.isBasicLand) {
@@ -921,6 +931,7 @@ class ForgeCardRepository private constructor(
                 subtypeNames = subtypeNames,
                 keywordNames = face.keywords.map { it.substringBefore(':').replace('_', ' ') },
                 grantedKeywordAbilityIds = grantedKeywordRows(face, cardId),
+                effectGrantedAbilityIds = effectGranted.mapValues { it.value.first },
                 emblemAbilityIds = emblemAbilityIds,
             ),
             face.name,
