@@ -693,6 +693,12 @@ grouped by family, then by entity.
     battlefield offer with predicted output is batchable only if the adjusted
     fee is empty; inactive offers are not batchable.
   - Owner: `ActivatedActionEmitter`, `ActionManaCosts.computeEffectiveCost`
+- **`compat`** — [CastingTimeOptionsReq open points](prompts/CastingTimeOptionsReq.md#open-points), a symbol payable with life
+  - Contract: whether such a mana ability sends a `ManaType` request is not
+    yet known.
+  - Leyline: asks between the accepted `ActivateMana` action and its payment,
+    but not for a mana ability used while another cost is being paid.
+  - Owner: `DeferredCastCostPlanMaterializer`, `ActionPerformer`
 - **`compat`** — [Open points](actions/Activate_Mana.md#open-points), `isBatchable` and single-color `manaSelections`
   - Contract: whether an offer from a source outside the battlefield is
     batchable, and whether a fixed-color ability carries `manaSelections`, is
@@ -1227,7 +1233,11 @@ An unanswered confirmation declines the cost.
   - Owner: `ModalChoiceWindowCapture`, `ModalChoiceWindowMaterializer`, `MatchModalChoiceRuntime.admitLocked`, `ModalChoicePromptAdapter`, `ModeBudget`
 - **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), deferred mana choices
   - Contract: the spell is published on the stack before the request.
-  - Leyline: asks before starting the cast in Forge. Each hybrid Phyrexian
+  - Leyline: asks before starting the cast in Forge, and likewise before
+    starting an activated or mana ability, where the row's `affectedId` and
+    `affectorId` carry the source permanent. A mana ability never gets a stack
+    object. Under `PayLifeInsteadOf:B`, a `{B}` symbol's row lists
+    `ManaColor_Phyrexian` then `ManaColor_Black`. Each hybrid Phyrexian
     symbol gets a required `ManaType` row with both colors in printed order
     followed by `ManaColor_Phyrexian`. Replies keep the exact Forge symbol
     for each row, even when the printed cost has other symbols that the
@@ -1248,7 +1258,9 @@ An unanswered confirmation declines the cost.
     does when the board cannot pay the combination is an open point.
   - Leyline: works out with Forge which combinations of the rows' choices
     the board can pay when it offers the cast. A well-formed answer outside
-    them is refused with `IllegalRequest` reason `UnpayableCost`, the cast
+    them is refused with `IllegalRequest` reason `UnpayableCost`. This covers
+    activated and mana abilities too. The life chosen for symbols must be
+    payable together with the life the cost itself names. The cast
     stays pending with no land tapped, and the same rows are asked again in
     a fresh request. No answer is refused when the spell may be reduced at
     payment (convoke, improvise, delve, assist, waterbend, emerge, offering)
@@ -1256,7 +1268,7 @@ An unanswered confirmation declines the cost.
     An unpayable answer to the second request goes on to payment, which
     rolls the cast back as any failed payment does, so an automated answerer
     that repeats itself cannot loop.
-  - Owner: `DeferredCastCostPlanMaterializer.payableChoices`, `DeferredCastWindowRuntime.admitHybrid`, `DeferredCastCostInteractionHandler.onCastingTimeOptions`
+  - Owner: `DeferredCastCostPlanMaterializer.payableChoices`, `HybridManaChoices.canPayLife`, `DeferredCastWindowRuntime.admitHybrid`, `DeferredCastCostInteractionHandler.onCastingTimeOptions`
 - **`compat`** — [Open points](prompts/CastingTimeOptionsReq.md#open-points), unpayable alternative-cost branches
   - Contract: open; whether a `ChooseOrCost` row lists a branch the player
     cannot pay is unknown.

@@ -8,9 +8,12 @@ import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.card.CardCollectionView
 import forge.game.cost.Cost
+import forge.game.cost.CostPart
 import forge.game.cost.CostPartMana
 import forge.game.cost.CostPayLife
 import forge.game.cost.CostPayment
+import forge.game.cost.ICostVisitor
+import forge.game.cost.PaymentDecision
 import forge.game.mana.ManaConversionMatrix
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
@@ -67,6 +70,47 @@ class CostPaymentCoordinator(
     private var manaPaymentFailed = false
     private var combatManaPayment: SpellAbility? = null
     private var manaOnlyPayment: SpellAbility? = null
+    private var symbolLife: SymbolLifePart? = null
+
+    /** Life chosen for mana symbols, paid after [parts] so that declining one of them gives everything back. */
+    private class SymbolLifePart(
+        val parts: List<CostPart>,
+    ) : CostPart() {
+        var owed = 0
+
+        private fun asCost() = CostPayLife(owed.toString(), null)
+
+        override fun canPay(
+            ability: SpellAbility,
+            payer: Player,
+            effect: Boolean,
+        ): Boolean = asCost().canPay(ability, payer, effect)
+
+        override fun <T> accept(visitor: ICostVisitor<T>): T = visitor.visit(asCost())
+
+        override fun toString(): String = asCost().toString()
+
+        override fun payAsDecided(
+            payer: Player,
+            decision: PaymentDecision,
+            ability: SpellAbility,
+            effect: Boolean,
+        ): Boolean {
+            // Forge records only the last life payment; cards such as Verrak read all the life paid to activate.
+            val named = ability.amountLifePaid
+            val paid = asCost().payAsDecided(payer, decision, ability, effect)
+            ability.setPaidLife(if (paid) named + owed else named)
+            return paid
+        }
+    }
+
+    /** Forge's order for [parts], with room after them for the life that answered mana symbols may ask for. */
+    fun orderCosts(parts: List<CostPart>): List<CostPart> {
+        if (!bridge.journal.hasHybridManaStash()) return parts
+        val life = SymbolLifePart(parts)
+        symbolLife = life
+        return parts + life
+    }
 
     private class AttackManaPayment(
         val ability: SpellAbility,
@@ -117,9 +161,10 @@ class CostPaymentCoordinator(
         }
     }
 
-    /** Resolve announced shards before Forge adjusts the cost; commit life only after the payment succeeds. */
+    /** Resolve announced shards before Forge adjusts the cost; commit life only after the other costs are paid. */
     fun withManaPayment(
         manaCost: ManaCost,
+        part: CostPartMana,
         ability: SpellAbility,
         pay: (ManaCost) -> Boolean,
     ): Boolean {
@@ -128,7 +173,7 @@ class CostPaymentCoordinator(
         cancelledManaPayment = false
         return try {
             val choices = bridge.journal.consumeHybridManaStash()
-            val paid = if (choices == null) pay(manaCost) else payChosenMana(manaCost, ability, choices, pay)
+            val paid = if (choices == null) pay(manaCost) else payChosenMana(manaCost, part, ability, choices, pay)
             if (!paid && !cancelledManaPayment) manaPaymentFailed = true
             paid
         } finally {
@@ -139,17 +184,28 @@ class CostPaymentCoordinator(
 
     private fun payChosenMana(
         manaCost: ManaCost,
+        part: CostPartMana,
         ability: SpellAbility,
         choices: List<HybridManaAnswer>,
         pay: (ManaCost) -> Boolean,
     ): Boolean {
+        // Paying may activate mana abilities, which order costs of their own.
+        val lifePart = symbolLife
+        symbolLife = null
         val chosenCost = ManaCostBeingPaid(manaCost)
         val life = HybridManaChoices.apply(chosenCost, choices, player.hasKeyword("PayLifeInsteadOf:B")) ?: return false
-        if (life.amount > 0 && !player.canPayLife(life.amount, false, ability)) return false
+        if (!HybridManaChoices.canPayLife(ability, player, life.amount)) return false
         if (life.explicit) manaOnlyPayment = ability
         val chosenMana = chosenCost.toManaCost()
         if (!pay(if (chosenMana.isNoCost) ManaCost.ZERO else chosenMana)) return false
-        if (life.amount > 0 && !player.payLife(life.amount, ability, false)) return false
+        // The mana may have cost life. Stop before a sacrifice or discard that could not be given back.
+        if (!HybridManaChoices.canPayLife(ability, player, life.amount)) return false
+        val later = lifePart?.takeIf { it.parts.any { other -> other === part } }
+        when {
+            life.amount == 0 -> Unit
+            later != null -> later.owed = life.amount
+            !player.payLife(life.amount, ability, false) -> return false
+        }
         repeat(life.phyrexianCount) { ability.setSpendPhyrexianMana(true) }
         return true
     }

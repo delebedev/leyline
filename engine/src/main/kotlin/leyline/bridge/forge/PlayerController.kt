@@ -1786,6 +1786,8 @@ class PlayerController(
     }
 
     // -- Mana Payment ------------------------------------------------------
+    override fun orderCosts(costs: List<CostPart>): List<CostPart> = costPaymentCoordinator.orderCosts(costs)
+
     override fun payManaCost(
         toPay: ManaCost,
         costPartMana: CostPartMana,
@@ -1795,7 +1797,8 @@ class PlayerController(
         effect: Boolean,
     ): Boolean {
         fun pay(mana: ManaCost): Boolean = PlaySpellAbility.payManaCost(this, mana, costPartMana, sa, player, prompt, matrix, effect)
-        return if (costPaymentCoordinator.isAttackManaPayment(sa)) pay(toPay) else costPaymentCoordinator.withManaPayment(toPay, sa, ::pay)
+        if (costPaymentCoordinator.isAttackManaPayment(sa)) return pay(toPay)
+        return costPaymentCoordinator.withManaPayment(toPay, costPartMana, sa, ::pay)
     }
 
     override fun applyManaToCost(
