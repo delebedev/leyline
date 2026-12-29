@@ -63,15 +63,7 @@ class CoordinatorCutInstallerTest :
                 .cards
                 .toList()
 
-        fun request(
-            board: Board,
-            sourceId: Int? =
-                board.human
-                    .getZone(ZoneType.Battlefield)
-                    .cards
-                    .single()
-                    .id,
-        ): PromptRequest {
+        fun request(board: Board): PromptRequest {
             val cards = options(board)
             return PromptRequest(
                 promptType = "choose_cards",
@@ -85,7 +77,12 @@ class CoordinatorCutInstallerTest :
                         PromptCandidateRefDto(index, PromptCandidateKind.Card, card.id, ZoneType.Hand.name)
                     },
                 route = PromptRouteResolver.resolve(PromptSemantic.SelectNSacrificeEffect),
-                sourceEntityId = sourceId,
+                sourceEntityId =
+                    board.human
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .single()
+                        .id,
             )
         }
 

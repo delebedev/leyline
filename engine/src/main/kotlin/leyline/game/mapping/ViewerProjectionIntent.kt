@@ -37,7 +37,12 @@ class ViewerProjectionIntent private constructor(
     }
 }
 
-/** Private card exposure and source identity required by one hidden-card prompt. */
+/**
+ * What one prompt needs before its request can name cards. [sourceKey] reserves an instance id for the prompt's source
+ * even when no zone holds it yet, such as a copy choosing as it enters; no object is sent for it.
+ * [candidateForgeIds] lists only the cards to expose privately to the viewer, and is empty for a prompt that needs just
+ * the source id.
+ */
 class PrivateCardPromptProjection private constructor(
     candidateForgeIds: List<ForgeCardId>,
     val sourceKey: ProjectionKey?,

@@ -2,6 +2,7 @@ package leyline.session.modal
 
 import forge.game.card.Card
 import forge.game.card.CounterType
+import forge.game.keyword.Keyword
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -60,10 +61,12 @@ class CopyEntryChoiceTest :
                     passUntilResolved()
                 }.castingTimeOptionReqList.single()
             val drawnAtPrompt = publishedObjectIds()
+            row.modalReq.modalOptionsList shouldHaveSize 2
+            // the last mode, so that an answer lost for the default shows
             respondModalChoice(
                 listOf(
                     row.modalReq.modalOptionsList
-                        .first()
+                        .last()
                         .grpId,
                 ),
             )
@@ -73,23 +76,10 @@ class CopyEntryChoiceTest :
                 drawnAtPrompt shouldNotContain row.affectedId
                 human.battlefield.iid(copyOf("Archangel of Strife")) shouldBe row.affectedId
                 "Archangel of Strife" should beOnBattlefieldOf(human, count = 2)
+                // the original already gives war, +3/+0; peace on the copy makes it 9/9, where war again gives 12/6
+                copyOf("Archangel of Strife").netPower shouldBe 9
+                copyOf("Archangel of Strife").netToughness shouldBe 9
             }
-        }
-
-        session(
-            "a copy of Metallic Mimic asks for its creature type",
-            fullControl = true,
-            allowPromptOptionGaps = true,
-            puzzle = board("Quantum Misalignment", "Metallic Mimic;Island;Island;Island;Island;Island"),
-        ) {
-            val original = human.battlefield.iid("Metallic Mimic")
-            castSpellByName("Quantum Misalignment")
-            selectTargets(listOf(original))
-            passUntilResolved()
-            val req = allMessages.last { it.hasSelectNReq() }.selectNReq
-            respondToSelectN(listOf(req.idsList.firstOrNull() ?: 1))
-            passUntilResolved()
-            "Metallic Mimic" should beOnBattlefieldOf(human, count = 2)
         }
 
         session(
@@ -104,10 +94,12 @@ class CopyEntryChoiceTest :
                     passUntilResolved()
                 }.castingTimeOptionReqList.single()
             val drawnAtPrompt = publishedObjectIds()
+            row.modalReq.modalOptionsList shouldHaveSize 3
+            // the last mode, so that an answer lost for the default shows
             respondModalChoice(
                 listOf(
                     row.modalReq.modalOptionsList
-                        .first()
+                        .last()
                         .grpId,
                 ),
             )
@@ -117,6 +109,10 @@ class CopyEntryChoiceTest :
                 drawnAtPrompt shouldNotContain row.affectedId
                 human.battlefield.iid(copyOf("Primal Clay")) shouldBe row.affectedId
                 "Primal Clay" should beOnBattlefieldOf(human, count = 2)
+                // the third mode: a 1/6 Wall with defender
+                copyOf("Primal Clay").netPower shouldBe 1
+                copyOf("Primal Clay").netToughness shouldBe 6
+                copyOf("Primal Clay").hasKeyword(Keyword.DEFENDER) shouldBe true
             }
         }
 

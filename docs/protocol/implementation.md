@@ -1233,6 +1233,13 @@ An unanswered confirmation declines the cost.
     before reducers such as convoke run. Chosen life is committed only after
     the remaining cost is paid.
   - Owner: `DeferredCastCostPlanMaterializer`, `DeferredCastWindowRuntime`, `HybridManaChoices`, `CostPaymentCoordinator.withManaPayment`
+- **`diverges`** — [CastingTimeOptionsReq.affected-object](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.affected-object), a token copy choosing a mode as it enters
+  - Contract: `affectedId` and `affectorId` name an object published on the
+    stack before the request.
+  - Leyline: the copy is in no zone when it chooses, so both fields carry the
+    instance id reserved for it. No object is sent before the answer; the token
+    has that id on the battlefield afterwards.
+  - Owner: `BundleBuilder.prepareModalChoiceWindow`, `ModalChoiceWindowMaterializer`
 - **`compat`** — [CastingTimeOptionsReq.resp-mana-types](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.resp-mana-types), an unpayable hybrid payment answer
   - Contract: the server must accept a hybrid payment answer with one entry
     per `ManaType` row, each naming one of that row's `manaColors`; what it
@@ -2476,10 +2483,11 @@ is an open point.
 - **`compat`** — [Open points](annotations/ReplacementEffect.md#open-points), other choices made before a permanent enters
   - Contract: unknown whether choices other than the pay-life entry choice are
     bracketed by a persistent row.
-  - Leyline: publishes those choices, for example an optional copy entry, as an
-    `OptionalActionMessage` sourced from the host card, with no
-    `ReplacementEffect` row.
-  - Owner: `PlayerController.confirmReplacementEffect`
+  - Leyline: publishes none of them with a `ReplacementEffect` row. An
+    optional copy entry is an `OptionalActionMessage` sourced from the host
+    card, a mode choice a `CastingTimeOptionsReq` and a card choice a
+    `SelectNReq`.
+  - Owner: `PlayerController.confirmReplacementEffect`, `BundleBuilder.prepareModalChoiceWindow`, `BundleBuilder.prepareCardSelectWindow`
 
 #### RemoveAbility
 
