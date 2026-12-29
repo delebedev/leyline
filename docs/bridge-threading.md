@@ -153,6 +153,11 @@ the ordered cut transaction under `sessionLock` then `feedLock`; neither
 advances Forge. These paths and the clock below are shell integration exceptions to the default
 engine-thread owner.
 
+A concession between two people stops the engine loop first, so that nothing
+changes the game while its last state is read. The stop interrupts whatever the
+engine waits for. An open question that fails for that reason ends the engine
+thread only; the coordinator stays open and commits the result.
+
 A concession among more than two players, of whom several are people, publishes
 nothing on the session thread: the others play on. It only marks the seat's
 `SeatDeparture`. That ends the engine's open wait for this player the way its

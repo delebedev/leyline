@@ -39,7 +39,7 @@ internal fun isQuestion(gre: GREToClientMessage) =
 
 /** Every question a person at a table meets in the scripted positions. */
 internal fun isTableQuestion(gre: GREToClientMessage) =
-    isQuestion(gre) || gre.hasDeclareBlockersReq() || gre.hasCastingTimeOptionsReq() || gre.hasNumericInputReq()
+    isQuestion(gre) || gre.hasDeclareBlockersReq() || gre.hasCastingTimeOptionsReq() || gre.hasNumericInputReq() || gre.hasPayCostsReq()
 
 internal val TABLE_LANDS = listOf("Forest", "Mountain", "Swamp", "Plains")
 
