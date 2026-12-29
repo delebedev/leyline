@@ -1910,9 +1910,10 @@ An unanswered confirmation declines the cost.
     all; other competing effects are a `SelectNReq` that asks which one
     applies next, repeated while more than one applies. Copies of one effect
     apply without a request. Redirections of the next N damage
-    (`ReplaceSplitDamage`) that would do the same thing are offered once, named
-    by what they protect and where the damage goes; other redirections are
-    listed under Forge's description.
+    (`ReplaceSplitDamage`) that would do the same thing are offered once. Each
+    names where the damage goes, and what it protects when that is the effect's
+    own source; otherwise Forge's description stands in. Other redirections are
+    listed under that description alone.
   - Owner: `PlayerController.chooseSingleReplacementEffect` asks for the choice.
     `OptionalReplacementRun` remembers the answer across Forge confirmations.
 

@@ -1142,7 +1142,10 @@ class PlayerController(
     private fun ReplacementEffect.readsEffectSource(apply: SpellAbility): Boolean =
         (mapParams - "Description").values.plus(apply.mapParams.values).any { "EffectSource" in it }
 
-    /** Names what a redirection protects and where the damage goes; Forge's text for any other effect. */
+    /**
+     * Names where a redirection sends damage, and what it protects when that is the effect's own
+     * source (Forge's description otherwise). Forge's text alone for any other effect.
+     */
     private fun ReplacementEffect.choiceLabel(): String {
         val apply = ensureAbility()?.takeIf { it.api == ApiType.ReplaceSplitDamage } ?: return toString()
         val host = hostCard ?: return toString()
