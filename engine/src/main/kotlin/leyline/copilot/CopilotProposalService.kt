@@ -325,8 +325,7 @@ class CopilotProposalService(
                 return unavailableProposal(prompt, result)
             }
             val fallback = advisedBlockerStep(prompt, NO_BLOCKS)
-            val plan = fallback.combatPlan?.let { CombatDeclarationDiff.committedBlocks(req) + it }
-            return fallback.copy(combatPlan = plan?.takeIf { it.isNotEmpty() })
+            return fallback.copy(combatPlan = fallback.combatPlan?.takeIf { it.isNotEmpty() })
         }
         val decision = (result as PromptDecisionResult.Chosen).decision
         if (decision == SimDecision.DeclareNoBlockers) {
@@ -349,7 +348,8 @@ class CopilotProposalService(
     ): CopilotProposal {
         val req = prompt.declareBlockersReq
         if (CombatDeclarationDiff.committedBlocks(req).isNotEmpty()) {
-            return blockerStep(prompt, blockers).copy(decisionSource = source?.name)
+            // With no advisor plan the walk keeps every existing block, including voluntary ones.
+            return blockerStep(prompt, blockers, retainCommitted = source == null).copy(decisionSource = source?.name)
         }
         val planned = CombatDeclarationDiff.plannedBlocks(req, CombatDeclarationDiff.qualifiedDesiredBlocks(req, blockers.assignments))
         return if (standsTogether(req, planned)) {
@@ -389,6 +389,7 @@ class CopilotProposalService(
         prompt: GREToClientMessage,
         blockers: SimDecision.DeclareBlockers,
         committed: Map<Int, Int> = CombatDeclarationDiff.committedBlocks(prompt.declareBlockersReq),
+        retainCommitted: Boolean = false,
     ): CopilotProposal {
         val req = prompt.declareBlockersReq
         val desired = CombatDeclarationDiff.plannedBlocks(req, CombatDeclarationDiff.qualifiedDesiredBlocks(req, blockers.assignments))
@@ -407,7 +408,8 @@ class CopilotProposalService(
                 "the prompt still warns about the declared blocks and no required block is left to declare",
             )
         }
-        return proposalFor(step, prompt).copy(combatPlan = blockPlan(req, desired, required))
+        val plan = if (retainCommitted) committed + desired else desired
+        return proposalFor(step, prompt).copy(combatPlan = blockPlan(req, plan, required))
     }
 
     private fun blockPlan(
