@@ -8,6 +8,8 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
+import leyline.copilot.CopilotProposalService
+import leyline.copilot.SuppliedDecision
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
@@ -56,6 +58,31 @@ private fun MatchFlowHarness.battlefieldIid(
  */
 class DelegatedCombatDeclarationTest :
     SessionTest({
+        session(
+            "copilot keeps the defender's required block when the attacker chooses it",
+            puzzle = INVASION_PLANS_BOARD,
+            turns = 4,
+        ) {
+            val bears = battlefieldIid(HUMAN_SEAT, "Grizzly Bears")
+            val corpse = battlefieldIid(OPPONENT_SEAT, "Walking Corpse")
+            passUntil(maxPasses = 20) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            declareAttackers(listOf(bears))
+            passUntil(maxPasses = 20) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
+            val service = CopilotProposalService(bridge, SeatId(HUMAN_SEAT))
+            val plan = mapOf(corpse to bears)
+
+            fun checkPlan() {
+                val prompt = allMessages.last { it.hasDeclareBlockersReq() }
+                assertSoftly {
+                    service.propose(prompt).combatPlan shouldBe plan
+                    service.realize(prompt, SuppliedDecision("block")).combatPlan shouldBe plan
+                }
+            }
+            checkPlan()
+            toggleBlockers(plan)
+            checkPlan()
+        }
+
         session(
             "attacking player assigns the defending player's creatures as blockers",
             puzzle = INVASION_PLANS_BOARD,

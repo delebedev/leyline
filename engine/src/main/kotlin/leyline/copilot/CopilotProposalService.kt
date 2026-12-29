@@ -324,7 +324,9 @@ class CopilotProposalService(
             ) {
                 return unavailableProposal(prompt, result)
             }
-            return advisedBlockerStep(prompt, NO_BLOCKS).copy(combatPlan = null)
+            val fallback = advisedBlockerStep(prompt, NO_BLOCKS)
+            val plan = fallback.combatPlan?.let { CombatDeclarationDiff.committedBlocks(req) + it }
+            return fallback.copy(combatPlan = plan?.takeIf { it.isNotEmpty() })
         }
         val decision = (result as PromptDecisionResult.Chosen).decision
         if (decision == SimDecision.DeclareNoBlockers) {
@@ -350,7 +352,7 @@ class CopilotProposalService(
             return blockerStep(prompt, blockers).copy(decisionSource = source?.name)
         }
         val planned = CombatDeclarationDiff.plannedBlocks(req, CombatDeclarationDiff.qualifiedDesiredBlocks(req, blockers.assignments))
-        return if (standsTogether(planned)) {
+        return if (standsTogether(req, planned)) {
             blockerStep(prompt, blockers).copy(decisionSource = source?.name)
         } else {
             noBlocksProposal(prompt).copy(decisionSource = PromptDecisionSource.Default.name)
@@ -358,13 +360,24 @@ class CopilotProposalService(
     }
 
     /** Whether the request for a declaration of [blocks] would warn of no broken restriction. */
-    private fun standsTogether(blocks: Map<Int, Int>): Boolean =
-        blockEcho(blocks)?.let { !CombatDeclarationDiff.breaksRestriction(it) } ?: true
+    private fun standsTogether(
+        req: DeclareBlockersReq,
+        blocks: Map<Int, Int>,
+    ): Boolean = blockEcho(req, blocks)?.let { !CombatDeclarationDiff.breaksRestriction(it) } ?: true
 
-    private fun blockEcho(blocks: Map<Int, Int>): DeclareBlockersReq? {
+    private fun blockEcho(
+        req: DeclareBlockersReq,
+        blocks: Map<Int, Int>,
+    ): DeclareBlockersReq? {
         val game = bridge.getGame() ?: return null
-        val defender = bridge.getPlayer(seatId) ?: return null
         if (game.phaseHandler.combat == null) return null
+        // The attacker can be the player choosing the defender's blocks.
+        val defender =
+            if (req.blockersCount == 0) {
+                bridge.getPlayer(seatId)
+            } else {
+                req.blockersList.firstNotNullOfOrNull { cardFor(it.blockerInstanceId)?.controller }
+            } ?: return null
         return RequestBuilder.buildDeclareBlockersReq(game, defender, bridge, blocks.mapValues { listOf(it.value) })
     }
 
@@ -408,16 +421,16 @@ class CopilotProposalService(
 
         // Several rows can satisfy the same requirement. Ask Forge again after each addition.
         val plan = (kept + desired).toMutableMap()
-        var echo = blockEcho(plan) ?: return snapshotBlockPlan(req, plan, required)
+        var echo = blockEcho(req, plan) ?: return snapshotBlockPlan(req, plan, required)
         val stillForced = CombatDeclarationDiff.committedRequiredBlockers(echo)
         for ((blocker, attacker) in kept) {
             if (attacker in desired.values && blocker !in stillForced) plan.remove(blocker)
         }
-        if (plan.size < kept.size + desired.size) echo = blockEcho(plan) ?: return null
+        if (plan.size < kept.size + desired.size) echo = blockEcho(req, plan) ?: return null
         while (true) {
             val next = CombatDeclarationDiff.requiredBlocks(echo).entries.firstOrNull() ?: return plan
             if (plan.put(next.key, next.value) != null) return null
-            echo = blockEcho(plan) ?: return null
+            echo = blockEcho(req, plan) ?: return null
         }
     }
 
@@ -510,9 +523,11 @@ class CopilotProposalService(
             respId = prompt.msgId,
         )
 
+    private fun cardFor(instanceId: Int): Card? = bridge.getForgeCardId(InstanceId(instanceId))?.let { bridge.findCard(it) }
+
     private fun resolveEntity(instanceId: Int): EntityRef {
         val card =
-            bridge.getForgeCardId(InstanceId(instanceId))?.let { bridge.findCard(it) }
+            cardFor(instanceId)
                 ?: return EntityRef(instanceId = instanceId, kind = "player")
         return EntityRef(
             instanceId = instanceId,
