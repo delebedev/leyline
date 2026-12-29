@@ -453,4 +453,35 @@ class MatchFlowHarnessTest :
 
             shouldThrow<IllegalStateException> { h.submitAttackers() }.message shouldContain "already submit"
         }
+
+        test("submitting a block that declareBlockers already submitted fails at once") {
+            val h = MatchFlowHarness(seed = 42L)
+            harness = h
+            h.connect(
+                puzzleText =
+                    """
+                    [metadata]
+                    Name:Submit twice
+                    Goal:Win
+                    Turns:3
+
+                    [state]
+                    ActivePlayer=AI
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanbattlefield=Grizzly Bears
+                    humanlibrary=Island;Island
+                    aibattlefield=Hill Giant
+                    ailibrary=Island;Island
+                    """.trimIndent(),
+                aiScript = listOf(ScriptedAction.Attack(listOf("Hill Giant")), ScriptedAction.PassPriority),
+            )
+            h.passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
+            val block =
+                with(h) { mapOf(human.battlefield.iid("Grizzly Bears") to ai.battlefield.iid("Hill Giant")) }
+            h.declareBlockers(block)
+
+            shouldThrow<IllegalStateException> { h.submitBlockers() }.message shouldContain "already submit"
+        }
     })
