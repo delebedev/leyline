@@ -76,6 +76,7 @@ Current contracts cover:
 | `mechanics-protocol/discover-hidden-courtyard` | Exile offer and stack reallocation identity, Discover ability binding, absence of casting options before acceptance, and option-row lifetime through resolution. |
 | `mechanics-protocol/foretell-depart-the-realm-lifecycle` | Accepted special action, runtime ability binding, face-down reason, persistent suppression identity, later cast option and targeting, return view and identity, and stack-row retirement. |
 | `mechanics-protocol/granted-abilities-emblem-and-aura` | One land with an ability from an emblem and one from an Aura: two `Activate` offers in one request, each naming the land and its own ability and slot. |
+| `mechanics-protocol/koh-chosen-card-abilities` | One `AddAbility` row on Koh for the chosen exiled card's trigger, naming Koh as source, that card as origin and its printed `grpid`; the next choice replaces the row. |
 | `mechanics-warmup/cycling-activate` | Offered hand ability identity, exactly one accepted activation, discard cost, draw inside resolution, and no premature retirement. |
 | `mechanics-protocol/saga-origin-final-sacrifice` | Final lore count, same-frame chapter completion, retirement, source reallocation and sacrifice identity. |
 | `mechanics-protocol/stock-up-bottom-order` | Resolution begins before selection, exact selection bounds, Put transfers, bottom-order domain and source, and no repeated selection. |

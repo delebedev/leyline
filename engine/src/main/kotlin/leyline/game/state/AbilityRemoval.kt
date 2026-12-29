@@ -39,13 +39,15 @@ data class AbilityRemoval(
         ) : Scope
     }
 
-    /** Whether this removal suppresses an ability granted by a keyword effect at [grantTimestamp]. */
+    /** Whether this removal suppresses the keyword, or other ability when [keyword] is null, granted at [grantTimestamp]. */
     fun suppressesGrant(
         grantTimestamp: Long,
         keyword: String?,
+        isMana: Boolean = false,
     ): Boolean =
         when (scope) {
-            Scope.All, Scope.NonMana -> grantTimestamp < timestamp
+            Scope.All -> grantTimestamp < timestamp
+            Scope.NonMana -> !isMana && grantTimestamp < timestamp
             is Scope.Keywords ->
                 keyword != null && scope.names.any { sameKeyword(it, keyword) } && (cantHave || grantTimestamp < timestamp)
         }
@@ -102,7 +104,7 @@ data class AbilityRemoval(
                 val scope =
                     when {
                         keywordChange?.isRemoveAllKeywords == true && removeTraits != null ->
-                            if (card.currentState.manaAbilities.all(removeTraits::test)) Scope.All else Scope.NonMana
+                            if ((card.currentState.manaAbilities + card.manaAbilities).all(removeTraits::test)) Scope.All else Scope.NonMana
                         keywordChange?.removeKeywords?.isNotEmpty() == true ->
                             Scope.Keywords(keywordChange.removeKeywords.map { Keyword.getInstance(it).keyword.toString() })
                         else -> null
@@ -112,23 +114,25 @@ data class AbilityRemoval(
                         timestamp = timestamp,
                         staticId = staticId,
                         scope = it,
-                        sourceForgeCardId = staticHost(card, staticId),
+                        sourceForgeCardId = staticHost(card, staticId)?.let { ForgeCardId(it.id) },
                         cantHave = it is Scope.Keywords && it.names.all { name -> name in cantHaveNames },
                     )
                 }
             }
         }
 
-        private fun staticHost(
+        /** The permanent that has the static ability [staticId]. */
+        internal fun staticHost(
             card: Card,
             staticId: Long,
-        ): ForgeCardId? =
+        ): Card? =
             staticId.takeIf { it > 0 }?.let { id ->
                 card.game
                     .getCardsIn(ZoneType.Battlefield)
-                    .firstOrNull { host -> host.staticAbilities.any { it.id.toLong() == id } }
-                    ?.let { ForgeCardId(it.id) }
+                    .firstOrNull { it.hasStatic(id) }
             }
+
+        internal fun Card.hasStatic(id: Long): Boolean = staticAbilities.any { it.id.toLong() == id }
 
         private fun sameKeyword(
             a: String,

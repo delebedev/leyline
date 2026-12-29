@@ -440,11 +440,10 @@ object ObjectMapper {
     private fun CardSnapshot.survivingKeywordGrants(grants: List<EffectTracker.KeywordEntry>): List<EffectTracker.KeywordEntry> =
         grants.filterNot { grant -> suppressesKeywordGrant(grant.timestamp, grant.keyword) }
 
-    /** Granted activated abilities not hidden by a later ability-removing effect. */
+    /** Granted abilities not hidden by a later ability-removing effect. */
     private fun CardSnapshot.survivingGrantedAbilities(
         grants: List<EffectTracker.TrackedGrantedAbility>,
-    ): List<EffectTracker.TrackedGrantedAbility> =
-        grants.filterNot { grant -> abilityRemovals.any { it.suppressesGrant(grant.fingerprint.timestamp, keyword = null) } }
+    ): List<EffectTracker.TrackedGrantedAbility> = grants.filterNot(::suppressesAbilityGrant)
 
     /**
      * Add merged-permanent origins for the printed, keyword-grant and component rows, then omit rows hidden by

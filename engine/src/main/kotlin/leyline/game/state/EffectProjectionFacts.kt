@@ -73,7 +73,7 @@ data class EffectProjectionFacts private constructor(
         val dynamic: DynamicKeyword? = null,
     )
 
-    /** One generated activated ability currently supplied by a continuous effect. */
+    /** One ability currently supplied by an effect. */
     data class GrantedAbilityEntry(
         val forgeCardId: ForgeCardId,
         val timestamp: Long,
@@ -81,6 +81,9 @@ data class EffectProjectionFacts private constructor(
         val abilityGrpId: Int,
         val uniqueAbilityId: Int,
         val sourceForgeCardId: ForgeCardId? = null,
+        /** The card a copied ability belongs to, when that is not the source of the grant. */
+        val originalForgeCardId: ForgeCardId? = null,
+        val isMana: Boolean = false,
     )
 
     @ConsistentCopyVisibility

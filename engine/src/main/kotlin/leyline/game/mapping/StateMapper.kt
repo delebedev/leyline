@@ -822,15 +822,20 @@ object StateMapper {
         val activationProjection = ObjectMapper.planActivationOccurrences(transferResult.patchedObjects, cardsByIid)
         transferResult = transferResult.copy(patchedObjects = activationProjection.objects)
 
-        val suppressedKeywordGrantIds =
-            suppressedKeywordGrantIds(remaining.persistent, effectPlanner.effects.activeKeywordEffects(), cardsByIid)
-        val previouslySuppressed = persistentState.suppressedKeywordGrantIds
+        val suppressedGrantIds =
+            suppressedGrantIds(
+                remaining.persistent,
+                effectPlanner.effects.activeKeywordEffects(),
+                effectPlanner.effects.activeGrantedAbilities(),
+                cardsByIid,
+            )
+        val previouslySuppressed = persistentState.suppressedGrantIds
         val visibleBatch =
             remaining.batch.copy(
-                allAnnotations = remaining.persistent.filterNot { it.id in suppressedKeywordGrantIds },
+                allAnnotations = remaining.persistent.filterNot { it.id in suppressedGrantIds },
                 deletedIds =
                     remaining.batch.deletedIds.filterNot { it in previouslySuppressed } +
-                        suppressedKeywordGrantIds.filter { it in persistSnapshot && it !in previouslySuppressed },
+                        suppressedGrantIds.filter { it in persistSnapshot && it !in previouslySuppressed },
             )
 
         // ═══ ASSEMBLE: build the GSM proto ═══
@@ -859,7 +864,7 @@ object StateMapper {
                 nextCounterIdentity = remaining.batch.nextCounterIdentity,
                 imprintDisplayIds = remaining.batch.imprintDisplayIds,
                 exilePlaySourceIds = persistentFeedResult.exilePlaySourceIds,
-                suppressedKeywordGrantIds = suppressedKeywordGrantIds,
+                suppressedGrantIds = suppressedGrantIds,
             )
         editor.transientTransferObjectIds =
             transferResult.transientTransferObjectIds.mapTo(mutableSetOf(), ::InstanceId)
@@ -1059,17 +1064,22 @@ object StateMapper {
      * omit it while the same removal that hides the object slot applies.
      * Keyword counters have their own persistent row and lifecycle.
      */
-    private fun suppressedKeywordGrantIds(
+    private fun suppressedGrantIds(
         annotations: List<AnnotationInfo>,
-        installed: List<EffectTracker.TrackedKeywordEffect>,
+        keywords: List<EffectTracker.TrackedKeywordEffect>,
+        abilities: List<EffectTracker.TrackedGrantedAbility>,
         cardsByIid: Map<Int, CardSnapshot>,
     ): Set<Int> {
-        val hiddenEffects =
-            installed
-                .filter { grant ->
-                    grant.counterType == 0 &&
-                        cardsByIid[grant.cardInstanceId]?.suppressesKeywordGrant(grant.fingerprint.timestamp, grant.keyword) == true
-                }.mapTo(mutableSetOf()) { it.syntheticId }
+        val hiddenKeywords =
+            keywords.filter { grant ->
+                grant.counterType == 0 &&
+                    cardsByIid[grant.cardInstanceId]?.suppressesKeywordGrant(grant.fingerprint.timestamp, grant.keyword) == true
+            }
+        val hiddenAbilities =
+            abilities.filter { grant ->
+                cardsByIid[grant.cardInstanceId]?.suppressesAbilityGrant(grant) == true
+            }
+        val hiddenEffects = hiddenKeywords.mapTo(mutableSetOf()) { it.syntheticId } + hiddenAbilities.map { it.syntheticId }
         if (hiddenEffects.isEmpty()) return emptySet()
         // protocol: AddAbility.unique-ability-slot
         return annotations
@@ -1131,6 +1141,8 @@ object StateMapper {
                         abilityGrpId = entry.abilityGrpId,
                         uniqueAbilityId = entry.uniqueAbilityId,
                         sourceForgeCardId = entry.sourceForgeCardId,
+                        originalForgeCardId = entry.originalForgeCardId,
+                        isMana = entry.isMana,
                     ),
                 )
         }

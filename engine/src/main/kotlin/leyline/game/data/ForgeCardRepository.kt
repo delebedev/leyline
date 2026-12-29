@@ -347,9 +347,8 @@ class ForgeCardRepository private constructor(
                     add("$prefix:granted-ability:$variable")
                 }
             }
-            (resolutionGrantedAbilities(face) + effectGrantedAbilities(face)).forEach { variable ->
-                add("$prefix:granted-ability:$variable")
-            }
+            val granted = resolutionGrantedAbilities(face) + effectGrantedAbilities(face) + grantedTraits(face).keys.map { it.first() }
+            granted.forEach { variable -> add("$prefix:granted-ability:$variable") }
             grantedKeywordDeclarations(face).forEach { add("granted-keyword:$it") }
             addRows(face.replacements)
             emblemAbilityDefinitions(face).forEach { (variable, _) ->
@@ -413,6 +412,21 @@ class ForgeCardRepository private constructor(
             val variables = face.variables.associate { it.key to it.value }
             val printed = face.staticAbilities.flatMap(::continuousGrants) + resolutionGrantedAbilities(face)
             return (variables.values.flatMap(::continuousGrants) - printed.toSet()).filter { it in variables }.distinct()
+        }
+
+        /**
+         * Categories of the triggers, statics and replacements the face gives to cards, by the variables that script
+         * each one. An ability with two events is several variables and one row, keyed by the first.
+         */
+        private fun grantedTraits(face: ICardFace): Map<List<String>, Int> {
+            val variables = face.variables.associate { it.key to it.value }
+            return (face.abilities + face.triggers + face.staticAbilities + variables.values)
+                .flatMap { grantedTraitVariables(parseParams(it)).entries }
+                .distinct()
+                .groupBy { (variable, category) -> variables[variable]?.let { grantedTraitText(parseParams(it)) } to category }
+                .filterKeys { (text, _) -> text != null }
+                .entries
+                .associate { (key, grants) -> grants.map { it.key } to key.second }
         }
 
         private fun continuousGrants(raw: String): List<String> = parseParams(raw)["AddAbility"]?.split(" & ").orEmpty()
@@ -726,6 +740,7 @@ class ForgeCardRepository private constructor(
         val abilities = faceRows.flatMap { it.abilityIds }
         val kinds = faceRows.flatMap { it.abilityKinds }
         val categories = faceRows.flatMap { it.abilityCategories }
+        val grantedTraits = faceRows.flatMap { it.grantedTraitIds.entries }.associate { it.toPair() }
         rows.registerData(
             CardData(
                 grpId = parentId,
@@ -748,6 +763,7 @@ class ForgeCardRepository private constructor(
                         SuperType.values().filter { it.name != "UNRECOGNIZED" }.map { it.name to it.number },
                     ),
                 abilityIds = abilities,
+                hiddenAbilityIds = grantedTraits.values.distinct().map { it to it },
                 abilityKinds = kinds,
                 abilityCategories = categories,
                 manaCost = ManaColorMapping.deriveManaCost(rules.manaCost),
@@ -756,6 +772,7 @@ class ForgeCardRepository private constructor(
                 subtypeNames = subtypeNames,
                 keywordNames = faceRows.flatMap { it.keywordNames }.distinct(),
                 grantedKeywordAbilityIds = faceRows.flatMap { it.grantedKeywordAbilityIds.entries }.associate { it.toPair() },
+                grantedTraitIds = grantedTraits,
             ),
             rules.name,
         )
@@ -876,13 +893,14 @@ class ForgeCardRepository private constructor(
         face.staticAbilities.forEach { raw ->
             val category = if (parseParams(raw)["Mode"] == "AlternativeCost") 8 else 3
             addRow(raw, category, SlotKind.Intrinsic)
-            continuousGrants(raw).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(identityPrefix, it, variables) }
+            continuousGrants(raw).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(face.name, identityPrefix, it, variables) }
         }
-        resolutionGrantedAbilities(face).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(identityPrefix, it, variables) }
+        resolutionGrantedAbilities(face).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(face.name, identityPrefix, it, variables) }
         val effectGranted =
             effectGrantedAbilities(face)
-                .associateWith { checkNotNull(registerGrantedAbility(identityPrefix, it, variables)) }
+                .associateWith { checkNotNull(registerGrantedAbility(face.name, identityPrefix, it, variables)) }
         hiddenAbilities += effectGranted.values
+        val grantedTraits = registerGrantedTraits(face, identityPrefix, variables)
         face.replacements.forEach { raw -> addRow(raw, 3, SlotKind.Intrinsic) }
         val emblemAbilityIds = registerEmblemAbilities(face, identityPrefix, variables)
         if (face.type.isBasicLand) {
@@ -921,7 +939,7 @@ class ForgeCardRepository private constructor(
                         },
                     ),
                 abilityIds = abilities,
-                hiddenAbilityIds = (hiddenAbilities + emblemAbilityIds.values.map { it to it }).distinct(),
+                hiddenAbilityIds = (hiddenAbilities + (grantedTraits.values + emblemAbilityIds.values).map { it to it }).distinct(),
                 abilityKinds = kinds,
                 abilityCategories = categories,
                 manaCost = ManaColorMapping.deriveManaCost(face.manaCost),
@@ -932,6 +950,7 @@ class ForgeCardRepository private constructor(
                 keywordNames = face.keywords.map { it.substringBefore(':').replace('_', ' ') },
                 grantedKeywordAbilityIds = grantedKeywordRows(face, cardId),
                 effectGrantedAbilityIds = effectGranted.mapValues { it.value.first },
+                grantedTraitIds = grantedTraits,
                 emblemAbilityIds = emblemAbilityIds,
             ),
             face.name,
@@ -961,6 +980,7 @@ class ForgeCardRepository private constructor(
         }
 
     private fun registerGrantedAbility(
+        granter: String,
         identityPrefix: String,
         variable: String,
         variables: Map<String, String>,
@@ -970,9 +990,34 @@ class ForgeCardRepository private constructor(
         val id = identityId("$identityPrefix:granted-ability:$variable")
         val mana = granted["AB"] in listOf("Mana", "ManaReflected")
         rows.registerAbilityInfo(id, AbilityInfo(0, emptyList(), 1, if (mana) 1 else 0))
-        rows.registerAbilityLocalization(id, AbilityLocalization(granted["SpellDescription"] ?: script))
+        rows.registerAbilityLocalization(id, AbilityLocalization(granted["SpellDescription"]?.let { recipientText(it, granter) } ?: script))
         return id to id
     }
+
+    private fun registerGrantedTraits(
+        face: ICardFace,
+        identityPrefix: String,
+        variables: Map<String, String>,
+    ): Map<Map<String, String>, Int> =
+        grantedTraits(face)
+            .flatMap { (grants, category) ->
+                val scripts = grants.map(variables::getValue)
+                val id = identityId("$identityPrefix:granted-ability:${grants.first()}")
+                rows.registerAbilityInfo(id, AbilityInfo(0, emptyList(), category))
+                val text = checkNotNull(grantedTraitText(parseParams(scripts.first())))
+                rows.registerAbilityLocalization(id, AbilityLocalization(recipientText(text, face.name)))
+                scripts.map { forgeParams(it) to id }
+            }.toMap()
+
+    /** Forge's text placeholders in an ability that [granter] gives away: the card that has the ability, and [granter]. */
+    private fun recipientText(
+        text: String,
+        granter: String,
+    ): String =
+        text
+            .replace("CARDNAME", "this permanent")
+            .replace("ORIGINALHOST", granter)
+            .replaceFirstChar(Char::uppercase)
 
     private fun identityId(key: String): Int =
         requireNotNull(catalogIdentityIds[key]) {

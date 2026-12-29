@@ -56,6 +56,8 @@ data class CardData(
      * such as the static of its emblem.
      */
     val effectGrantedAbilityIds: Map<String, Int> = emptyMap(),
+    /** Hidden definitions of the triggers, statics and replacements this card gives to cards, keyed by their Forge parameters. */
+    val grantedTraitIds: Map<Map<String, String>, Int> = emptyMap(),
     /** Hidden definitions keyed by the Forge variables an emblem-creating effect names. */
     val emblemAbilityIds: Map<String, Int> = emptyMap(),
 ) {
@@ -63,7 +65,10 @@ data class CardData(
 
     /** Hidden rows no Forge variable names; their order is what identifies them. */
     val positionalHiddenRows: List<Pair<Int, Int>>
-        get() = hiddenAbilityIds.filterNot { it.first in emblemAbilityIds.values || it.first in effectGrantedAbilityIds.values }
+        get() =
+            hiddenAbilityIds.filterNot {
+                it.first in emblemAbilityIds.values || it.first in effectGrantedAbilityIds.values || it.first in grantedTraitIds.values
+            }
 }
 
 /** The catalog category of a spell's effect row. */

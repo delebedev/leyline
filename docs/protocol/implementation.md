@@ -142,7 +142,7 @@ activation and the emblem's own abilities.
 | [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `ZoneTransferDetector.detectStackAbilityAppearances`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
 | [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordValueRecognizers`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
-| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.resolveActivated`, `EffectTracker` (a keyword grant's ability slot), `StateMapper` (layered keyword grant visibility), `GameBridge.grantedKeywordAbilityGrpId` and `KeywordGrpIds` (source and shared rows, including resolving Defender grants) | `partial` |
+| [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.grantedAbilityEntries` (activated, triggered, static and replacement abilities), `EffectTracker` (a keyword grant's ability slot), `StateMapper` (layered keyword grant visibility), `GameBridge.grantedKeywordAbilityGrpId` and `KeywordGrpIds` (source and shared rows, including resolving Defender grants) | `partial` |
 | [BoonInfo](annotations/BoonInfo.md) | — | `absent` |
 | [CardRevealed](annotations/CardRevealed.md) | `AnnotationBuilder.cardRevealed`, `RevealStateContributor`, `CardRevealedKind` | `partial` |
 | [CastingTimeOption](annotations/CastingTimeOption.md) | `AnnotationBuilder.castingTimeOption`, `AnnotationBuilder.castingTimeOptionKicker`, `AnnotationBuilder.castingTimeOptionAdditionalCost`, `AnnotationBuilder.castingTimeOptionChosenCost`, `AnnotationBuilder.castingTimeOptionChooseX`, `TargetingWindowCapture`, `TransferAnnotations` | `partial` |
@@ -2066,7 +2066,7 @@ Accepted, not decisions Leyline makes for the player:
 
 #### AddAbility
 
-For layered keyword grants, `StateMapper` hides the grant row when the same
+For layered grants, `StateMapper` hides the grant row when the same
 ability removal hides its slot on the recipient
 ([slot linkage](annotations/AddAbility.md#AddAbility.unique-ability-slot)).
 Suppression changes the public row without ending the installed effect.
@@ -2081,6 +2081,27 @@ Suppression changes the public row without ending the installed effect.
     With the Forge catalog, such a grant from a static ability instead uses
     the row the catalog generates for the keyword.
   - Owner: `KeywordGrpIds`, `CardRepository.findGrantedKeywordAbilityGrpId`
+- **`absent`** — [Fields](annotations/AddAbility.md#fields), an activated ability given by a resolving effect
+  - Contract: the grant has a row, whatever kind of ability it gives.
+  - Leyline: offers the ability but sends no row for it, as with Banishing Knack.
+  - Owner: `AbilityRegistry.resolveActivated`
+- **`absent`** — [Fields](annotations/AddAbility.md#fields), a granted ability that no catalog row names
+  - Contract: `grpid` is the ability's definition.
+  - Leyline: sends no row when neither the giving card's catalog entry nor the
+    source card's printed rows name the ability. With the Forge catalog this
+    covers the abilities of Class levels and scripts that Forge rewrites while
+    granting, such as Bludgeon Brawl's.
+  - Owner: `AbilityRegistry.grantedAbilityEntries`
+- **`diverges`** — [Fields](annotations/AddAbility.md#fields), `affectorId` of an ability given by a copy's resolving ability
+  - Contract: `affectorId` is the card whose effect gives the ability.
+  - Leyline: names the card that was copied, as when a Clone of Dropkick
+    Bomber gives its trigger. A copy's static ability names the copy.
+  - Owner: `TraitGrant.giver`
+- **`compat`** — [Variants](annotations/AddAbility.md#variants), packed and shared grants of abilities other than keywords
+  - Contract: one row lists every ability and every recipient of an effect.
+  - Leyline: sends one row and one effect identity for each ability and
+    recipient.
+  - Owner: `MechanicAnnotations`
 
 #### BoonInfo
 

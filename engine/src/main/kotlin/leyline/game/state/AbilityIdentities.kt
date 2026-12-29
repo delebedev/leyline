@@ -103,6 +103,7 @@ class AbilityIdentities(
             cardRepository::grantedKeywordAbilityGrpId,
             grantedAbilityIds.computeIfAbsent(card.id) { GrantedAbilityIds() },
             ledger,
+            grantedTraitRows(card, data) { row -> cardRepository.findAbilityInfo(row)?.category },
             cardRepository::catalogKeywords,
             { row -> cardRepository.findAbilityInfo(row)?.baseId ?: 0 },
             cardRepository.spellFaceRows(data),
@@ -139,7 +140,7 @@ class AbilityIdentities(
 
     /**
      * Trigger chain: the registry, the pending trigger's cleanup row, the pending trigger's row, then the ability
-     * that spawned a delayed trigger.
+     * that spawned a delayed trigger, then the row of a trigger an effect gave the card.
      */
     private fun lookupTrigger(
         card: Card,
@@ -159,6 +160,8 @@ class AbilityIdentities(
             pendingTriggerCleanupGrpIds[trigger.id]?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.PendingTriggerCleanup) }
                 ?: pendingTriggerAbilityGrpIds[trigger.id]?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.PendingTrigger) }
                 ?: spawningTriggerRow(trigger)
+                ?: grantedTriggerGrpId(card, trigger, cardData, ::registryFor)
+                    ?.let { AbilityLookup.Resolved(it, AbilityIdentitySource.ContinuousGrant) }
                 ?: return AbilityLookup.Missing(AbilityLookupMiss.NoRow)
         return AbilityLookup.Resolved(ResolvedAbilityIdentity(definition, row.value), row.via)
     }

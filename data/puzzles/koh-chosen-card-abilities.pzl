@@ -1,0 +1,27 @@
+# Mechanic: a permanent gains the triggered abilities of a chosen exiled card.
+# Forcing: Koh's ability only costs life, and two exiled cards make each activation ask for a choice.
+# AI behavior: the opponent has no battlefield or hand, leaving no responses.
+# Failure modes:
+#   WIN = Koh is offered both cards twice and the second choice replaces the first.
+#   LOSE = an activation asks for no choice.
+#   TIMEOUT = the stack stops advancing.
+# Card roles:
+#   Koh, the Face Stealer - pays 1 life to gain the abilities of a creature card exiled with it.
+#   Soul Warden, Elvish Visionary - exiled with Koh, one triggered ability each.
+# Protocol path: ActivateAbility, SelectNReq, persistent AddAbility.
+[metadata]
+Name:Koh chosen card abilities
+Goal:Survive
+Turns:2
+Difficulty:Easy
+Description:Pay 1 life for Koh twice and choose a different exiled card each time.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Koh, the Face Stealer|Id:1;Swamp
+humanexile=Soul Warden|ExiledWith:1;Elvish Visionary|ExiledWith:1
+humanlibrary=Swamp;Swamp;Swamp
+ailibrary=Island;Island;Island

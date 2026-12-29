@@ -89,6 +89,91 @@ class GrantedAbilityProjectionTest :
             }
         }
 
+        test("a face-down creature lists the trigger its Equipment gives it and nothing of its own card") {
+            lateinit var angel: Card
+            lateinit var axe: Card
+            val board =
+                startWithBoard { _, human, _ ->
+                    angel = addCard("Serra Angel", human, ZoneType.Battlefield)
+                    axe = addCard("Diamond Pick-Axe", human, ZoneType.Battlefield)
+                }
+            angel.turnFaceDown() shouldBe true
+            axe.attachToEntity(angel, null, true)
+            board.game.action.checkStaticAbilities(false)
+            val gsm = opponentGrantProjection(board)
+            val obj = gsm.gameObjectsList.single { it.instanceId == board.instanceId(angel.id) }
+            val row = obj.uniqueAbilitiesList.single()
+            val annotation =
+                gsm.persistentAnnotationsList.single {
+                    AnnotationType.AddAbility_af5a in it.typeList && obj.instanceId in it.affectedIdsList
+                }
+            assertSoftly {
+                obj.isFacedown shouldBe true
+                obj.name shouldBe 0
+                annotation.detailInt("grpid") shouldBe row.grpId
+                annotation.affectorId shouldBe board.instanceId(axe.id)
+                board.bridge.cardRepository
+                    .findAbilityLocalization(row.grpId)
+                    ?.text
+                    .orEmpty()
+                    .startsWith("Whenever this creature attacks") shouldBe true
+            }
+        }
+
+        test("the row of a trigger an Equipment gives is hidden while an Aura removes all abilities") {
+            lateinit var bears: Card
+            lateinit var frogify: Card
+            val board =
+                startWithBoard { game, human, _ ->
+                    bears = addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                    addCard("Diamond Pick-Axe", human, ZoneType.Battlefield).attachToEntity(bears, null, true)
+                    game.action.checkStaticAbilities(false)
+                    frogify = addCard("Frogify", human, ZoneType.Battlefield)
+                }
+
+            fun rows(): Pair<Int, Int> {
+                board.game.action.checkStaticAbilities(false)
+                val gsm = opponentGrantProjection(board)
+                val iid = board.instanceId(bears.id)
+                return gsm.gameObjectsList.single { it.instanceId == iid }.uniqueAbilitiesCount to
+                    gsm.persistentAnnotationsList.count { AnnotationType.AddAbility_af5a in it.typeList && iid in it.affectedIdsList }
+            }
+            val equipped = rows()
+            frogify.attachToEntity(bears, null, true)
+            val enchanted = rows()
+            frogify.unattachFromEntity(bears, null)
+            assertSoftly {
+                equipped shouldBe (1 to 1)
+                enchanted shouldBe (0 to 0)
+                rows() shouldBe (1 to 1)
+            }
+        }
+
+        test("a mana ability given to a land keeps its row and slot while an effect removes only nonmana abilities") {
+            for (name in listOf("Mountain", "Dark Depths")) {
+                lateinit var land: Card
+                val board =
+                    startWithBoard { game, human, _ ->
+                        land = addCard(name, human, ZoneType.Battlefield)
+                        addCard("Chromatic Lantern", human, ZoneType.Battlefield)
+                        game.action.checkStaticAbilities(false)
+                        addCard("Blood Sun", human, ZoneType.Battlefield)
+                        game.action.checkStaticAbilities(false)
+                    }
+                val gsm = opponentGrantProjection(board)
+                val iid = board.instanceId(land.id)
+                val row =
+                    gsm.persistentAnnotationsList.single {
+                        AnnotationType.AddAbility_af5a in it.typeList && iid in it.affectedIdsList
+                    }
+                gsm.gameObjectsList
+                    .single { it.instanceId == iid }
+                    .uniqueAbilitiesList
+                    .single { it.grpId == row.detailInt("grpid") }
+                    .id shouldBe row.detailInt("UniqueAbilityId")
+            }
+        }
+
         test("ward and type-derived mana rows cannot collide with an explicit public grant") {
             val (board, cards, auras) = grantedBoard()
             cards[1].setCloaked(auras[1].spellAbilities.first())

@@ -56,7 +56,7 @@ class GainedAbilityConsultTest :
 
         val odinTrigger = 19443
 
-        // The Forge catalog does not list the triggers a card can give itself.
+        // A catalog without the Forge parameters of the triggers a card gives, only their hidden rows.
         fun withHiddenAbility(
             catalog: CardRepository,
             cardName: String,
@@ -65,7 +65,14 @@ class GainedAbilityConsultTest :
             object : CardRepository by catalog {
                 override fun findByGrpId(grpId: Int) =
                     catalog.findByGrpId(grpId)?.let { data ->
-                        if (catalog.findNameByGrpId(grpId) == cardName) data.copy(hiddenAbilityIds = listOf(abilityId to 0)) else data
+                        if (catalog.findNameByGrpId(grpId) == cardName) {
+                            data.copy(
+                                hiddenAbilityIds = listOf(abilityId to 0),
+                                grantedTraitIds = emptyMap(),
+                            )
+                        } else {
+                            data
+                        }
                     }
             }
 
@@ -279,6 +286,16 @@ class GainedAbilityConsultTest :
 
             lost(tapForElf) shouldBe emptyList()
             lost(tapForElf, 999_999) shouldBe listOf(goblin)
+        }
+
+        session(
+            "A trigger an Equipment gives is rebuilt with it and not reported",
+            puzzle = board("Mountain", "Hill Giant|Id:5;Diamond Pick-Axe|AttachedTo:5"),
+            forgeCatalog = true,
+        ) {
+            val giant = human.battlefield.iid("Hill Giant")
+            val trigger = bridge.materializeGrantedAbilityEntries().single().abilityGrpId
+            rebuilt(state().toBuilder().addAllPersistentAnnotations(gained(giant, trigger)).build(), read = ::reported) shouldBe emptyList()
         }
 
         val shapes =

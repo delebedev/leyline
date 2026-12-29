@@ -531,5 +531,3 @@ private fun grantedKeywordDefinition(keyword: KeywordInterface): String {
         live == keyword.original
     } ?: keyword.original
 }
-
-private const val STATIC_ABILITY_CATEGORY = 3

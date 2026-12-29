@@ -53,7 +53,10 @@ enum class AbilityIdentitySource(
     /** The definition's row in the source card's registry. */
     Registry("registry"),
 
-    /** A continuous `AddAbility` grant matched to its granting static's hidden row. */
+    /**
+     * A continuous `AddAbility` grant matched to its granting static's hidden row. For a trigger, also one that a
+     * resolved effect gave or that belongs to another card.
+     */
     ContinuousGrant("continuous-grant"),
 
     /** An ability a resolved effect added, matched to the donor's hidden row. */
