@@ -83,11 +83,20 @@ class ConfirmActionPlannerTest :
                     sa,
                     PlayerActionConfirmMode.ChangeZoneToAltDestination,
                     null,
-                    listOf("Odd", "Even"),
+                    listOf(),
                     commander,
                 ) shouldBe
                     ConfirmActionPlan.CommanderReturn(commander)
             }
+            // Two named destinations are the effect's own question, also about a commander.
+            ConfirmActionPlanner
+                .plan(
+                    confirmAbility(ApiType.ChangeZone),
+                    PlayerActionConfirmMode.ChangeZoneToAltDestination,
+                    null,
+                    listOf("Top", "Bottom"),
+                    commander,
+                ).shouldBeInstanceOf<ConfirmActionPlan.Choice>()
             val copy = paradigmCopy().also { it.setCommander(true) }
             ConfirmActionPlanner.plan(
                 confirmAbility(ApiType.Endure),

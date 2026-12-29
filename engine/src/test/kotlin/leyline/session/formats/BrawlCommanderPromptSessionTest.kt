@@ -62,6 +62,27 @@ private val COMMANDER_RETURN_SWORDS_PUZZLE =
     ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
     """.trimIndent()
 
+private val COMMANDER_TOP_OR_BOTTOM_PUZZLE =
+    """
+    [metadata]
+    Name:Commander Top Or Bottom
+    Goal:Put a commander on the top or bottom of its owner's library.
+    Turns:3
+    Difficulty:Tutorial
+    Description:Arabella starts on the battlefield as the human commander with Plan for All Outcomes ready.
+
+    [state]
+    ActivePlayer=Human
+    ActivePhase=Main1
+    HumanLife=25
+    AILife=25
+
+    humanhand=Plan for All Outcomes
+    humanbattlefield=Arabella, Abandoned Doll|IsCommander;Island;Island;Island;Island
+    humanlibrary=Island;Island;Island;Island;Island
+    ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
+    """.trimIndent()
+
 class BrawlCommanderPromptSessionTest :
     SessionTest({
         session(
@@ -196,5 +217,47 @@ class BrawlCommanderPromptSessionTest :
                 human.getZone(ZoneType.Command).cards.map { it.name } shouldContain commanderName
                 assertAccumulatorConsistent("after accepted commander exile return")
             }
+        }
+
+        session("a commander's owner chooses top before the command zone is offered", puzzle = COMMANDER_TOP_OR_BOTTOM_PUZZLE, fullControl = true) {
+            val commanderName = "Arabella, Abandoned Doll"
+            val commander = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
+
+            castSpellByName("Plan for All Outcomes").shouldBeTrue()
+            passPriority()
+            val beforeChoice = messageSnapshot()
+            selectTargets(listOf(commander))
+            passPriority()
+
+            val choice = messagesSince(beforeChoice).firstOrNull { it.hasSelectNReq() }
+            choice.shouldNotBeNull()
+            val labels = choice.selectNReq.prompt.parametersList.map { it.stringValue }
+            labels shouldBe listOf("Top", "Bottom")
+            holdNextOptionalAction()
+            respondToSelectN(listOf(choice.selectNReq.idsList[labels.indexOf("Top")]))
+            respondToOptionalAction(accept = false)
+
+            human.getZone(ZoneType.Library).cards.first().name shouldBe commanderName
+        }
+
+        session("a commander's owner chooses bottom before the command zone is offered", puzzle = COMMANDER_TOP_OR_BOTTOM_PUZZLE, fullControl = true) {
+            val commanderName = "Arabella, Abandoned Doll"
+            val commander = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
+
+            castSpellByName("Plan for All Outcomes").shouldBeTrue()
+            passPriority()
+            val beforeChoice = messageSnapshot()
+            selectTargets(listOf(commander))
+            passPriority()
+
+            val choice = messagesSince(beforeChoice).firstOrNull { it.hasSelectNReq() }
+            choice.shouldNotBeNull()
+            val labels = choice.selectNReq.prompt.parametersList.map { it.stringValue }
+            labels shouldBe listOf("Top", "Bottom")
+            holdNextOptionalAction()
+            respondToSelectN(listOf(choice.selectNReq.idsList[labels.indexOf("Bottom")]))
+            respondToOptionalAction(accept = false)
+
+            human.getZone(ZoneType.Library).cards.last().name shouldBe commanderName
         }
     })
