@@ -1,6 +1,8 @@
 package leyline.bridge.bootstrap
 
 import forge.card.ColorSet
+import forge.deck.Deck
+import forge.deck.DeckFormat
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
@@ -109,5 +111,52 @@ class DeckLoaderTest :
                 .toFlatList()
                 .map { it.markedColors }
                 .toSet() shouldBe setOf(ColorSet.fromNames("white", "blue"))
+        }
+
+        fun led(
+            commander: String,
+            vararg cards: String,
+        ) = DeckLoader.load(DeckSource.ForgeText("[Commander]\n1 $commander\n[Deck]\n${cards.joinToString("\n")}"))
+
+        fun problem(deck: Deck) = DeckFormat.Commander.getCommanderConformanceProblem(deck)
+
+        fun chosen(deck: Deck) = deck.commanders.map { it.markedColors }
+
+        test("a commander's extra color is the one its deck's instants and sorceries need") {
+            val deck = led("Tolabow, Loch Rascal", "95 Island", "1 Lightning Bolt", "1 Shock", "1 Unsummon", "1 Mountain")
+
+            assertSoftly {
+                chosen(deck) shouldBe listOf(ColorSet.fromNames("red"))
+                problem(deck) shouldBe null
+            }
+        }
+
+        test("a deck needing two extra colors keeps the color of more cards and is refused for the rest") {
+            val deck = led("Tolabow, Loch Rascal", "96 Island", "1 Giant Growth", "1 Lightning Bolt", "1 Shock")
+
+            assertSoftly {
+                chosen(deck) shouldBe listOf(ColorSet.fromNames("red"))
+                problem(deck)?.lines()?.drop(1) shouldBe listOf("Giant Growth")
+            }
+        }
+
+        test("the extra color covers no other card type, and no other card type chooses it") {
+            val deck = led("Tolabow, Loch Rascal", "94 Island", "3 Llanowar Elves", "1 Goblin Guide", "1 Lightning Bolt")
+
+            assertSoftly {
+                chosen(deck) shouldBe listOf(ColorSet.fromNames("red"))
+                problem(deck)?.lines()?.drop(1)?.toSet() shouldBe setOf("Llanowar Elves", "Goblin Guide")
+            }
+        }
+
+        test("a commander without the extra color, or a deck without a use for it, gets no choice") {
+            val ordinary = led("Krenko, Mob Boss", "98 Mountain", "1 Counterspell")
+            val unused = led("Tolabow, Loch Rascal", "98 Island", "1 Unsummon")
+
+            assertSoftly {
+                chosen(ordinary) shouldBe listOf(null)
+                problem(ordinary)?.lines()?.drop(1) shouldBe listOf("Counterspell")
+                chosen(unused) shouldBe listOf(null)
+            }
         }
     })

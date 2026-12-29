@@ -5,6 +5,8 @@ import forge.card.ColorSet
 import forge.card.MagicColor
 import forge.deck.Deck
 import forge.deck.DeckRecognizer
+import forge.deck.DeckRule
+import forge.deck.DeckRuleColorIdentity
 import forge.item.PaperCard
 import leyline.domain.deck.DeckCards
 import leyline.domain.deck.DeckSource
@@ -39,6 +41,7 @@ object DeckLoader {
                 is DeckSource.ForgeText -> buildFromForgeText(source.text)
             }
         circleDeckConstructionColors(deck)
+        chooseAdditionalCommanderColors(deck)
         return deck
     }
 
@@ -68,6 +71,48 @@ object DeckLoader {
                 pool.remove(card, count)
                 pool.add(card.copyWithMarkedColors(circled), count)
             }
+        }
+    }
+
+    /**
+     * Choose the extra colors a commander's own deck rule lets some cards use (Forge
+     * `AllowedAdditionalColor$`, e.g. Tolabow, Loch Rascal). Deck sources carry no such
+     * choice, so take the colors most copies of those cards need, ties in WUBRG order, and
+     * mark the commander with them as Forge's deck editor does. Forge still judges the deck.
+     */
+    private fun chooseAdditionalCommanderColors(deck: Deck) {
+        val commanders = deck[ForgeDeckSection.Commander] ?: return
+        val identity =
+            commanders.fold(0) { mask, (card, _) ->
+                mask or
+                    card.rules.colorIdentity.color
+                        .toInt()
+            }
+        val cards = listOf(ForgeDeckSection.Main, ForgeDeckSection.Sideboard).mapNotNull { deck[it] }.flatMap { it.toFlatList() }
+        for ((commander, count) in commanders.map { it.key to it.value }) {
+            if (commander.markedColors != null) continue
+            val rule =
+                DeckRule
+                    .parseAll(commander)
+                    .filterIsInstance<DeckRuleColorIdentity>()
+                    .firstOrNull { it.isActiveFor(ForgeDeckSection.Commander) && it.hasAllowedAdditionalColorBudget() }
+                    ?: continue
+            // Asked with every color allowed, the rule answers only whether it covers this kind of card.
+            val needed =
+                cards
+                    .filter { rule.approvesAdditionalColor(it.rules, ColorSet.WUBRG.color) }
+                    .map { it.rules.colorIdentity.getMissingColors(identity.toByte()) }
+                    .filter { it.countColors() in 1..rule.additionalColorCount }
+            val chosen =
+                MagicColor.WUBRG
+                    .map { color -> color.toInt() to needed.count { it.hasAnyColor(color.toInt()) } }
+                    .filter { (_, copies) -> copies > 0 }
+                    .sortedByDescending { (_, copies) -> copies }
+                    .take(rule.additionalColorCount)
+                    .fold(0) { mask, (color, _) -> mask or color }
+            if (chosen == 0) continue
+            commanders.remove(commander, count)
+            commanders.add(commander.copyWithMarkedColors(ColorSet.fromMask(chosen)), count)
         }
     }
 
