@@ -337,7 +337,7 @@ object CastingTimeOptionsBuilder {
             DeferredCastCostPlan.AdditionalCostKind.Sacrifice -> PromptIds.CHOOSE_OR_COST_PAY_SACRIFICE
             DeferredCastCostPlan.AdditionalCostKind.SacrificeArtifact -> PromptIds.CHOOSE_OR_COST_PAY_SACRIFICE_ARTIFACT
             DeferredCastCostPlan.AdditionalCostKind.DiscardCard -> PromptIds.CHOOSE_OR_COST_PAY_DISCARD
-            DeferredCastCostPlan.AdditionalCostKind.Exile -> PromptIds.CHOOSE_OR_COST_PAY_EXILE_FROM_GRAVE
+            DeferredCastCostPlan.AdditionalCostKind.Exile -> PromptIds.EXILE_FIVE_OTHER_CARDS
             is DeferredCastCostPlan.AdditionalCostKind.PayLife ->
                 PromptIds.CHOOSE_OR_COST_PAY_THREE_LIFE.takeIf { kind.amount == 3 }
             DeferredCastCostPlan.AdditionalCostKind.Unsupported -> null

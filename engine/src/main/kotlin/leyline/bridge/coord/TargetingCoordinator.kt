@@ -15,6 +15,7 @@ import forge.player.TargetSelectionResult
 import forge.util.collect.FCollectionView
 import leyline.bridge.handoff.AutomaticAnswerRule
 import leyline.bridge.handoff.DistributionTargetRef
+import leyline.bridge.handoff.GraveyardExileFilter
 import leyline.bridge.handoff.GroupingSourceValue
 import leyline.bridge.handoff.InteractivePromptBridge
 import leyline.bridge.handoff.OrderMoveIntent
@@ -1157,6 +1158,7 @@ class TargetingCoordinator(
         resolutionRouteInput: ResolutionRouteInput? = null,
         forgeAbilityId: Int = 0,
         isCostSelection: Boolean = false,
+        graveyardExileFilter: GraveyardExileFilter? = null,
     ): CardCollection {
         if (cards.isEmpty()) return CardCollection()
         val effectiveMax = max.coerceAtMost(cards.size)
@@ -1190,6 +1192,7 @@ class TargetingCoordinator(
                 costSelectionWeights = costSelectionWeights,
                 minSelectionWeight = minSelectionWeight,
                 payCostsPromptSource = payCostsPromptSource,
+                graveyardExileFilter = graveyardExileFilter,
                 searchSource = searchSource,
                 searchGroupOptionIndices = searchGroupOptionIndices,
             )

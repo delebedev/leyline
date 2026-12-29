@@ -63,6 +63,7 @@ internal class OneShotPayCostsWindowCapture(
             value =
                 OneShotPayCostsWindowValue(
                     kind = route.descriptor.kind,
+                    graveyardExileFilter = request.graveyardExileFilter,
                     candidates = candidates,
                     sourceForgeCardId = sourceForgeCardId,
                     promptSource = promptSource,

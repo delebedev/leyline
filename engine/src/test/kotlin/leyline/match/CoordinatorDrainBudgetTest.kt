@@ -37,8 +37,8 @@ class CoordinatorDrainBudgetTest :
             val board = startWithBoard { _, _, _ -> }
             val bridge = board.bridge
             bridge.cutCoordinator.registerViewer(SeatId(1))
-            // Each stop advances the fake clock 30 s. Below the stop limit only the 1000 s ceiling
-            // applies, so every real wait is priorityWaitMs; the fifth stop is past the 50 s total.
+            // Each stop advances the fake clock 30 s, the most one clock gap is charged. Below the stop
+            // limit only the 1000 s ceiling applies; the fifth stop is past the 50 s total.
             bridge.priorityWaitMs = 30_000
             val clock = AtomicLong()
             val engineFailure = AtomicReference<Throwable>()
@@ -143,16 +143,13 @@ class CoordinatorDrainBudgetTest :
             }
         }
 
-        // In this test and the ceiling test, fake steps are scaled to seconds so every remaining
-        // budget the drain waits on strictly exceeds priorityWaitMs: each real horizon wait stays
-        // at priorityWaitMs whatever the fake clock reads.
         test("a slow synchronization chain below the stop limit continues past the total drain time") {
             val board = startWithBoard { _, _, _ -> }
             val bridge = board.bridge
             bridge.cutCoordinator.registerViewer(SeatId(1))
             bridge.priorityWaitMs = 10_000
             val clock = AtomicLong()
-            val stepNanos = TimeUnit.SECONDS.toNanos(40)
+            val stepNanos = TimeUnit.SECONDS.toNanos(30)
             val engine =
                 Thread {
                     runCatching {
@@ -243,17 +240,17 @@ class CoordinatorDrainBudgetTest :
             bridge.cutCoordinator.registerViewer(SeatId(1))
             bridge.priorityWaitMs = 10_000
             val clock = AtomicLong()
-            // 90 s of the 100 s stalled ceiling go to a stop that does not shrink the stack. The
-            // next resolution takes 60 s and shrinks it, crossing the ceiling before it is released.
+            // 90 s of the 100 s stalled ceiling go to stops that do not shrink the stack. The
+            // next resolution takes 30 s and shrinks it, crossing the ceiling before it is released.
             // The drain reads the clock only while the engine is parked at a stop or finished, so a
             // read after a release always sees the engine's advance for the next stop.
             val engine =
                 Thread {
                     runCatching {
-                        bridge.actionBridge(SeatId(1)).awaitAction(syncState(5))
-                        clock.addAndGet(TimeUnit.SECONDS.toNanos(90))
-                        bridge.actionBridge(SeatId(1)).awaitAction(syncState(5))
-                        clock.addAndGet(TimeUnit.SECONDS.toNanos(60))
+                        repeat(4) {
+                            bridge.actionBridge(SeatId(1)).awaitAction(syncState(5))
+                            clock.addAndGet(TimeUnit.SECONDS.toNanos(30))
+                        }
                         bridge.actionBridge(SeatId(1)).awaitAction(syncState(4))
                         bridge.actionBridge(SeatId(1)).awaitAction(syncState().copy(kind = PendingActionKind.PRIORITY))
                     }
@@ -274,7 +271,7 @@ class CoordinatorDrainBudgetTest :
                             clock.get()
                         },
                     ).sent shouldBe true
-                    clock.get() shouldBe TimeUnit.SECONDS.toNanos(150)
+                    clock.get() shouldBe TimeUnit.SECONDS.toNanos(120)
                     bridge.cutCoordinator.failure() shouldBe null
                     bridge
                         .actionBridge(SeatId(1))
@@ -337,51 +334,167 @@ class CoordinatorDrainBudgetTest :
             }
         }
 
-        test("an endless stream that keeps refilling a tall stack terminalizes at the absolute ceiling") {
+        for ((stream, growth) in listOf("keeps refilling a tall stack" to 0, "grows its stack for ever" to 10)) {
+            test("an endless stream that $stream terminalizes at the absolute ceiling") {
+                val board = startWithBoard { _, _, _ -> }
+                val bridge = board.bridge
+                bridge.cutCoordinator.registerViewer(SeatId(1))
+                bridge.priorityWaitMs = 10_000
+                val clock = AtomicLong()
+                val tallestStack = AtomicInteger()
+                // Each cycle refills the stack and resolves it one object per stop, so only one stop
+                // per cycle stalls and the stalled limits alone would allow thousands of seconds.
+                val engine =
+                    Thread {
+                        runCatching {
+                            for (height in generateSequence(50) { it + growth }) {
+                                tallestStack.set(height)
+                                for (stackSize in height downTo 1) {
+                                    bridge.actionBridge(SeatId(1)).awaitAction(syncState(stackSize))
+                                    clock.addAndGet(TimeUnit.SECONDS.toNanos(1))
+                                }
+                            }
+                        }
+                    }.also { it.start() }
+                val receiverFailure = AtomicReference<Throwable>()
+                val receiverDone = CountDownLatch(1)
+                try {
+                    bridge.awaitPriorityWithTimeout(1_000) shouldBe true
+                    Thread {
+                        runCatching {
+                            drainCoordinatorBarrier(
+                                DrainBudgetSink(),
+                                bridge,
+                                SeatId(1),
+                                drainTimeoutMs = 50_000,
+                                drainStopLimit = 1_000,
+                                drainCeilingMs = 160_000,
+                                drainAbsoluteCeilingMs = 400_000,
+                                nowNanos = clock::get,
+                            )
+                        }.onFailure(receiverFailure::set)
+                        receiverDone.countDown()
+                    }.start()
+                    assertSoftly {
+                        receiverDone.await(10_000, TimeUnit.MILLISECONDS) shouldBe true
+                        (receiverFailure.get() is PlaybackTerminalFailure) shouldBe true
+                        receiverFailure.get()?.cause?.message shouldBe "Synchronization drain exceeded its 400000 ms absolute ceiling"
+                        clock.get() shouldBeGreaterThanOrEqual TimeUnit.SECONDS.toNanos(400)
+                        clock.get() shouldBeLessThan TimeUnit.SECONDS.toNanos(410L + tallestStack.get())
+                    }
+                } finally {
+                    runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                    engine.join(1_000)
+                }
+            }
+        }
+
+        test("a landfall chain longer than the absolute ceiling completes and the turn goes on") {
             val board = startWithBoard { _, _, _ -> }
             val bridge = board.bridge
             bridge.cutCoordinator.registerViewer(SeatId(1))
             bridge.priorityWaitMs = 10_000
             val clock = AtomicLong()
-            // Each cycle refills the stack to 50 and resolves it one object per stop: one stalled
-            // stop per 49 shrinking ones, so the stalled limits alone would allow 8000 s here.
+            // 220 triggers at 10 s each take 2200 s, past the default 1800 s ceiling. The stops with
+            // an empty stack after them do not shrink it.
+            val stackSizes = listOf(0, 0) + (220 downTo 0) + List(20) { 0 }
+            val engine =
+                Thread {
+                    runCatching {
+                        for (stackSize in stackSizes) {
+                            bridge.actionBridge(SeatId(1)).awaitAction(syncState(stackSize))
+                            clock.addAndGet(TimeUnit.SECONDS.toNanos(10))
+                        }
+                        bridge.actionBridge(SeatId(1)).awaitAction(syncState().copy(kind = PendingActionKind.PRIORITY))
+                    }
+                }.also { it.start() }
+            try {
+                bridge.awaitPriorityWithTimeout(1_000) shouldBe true
+                assertSoftly {
+                    drainCoordinatorBarrier(DrainBudgetSink(), bridge, SeatId(1), nowNanos = clock::get).sent shouldBe true
+                    clock.get() shouldBe TimeUnit.SECONDS.toNanos(10L * stackSizes.size)
+                    bridge.cutCoordinator.failure() shouldBe null
+                    bridge
+                        .actionBridge(SeatId(1))
+                        .getPending()
+                        ?.state
+                        ?.kind shouldBe PendingActionKind.PRIORITY
+                }
+            } finally {
+                runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                engine.join(1_000)
+            }
+        }
+
+        test("time the engine was suspended does not count towards the drain limits") {
+            val board = startWithBoard { _, _, _ -> }
+            val bridge = board.bridge
+            bridge.cutCoordinator.registerViewer(SeatId(1))
+            bridge.priorityWaitMs = 10_000
+            val clock = AtomicLong()
+            // The stack never shrinks, so nothing here earns progress credit.
+            val engine =
+                Thread {
+                    runCatching {
+                        repeat(4) {
+                            bridge.actionBridge(SeatId(1)).awaitAction(syncState())
+                            clock.addAndGet(TimeUnit.HOURS.toNanos(13))
+                        }
+                        bridge.actionBridge(SeatId(1)).awaitAction(syncState().copy(kind = PendingActionKind.PRIORITY))
+                    }
+                }.also { it.start() }
+            try {
+                bridge.awaitPriorityWithTimeout(1_000) shouldBe true
+                assertSoftly {
+                    drainCoordinatorBarrier(DrainBudgetSink(), bridge, SeatId(1), nowNanos = clock::get).sent shouldBe true
+                    clock.get() shouldBe TimeUnit.HOURS.toNanos(52)
+                    bridge.cutCoordinator.failure() shouldBe null
+                    bridge
+                        .actionBridge(SeatId(1))
+                        .getPending()
+                        ?.state
+                        ?.kind shouldBe PendingActionKind.PRIORITY
+                }
+            } finally {
+                runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
+                engine.join(1_000)
+            }
+        }
+
+        test("a stuck stream still terminalizes in bounded engine time when a suspension interrupts it") {
+            val board = startWithBoard { _, _, _ -> }
+            val bridge = board.bridge
+            bridge.cutCoordinator.registerViewer(SeatId(1))
+            bridge.priorityWaitMs = 10_000
+            val clock = AtomicLong()
+            val stops = AtomicInteger()
+            // One 13 h suspension, then 10 s of engine time per stop and no stack progress.
             val engine =
                 Thread {
                     runCatching {
                         while (true) {
-                            for (stackSize in 50 downTo 1) {
-                                bridge.actionBridge(SeatId(1)).awaitAction(syncState(stackSize))
-                                clock.addAndGet(TimeUnit.SECONDS.toNanos(1))
-                            }
+                            bridge.actionBridge(SeatId(1)).awaitAction(syncState(3))
+                            clock.addAndGet(
+                                if (stops.incrementAndGet() == 1) TimeUnit.HOURS.toNanos(13) else TimeUnit.SECONDS.toNanos(10),
+                            )
                         }
                     }
                 }.also { it.start() }
             val receiverFailure = AtomicReference<Throwable>()
             val receiverDone = CountDownLatch(1)
-            val sink = DrainBudgetSink()
             try {
                 bridge.awaitPriorityWithTimeout(1_000) shouldBe true
                 Thread {
-                    runCatching {
-                        drainCoordinatorBarrier(
-                            sink,
-                            bridge,
-                            SeatId(1),
-                            drainTimeoutMs = 50_000,
-                            drainStopLimit = 1_000,
-                            drainCeilingMs = 160_000,
-                            drainAbsoluteCeilingMs = 400_000,
-                            nowNanos = clock::get,
-                        )
-                    }.onFailure(receiverFailure::set)
+                    runCatching { drainCoordinatorBarrier(DrainBudgetSink(), bridge, SeatId(1), nowNanos = clock::get) }
+                        .onFailure(receiverFailure::set)
                     receiverDone.countDown()
                 }.start()
                 assertSoftly {
                     receiverDone.await(10_000, TimeUnit.MILLISECONDS) shouldBe true
                     (receiverFailure.get() is PlaybackTerminalFailure) shouldBe true
-                    receiverFailure.get()?.cause?.message shouldBe "Synchronization drain exceeded its 400000 ms absolute ceiling"
-                    clock.get() shouldBeGreaterThanOrEqual TimeUnit.SECONDS.toNanos(400)
-                    clock.get() shouldBeLessThan TimeUnit.SECONDS.toNanos(410)
+                    receiverFailure.get()?.cause?.message shouldBe "Synchronization drain exceeded its 600000 ms ceiling"
+                    // The suspension is charged 30 s, so the other 570 s take 57 stops.
+                    stops.get() shouldBe 58
                 }
             } finally {
                 runCatching { bridge.cutCoordinator.failDelivery(IllegalStateException("Test teardown")) }
@@ -435,17 +548,19 @@ class CoordinatorDrainBudgetTest :
             }
         }
 
-        test("a drain whose engine publishes nothing more returns when its priority wait expires") {
+        test("a drain whose engine publishes nothing more returns when its priority wait expires, also after a suspension") {
             val board = startWithBoard { _, _, _ -> }
             val bridge = board.bridge
             bridge.cutCoordinator.registerViewer(SeatId(1))
             bridge.priorityWaitMs = 50
+            val clock = AtomicLong()
             val released = CountDownLatch(1)
             val stuck = CountDownLatch(1)
             val engine =
                 Thread {
                     runCatching {
                         bridge.actionBridge(SeatId(1)).awaitAction(syncState())
+                        clock.addAndGet(TimeUnit.HOURS.toNanos(13))
                         released.countDown()
                         stuck.await()
                     }
@@ -453,7 +568,6 @@ class CoordinatorDrainBudgetTest :
             try {
                 bridge.awaitPriorityWithTimeout(1_000) shouldBe true
                 val sink = DrainBudgetSink()
-                val clock = AtomicLong()
                 assertSoftly {
                     drainCoordinatorBarrier(sink, bridge, SeatId(1), nowNanos = clock::get).synchronization shouldBe
                         SynchronizationDrain.Completed

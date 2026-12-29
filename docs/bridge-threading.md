@@ -227,11 +227,11 @@ Each engine horizon retains the configured priority-wait timeout. A drain whose
 engine publishes nothing more returns without failure when that wait expires,
 and the delivery observer handles any later horizon. A drain that keeps
 releasing synchronization stops has two stalled limits and one absolute
-ceiling. The stalled limits count only stalled stops. A stop is stalled unless
-its stack is smaller than at the previously released stop. A stop that shrinks
-the stack, and the time the engine spent publishing it, are progress and are
-not charged. The stalled limits judge a stop once it is published, so a slow
-resolution is credited before its time can exhaust them. One land drop under a
+ceiling, all judged once a stop is published. The stalled limits count only
+stalled stops. A stop is stalled unless its stack is smaller than at the
+previously released stop. A stop that shrinks the stack, and the time the
+engine spent publishing it, are progress and are not charged. A slow resolution
+is credited before its time can exhaust a limit. One land drop under a
 large landfall board can put over a hundred triggers on the stack. Each
 resolution is its own stop and shrinks the stack, so that chain completes
 however long each resolution takes.
@@ -243,18 +243,27 @@ however long each resolution takes.
 - **Ceiling.** At any count, the drain fails after ten minutes of stalled time.
   A finite sequence whose AI decisions are slow on the host stays below the stop
   count and may run past three minutes.
-- **Absolute ceiling.** Every drain fails thirty minutes after it started,
-  whatever its progress, and no wait extends past that point. Progress credit
-  has no bound of its own: a stream that pushes many objects per cycle and
-  resolves them one by one earns credit for each. This ceiling is the bound on
-  how long any drain holds the session lock. A landfall chain of over a hundred
-  triggers at about 1.4 s per resolution takes three minutes, so it leaves a
-  wide margin.
+- **Absolute ceiling.** A drain fails after thirty minutes outside its longest
+  descent. A descent is an unbroken run of stops that each shrink the stack. A
+  chain of several hundred landfall triggers can take longer than thirty
+  minutes on a slow host; it completes, and the steps after it still have the
+  whole ceiling. Progress credit alone has no bound: a stream that pushes many
+  objects per cycle and resolves them one by one earns credit for each. Only
+  one descent is exempt here, so such a stream ends.
 
-Stack size cannot fall forever, so a run of shrinking stops is no longer than
-the stack at its first stop. An endless stream therefore keeps releasing
-stalled stops, including one that refills the stack between resolutions, and
-reaches a stalled limit or the absolute ceiling.
+Stack size cannot fall forever, so a descent has no more stops than the stack
+at its first stop, and a stop that takes longer than one priority wait ends the
+drain. An endless stream therefore keeps releasing stalled stops and reaches a
+stalled limit or the absolute ceiling. That includes a stream that refills its
+stack, and one whose stack grows for ever: it holds the session lock for
+thirty minutes plus its longest descent.
+
+The limits count engine time, not elapsed time. A frozen page or a sleeping
+machine stops the engine while the clock keeps advancing, so the gap between
+two clock readings in a drain counts for at most thirty seconds. That is longer
+than one priority wait, so a running engine is charged in full. A wait that
+expires during the suspension ends the drain without failure, and the delivery
+observer handles the next horizon.
 
 Exhaustion fails the existing cut coordinator and wakes its action and prompt
 waiters, so an automatic stream cannot retain the session lock indefinitely.

@@ -1,5 +1,7 @@
 package leyline.game.mapping
 
+import leyline.bridge.handoff.GraveyardExileFilter
+
 /** Protocol prompt IDs matching expected protocol values. */
 object PromptIds {
     /** Cast a revealed card without paying its mana cost: the free-cast offer's prompt unless [freeCastOffer] names another. */
@@ -323,8 +325,33 @@ object PromptIds {
     const val CHOOSE_OR_COST_PAY_MANA = 4160
     const val CHOOSE_OR_COST_PAY_BLIGHT = 15008
 
-    /** Pay-cost-via-select for "exile N from graveyard" — Escape's additional cost. */
-    const val CHOOSE_OR_COST_PAY_EXILE_FROM_GRAVE = 5500
+    const val EXILE_FIVE_OTHER_CARDS = 5500
+    const val EXILE_ONE_CARD = 1117
+    private const val CHOOSE_OPTIONS = 23
+    private val EXILE_CARDS = mapOf(1 to EXILE_ONE_CARD, 2 to 1045, 3 to 3700)
+    private val EXILE_OTHER_CARDS =
+        mapOf(2 to 5499, 3 to 5501, 4 to 5498, 5 to EXILE_FIVE_OTHER_CARDS, 6 to 5503, 7 to 1926, 8 to 5502)
+
+    private val EXILE_CREATURES = mapOf(1 to 1083, 3 to 3895)
+    private val EXILE_OTHER_CREATURES = mapOf(1 to 1567)
+
+    /** Variable payments (delve) and unsupported counts must not advertise a fixed amount. */
+    fun graveyardExile(
+        min: Int,
+        max: Int,
+        filter: GraveyardExileFilter?,
+    ): Int {
+        if (min != max) return CHOOSE_OPTIONS
+        val prompts =
+            when (filter) {
+                GraveyardExileFilter.Card -> EXILE_CARDS
+                GraveyardExileFilter.OtherCard -> EXILE_OTHER_CARDS
+                GraveyardExileFilter.Creature -> EXILE_CREATURES
+                GraveyardExileFilter.OtherCreature -> EXILE_OTHER_CREATURES
+                null -> return CHOOSE_OPTIONS
+            }
+        return prompts[min] ?: CHOOSE_OPTIONS
+    }
 
     /** Collect Evidence cost picker — "Exile any number of cards with total mana value N or greater." */
     const val COLLECT_EVIDENCE_COST = 12727

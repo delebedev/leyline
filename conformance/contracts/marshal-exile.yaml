@@ -1,0 +1,14 @@
+# protocol: PayCostsReq.exile-count
+name: Graveyard Marshal exiles a creature card
+scenario: {suite: cost-selection-warmup, id: marshal-exile}
+frames:
+  - id: payment
+    events:
+      - id: exile
+        type: PayCostsReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 1083
+          raw.payCostsReq.effectCostReq.costSelection.maxSel: 1
+          raw.payCostsReq.effectCostReq.costSelection.minSel: 1
+          raw.payCostsReq.effectCostReq.costSelection.ids.length: 2

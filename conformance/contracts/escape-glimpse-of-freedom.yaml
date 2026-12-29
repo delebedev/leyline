@@ -1,0 +1,14 @@
+# protocol: PayCostsReq.exile-count
+name: Escape exiles five other cards
+scenario: {suite: cost-selection-warmup, id: escape-glimpse-of-freedom}
+frames:
+  - id: payment
+    events:
+      - id: exile
+        type: PayCostsReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 5500
+          raw.payCostsReq.effectCostReq.costSelection.maxSel: 5
+          raw.payCostsReq.effectCostReq.costSelection.minSel: 5
+          raw.payCostsReq.effectCostReq.costSelection.ids.length: 5

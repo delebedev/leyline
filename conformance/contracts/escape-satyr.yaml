@@ -1,0 +1,25 @@
+# protocol: Escape.exile-prompt
+# protocol: PayCostsReq.exile-count
+name: Escape exiles two other cards
+scenario: {suite: cost-selection-warmup, id: escape-satyr}
+frames:
+  - id: cast
+    events:
+      - id: spell
+        type: Card
+        lane: object
+        op: create
+        where: {fields: {raw.zoneId: 27}}
+  - id: payment
+    events:
+      - id: exile
+        type: PayCostsReq
+        lane: prompt
+        fields:
+          raw.prompt.promptId: 5499
+          raw.payCostsReq.effectCostReq.costSelection.maxSel: 2
+          raw.payCostsReq.effectCostReq.costSelection.minSel: 2
+          raw.payCostsReq.effectCostReq.costSelection.ids.length: 3
+          raw.prompt.parameters[0].parameterName: CardId
+        equals:
+          raw.prompt.parameters[0].numberValue: spell.affectorId

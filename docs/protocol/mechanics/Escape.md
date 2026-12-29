@@ -24,7 +24,7 @@ some permanents enter with counters or abilities only if they escaped
 | Surface | Entity pages |
 |---|---|
 | Graveyard offer | [Cast](../actions/Cast.md) with the escape ability in `alternativeGrpId` |
-| Cards to exile | [PayCostsReq](../prompts/PayCostsReq.md) with prompt `5500` |
+| Cards to exile | [PayCostsReq](../prompts/PayCostsReq.md) with a [count-specific prompt](../prompts/PayCostsReq.md#graveyard-exile) |
 | Accepted cast | [UserActionTaken](../annotations/UserActionTaken.md), [ZoneTransfer](../annotations/ZoneTransfer.md) |
 | Stack marker | [CastingTimeOption](../annotations/CastingTimeOption.md) `type` `13` |
 
@@ -37,8 +37,9 @@ some permanents enter with counters or abilities only if they escaped
    `CastingTimeOption` row of `type` `13` whose `alternateCostGrpId` and
    `castAbilityGrpId` are both the escape ability.
 3. The mana part of the cost is paid through the ordinary payment.
-4. A `PayCostsReq` with prompt `5500` and a `CardId` parameter naming the
-   stack spell asks for the graveyard cards to exile. It is an
+4. A `PayCostsReq` names the stack spell in `CardId`. The prompt states
+   how many other cards to exile. Chainweb Aracnir asks for four (`5498`),
+   Glimpse of Freedom for five (`5500`). It is an
    `EffectCostType_Select` request whose `minSel` and `maxSel` both equal the
    number of cards to exile, as stated by
    [PayCostsReq.select-exact](../prompts/PayCostsReq.md#PayCostsReq.select-exact).
@@ -66,8 +67,7 @@ Escape imposes no move to exile when the spell resolves.
 
 - <a id="Escape.exile-prompt"></a>**Escape.exile-prompt.** *(provisional)*
   The cards to exile for an escape cost `MUST` be selected through a
-  `PayCostsReq` with prompt `5500` whose `CardId` parameter names the stack
-  spell.
+  `PayCostsReq` whose `CardId` parameter names the stack spell.
 - <a id="Escape.exile-affector"></a>**Escape.exile-affector.** *(provisional)*
   Each card exiled for the escape cost `MUST` move Graveyard to Exile with
   `category` `Exile` and the escaping spell as `affectorId`.

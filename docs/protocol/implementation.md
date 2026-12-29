@@ -1573,6 +1573,13 @@ An unanswered confirmation declines the cost.
 
 #### PayCostsReq
 
+- **`compat`** — [PayCostsReq.exile-count](prompts/PayCostsReq.md#PayCostsReq.exile-count)
+  - Leyline carries the exact Forge selector into the payment window for
+    `Card`, `Card.Other`, `Creature` and `Creature.Other`. Other selectors,
+    ranges and unmapped counts get neutral prompt `23`. Forge supplies the
+    selection bounds and candidates.
+  - Owner: `PlayerController`, `TargetingCoordinator`, `OneShotPayCostsWindowCapture`, `OneShotPayCostsMaterializer`, `PromptIds`
+
 - **`compat`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost): the shared
   mana window asks for a plain attack tax after submission, then returns to
   declaration if the full payment cannot be made or the player aborts.
@@ -2670,7 +2677,7 @@ handoffs.
   - Contract: the full mana cost is asked first; the card selection follows
     for the generic mana still owed, with prompt `23`, `minSel` `1` and the
     delve ability in `CardId`.
-  - Leyline: asks for the cards first, with prompt `5500`, no `minSel` and
+  - Leyline: asks for the cards first, with prompt `23`, no `minSel` and
     the spell in `CardId`; choosing none is allowed and pays with mana alone.
     The rest is then paid automatically.
   - Owner: `CostPaymentCoordinator.chooseCardsToDelve`, `OneShotPayCostsMaterializer`
