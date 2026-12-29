@@ -115,13 +115,14 @@ object SnapshotConsult {
                 return ConsultResponse(
                     proposal =
                         if (safePass) {
-                            CopilotProposalRealizer.realize(
-                                SimDecision.PassPriority,
-                                normalizedPrompt.type,
-                                seat,
-                                gsId = normalizedPrompt.gameStateId,
-                                respId = normalizedPrompt.msgId,
-                            )
+                            CopilotProposalRealizer
+                                .realize(
+                                    SimDecision.PassPriority,
+                                    normalizedPrompt.type,
+                                    seat,
+                                    gsId = normalizedPrompt.gameStateId,
+                                    respId = normalizedPrompt.msgId,
+                                ).copy(decisionSource = PromptDecisionSource.CopilotSafeguard.name)
                         } else {
                             CopilotProposalRealizer.unrealizable(
                                 normalizedPrompt?.type ?: wotc.mtgo.gre.external.messaging.Messages.GREMessageType.PromptReq,

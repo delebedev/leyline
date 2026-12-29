@@ -198,9 +198,13 @@ internal class PromptDecisionAdvisor(
             GREMessageType.DeclareBlockersReq_695e ->
                 forgeAi
                     .chooseBlockers(prompt)
-                    ?.let { CombatDeclarationDiff.qualifiedDesiredBlocks(prompt.declareBlockersReq, it) }
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.let { forgeChosen(SimDecision.DeclareBlockers(it)) }
+                    ?.let { blocks ->
+                        if (blocks.isEmpty()) return@let forgeChosen(SimDecision.DeclareNoBlockers)
+                        CombatDeclarationDiff
+                            .qualifiedDesiredBlocks(prompt.declareBlockersReq, blocks)
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { forgeChosen(SimDecision.DeclareBlockers(it)) }
+                    }
                     ?: defaulted(SimDecision.DeclareNoBlockers)
 
             GREMessageType.OptionalActionMessage_695e ->

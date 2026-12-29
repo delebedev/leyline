@@ -70,6 +70,26 @@ private class BlockWalk(
 class CopilotBlockRestrictionTest :
     SessionTest({
         session(
+            "one blocker satisfies a shared requirement and the plan survives the echo",
+            puzzle = board("Grizzly Bears;Savannah Lions", "Gaea's Protector"),
+            aiScript = attackWith("Gaea's Protector"),
+        ) {
+            val walk = BlockWalk(this)
+            val none = SuppliedDecision("block")
+            val before = walk.service.realize(walk.request(), none)
+            val protector = ai.battlefield.iid("Gaea's Protector")
+            assertSoftly {
+                before.combatPlan?.values?.toList() shouldBe listOf(protector)
+                walk.supply() shouldBe listOf("block", "block")
+                walk.committed() shouldBe before.combatPlan
+                walk.service.realize(walk.request(), none).combatPlan shouldBe before.combatPlan
+                val other = listOf("Grizzly Bears", "Savannah Lions").map { human.battlefield.iid(it) }.single { it !in walk.committed() }
+                val swap = none.copy(blocks = listOf(SuppliedBlock(other, protector)))
+                walk.service.realize(walk.request(), swap).combatPlan shouldBe mapOf(other to protector)
+            }
+        }
+
+        session(
             "a supplied lone block on a menace attacker is corrected or taken back",
             puzzle = board("Grizzly Bears;Hill Giant", "Boggart Brute"),
             aiScript = attackWith("Boggart Brute"),
@@ -79,9 +99,25 @@ class CopilotBlockRestrictionTest :
             val bears = human.battlefield.iid("Grizzly Bears")
             val giant = human.battlefield.iid("Hill Giant")
             assertSoftly {
+                val pair = SuppliedDecision("block", blocks = listOf(SuppliedBlock(bears, brute), SuppliedBlock(giant, brute)))
+                walk.service.realize(walk.request(), pair).combatPlan shouldBe mapOf(bears to brute, giant to brute)
                 walk.supply(bears to brute) shouldBe listOf("block", "unrealizable")
+                val partial = walk.request()
+                walk.service.realize(partial, pair).combatPlan shouldBe mapOf(bears to brute, giant to brute)
                 walk.supply(bears to brute, giant to brute) shouldBe listOf("block", "submit_blockers")
                 walk.committed() shouldBe mapOf(bears to brute, giant to brute)
+                val req = walk.request().declareBlockersReq
+                val index = req.blockersList.indexOfFirst { it.blockerInstanceId == bears }
+                val forced =
+                    walk
+                        .request()
+                        .toBuilder()
+                        .setDeclareBlockersReq(
+                            req.toBuilder().setBlockers(index, req.getBlockers(index).toBuilder().setMustBlock(true)),
+                        ).build()
+                walk.service.realize(forced, SuppliedDecision("block")).combatPlan shouldBe mapOf(bears to brute)
+                walk.service.realize(walk.request(), SuppliedDecision("submit_blockers")).combatPlan shouldBe null
+                walk.service.realize(walk.request(), SuppliedDecision("block")).combatPlan shouldBe emptyMap<Int, Int>()
                 walk.supply() shouldBe listOf("unblock", "unblock", "block")
                 walk.committed() shouldBe emptyMap()
             }
@@ -106,6 +142,17 @@ class CopilotBlockRestrictionTest :
         }
 
         session(
+            "Forge AI can choose to take damage and keep its creature",
+            puzzle = board("Grizzly Bears", "Craw Wurm"),
+            aiScript = attackWith("Craw Wurm"),
+        ) {
+            val walk = BlockWalk(this)
+            val advice = walk.service.propose(walk.request())
+            advice.combatPlan shouldBe emptyMap<Int, Int>()
+            advice.decisionSource shouldBe "ForgeAi"
+        }
+
+        session(
             "an advised block never breaks a restriction, and one already declared is taken back",
             puzzle = board("Okk", "Raging Goblin"),
             aiScript = attackWith("Raging Goblin"),
@@ -114,6 +161,9 @@ class CopilotBlockRestrictionTest :
             val goblin = ai.battlefield.iid("Raging Goblin")
             val okk = human.battlefield.iid("Okk")
             assertSoftly {
+                val advice = walk.service.propose(walk.request())
+                advice.combatPlan shouldBe emptyMap<Int, Int>()
+                advice.decisionSource shouldBe "Default"
                 walk.intents(walk.service::propose) shouldBe listOf("block")
                 walk.committed() shouldNotContainKey okk
                 toggleBlockers(mapOf(okk to goblin))

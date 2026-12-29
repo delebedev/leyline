@@ -8,6 +8,8 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
+import leyline.copilot.CopilotProposalService
+import leyline.copilot.SuppliedDecision
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.ScriptedAction
 import leyline.testkit.SessionTest
@@ -56,6 +58,64 @@ private fun MatchFlowHarness.battlefieldIid(
  */
 class DelegatedCombatDeclarationTest :
     SessionTest({
+        session(
+            "the required block fallback counts voluntary blocks before completing the plan",
+            puzzle =
+                MASTER_WARCRAFT_BOARD
+                    .replace("ActivePlayer=AI", "ActivePlayer=Human")
+                    .replace("Grizzly Bears", "Grizzly Bears;Gaea's Protector")
+                    .replace("Centaur Courser", "Razorgrass Screen;Walking Corpse;Centaur Courser;Hill Giant"),
+            turns = 4,
+        ) {
+            val bears = battlefieldIid(HUMAN_SEAT, "Grizzly Bears")
+            val protector = battlefieldIid(HUMAN_SEAT, "Gaea's Protector")
+            val screen = battlefieldIid(OPPONENT_SEAT, "Razorgrass Screen")
+            val volunteers =
+                mapOf(
+                    battlefieldIid(OPPONENT_SEAT, "Centaur Courser") to protector,
+                    battlefieldIid(OPPONENT_SEAT, "Hill Giant") to protector,
+                )
+            castSpellByName("Master Warcraft").shouldBeTrue()
+            passUntil(maxPasses = 20) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            declareAttackers(listOf(bears, protector))
+            passUntil(maxPasses = 20) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
+
+            fun request() = allMessages.last { it.hasDeclareBlockersReq() }
+            val row = request().declareBlockersReq.blockersList.single { it.blockerInstanceId == screen }
+            row.attackerInstanceIdsList.first() shouldBe bears
+            toggleBlockers(volunteers)
+            val service = CopilotProposalService(bridge, SeatId(HUMAN_SEAT))
+            val plan = volunteers + (screen to bears)
+            service.propose(request()).combatPlan shouldBe plan
+            toggleBlockers(mapOf(screen to bears))
+            service.propose(request()).combatPlan shouldBe plan
+        }
+
+        session(
+            "copilot keeps the defender's required block when the attacker chooses it",
+            puzzle = INVASION_PLANS_BOARD,
+            turns = 4,
+        ) {
+            val bears = battlefieldIid(HUMAN_SEAT, "Grizzly Bears")
+            val corpse = battlefieldIid(OPPONENT_SEAT, "Walking Corpse")
+            passUntil(maxPasses = 20) { allMessages.any { it.hasDeclareAttackersReq() } }.shouldBeTrue()
+            declareAttackers(listOf(bears))
+            passUntil(maxPasses = 20) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
+            val service = CopilotProposalService(bridge, SeatId(HUMAN_SEAT))
+            val plan = mapOf(corpse to bears)
+
+            fun checkPlan() {
+                val prompt = allMessages.last { it.hasDeclareBlockersReq() }
+                assertSoftly {
+                    service.propose(prompt).combatPlan shouldBe plan
+                    service.realize(prompt, SuppliedDecision("block")).combatPlan shouldBe plan
+                }
+            }
+            checkPlan()
+            toggleBlockers(plan)
+            checkPlan()
+        }
+
         session(
             "attacking player assigns the defending player's creatures as blockers",
             puzzle = INVASION_PLANS_BOARD,

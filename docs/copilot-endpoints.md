@@ -144,8 +144,16 @@ then declares what is missing; an empty plan takes back all of them. Blocks
 the prompt requires stay. While the prompt warns about the declared blocks,
 the same plan does not realize: supply another one.
 
-An attack proposal reports Forge's chosen defenders in `attackRecipients`.
-Use the same pairs in a supplied attack. Each `recipientId` is a player seat
+A [proposal](../engine/src/main/kotlin/leyline/copilot/CopilotProposal.kt)
+reports the full intended declaration in `combatPlan` when known. It maps
+attacker to defender (null for the implicit duel opponent) or blocker to
+attacker. An empty map means no creatures. A missing plan means the intent
+is unknown. For advice, `decisionSource` identifies the policy that chose
+the answer (`ForgeAi`, `CopilotSafeguard` or `Default`). Supplied decisions
+have no source.
+
+An attack proposal reports only the next step in `attackRecipients`.
+Use the full plan to supply a multi-attacker declaration. Each `recipientId` is a player seat
 or a permanent instance id offered for that attacker. If several opponents
 can be attacked, specify which one. In a duel, omitting the pair still
 chooses the opposing player when available. Supply a planeswalker's
