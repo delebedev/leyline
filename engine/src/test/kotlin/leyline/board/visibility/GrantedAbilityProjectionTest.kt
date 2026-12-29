@@ -6,6 +6,7 @@ import forge.game.ability.AbilityKey
 import forge.game.card.Card
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -146,6 +147,30 @@ class GrantedAbilityProjectionTest :
                 equipped shouldBe (1 to 1)
                 enchanted shouldBe (0 to 0)
                 rows() shouldBe (1 to 1)
+            }
+        }
+
+        test("a mana ability given to a land keeps its row and slot while an effect removes only nonmana abilities") {
+            for (name in listOf("Mountain", "Dark Depths")) {
+                lateinit var land: Card
+                val board =
+                    startWithBoard { game, human, _ ->
+                        land = addCard(name, human, ZoneType.Battlefield)
+                        addCard("Chromatic Lantern", human, ZoneType.Battlefield)
+                        game.action.checkStaticAbilities(false)
+                        addCard("Blood Sun", human, ZoneType.Battlefield)
+                        game.action.checkStaticAbilities(false)
+                    }
+                val gsm = opponentGrantProjection(board)
+                val iid = board.instanceId(land.id)
+                val row =
+                    gsm.persistentAnnotationsList.single {
+                        AnnotationType.AddAbility_af5a in it.typeList && iid in it.affectedIdsList
+                    }
+                gsm.gameObjectsList
+                    .single { it.instanceId == iid }
+                    .uniqueAbilitiesList
+                    .map { it.id to it.grpId } shouldContain (row.detailInt("UniqueAbilityId") to row.detailInt("grpid"))
             }
         }
 

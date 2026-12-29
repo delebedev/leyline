@@ -342,6 +342,7 @@ class AbilityRegistry private constructor(
                             // The client is never sent a plain effect, so its grant names the card that made it.
                             ForgeCardId(catalogHost(grantor).id),
                             ability.originalAbility?.let { ForgeCardId(identitySource(it).id) },
+                            ability.isManaAbility,
                         )
                     }
                 }

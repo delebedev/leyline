@@ -138,6 +138,7 @@ class EffectTracker {
         val uniqueAbilityId: Int,
         val sourceForgeCardId: ForgeCardId? = null,
         val originalForgeCardId: ForgeCardId? = null,
+        val isMana: Boolean = false,
     )
 
     data class GrantedAbilityFingerprint(
@@ -156,6 +157,7 @@ class EffectTracker {
         val uniqueAbilityId: Int,
         val sourceForgeCardId: ForgeCardId? = null,
         val originalForgeCardId: ForgeCardId? = null,
+        val isMana: Boolean = false,
     ) {
         val cardInstanceId: Int get() = fingerprint.cardInstanceId
     }
@@ -444,6 +446,7 @@ class EffectTracker {
                         uniqueAbilityId = entry.uniqueAbilityId,
                         sourceForgeCardId = entry.sourceForgeCardId,
                         originalForgeCardId = entry.originalForgeCardId,
+                        isMana = entry.isMana,
                     )
                 },
             )

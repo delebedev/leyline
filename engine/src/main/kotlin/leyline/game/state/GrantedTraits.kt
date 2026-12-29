@@ -164,6 +164,7 @@ internal fun grantedTraitEntries(
                     uniqueAbilityId = 0,
                     ForgeCardId((if (original == null) grant.giver(card, source) else source).id),
                     original?.let { ForgeCardId(it.id) },
+                    grant.trait.isManaAbility,
                 )
         }
         // Forge builds Ward, or one ability that triggers on two events, as several triggers with one text.

@@ -3,6 +3,7 @@ package leyline.game.snapshot
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import leyline.game.state.AbilityRemoval
+import leyline.game.state.EffectTracker
 
 /** One position in the full, unfiltered activation domain for a particular seat. */
 data class ActivatedAbilityOccurrence(
@@ -240,8 +241,9 @@ data class CardSnapshot(
         keyword: String,
     ): Boolean = abilityRemovals.any { it.suppressesGrant(timestamp, keyword) }
 
-    /** Whether Forge's ability-removal effects hide an ability other than a keyword given at [timestamp]. */
-    internal fun suppressesAbilityGrant(timestamp: Long): Boolean = abilityRemovals.any { it.suppressesGrant(timestamp, keyword = null) }
+    /** Whether Forge's ability-removal effects hide [grant], an ability other than a keyword. */
+    internal fun suppressesAbilityGrant(grant: EffectTracker.TrackedGrantedAbility): Boolean =
+        abilityRemovals.any { it.suppressesGrant(grant.fingerprint.timestamp, keyword = null, grant.isMana) }
 }
 
 data class EarthbendProjection(

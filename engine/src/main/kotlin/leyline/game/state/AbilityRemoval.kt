@@ -39,13 +39,15 @@ data class AbilityRemoval(
         ) : Scope
     }
 
-    /** Whether this removal suppresses an ability granted by a keyword effect at [grantTimestamp]. */
+    /** Whether this removal suppresses the keyword, or other ability when [keyword] is null, granted at [grantTimestamp]. */
     fun suppressesGrant(
         grantTimestamp: Long,
         keyword: String?,
+        isMana: Boolean = false,
     ): Boolean =
         when (scope) {
-            Scope.All, Scope.NonMana -> grantTimestamp < timestamp
+            Scope.All -> grantTimestamp < timestamp
+            Scope.NonMana -> !isMana && grantTimestamp < timestamp
             is Scope.Keywords ->
                 keyword != null && scope.names.any { sameKeyword(it, keyword) } && (cantHave || grantTimestamp < timestamp)
         }
@@ -102,7 +104,7 @@ data class AbilityRemoval(
                 val scope =
                     when {
                         keywordChange?.isRemoveAllKeywords == true && removeTraits != null ->
-                            if (card.currentState.manaAbilities.all(removeTraits::test)) Scope.All else Scope.NonMana
+                            if ((card.currentState.manaAbilities + card.manaAbilities).all(removeTraits::test)) Scope.All else Scope.NonMana
                         keywordChange?.removeKeywords?.isNotEmpty() == true ->
                             Scope.Keywords(keywordChange.removeKeywords.map { Keyword.getInstance(it).keyword.toString() })
                         else -> null

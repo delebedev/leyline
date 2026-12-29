@@ -1077,7 +1077,7 @@ object StateMapper {
             }
         val hiddenAbilities =
             abilities.filter { grant ->
-                cardsByIid[grant.cardInstanceId]?.suppressesAbilityGrant(grant.fingerprint.timestamp) == true
+                cardsByIid[grant.cardInstanceId]?.suppressesAbilityGrant(grant) == true
             }
         val hiddenEffects = hiddenKeywords.mapTo(mutableSetOf()) { it.syntheticId } + hiddenAbilities.map { it.syntheticId }
         if (hiddenEffects.isEmpty()) return emptySet()
@@ -1142,6 +1142,7 @@ object StateMapper {
                         uniqueAbilityId = entry.uniqueAbilityId,
                         sourceForgeCardId = entry.sourceForgeCardId,
                         originalForgeCardId = entry.originalForgeCardId,
+                        isMana = entry.isMana,
                     ),
                 )
         }

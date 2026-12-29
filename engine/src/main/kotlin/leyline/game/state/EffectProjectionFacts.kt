@@ -83,6 +83,7 @@ data class EffectProjectionFacts private constructor(
         val sourceForgeCardId: ForgeCardId? = null,
         /** The card a copied ability belongs to, when that is not the source of the grant. */
         val originalForgeCardId: ForgeCardId? = null,
+        val isMana: Boolean = false,
     )
 
     @ConsistentCopyVisibility

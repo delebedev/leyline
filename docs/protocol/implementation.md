@@ -2095,6 +2095,11 @@ Suppression changes the public row without ending the installed effect.
     covers the abilities of Class levels and scripts that Forge rewrites while
     granting, such as Bludgeon Brawl's.
   - Owner: `AbilityRegistry.grantedAbilityEntries`
+- **`diverges`** — [Fields](annotations/AddAbility.md#fields), `affectorId` of an ability given by a copy's resolving ability
+  - Contract: `affectorId` is the card whose effect gives the ability.
+  - Leyline: names the card that was copied, as when a Clone of Dropkick
+    Bomber gives its trigger. A copy's static ability names the copy.
+  - Owner: `TraitGrant.giver`
 - **`compat`** — [Variants](annotations/AddAbility.md#variants), packed and shared grants of abilities other than keywords
   - Contract: one row lists every ability and every recipient of an effect.
   - Leyline: sends one row and one effect identity for each ability and
