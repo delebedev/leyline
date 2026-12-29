@@ -77,8 +77,9 @@ object DeckLoader {
     /**
      * Choose the extra colors a commander's own deck rule lets some cards use (Forge
      * `AllowedAdditionalColor$`, e.g. Tolabow, Loch Rascal). Deck sources carry no such
-     * choice, so take the colors most copies of those cards need, ties in WUBRG order, and
-     * mark the commander with them as Forge's deck editor does. Forge still judges the deck.
+     * choice, so take the colors most copies of those cards need in the main deck, then in the
+     * sideboard, ties in WUBRG order, and mark the commander with them as Forge's deck
+     * editor does. Forge still judges the deck.
      */
     private fun chooseAdditionalCommanderColors(deck: Deck) {
         val commanders = deck[ForgeDeckSection.Commander] ?: return
@@ -88,7 +89,7 @@ object DeckLoader {
                     card.rules.colorIdentity.color
                         .toInt()
             }
-        val cards = listOf(ForgeDeckSection.Main, ForgeDeckSection.Sideboard).mapNotNull { deck[it] }.flatMap { it.toFlatList() }
+        val sections = listOf(ForgeDeckSection.Main, ForgeDeckSection.Sideboard).map { deck[it]?.toFlatList().orEmpty() }
         for ((commander, count) in commanders.map { it.key to it.value }) {
             if (commander.markedColors != null) continue
             val rule =
@@ -98,18 +99,22 @@ object DeckLoader {
                     .firstOrNull { it.isActiveFor(ForgeDeckSection.Commander) && it.hasAllowedAdditionalColorBudget() }
                     ?: continue
             // Asked with every color allowed, the rule answers only whether it covers this kind of card.
-            val needed =
-                cards
-                    .filter { rule.approvesAdditionalColor(it.rules, ColorSet.WUBRG.color) }
-                    .map { it.rules.colorIdentity.getMissingColors(identity.toByte()) }
-                    .filter { it.countColors() in 1..rule.additionalColorCount }
+            val (main, sideboard) =
+                sections.map { cards ->
+                    cards
+                        .filter { rule.approvesAdditionalColor(it.rules, ColorSet.WUBRG.color) }
+                        .map { it.rules.colorIdentity.getMissingColors(identity.toByte()) }
+                        .filter { it.countColors() in 1..rule.additionalColorCount }
+                }
             val chosen =
                 MagicColor.WUBRG
-                    .map { color -> color.toInt() to needed.count { it.hasAnyColor(color.toInt()) } }
-                    .filter { (_, copies) -> copies > 0 }
-                    .sortedByDescending { (_, copies) -> copies }
-                    .take(rule.additionalColorCount)
-                    .fold(0) { mask, (color, _) -> mask or color }
+                    .map { it.toInt() }
+                    .filter { color -> (main + sideboard).any { it.hasAnyColor(color) } }
+                    .sortedWith(
+                        compareByDescending<Int> { color -> main.count { it.hasAnyColor(color) } }
+                            .thenByDescending { color -> sideboard.count { it.hasAnyColor(color) } },
+                    ).take(rule.additionalColorCount)
+                    .fold(0) { mask, color -> mask or color }
             if (chosen == 0) continue
             commanders.remove(commander, count)
             commanders.add(commander.copyWithMarkedColors(ColorSet.fromMask(chosen)), count)

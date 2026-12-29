@@ -140,6 +140,18 @@ class DeckLoaderTest :
             }
         }
 
+        test("the main deck chooses the extra color before the sideboard, which chooses when the main deck needs none") {
+            val sideboard = arrayOf("[Sideboard]", "3 Giant Growth")
+            val drafted = led("Tolabow, Loch Rascal", "57 Island", "1 Lightning Bolt", "1 Shock", *sideboard)
+            val sideboardOnly = led("Tolabow, Loch Rascal", "59 Island", *sideboard)
+
+            assertSoftly {
+                chosen(drafted) shouldBe listOf(ColorSet.fromNames("red"))
+                DeckFormat.CommanderDraft.getCommanderConformanceProblem(drafted) shouldBe null
+                chosen(sideboardOnly) shouldBe listOf(ColorSet.fromNames("green"))
+            }
+        }
+
         test("the extra color covers no other card type, and no other card type chooses it") {
             val deck = led("Tolabow, Loch Rascal", "94 Island", "3 Llanowar Elves", "1 Goblin Guide", "1 Lightning Bolt")
 
