@@ -51,10 +51,19 @@ data class CardData(
     val keywordNames: List<String> = emptyList(),
     /** Definitions supplied by this card's continuous keyword grants. */
     val grantedKeywordAbilityIds: Map<String, Int> = emptyMap(),
+    /**
+     * Hidden definitions keyed by the Forge variables that a static ability created by this card's effects grants,
+     * such as the static of its emblem.
+     */
+    val effectGrantedAbilityIds: Map<String, Int> = emptyMap(),
     /** Hidden definitions keyed by the Forge variables an emblem-creating effect names. */
     val emblemAbilityIds: Map<String, Int> = emptyMap(),
 ) {
     val isMultiFace: Boolean get() = linkedFaceGrpIds.isNotEmpty()
+
+    /** Hidden rows no Forge variable names; their order is what identifies them. */
+    val positionalHiddenRows: List<Pair<Int, Int>>
+        get() = hiddenAbilityIds.filterNot { it.first in emblemAbilityIds.values || it.first in effectGrantedAbilityIds.values }
 }
 
 /** The catalog category of a spell's effect row. */

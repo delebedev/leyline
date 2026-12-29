@@ -111,7 +111,7 @@ internal object SnapshotGainedAbilities {
         card: Card,
     ): Int? =
         cardData(bridge, card)
-            ?.hiddenAbilityIds
+            ?.positionalHiddenRows
             ?.singleOrNull()
             ?.first
 

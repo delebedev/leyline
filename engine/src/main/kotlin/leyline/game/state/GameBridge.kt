@@ -1483,11 +1483,12 @@ class GameBridge(
      * game types (constructed, tokens, zone transfers), built on first access
      * from the live [card] + [cardData]. Rebuilt when Forge has regenerated the
      * card's spell ability instances, which invalidates definition-id rows.
+     * An emblem has no catalog entry of its own, so its rows always come from the card that made it.
      */
     fun abilityRegistryFor(
         card: Card,
         cardData: CardData?,
-    ): AbilityRegistry? = abilityIdentities.registryFor(card, cardData)
+    ): AbilityRegistry? = abilityIdentities.registryFor(card, if (isEmblem(card)) abilityCardData(card) else cardData)
 
     @VisibleForTesting
     internal fun cachedAbilityRegistryCardIds(): Set<ForgeCardId> = abilityIdentities.cachedRegistryCardIds()
@@ -1525,11 +1526,13 @@ class GameBridge(
     ): ResolvedAbilityIdentity? = abilityIdentities.lookup(card, definition).valueOrNull()
 
     private fun abilityCardData(card: Card): CardData? =
-        if (card.isEmblem || EmblemSnapshot.isRulesEmblem(card)) {
+        if (isEmblem(card)) {
             EmblemSnapshot.abilityData(card, this)
         } else {
             cardRepository.findByGrpId(resolveGrpId(card))
         }
+
+    private fun isEmblem(card: Card): Boolean = card.isEmblem || EmblemSnapshot.isRulesEmblem(card)
 
     /** Evict cached AbilityRegistry for a card (e.g. after DFC transform). */
     fun evictAbilityRegistry(forgeCardId: Int) = abilityIdentities.evictRegistry(forgeCardId)

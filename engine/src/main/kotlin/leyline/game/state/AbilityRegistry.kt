@@ -1,5 +1,6 @@
 package leyline.game.state
 
+import forge.card.GamePieceType
 import forge.game.ability.AbilityFactory
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
@@ -9,6 +10,7 @@ import forge.game.card.CardTraitChanges
 import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.spellability.SpellAbility
+import forge.game.staticability.StaticAbility
 import leyline.bridge.interaction.SpellAbilityShapes
 import leyline.bridge.interaction.TargetGroupShapes
 import leyline.bridge.types.AbilityDefinitionRef
@@ -57,6 +59,7 @@ class AbilityRegistry private constructor(
     private val spellRows: SpellFaceRows = SpellFaceRows(),
     private val otherFaceSpellRows: Map<String, SpellFaceRows> = emptyMap(),
     private val enchantRow: Int? = null,
+    private val effectGrantedAbilityIds: Map<String, Int> = emptyMap(),
 ) {
     /**
      * True while the definitions this registry was built from still match the live card.
@@ -128,6 +131,9 @@ class AbilityRegistry private constructor(
     /** Resolve an ability added by a continuous `AddAbility` effect. */
     fun grantedAbilityGrpId(ability: SpellAbility): Int? {
         val grantor = ability.grantorStatic ?: return null
+        effectGrantedAbilityGrpId(grantor, ability)?.let { return it }
+        // An effect's static is not printed on this card, so the position of a printed grant cannot name it.
+        if (grantor.hostCard.gamePieceType == GamePieceType.EFFECT) return null
         if (hiddenGrantRows.size == 1) return hiddenGrantRows.single().first
         val variables =
             grantor.hostCard.staticAbilities
@@ -148,6 +154,19 @@ class AbilityRegistry private constructor(
             }
         return matching.singleOrNull()?.let { hiddenGrantRows[it.index].first }
     }
+
+    /** The row of an ability granted by a static that an effect of this card created, by the variable that names it. */
+    private fun effectGrantedAbilityGrpId(
+        grantor: StaticAbility,
+        ability: SpellAbility,
+    ): Int? =
+        grantor
+            .getParam("AddAbility")
+            ?.split(" & ")
+            .orEmpty()
+            .filter { it in effectGrantedAbilityIds }
+            .singleOrNull { AbilityFactory.getMapParams(AbilityUtils.getSVar(grantor, it)) == ability.originalMapParams }
+            ?.let(effectGrantedAbilityIds::getValue)
 
     /**
      * Resolve an ability that an Animate or AnimateAll effect defined on this card added when it resolved.
@@ -176,7 +195,11 @@ class AbilityRegistry private constructor(
 
         /** Copied abilities use the original definition's catalog, rather than the copying effect's catalog. */
         internal fun identitySource(ability: SpellAbility): Card =
-            ability.originalAbility?.let(::identitySource) ?: ability.grantorStatic?.hostCard ?: ability.hostCard
+            ability.originalAbility?.let(::identitySource) ?: ability.grantorStatic?.hostCard?.let(::catalogHost) ?: ability.hostCard
+
+        /** The card whose catalog rows name what [host] grants: an effect has none, so the card that made it. An emblem finds its own. */
+        private fun catalogHost(host: Card): Card =
+            host.takeIf { it.isEmblem || it.gamePieceType != GamePieceType.EFFECT } ?: host.effectSource ?: host
 
         /** Resolve the original definition's catalog without retaining a live ability. */
         fun resolveSpellAbility(
@@ -412,6 +435,7 @@ class AbilityRegistry private constructor(
                     grantedIds = grantedIds,
                     builtSpellAbilityDefinitions = builtSpellAbilityDefinitions,
                     ledger = ledger,
+                    effectGrantedAbilityIds = cardData.effectGrantedAbilityIds,
                 )
             }
 
@@ -485,7 +509,7 @@ class AbilityRegistry private constructor(
                 staticMap,
                 triggerMap,
                 keywordFamilies,
-                cardData.hiddenAbilityIds.filterNot { it.first in cardData.emblemAbilityIds.values },
+                cardData.positionalHiddenRows,
                 cardData.grpId,
                 layout,
                 grantedKeywordAbilityGrpId,
@@ -496,6 +520,7 @@ class AbilityRegistry private constructor(
                 spellRows,
                 otherFaceSpellRows,
                 keywordRows.enchantRow?.takeIf { card.isAura },
+                cardData.effectGrantedAbilityIds,
             )
         }
 
