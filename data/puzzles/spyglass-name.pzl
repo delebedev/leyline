@@ -1,0 +1,18 @@
+# Design: the opponent holds two different cards, so the looked-at hand is told apart from its count.
+# The named card is in neither hand. Forest provides a legal continuation.
+[metadata]
+Name:Look at a hand, then name a card
+Goal:Survive
+Turns:5
+Difficulty:Easy
+Description:Cast Sorcerous Spyglass, name a card, then play Forest.
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Island;Island
+humanhand=Sorcerous Spyglass;Forest
+humanlibrary=Plains;Plains;Plains;Plains;Plains
+aihand=Grizzly Bears;Shock
+ailibrary=Plains;Plains;Plains;Plains;Plains

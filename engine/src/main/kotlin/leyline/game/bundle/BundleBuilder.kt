@@ -1143,6 +1143,55 @@ class BundleBuilder(
     ): BlockingInteractionMaterializer.Prepared =
         CardNameInteractionMaterializer.prepare(seatId, bridge.projectionStateSnapshot(), counter, interaction)
 
+    /**
+     * The name request with the hand this seat was just shown, or without the one an earlier choice showed;
+     * null when neither is there and the request needs no new state.
+     */
+    internal fun cardNameWithReveal(
+        game: Game,
+        counter: LogicalSequencePlanner,
+        interaction: BlockingInteraction.CardName,
+        routes: List<ViewerRoute>,
+    ): PreparedViewerCut<BlockingInteractionMaterializer.Prepared>? {
+        val facts = bridge.materializePromptProjectionFacts()
+        val reveal = facts.reveals.firstOrNull { it.key.seatId.value == seatId }
+        if (reveal == null &&
+            bridge
+                .projectionStateSnapshot()
+                .revealProxies.entries
+                .isEmpty()
+        ) {
+            return null
+        }
+        val promptFacts = reveal?.let { facts.withClaimedReveal(it.key) } ?: facts
+        val projected = prepareViewerPromptProjection(game, counter, routes, promptFacts = promptFacts)
+        // A token still entering is in no zone, so the projection has not given it an id.
+        val transition = projected.fold.transition
+        val identities = transition.nextState.editor()
+        identities.identities.getOrAlloc(interaction.sourceId)
+        val nextState = identities.freeze().copy(revision = transition.nextState.revision)
+        val frame = projected.copy(fold = projected.fold.copy(transition = transition.copy(nextState = nextState)))
+        return finishSettledPrompt(
+            frame,
+            counter,
+            { context ->
+                CardNameInteractionMaterializer.prepared(
+                    seatId,
+                    counter,
+                    interaction,
+                    context.requiredInstanceId(interaction.sourceId, "Card name source"),
+                    context.gameState
+                        .toBuilder()
+                        .setPendingMessageCount(1)
+                        .build(),
+                    frame.fold.transition,
+                    frame.closesPlaybackFrame,
+                )
+            },
+            { it.bundle.messages },
+        )
+    }
+
     internal fun openingHandActionsBundle(
         game: Game,
         counter: LogicalSequencePlanner,
