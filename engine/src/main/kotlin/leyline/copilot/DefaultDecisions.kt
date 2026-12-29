@@ -120,7 +120,7 @@ internal object DefaultDecisions {
 
     /**
      * Pick a small legal X (min, capped at [NUMERIC_INPUT_DEFAULT_MAX]), and the least of an amount the
-     * player gives away: a life bid, or mana for another player's spell with assist.
+     * player gives away: a life bid, mana for another player's spell with assist, or cards exiled to cast a spell.
      */
     fun numericInput(msg: GREToClientMessage): SimDecision {
         val req = msg.numericInputReq
