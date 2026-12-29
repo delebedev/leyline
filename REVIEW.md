@@ -14,8 +14,9 @@ playable behavior, then protocol fidelity, then broader conformance.
 - Treat the PR's **What changes** and **Evidence** sections as claims, not
   proof. Each Claim needs a repository handle (test, puzzle, acceptance
   scenario, conformance contract) that would fail without the change and ran
-  on the reviewed commit, or the gap is disclosed. A claim that has no handle
-  and is absent from **Not verified** is a finding.
+  on the reviewed commit, or the gap is disclosed. Claims wider than their
+  proof make one finding for the whole description. Ask to narrow them, unless
+  the gap is one listed under [Tests as proof](#tests-as-proof).
 - When the linked issue lists **Done when**, the PR has one Claim per item it
   finishes; tick each Claim against its item. Items under **Left out** are
   deliberately excluded. `Closes` belongs only on the PR that finishes the
@@ -53,10 +54,16 @@ playable behavior, then protocol fidelity, then broader conformance.
 
 - **Blocking:** fix before merge. Security exposure, data loss and a broadly
   broken shipped path are the extreme of this level, not a separate one.
-- **Should fix:** a concrete cost to proof, change cost or clarity. Report it;
-  the author may defer it with a stated reason.
+- **Should fix:** something goes wrong today, but it need not hold the merge.
+  Report it; the author may defer it with a stated reason.
 - Nothing below that. Where a tool has Important and Nit levels, Blocking is
   Important and Should fix is Nit.
+- **Copilot faults** block only when they harm a person in a game: a wrong hint,
+  an action or timeout answer they did not ask for, damage to their live game,
+  or a computer opponent that fails on ordinary boards. Leaks, data loss and
+  content rules block as always. All others are Should fix, even if listed
+  under Blocking. Do not report a difference on a board rebuilt from a supplied game
+  state when it needs one particular rare card.
 
 Each finding names the file and line, the failing scenario, its consequence and
 the smallest credible fix. One root cause gets one finding. Zero findings is a
@@ -109,70 +116,50 @@ valid review.
 
 ## Should fix
 
+Name what goes wrong today: the command, input, card or flow and the wrong
+result. A reachable failure counts even if nobody has hit it yet. "Could drift",
+"may mislead" and "could also assert" alone are not findings. Two items below
+count without a wrong result: orphaned code and a changed player path that no
+check runs. Name the code or the path.
+
 ### Scope and seams
 
-- A card- or scenario-specific fix where the shared seam stays broken. Ask for
-  sibling coverage or an explicitly bounded scope.
-- Unrelated changes that hide a second product decision or make the PR hard to
-  review. Unrequested code is fine when it adds no risk.
+- A card- or scenario-specific fix, or a fix in one caller, where the shared
+  seam stays broken. Name another card or flow that still fails.
+- A player-visible change or a second product decision that the description
+  leaves out, or a wrong `Closes`.
 
 ### Tests as proof
 
-Name the regression a missing or weak test would catch. Never write "needs more
-tests".
-
-- A fix whose symptom is visible in emitted messages without a contract.
-  It adds or extends a contract under `conformance/contracts/` that cites a
-  `protocol:` statement. A Kotlin lifecycle test is removed in the pull
-  request that touches it once a contract covers every obligation it protects.
-  Mechanism, concurrency, cancellation and transport tests stay in Kotlin.
-- Stale enumerations: a parity test loops over a hand-written list that omits
-  the new case.
-- Migration loss: calls move, old assertions disappear, the test name stays
-  green.
-- Missing negative or lifecycle case on the actual regression path; a
-  bidirectional fix tested in one direction; order-sensitive behavior asserted
-  as unordered contents.
-- Wrong lane for the claim, per the test guide: a session test for a
-  projected-state check, or a unit test claiming an integration outcome.
-- Redundant tests guarding the same regression at the same layer while a
-  distinct path stays unproved. Trade one for the other.
-- Tests coupled to implementation structure, heavy mocks, or setup far larger
-  than the assertion.
+- A check that cannot fail for its claim: a hand-written case list that omits
+  the new case, assertions lost in a move, ordered behavior asserted as
+  unordered contents, or a unit test claiming an integration outcome.
+- A changed player path that no check runs.
+- An uncovered case that could end a game, leak hidden or private information,
+  lose work or take away a choice. Name the card or flow.
 
 ### Codebase coherence
 
-Before accepting a new helper, type, wrapper or special case, find the existing
-owner of that responsibility. Flag:
-
-- a capability the repository already has, re-implemented under a new name;
-- one rule, protocol semantic or state transition encoded in two owners;
-- a wrapper, interface, factory or option with one caller and no invariant to
-  own;
-- defensive or compatibility branches for states no caller produces.
-  Compatibility belongs only at real version, persistence or protocol
-  boundaries;
-- a half-finished migration that keeps old and new paths or terms alive,
-  including tests that keep the old path alive;
-- a caller-side symptom fix that bypasses the owner of the rule;
-- API or visibility wider than current callers need.
-
-Similar syntax alone is not duplication. Ask whether the codebase would get
-simpler or harder to change if the next hundred changes followed this pattern.
+- Copies of a rule, protocol semantic or state transition that already give
+  different answers. Name the input. Identical copies count only when they
+  break a boundary listed under Blocking.
+- Code the change orphaned, including old paths and terms a migration left
+  behind and the tests that keep them alive. Make it one combined finding.
 
 ### Documentation
 
-Apply `docs/principles-documentation.md`: an authority the change made
-inaccurate, a missing rationale at a seam whose constraint the types do not
-enforce, a plan that outlived its work, or comments that narrate history or
-restate the code.
+- A false instruction that does harm when followed. Name the wrong result.
+- A protocol statement the change breaks without updating the page or the map.
 
 ## Do not report
 
 - Anything CI enforces: formatting, ktlint, detekt, docs links, package
   layering.
 - Naming preference, import order, speculative performance, future
-  extensibility, or a design-smell label without a concrete cost.
+  extensibility, or a design-smell label.
+- On their own: a wrapper with one caller, an API wider than its callers need,
+  redundant tests, identical copies, or a missing contract where a Kotlin test
+  already proves the behavior.
 - Issues the change neither introduces nor exposes.
 - Missing live-client or full-game proof when the AGENTS.md proof scope does
   not require it.
