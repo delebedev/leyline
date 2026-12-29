@@ -180,10 +180,14 @@ internal object DeferredCastCostPlanMaterializer {
             DeferredCastCostPlan.CastEffectComparison(it.damageWithoutCost(), it.damageWithCost(), it.scryWithCost())
         }
 
-    /** An activated ability defers only its per-symbol mana-or-alternative choices; it has no cast-time options. */
+    /** An activated ability, mana or not, defers only its per-symbol mana-or-alternative choices; it has no cast-time options. */
     private fun materializeActivation(offer: GameActionBridge.ActionOffer): Result? {
-        val command = offer.command as? PlayerAction.ActivateAbility ?: return null
-        val ability = command.ability ?: return null
+        val ability =
+            when (val command = offer.command) {
+                is PlayerAction.ActivateAbility -> command.ability
+                is PlayerAction.ActivateMana -> command.ability
+                else -> null
+            } ?: return null
         val player = ability.activatingPlayer ?: return null
         val hybrid = materializeManaPlan(ability, player) ?: return null
         return Result(
@@ -244,7 +248,7 @@ internal object DeferredCastCostPlanMaterializer {
                 HybridManaChoices.apply(toPay, shardKeys.zip(choices, ::HybridManaAnswer), lifeForBlack)?.amount
                     ?: return@filterTo false
             payable.getOrPut(toPay.toManaCost().toString() to life) {
-                (life == 0 || player.canPayLife(life, false, ability)) &&
+                HybridManaChoices.canPayLife(ability, player, life) &&
                     (toPay.isPaid || ActionManaCosts.canPayWithManaOnly(toPay, ability, player))
             }
         }

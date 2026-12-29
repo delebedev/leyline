@@ -145,7 +145,7 @@ class CostPaymentCoordinator(
     ): Boolean {
         val chosenCost = ManaCostBeingPaid(manaCost)
         val life = HybridManaChoices.apply(chosenCost, choices, player.hasKeyword("PayLifeInsteadOf:B")) ?: return false
-        if (life.amount > 0 && !player.canPayLife(life.amount, false, ability)) return false
+        if (!HybridManaChoices.canPayLife(ability, player, life.amount)) return false
         if (life.explicit) manaOnlyPayment = ability
         val chosenMana = chosenCost.toManaCost()
         if (!pay(if (chosenMana.isNoCost) ManaCost.ZERO else chosenMana)) return false
