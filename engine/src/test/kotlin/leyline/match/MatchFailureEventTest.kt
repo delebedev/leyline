@@ -1,11 +1,12 @@
 package leyline.match
 
-import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.config.PuzzleDefinition
 import leyline.game.PlaybackTerminalFailure
 import leyline.testkit.TestCardRegistry
 import java.util.concurrent.ExecutionException
@@ -23,6 +24,21 @@ class MatchFailureEventTest :
 
         fun duel() = HumanMatchFixture("60 Forest", "60 Mountain")
 
+        val engineCrash = IllegalStateException("engine crash")
+
+        fun crash(match: HumanMatchFixture) {
+            shouldThrow<PlaybackTerminalFailure> { match.bridge.cutCoordinator.failDelivery(engineCrash) }
+        }
+
+        /** What the host is told after a crash, though nobody sends anything. */
+        fun toldAfterCrash(match: HumanMatchFixture): Throwable? {
+            check(!match.result.isDone) { "The match ended before the crash" }
+            crash(match)
+            val told = shouldThrow<ExecutionException> { match.result.get(5, TimeUnit.SECONDS) }
+            match.completedOutcomes() shouldBe emptyMap()
+            return told.cause?.cause
+        }
+
         listOf(
             "two people" to ::duel,
             "four people" to { commanderTable(setOf(1, 2, 3, 4), dieRollWinner = 1) },
@@ -32,15 +48,49 @@ class MatchFailureEventTest :
                 start().use { match ->
                     match.keepAll()
                     match.awaitGre { it.hasActionsAvailableReq() }
-                    match.result.isDone shouldBe false
-                    val crash = IllegalStateException("engine crash")
-                    shouldThrow<PlaybackTerminalFailure> { match.bridge.cutCoordinator.failDelivery(crash) }
-                    val told = shouldThrow<ExecutionException> { match.result.get(5, TimeUnit.SECONDS) }
-                    assertSoftly {
-                        told.cause?.cause shouldBe crash
-                        match.completedOutcomes() shouldBe emptyMap()
-                    }
+                    toldAfterCrash(match) shouldBe engineCrash
                 }
+            }
+        }
+
+        test("a crashed engine loop fails the result of a watched match") {
+            HumanMatchFixture("60 Forest", "60 Mountain", people = emptySet()).use { match ->
+                match.awaitGre { it.hasGameStateMessage() }
+                toldAfterCrash(match) shouldBe engineCrash
+            }
+        }
+
+        test("a crashed engine loop fails the result of a puzzle") {
+            val position =
+                """
+                [metadata]
+                Name:Crash
+                Goal:Win
+                Turns:1
+                Difficulty:Easy
+
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Forest
+                humanlibrary=Forest
+                ailibrary=Forest
+                """.trimIndent()
+            HumanMatchFixture("60 Forest", "60 Forest", people = setOf(1), puzzle = PuzzleDefinition("crash", position)).use { match ->
+                match.awaitGre { it.hasActionsAvailableReq() }
+                toldAfterCrash(match) shouldBe engineCrash
+            }
+        }
+
+        test("a host may close the match as soon as it hears of the crash") {
+            duel().use { match ->
+                match.keepAll()
+                match.awaitGre { it.hasActionsAvailableReq() }
+                val closed = match.result.handle { _, _ -> match.close() }
+                crash(match)
+                shouldNotThrowAny { closed.get(5, TimeUnit.SECONDS) }
             }
         }
 
