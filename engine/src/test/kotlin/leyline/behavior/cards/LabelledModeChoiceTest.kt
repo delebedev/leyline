@@ -7,6 +7,8 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
+import leyline.copilot.DefaultDecisions
+import leyline.copilot.SimDecision
 import leyline.game.data.CardRepository
 import leyline.game.data.ForgeCardRepository
 import leyline.game.data.ModalAbilityInfo
@@ -20,6 +22,7 @@ import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.IdType
+import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.SelectNReq
 
 /**
@@ -249,7 +252,13 @@ class LabelledModeChoiceTest :
             passUntilLabelRequest()
             choosePlacedMode("gain 4 life")
 
-            human.life shouldBe 24
+            val count = allMessages.single { it.hasNumericInputReq() }
+            assertSoftly {
+                count.numericInputReq.numericInputType shouldBe NumericInputType.ChooseX_ad80
+                count.prompt.parametersList.none { it.parameterName == "instruction" } shouldBe true
+                DefaultDecisions.numericInput(count) shouldBe SimDecision.NumericInput(3)
+                human.life shouldBe 24
+            }
         }
 
         labelled("an activated ability that asks while it resolves is named by its stack instance", board("Transmutation Font")) {
