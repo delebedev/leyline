@@ -19,6 +19,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
+import io.kotest.matchers.string.shouldContain as shouldContainText
 
 private const val KOH = "Koh, the Face Stealer"
 private const val GISA = "Gisa, the Hellraiser"
@@ -101,6 +102,15 @@ class GrantedTraitRowTest :
         }
 
         session(
+            "a granted ability speaks of the creature that has it and names the card that gave it",
+            puzzle = board("humanbattlefield=Grizzly Bears|Id:1;Trickster's Talisman|AttachedTo:1"),
+        ) {
+            val text = grantedTexts("Grizzly Bears").single()
+            text.substringBefore(',') shouldBe "Whenever this permanent deals combat damage to a player"
+            text shouldContainText "sacrifice Trickster's Talisman"
+        }
+
+        session(
             "a trigger given until end of turn is listed until the turn ends",
             turns = 4,
             puzzle = board("humanbattlefield=Grizzly Bears;Swamp;Swamp", "humanhand=Fake Your Own Death"),
@@ -141,9 +151,9 @@ class GrantedTraitRowTest :
                 slivers shouldHaveSize 5
                 listed.distinct().single() shouldContainExactly
                     listOf(
-                        "CARDNAME gets +1/+1 as long ",
-                        "If CARDNAME would die, you m",
-                        "Regenerate CARDNAME.",
+                        "If this permanent would die,",
+                        "Regenerate this permanent.",
+                        "This permanent gets +1/+1 as",
                         "Whenever this creature attac",
                     )
                 grantRows("Grizzly Bears").shouldBeEmpty()
