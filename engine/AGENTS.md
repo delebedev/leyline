@@ -10,15 +10,11 @@ Forge bridge and GRE match-session engine. Native TCP and external in-process ho
 
 ## Packages
 
-```
-bridge/      Forge adapter and engine-thread interaction surface.
-config/      EngineSettings and runtime match config.
-copilot/     Proposed answers to the open prompt, from Forge's AI.
-game/        Engine state -> GRE protobuf mapping, annotations, data, generators.
-infra/       Message sinks and output plumbing.
-match/       MatchConnection, MatchSession, FamiliarSession, combat/targeting/mulligan/puzzle handlers.
-protocol/    GRE handshake helpers. TCP frame codecs live in native.protocol.
-```
+[README.md](README.md) says what each package is for. Beyond it:
+
+- `config`: `EngineSettings` and the runtime match config.
+- `infra`: message sinks and output plumbing.
+- `protocol`: GRE handshake helpers. TCP frame codecs live in `native.protocol`.
 
 `leyline.tooling` (headless match harness, simclient, and neutral synthetic artifacts) lives in the separate `harness`
 source set (`src/harness/kotlin/`, not `src/main/`) so none of it ships in the engine

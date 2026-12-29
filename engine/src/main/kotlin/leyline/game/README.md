@@ -6,8 +6,8 @@ It doesn't decide what happens in the game: Forge does, through [bridge](../brid
 
 **Start here:** [BundleBuilder.kt](bundle/BundleBuilder.kt) builds the messages for each moment of a game. [StateMapper.kt](mapping/StateMapper.kt) describes the board.
 
-- `snapshot` copies the game once, so that the steps after it describe one fixed moment. `event` keeps what happened, in order.
-- `mapping` turns that copy into the board and the allowed plays. `annotations` says what changed and why.
+- `snapshot` copies the game once, so that the board shows one fixed moment. `event` keeps what happened, in order.
+- `mapping` turns that copy into the board. For the allowed plays it also asks the running game what is legal and what it costs, so that step belongs on Forge's thread. `annotations` says what changed and why.
 - `bundle` puts a complete group of messages together, including the questions.
 - `state` remembers what the client was told. `GameBridge` there also creates and starts the game.
 - `data` looks up cards. `codes` holds the protocol's fixed names and numbers.

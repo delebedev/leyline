@@ -11,4 +11,4 @@ There is no card database here: card names and identifiers come through [CardRep
 - `offer-diff-pool` lists the cards whose offered plays are compared with Forge's own, and the differences accepted so far.
 - `spectator-rotation.txt` names the decks the public spectator feed takes turns with.
 
-In every `known-` list a line is an open fault or an accepted difference. The top of each file says when a line may be added and when it must go.
+In every list with `known` in its name, a line is an open fault or an accepted difference. Fixing one means deleting its line.
