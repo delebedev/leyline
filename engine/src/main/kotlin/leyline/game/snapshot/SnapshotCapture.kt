@@ -756,7 +756,6 @@ object SnapshotCapture {
                     card.castSA?.isEvoke == true,
             isToken = card.isToken,
             isCopyToken = card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL || identity.copyToken,
-            // Copy effects and unlocked doors can change colors without a color-changing layer.
             liveColorNumbers = details.liveColorNumbers,
             tokenSourceCardGrpId = links.tokenSourceCardGrpId,
             tokenParentAbilityInstanceId = links.tokenParentAbilityInstanceId,
@@ -784,11 +783,6 @@ object SnapshotCapture {
             isCommander = card.isCommander,
             commanderTax = details.commanderTax,
             commanderColorIdentity = details.commanderColorIdentity,
-            // Door state is meaningful only on battlefield rooms — Forge keeps
-            // `unlockedRooms` populated on retired stack/limbo card states the
-            // same way it keeps `isPrepared` / `isPlotted` lingering. Filter to
-            // `onBf && card.isRoom` to anchor the Designation pAnn on the live
-            // battlefield permanent.
             isLeftDoorUnlocked = details.isLeftDoorUnlocked,
             isRightDoorUnlocked = details.isRightDoorUnlocked,
             mergedToInstanceId = identity.mergedState.targetInstanceId,
@@ -1039,6 +1033,7 @@ object SnapshotCapture {
             loyaltyActivationsRemaining =
                 if (onBf && type.isPlaneswalker && !card.isPhasedOut) card.displayLoyaltyActivationsRemaining() else null,
             grantedCastAbilityGrpId = card.castSA?.let { bridge.abilityIdentities.grantedKeywordAbilityGrpId(it) },
+            // Copy effects and unlocked doors can change colors without a color-changing layer.
             liveColorNumbers =
                 if (onBf || card.isToken) {
                     WubrgColorMapping.cardColorNumbersFromMagicMask(card.color.color.toInt())
@@ -1059,6 +1054,11 @@ object SnapshotCapture {
             faceDownKind = FaceDown.kind(card),
             commanderTax = commanderTax(card),
             commanderColorIdentity = commanderColorIdentity(card),
+            // Door state is meaningful only on battlefield rooms — Forge keeps
+            // `unlockedRooms` populated on retired stack/limbo card states the
+            // same way it keeps `isPrepared` / `isPlotted` lingering. Filter to
+            // `onBf && card.isRoom` to anchor the Designation pAnn on the live
+            // battlefield permanent.
             isLeftDoorUnlocked =
                 onBf &&
                     card.isRoom &&
