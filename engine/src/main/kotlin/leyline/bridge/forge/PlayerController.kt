@@ -1111,7 +1111,7 @@ class PlayerController(
         request: PromptRequest,
         possibleReplacers: List<ReplacementEffect>,
     ): ReplacementEffect {
-        val distinct = possibleReplacers.distinctBy { it.redirectionKey() ?: it }
+        val distinct = possibleReplacers.distinctBy { it.redirectionKey() ?: it.toString() }
         if (distinct.size == 1) {
             bridge.recordAutomaticAnswer(request, AutomaticAnswerRule.InterchangeableReplacementOrder, listOf(0))
             return distinct.first()
