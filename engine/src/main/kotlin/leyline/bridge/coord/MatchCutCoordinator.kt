@@ -681,10 +681,19 @@ internal class MatchCutCoordinator(
         }
     }
 
+    /**
+     * Ends the match output for good, unless a planned stop interrupted the engine: a question it was
+     * asking then ends with the engine thread, and the result can still be published.
+     */
     internal fun failTerminal(
         cause: Throwable,
         context: MatchCutTerminalRuntime.Context,
-    ): Nothing = throw terminal.terminate(cause, context)
+    ): Nothing {
+        if (bridge.isEngineStoppingHere()) {
+            throw PlaybackTerminalFailure(context.pending, context.diagnostic, context.promptEvidence, cause)
+        }
+        throw terminal.terminate(cause, context)
+    }
 
     private fun failPlayback(
         cause: Throwable,

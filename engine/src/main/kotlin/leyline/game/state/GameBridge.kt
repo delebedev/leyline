@@ -163,8 +163,11 @@ class GameBridge(
 
     fun releaseHumanStartup() = playersReady.countDown()
 
-    /** A player forfeited; Forge plays no further. */
+    /** A player forfeited; Forge plays no further. The match output stays open for the result. */
     internal fun stopAfterForfeit() = loopController?.shutdown()
+
+    /** Whether the caller is the engine thread, on its way out of a stopped game. */
+    internal fun isEngineStoppingHere() = loopController?.isStoppingHere() == true
 
     private val departures = ConcurrentHashMap<SeatId, SeatDeparture>()
 
