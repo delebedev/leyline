@@ -265,6 +265,27 @@ class TargetingCoordinatorTest :
             }
         }
 
+        test("a pick over hand and library is a library choice only when the hand is the chooser's own") {
+            val board =
+                startWithBoard { _, human, ai ->
+                    addCard("Forest", human, ZoneType.Library)
+                    addCard("Mountain", human, ZoneType.Hand)
+                    addCard("Mountain", ai, ZoneType.Hand)
+                }
+            val libraryCard =
+                board.human
+                    .getZone(ZoneType.Library)
+                    .cards
+                    .first()
+            for ((hand, kind) in listOf(board.human to CardSelectKind.LibraryChoice, board.ai to null)) {
+                val bridge = testPromptBridge(cardSelectRuntime = selectingCard(1))
+                val cards = CardCollection(listOf(libraryCard, hand.getZone(ZoneType.Hand).cards.first()))
+                TargetingCoordinator(bridge, testSeating)
+                    .chooseCardsForEffect(cards, abilitySub(ApiType.ChooseCard), "Choose a card", 1, 1, false)
+                (bridge.history.single().route as? ResolvedPromptRoute.CardSelect)?.descriptor?.kind shouldBe kind
+            }
+        }
+
         test("ordinary effects retain their fallback for opponent hand and hidden library cards") {
             val board =
                 startWithBoard { _, human, ai ->
