@@ -1098,7 +1098,67 @@ class PlayerController(
         }
         return bridge.requestReplacement(request, possibleReplacers)?.handle
             ?: chooseOptionalReplacement(request, possibleReplacers)
-            ?: super.chooseSingleReplacementEffect(possibleReplacers)
+            ?: chooseReplacementToApplyNext(request, possibleReplacers)
+    }
+
+    /**
+     * Asks which effect applies next, and only that (CR 616.1): Forge asks again while more than
+     * one still applies. The desktop fallback would instead ask to order every candidate and then
+     * use only the first. Damage redirections that would do the same thing are offered once, named
+     * by where the damage goes.
+     */
+    private fun chooseReplacementToApplyNext(
+        request: PromptRequest,
+        possibleReplacers: List<ReplacementEffect>,
+    ): ReplacementEffect {
+        val distinct = possibleReplacers.distinctBy { it.redirectionKey() ?: it }
+        if (distinct.size == 1) {
+            bridge.recordAutomaticAnswer(request, AutomaticAnswerRule.InterchangeableReplacementOrder, listOf(0))
+            return distinct.first()
+        }
+        val labelled = LinkedHashMap<String, ReplacementEffect>()
+        for (effect in distinct) {
+            val label = effect.choiceLabel()
+            var unique = label
+            var copy = 2
+            while (unique in labelled) unique = "$label (${copy++})"
+            labelled[unique] = effect
+        }
+        val chosen = getGui().one(request.message, labelled.keys.toList())
+        return labelled[chosen] ?: distinct.first()
+    }
+
+    /**
+     * What a one-off damage redirection does: its script and the objects it refers to. Two effects
+     * with equal keys leave the same game behind whichever applies. Null for any other effect.
+     */
+    private fun ReplacementEffect.redirectionKey(): List<Any?>? {
+        val host = hostCard?.takeIf { it.isImmutable } ?: return null
+        val apply = ensureAbility()?.takeIf { it.api == ApiType.ReplaceSplitDamage } ?: return null
+        return listOf(
+            host.name,
+            host.controller,
+            mapParams,
+            apply.mapParams,
+            host.sVars,
+            host.effectSource,
+            host.remembered.toList(),
+            host.imprintedCards.toList(),
+            host.chosenCards.toList(),
+        )
+    }
+
+    private fun ReplacementEffect.choiceLabel(): String {
+        val apply = ensureAbility()?.takeIf { it.api == ApiType.ReplaceSplitDamage } ?: return toString()
+        val host = hostCard ?: return toString()
+        val recipients =
+            when (apply.getParam("DamageTarget")) {
+                "Remembered" -> host.remembered.toList()
+                "Imprinted" -> host.imprintedCards.toList()
+                else -> emptyList()
+            }
+        val recipient = recipients.singleOrNull() ?: return toString()
+        return "${host.name}: damage goes to $recipient"
     }
 
     /**

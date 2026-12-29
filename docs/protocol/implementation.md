@@ -1907,8 +1907,10 @@ An unanswered confirmation declines the cost.
   - Leyline: offers only madness exiles that way. Optional replacements from
     distinct cards, such as several dredge cards on one draw, are one
     `SelectNReq` of their source cards where choosing none declines them
-    all; other competing effects are a `SelectNReq` of their descriptions,
-    and copies of one effect apply without a request.
+    all; other competing effects are a `SelectNReq` that asks which one
+    applies next, repeated while more than one applies. Copies of one effect
+    apply without a request, and one-off damage redirections that would do the
+    same thing are offered once, named by where the damage goes.
   - Owner: `PlayerController.chooseSingleReplacementEffect` asks for the choice.
     `OptionalReplacementRun` remembers the answer across Forge confirmations.
 
