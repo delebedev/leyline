@@ -21,6 +21,30 @@ Direct `.pzl` placement is a good fit when current game state is enough:
 - Counters and attachments that can be rebuilt from current engine state.
 - Mana and board setup for a mechanic that will be exercised after the puzzle starts.
 
+## One Behavior, One Way To Win
+
+A puzzle proves a mechanic only when it cannot be won without it.
+
+- Close every other win. Give the opponent a blocker when an activated ability is under test. Leave out creatures that could attack for lethal when a spell is.
+- Look for the bypass. List every legal first action, including playing a spare land, and follow each one.
+- Assert the side effect as well as the win when the solution depends on it, such as a card that must not reach a hand.
+- Placed creatures have no summoning sickness. Add `|SummonSick` when it matters.
+
+Choose the goal by how it can pass for the wrong reason:
+
+| Goal | Ends the game | Passes wrongly when |
+|---|---|---|
+| `Win` | The human loses at the cleanup step of turn `Turns` | The opponent dies to something else |
+| `Survive` | The human wins at the upkeep of the turn after `Turns` | The opponent never attacks, so nothing was tested |
+| `Destroy Specified Creatures` | The human wins once no target is left on the battlefield, and otherwise loses as under `Win` | A target leaves another way, such as by a bounce or exile |
+
+Do not rely on Forge AI to make the obvious play. It may refuse an attack that loses a creature, or keep a spell it does not need. Force the action instead:
+
+- Attack with a creature that must attack, such as `Juggernaut`. Put the human at exactly lethal life and set `Turns` to at least the opponent's attacking turn: a puzzle that starts on the human's turn 1 needs `Turns:2`. Give `ailibrary` a card for every draw until that attack, because an opponent who draws from an empty library loses. `Survive` then passes only if the defense worked.
+- To make the AI cast a spell, let the human threaten lethal and leave that spell as its only way out. Assert that it was cast.
+
+When one puzzle cannot tell a broken block from an AI that stayed home, write two on the same board. If `Survive` passes and `Destroy Specified Creatures` fails, check whether the AI attacked at all.
+
 ## Snapshot Limits
 
 Puzzle setup is not a record of how the game reached the state. It applies a starting state, then leyline builds a Full GSM from the current engine state.
@@ -93,7 +117,9 @@ Add more seeders only for stable facts that can be read from current engine stat
   of game turn `Turns`, so with `Turns:1` a scenario that crosses into the next
   turn waits on a game that has already ended. Set `Turns` above the last turn
   the scenario plays; `SessionTest.session(turns = ...)` sets it for a
-  `[state]` body.
+  `[state]` body. Under `Survive` a value that is too
+  low passes early instead: see
+  [One Behavior, One Way To Win](#one-behavior-one-way-to-win).
 - `just puzzle-check` accepts only names the client card database holds, while
   session tests and acceptance resolve any Forge card. A fixture the live client
   loads needs cards that pass `puzzle-check`.
