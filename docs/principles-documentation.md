@@ -94,4 +94,4 @@ Entity pages under `docs/protocol/` carry `summary` and `entity` only: the entit
 
 ## 8. One canonical location per fact
 
-Build instructions live in root `AGENTS.md`. Module boundaries live in the module's own `AGENTS.md`. Architectural shape lives in `architecture.md`. Everything else links — never restates. Redundancy is staleness waiting to happen.
+Build instructions live in root `AGENTS.md`. Module boundaries live in the module's own `AGENTS.md`. What a folder is for lives in its `README.md`. Architectural shape lives in `architecture.md`. Everything else links — never restates. Redundancy is staleness waiting to happen.

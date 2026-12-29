@@ -10,14 +10,11 @@ Forge bridge and GRE match-session engine. Native TCP and external in-process ho
 
 ## Packages
 
-```
-bridge/      Forge adapter and engine-thread interaction surface.
-config/      EngineSettings and runtime match config.
-game/        Engine state -> GRE protobuf mapping, annotations, data, generators.
-infra/       Message sinks and output plumbing.
-match/       MatchHandler, MatchSession, FamiliarSession, combat/targeting/mulligan/puzzle handlers.
-protocol/    GRE handshake helpers. TCP frame codecs live in native.protocol.
-```
+[README.md](README.md) says what each package is for. Beyond it:
+
+- `config`: `EngineSettings` and the runtime match config.
+- `infra`: message sinks and output plumbing.
+- `protocol`: GRE handshake helpers. TCP frame codecs live in `native.protocol`.
 
 `leyline.tooling` (headless match harness, simclient, and neutral synthetic artifacts) lives in the separate `harness`
 source set (`src/harness/kotlin/`, not `src/main/`) so none of it ships in the engine
@@ -27,7 +24,8 @@ the `simclient` JavaExec task.
 Proof ownership is explicit: `MatchFlowHarness` executes deterministic acceptance
 YAML; simclient discovers and reproduces synthetic Playthrough failures; the live
 client runs the same scripted intent through the Arena head; Copilot/Pilot owns
-autonomous robustness; conformance compares protocol fidelity.
+autonomous robustness; conformance compares protocol fidelity. Forge AI is an
+upstream rules-engine solver or autonomous advisor, not the acceptance executor.
 
 ArchUnit enforces internal layering. Keep transport identity out of engine: engine advances a match from parsed GRE messages while protocol hosts own framing and connection policy. Concrete rules live in `PackageLayeringTest` (`engine/src/test/kotlin/leyline/architecture/`); match-handler constructor contracts are enforced alongside it in `HandlerConstructorContractTest`.
 

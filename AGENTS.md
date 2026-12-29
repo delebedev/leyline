@@ -32,7 +32,9 @@ engine/         Forge bridge + GRE match-session engine. See engine/AGENTS.md.
 native/         Native-client head; packages account/frontdoor/matchdoor. Protocol leaf.
 ```
 
-Other dirs: `bin/`, `docs/`, `forge/` (engine submodule), `gradle/`, `just/`, `proto/`.
+Other dirs: `conformance/`, `data/`, `docs/`, `forge/` (engine submodule), `gradle/`, `just/`, `proto/`, `tools/`.
+
+**Folder guides:** a big folder whose name doesn't say what it does gets a 10-16 line `README.md`: what it is, what it isn't, where to start. A rule for one folder goes in that folder's `AGENTS.md`.
 
 ## Build & Run
 
@@ -90,17 +92,10 @@ Kotest FunSpec (JUnit Platform). Engine test guidance lives in
 ## Puzzles
 
 Primary deterministic acceptance fixture. `.pzl` files define exact board states — minimal cards, one win path, forced mechanics.
-Read `docs/puzzle-harness.md` before starting fixtures from exile, face-down state, prepared/plotted/foretold/adventured state, or any other history-sensitive state.
-Read `docs/ai-solved-acceptance.md` when converting a direct Forge-AI puzzle solution into scripted acceptance YAML.
-
-Proof ownership: `MatchFlowHarness` executes YAML acceptance; simclient owns
-synthetic Playthrough discovery and fixed-seed reproduction; the live client
-reuses the same scripted intent; Copilot/Pilot measures autonomous robustness;
-conformance compares protocol fidelity. Forge AI is an upstream rules-engine solver or
-autonomous advisor, not the acceptance executor.
+Before adding or changing one, read `data/puzzles/AGENTS.md`. Which runner proves what is in `engine/AGENTS.md`.
 
 - `just puzzle <file>` — set puzzle via debug API (hot-swaps if in match, queues for next local AI match)
-- `just puzzle-check <file>` — mandatory before committing a fixture the live client loads (missing grpId = NPE); session tests and acceptance resolve any Forge card (`docs/puzzle-harness.md`)
+- `just puzzle-check <file>` — check that the live client can load a fixture
 - `./gradlew :engine:testAcceptance -PacceptanceSuites=<suite> -PacceptanceScenarios=<scenario>` — run one acceptance YAML scenario
 - `POST :8090/api/puzzle?file=<name>` — runtime API (GET returns current, POST with no params clears)
 

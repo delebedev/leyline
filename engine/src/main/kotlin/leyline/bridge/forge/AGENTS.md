@@ -1,6 +1,7 @@
 # bridge/forge/
 
-Forge inheritance seams — the only place engine extends Forge classes.
+Forge inheritance seams: the main player controllers and GUI classes that engine extends. Two private
+`PlayerControllerAi` subclasses live beside their users, in `AutomaticPayer` and `CardNameAsk`.
 
 ## Before extending
 
