@@ -33,6 +33,8 @@ class GameLoopController(
     private val promptBridges: Collection<InteractivePromptBridge> = emptyList(),
     private val mulliganBridges: Collection<MulliganBridge> = emptyList(),
     private val prioritySignal: PrioritySignal? = null,
+    /** Told once, on the engine thread, when the loop crashed. A finished game and a [shutdown] are not crashes. */
+    private val onCrash: (Throwable) -> Unit = {},
 ) {
     /** Exits Forge at a completed engine step after the last person has received their loss. */
     internal class EveryPersonEliminated : RuntimeException()
@@ -130,6 +132,7 @@ class GameLoopController(
                     prioritySignal?.signal()
                     started.countDown()
                 }
+                failure?.let(onCrash)
             }, "Game loop $label")
         gameThread!!.isDaemon = true
         gameThread!!.start()

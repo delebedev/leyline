@@ -19,6 +19,7 @@ import leyline.tooling.headless.ClientAccumulator
 import wotc.mtgo.gre.external.messaging.Messages.*
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -123,6 +124,9 @@ internal class HumanMatchFixture(
                 MatchRuntimeLaunch(config, onFrame = { record(1, it) }, onGuestFrame = ::record.takeIf { people.size > 1 })
             },
         )
+
+    /** What the host learns about the end of the match. */
+    val result: CompletableFuture<MatchResultObservation> = handle.result.toCompletableFuture()
 
     init {
         (listOf(deck1, deck2) + moreDecks).forEach(TestCardRegistry::ensureDeckRegistered)

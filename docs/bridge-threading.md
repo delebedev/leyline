@@ -171,6 +171,11 @@ seat's `SeatDeparture`; otherwise it commits the terminal cut there. After it
 releases `feedLock` it finishes the departure (`leaveTable`) or stops the engine
 loop (`stopAfterForfeit`). A failure ends the match through the coordinator.
 
+An uncaught failure on the engine thread ends the match. `GameLoopController`
+cancels the open waits and then, as its last act, reports the crash once. That
+fails `MatchRuntimeHandle.result`, so a host learns of it without a player
+sending anything. A finished game, a concession and `close` are not failures.
+
 Every coordinator-backed interaction preserves these rules:
 
 1. Freeze projection values and exact executable handles on the engine thread.
