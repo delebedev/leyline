@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import leyline.bridge.handoff.BlockingInteraction
 import leyline.bridge.handoff.PromptRuntimeBindings
 import leyline.bridge.handoff.PublishedOneShotPayCostsInteraction
 import leyline.bridge.types.SeatId
@@ -53,7 +54,10 @@ internal class MatchPromptRuntimeSet(
 
     fun hasPendingInteraction(): Boolean = lifecycle.any { it.current() != null }
 
-    fun hasRevealProjectionPrompt(): Boolean = revealChoices.current() != null || cardSelect.current() != null
+    fun hasRevealProjectionPrompt(): Boolean =
+        revealChoices.current() != null ||
+            cardSelect.current() != null ||
+            blocking.current()?.interaction is BlockingInteraction.CardName
 
     fun currentOneShotPayCosts(): PublishedOneShotPayCostsInteraction? = oneShotPayCosts.current()
 

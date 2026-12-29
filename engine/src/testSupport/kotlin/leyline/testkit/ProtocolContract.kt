@@ -296,6 +296,7 @@ private val promptTypes =
         "CastingTimeOptionsReq",
         "SearchReq",
         "NumericInputReq",
+        "StringInputReq",
     )
 private val enumSuffix = Regex("_[0-9a-f]{4}$")
 

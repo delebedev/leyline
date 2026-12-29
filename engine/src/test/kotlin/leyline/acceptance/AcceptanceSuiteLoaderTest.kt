@@ -16,7 +16,7 @@ class AcceptanceSuiteLoaderTest :
 
         test("card-name scenarios enable headless full control") {
             val scenarios = AcceptanceSuiteLoader.load("card-name").scenarios
-            scenarios shouldHaveSize 2
+            scenarios shouldHaveSize 3
             scenarios.forEach { scenario -> scenario.fullControl shouldBe true }
         }
 

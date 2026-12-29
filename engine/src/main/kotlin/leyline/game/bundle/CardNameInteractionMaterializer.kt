@@ -15,6 +15,62 @@ internal object CardNameInteractionMaterializer {
     ): BlockingInteractionMaterializer.Prepared {
         val editor = prior.editor()
         val sourceId = editor.identities.getOrAlloc(interaction.sourceId).value
+        val gameStateId = counter.nextGsId()
+        val pending =
+            GameStateMessage
+                .newBuilder()
+                .setType(GameStateType.Diff)
+                .setGameStateId(gameStateId)
+                .setPendingMessageCount(1)
+                .setUpdate(GameStateUpdate.SendAndRecord)
+                .build()
+        return prepared(seatId, counter, interaction, sourceId, pending, transition(prior, editor.freeze()))
+    }
+
+    /** Puts [state], which already shows what the player may look at, and the request in one bundle. */
+    fun prepared(
+        seatId: Int,
+        counter: LogicalSequencePlanner,
+        interaction: BlockingInteraction.CardName,
+        sourceId: Int,
+        state: GameStateMessage,
+        transition: ProjectionTransition?,
+        closesPlaybackFrame: Boolean = false,
+    ): BlockingInteractionMaterializer.Prepared {
+        val gameStateId = state.gameStateId
+        val stateMessage =
+            GREToClientMessage
+                .newBuilder()
+                .setType(GREMessageType.GameStateMessage_695e)
+                .addSystemSeatIds(seatId)
+                .setGameStateId(gameStateId)
+                .setMsgId(counter.nextMsgId())
+                .setGameStateMessage(state)
+                .build()
+        val request =
+            GREToClientMessage
+                .newBuilder()
+                .setType(GREMessageType.StringInputReq_695e)
+                .addSystemSeatIds(seatId)
+                .setGameStateId(gameStateId)
+                .setMsgId(counter.nextMsgId())
+                .setStringInputReq(StringInputReq.newBuilder().setSourceId(sourceId))
+                .setPrompt(prompt(interaction))
+                .setAllowCancel(AllowCancel.No_a526)
+                .build()
+        return BlockingInteractionMaterializer.Prepared(
+            BundleBuilder.BundleResult(listOf(stateMessage, request), actionGameStateId = gameStateId),
+            transition,
+            closesPlaybackFrame,
+        )
+    }
+
+    private fun transition(
+        prior: ProjectionState,
+        next: ProjectionState,
+    ): ProjectionTransition? = if (next.copy(revision = prior.revision) != prior) ProjectionTransition(prior.revision, next) else null
+
+    private fun prompt(interaction: BlockingInteraction.CardName): Prompt {
         val prompt = Prompt.newBuilder()
 
         fun parameter(
@@ -32,40 +88,6 @@ internal object CardNameInteractionMaterializer {
         parameter("choiceKind", "cardName")
         parameter("instruction", interaction.instruction)
         interaction.validationMessage?.let { parameter("validationError", it) }
-        val gameStateId = counter.nextGsId()
-        val pending =
-            GameStateMessage
-                .newBuilder()
-                .setType(GameStateType.Diff)
-                .setGameStateId(gameStateId)
-                .setPendingMessageCount(1)
-                .setUpdate(GameStateUpdate.SendAndRecord)
-                .build()
-        val state =
-            GREToClientMessage
-                .newBuilder()
-                .setType(GREMessageType.GameStateMessage_695e)
-                .addSystemSeatIds(seatId)
-                .setGameStateId(gameStateId)
-                .setMsgId(counter.nextMsgId())
-                .setGameStateMessage(pending)
-                .build()
-        val request =
-            GREToClientMessage
-                .newBuilder()
-                .setType(GREMessageType.StringInputReq_695e)
-                .addSystemSeatIds(seatId)
-                .setGameStateId(gameStateId)
-                .setMsgId(counter.nextMsgId())
-                .setStringInputReq(StringInputReq.newBuilder().setSourceId(sourceId))
-                .setPrompt(prompt)
-                .setAllowCancel(AllowCancel.No_a526)
-                .build()
-        val next = editor.freeze()
-        val transition = if (next.copy(revision = prior.revision) != prior) ProjectionTransition(prior.revision, next) else null
-        return BlockingInteractionMaterializer.Prepared(
-            BundleBuilder.BundleResult(listOf(state, request), actionGameStateId = gameStateId),
-            transition,
-        )
+        return prompt.build()
     }
 }

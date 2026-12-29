@@ -3,6 +3,7 @@ package leyline.testkit
 import forge.ai.LobbyPlayerAi
 import forge.game.GameEndReason
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeFalse
@@ -16,6 +17,7 @@ import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
 import leyline.IntegrationTag
 import leyline.bridge.types.SeatId
 import leyline.config.EngineSettings
@@ -421,5 +423,65 @@ class MatchFlowHarnessTest :
                     setOf("phase", "step") - detailKeys shouldBe emptySet()
                 }
             }
+        }
+
+        test("submitting an attack that declareAttackers already submitted fails at once") {
+            val h = MatchFlowHarness(seed = 42L)
+            harness = h
+            h.connect(
+                puzzleText =
+                    """
+                    [metadata]
+                    Name:Submit twice
+                    Goal:Win
+                    Turns:2
+
+                    [state]
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanbattlefield=Grizzly Bears
+                    humanlibrary=Island;Island
+                    aibattlefield=Hill Giant
+                    ailibrary=Island;Island
+                    """.trimIndent(),
+            )
+            h.passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareAttackersReq() } }
+            val bears = with(h) { human.battlefield.iid("Grizzly Bears") }
+            h.declareAttackers(listOf(bears))
+
+            shouldThrow<IllegalStateException> { h.submitAttackers() }.message shouldContain "already submit"
+        }
+
+        test("submitting a block that declareBlockers already submitted fails at once") {
+            val h = MatchFlowHarness(seed = 42L)
+            harness = h
+            h.connect(
+                puzzleText =
+                    """
+                    [metadata]
+                    Name:Submit twice
+                    Goal:Win
+                    Turns:3
+
+                    [state]
+                    ActivePlayer=AI
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+                    humanbattlefield=Grizzly Bears
+                    humanlibrary=Island;Island
+                    aibattlefield=Hill Giant
+                    ailibrary=Island;Island
+                    """.trimIndent(),
+                aiScript = listOf(ScriptedAction.Attack(listOf("Hill Giant")), ScriptedAction.PassPriority),
+            )
+            h.passUntil(maxPasses = 5) { allMessages.any { it.hasDeclareBlockersReq() } }.shouldBeTrue()
+            val block =
+                with(h) { mapOf(human.battlefield.iid("Grizzly Bears") to ai.battlefield.iid("Hill Giant")) }
+            h.declareBlockers(block)
+
+            shouldThrow<IllegalStateException> { h.submitBlockers() }.message shouldContain "already submit"
         }
     })

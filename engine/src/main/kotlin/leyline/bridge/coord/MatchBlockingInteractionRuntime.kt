@@ -502,7 +502,9 @@ internal class MatchBlockingInteractionRuntime(
                 val prepared =
                     try {
                         viewerPrepared =
-                            (interaction as? BlockingInteraction.Optional)
+                            (interaction as? BlockingInteraction.CardName)?.let {
+                                feed.builder.cardNameWithReveal(game, planner, it, owner.viewerRoutes(runtimeSeat))
+                            } ?: (interaction as? BlockingInteraction.Optional)
                                 ?.takeIf {
                                     it.commanderReturn != null ||
                                         it.forceSnapshotBeforePrompt ||

@@ -1,6 +1,7 @@
 package leyline.tooling.headless
 
 import forge.game.zone.ZoneType
+import leyline.bridge.handoff.PendingActionKind
 import leyline.bridge.types.SeatId
 import leyline.game.state.GameBridge
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
@@ -100,6 +101,7 @@ internal class MatchFlowCombatDriver(
     }
 
     fun submitAttackers() {
+        checkDeclaring(PendingActionKind.DECLARE_ATTACKERS)
         submit(submitWithGsId(submitAttackersReq(seatId.value)), "attacker declaration")
     }
 
@@ -163,11 +165,23 @@ internal class MatchFlowCombatDriver(
     }
 
     fun submitBlockers() {
+        checkDeclaring(PendingActionKind.DECLARE_BLOCKERS)
         submit(submitWithGsId(submitBlockersReq(seatId.value)), "blocker declaration")
     }
 
     fun assignDamage(assigners: List<Pair<Int, List<Pair<Int, Int>>>>) {
         submit(submitWithGsId(assignDamageResp(assigners)), "damage assignment")
+    }
+
+    /**
+     * A second submit would be stamped for the next priority window, which the
+     * session accepts and then waits on until the bridge times out.
+     */
+    private fun checkDeclaring(kind: PendingActionKind) {
+        val pending = bridge().actionBridge(seatId).getPending()
+        check(pending?.state?.kind == kind) {
+            "No $kind window to submit (pending: ${pending?.state?.kind}); declareAttackers and declareBlockers already submit"
+        }
     }
 
     private fun submit(
