@@ -219,7 +219,11 @@ class BrawlCommanderPromptSessionTest :
             }
         }
 
-        session("a commander's owner chooses top before the command zone is offered", puzzle = COMMANDER_TOP_OR_BOTTOM_PUZZLE, fullControl = true) {
+        session(
+            "a commander's owner chooses top before the command zone is offered",
+            puzzle = COMMANDER_TOP_OR_BOTTOM_PUZZLE,
+            fullControl = true,
+        ) {
             val commanderName = "Arabella, Abandoned Doll"
             val commander = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
 
@@ -231,16 +235,26 @@ class BrawlCommanderPromptSessionTest :
 
             val choice = messagesSince(beforeChoice).firstOrNull { it.hasSelectNReq() }
             choice.shouldNotBeNull()
-            val labels = choice.selectNReq.prompt.parametersList.map { it.stringValue }
+            val labels =
+                choice.selectNReq.prompt.parametersList
+                    .map { it.stringValue }
             labels shouldBe listOf("Top", "Bottom")
             holdNextOptionalAction()
             respondToSelectN(listOf(choice.selectNReq.idsList[labels.indexOf("Top")]))
             respondToOptionalAction(accept = false)
 
-            human.getZone(ZoneType.Library).cards.first().name shouldBe commanderName
+            human
+                .getZone(ZoneType.Library)
+                .cards
+                .first()
+                .name shouldBe commanderName
         }
 
-        session("a commander's owner chooses bottom before the command zone is offered", puzzle = COMMANDER_TOP_OR_BOTTOM_PUZZLE, fullControl = true) {
+        session(
+            "a commander's owner chooses bottom before the command zone is offered",
+            puzzle = COMMANDER_TOP_OR_BOTTOM_PUZZLE,
+            fullControl = true,
+        ) {
             val commanderName = "Arabella, Abandoned Doll"
             val commander = instanceIdOf(commanderName, zone = ZoneType.Battlefield)
 
@@ -252,12 +266,18 @@ class BrawlCommanderPromptSessionTest :
 
             val choice = messagesSince(beforeChoice).firstOrNull { it.hasSelectNReq() }
             choice.shouldNotBeNull()
-            val labels = choice.selectNReq.prompt.parametersList.map { it.stringValue }
+            val labels =
+                choice.selectNReq.prompt.parametersList
+                    .map { it.stringValue }
             labels shouldBe listOf("Top", "Bottom")
             holdNextOptionalAction()
             respondToSelectN(listOf(choice.selectNReq.idsList[labels.indexOf("Bottom")]))
             respondToOptionalAction(accept = false)
 
-            human.getZone(ZoneType.Library).cards.last().name shouldBe commanderName
+            human
+                .getZone(ZoneType.Library)
+                .cards
+                .last()
+                .name shouldBe commanderName
         }
     })
