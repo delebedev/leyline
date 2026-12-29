@@ -376,9 +376,12 @@ Forge events are best for "what caused this?" facts:
 - card changed zones and why
 - damage source
 - attachment lifecycle
-- token creation
 - controller change
 - shuffle, scry, surveil
+
+Token creation is the exception: `GameEventTokenCreated` does not name the token.
+Recognize a new token by its zone change, from no zone to the battlefield, as
+`GameEventCollector` does.
 
 Snapshots are best for "what is true now?" facts:
 

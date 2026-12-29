@@ -159,6 +159,10 @@ already registered card into a live game; it returns
 ## Write assertions that fail for the claimed reason
 
 - Assert the named outcome directly, not an indirect side effect.
+- Take the expected rules result from Forge or the card's rules, never from the
+  Leyline function under test.
+- Prove a new check can fail: break one correct value and see that check, not
+  the setup, report it.
 - Use exact counts when the setup determines the count.
 - Never silently return from a test when setup is missing.
 - Bail-out loops must assert their terminal condition; prefer `passUntil` and
