@@ -33,7 +33,7 @@ selection.
 | `msgId` | Echoed by the response as `respId`. |
 | `gameStateId` | The GSM the decision is made against. |
 | `prompt` | Instruction for the whole decision, with family- or card-specific parameters. Parameter shapes differ between families. |
-| `allowCancel` | Absent, `No` or `Continue`. It describes the interaction affordance and never widens the selection bounds. |
+| `allowCancel` | Absent, `No` or `Continue`. It describes the interaction affordance. `Continue` on a single pick lets the player pick nothing, see [SelectNReq.resp-decline](#SelectNReq.resp-decline). |
 
 | `selectNReq` field | Role |
 |---|---|
@@ -173,11 +173,16 @@ The response rule shared by every request applies here:
   the automatic trigger-order answer, every value in `selectNResp.ids` `MUST`
   be an offered value: a member of `ids`, or of the whole `staticList` when
   the list is complete. The server `MUST NOT` apply a response that selects
-  anything else, or a number of values outside `minSel`–`maxSel`.
+  anything else, or a number of values outside `minSel`–`maxSel`, except the
+  empty answer of `SelectNReq.resp-decline`.
 - <a id="SelectNReq.resp-empty-ok"></a>**SelectNReq.resp-empty-ok.** An empty
   `selectNResp` `MUST` be treated as a successful answer selecting nothing,
   not as a cancellation or an error, whenever selecting nothing is within the
   bounds.
+- <a id="SelectNReq.resp-decline"></a>**SelectNReq.resp-decline.**
+  *(provisional)* A request with `allowCancel` `Continue` and `minSel` `1`
+  offers a pick the player may decline, such as [Learn](../mechanics/Learn.md).
+  The server `MUST` treat an empty `selectNResp` to it as picking nothing.
 - <a id="SelectNReq.search-zones"></a>**SelectNReq.search-zones.**
   *(provisional; for a "may search" effect over the searcher's library and
   other zones)* The choice of zones `MUST` be one `SelectNReq` with

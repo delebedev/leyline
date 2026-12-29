@@ -140,6 +140,22 @@ scenarios:
             - annotation_seen: CardRevealed
             - annotation_seen: InstanceRevealedToOpponent
             - stack_empty: true
+  - id: learn-discard-only
+    puzzle: learn-discard-only
+    run: cast Cram Session without a Lesson and discard Forest
+    expect: Forest is discarded and a card is drawn
+    steps:
+      - cast: Cram Session
+      - pass_until:
+          prompt: { type: SelectNReq, prompt_id: 149 }
+          max_passes: 8
+      - select_card: { side: ours, zone: hand, card: Forest }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Forest }
+            - zone_contains: { side: ours, zone: hand, card: Swamp }
+            - stack_empty: true
   - id: reconfigure-attach-unattach
     puzzle: reconfigure-rabbit-battery
     run: attach Rabbit Battery to Grizzly Bears, move it to Raging Goblin, then unattach it

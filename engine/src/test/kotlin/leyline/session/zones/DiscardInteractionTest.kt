@@ -326,10 +326,15 @@ class DiscardInteractionTest :
             passUntil(maxPasses = 10) { allMessages.last().hasSelectTargetsReq() } shouldBe true
             selectTargets(listOf(2))
             passUntil(maxPasses = 10) { allMessages.last().hasSelectNReq() } shouldBe true
-            respondToSelectN(emptyList())
+            val answer = after { respondToSelectN(emptyList()) }
             passUntilResolved()
 
-            ai.getZone(ForgeZoneType.Hand).cards.map { it.name } shouldBe listOf("Divination", "Swamp")
+            assertSoftly {
+                answer.messages.count { it.type == GREMessageType.IllegalRequest } shouldBe 0
+                bridge.hasPendingNonActionInteraction() shouldBe false
+                game().stack.isEmpty shouldBe true
+                ai.getZone(ForgeZoneType.Hand).cards.map { it.name } shouldBe listOf("Divination", "Swamp")
+            }
         }
 
         // protocol: ObjectIdChanged.precedes-transfer

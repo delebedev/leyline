@@ -5,6 +5,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -92,37 +93,6 @@ class LearnLessonTest :
             }
         }
 
-        session(
-            "Learn with no discard candidate emits the lesson-only envelope",
-            puzzle =
-                """
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-
-                humanhand=Cram Session
-                humanbattlefield=Swamp;Swamp
-                humanlibrary=Swamp;Swamp;Swamp
-                humansideboard=Environmental Sciences
-                ailibrary=Mountain;Mountain;Mountain
-                """.trimIndent(),
-        ) {
-            val req = castSpellUntilSelectNReq("Cram Session")
-            val message = allMessages.last { it.hasSelectNReq() }
-            val lessonId = instanceIdOf("Environmental Sciences", human, ZoneType.Sideboard)
-
-            assertSoftly {
-                req.idsList shouldBe listOf(lessonId)
-                req.minSel shouldBe 1
-                req.maxSel shouldBe 1
-                cardByIid(req.sourceId)?.name shouldBe "Cram Session"
-                message.prompt.promptId shouldBe PromptIds.LEARN_LESSON_ONLY
-                message.allowCancel shouldBe AllowCancel.Continue
-                allMessages.any { it.hasSelectTargetsReq() }.shouldBeFalse()
-            }
-        }
-
         // protocol: Learn.lesson-transfer
         session(
             "selecting sideboard Lesson reveals and moves it to hand",
@@ -172,16 +142,19 @@ class LearnLessonTest :
             ailibrary=Mountain;Mountain;Mountain
             """.trimIndent()
 
-        // protocol: Learn.prompt
-        for ((offer, prompt, board) in listOf(
-            Triple("a Lesson or a discard", 147, learnBoard("Cram Session;Forest", "Environmental Sciences")),
-            Triple("only a Lesson", 148, learnBoard("Cram Session", "Environmental Sciences")),
-            Triple("only a discard", 149, learnBoard("Cram Session;Forest", "")),
+        // protocol: Learn.prompt, SelectNReq.resp-decline
+        for ((cards, prompt, board) in listOf(
+            Triple(listOf("Environmental Sciences", "Forest"), 147, learnBoard("Cram Session;Forest", "Environmental Sciences")),
+            Triple(listOf("Environmental Sciences"), 148, learnBoard("Cram Session", "Environmental Sciences")),
+            Triple(listOf("Forest"), 149, learnBoard("Cram Session;Forest", "")),
         )) {
-            session("a learner offered $offer may take neither", puzzle = board) {
+            session("a learner offered ${cards.joinToString(" or ")} may take nothing", puzzle = board) {
                 val req = castSpellUntilSelectNReq("Cram Session")
                 val request = allMessages.last { it.hasSelectNReq() }
                 val handBefore = human.getZone(ZoneType.Hand).cards.map { it.name }
+                val offered =
+                    cards.map { instanceIdOf(it, human, if (it == "Forest") ZoneType.Hand else ZoneType.Sideboard) }
+                val source = cardByIid(req.sourceId)?.name
                 respondToSelectN(emptyList())
                 passUntilResolved()
 
@@ -189,6 +162,10 @@ class LearnLessonTest :
                     request.prompt.promptId shouldBe prompt
                     request.allowCancel shouldBe AllowCancel.Continue
                     req.minSel shouldBe 1
+                    req.maxSel shouldBe 1
+                    req.idsList shouldContainExactlyInAnyOrder offered
+                    source shouldBe "Cram Session"
+                    allMessages.any { it.hasSelectTargetsReq() }.shouldBeFalse()
                     human.getZone(ZoneType.Hand).cards.map { it.name } shouldBe handBefore
                     human.getZone(ZoneType.Library).cards shouldHaveSize 3
                     "Cram Session" should beInGraveyardOf(human, count = 1)
@@ -196,7 +173,6 @@ class LearnLessonTest :
             }
         }
 
-        // protocol: Learn.prompt
         session("a learner without a Lesson discards a card to draw one", puzzle = learnBoard("Cram Session;Forest", "")) {
             castSpellUntilSelectNReq("Cram Session")
             respondToSelectN(listOf(instanceIdOf("Forest", human, ZoneType.Hand)))
