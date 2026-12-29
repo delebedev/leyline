@@ -1,0 +1,17 @@
+[metadata]
+Name:Learn Without A Lesson
+Goal:Win
+Turns:2
+Difficulty:Easy
+Description:Cast Cram Session without a Lesson, learn, and discard Forest to draw a card.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+
+humanhand=Cram Session;Forest
+humanbattlefield=Swamp;Swamp
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp
+ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain

@@ -264,6 +264,11 @@ object PromptIds {
     /** Learn Lesson-only prompt: choose a Lesson card owned outside the game. */
     const val LEARN_LESSON_ONLY = 148
 
+    /** Learn discard-only prompt: discard a hand card when no Lesson is outside the game. */
+    const val LEARN_DISCARD_ONLY = 149
+
+    val LEARN = setOf(LEARN_LESSON_OR_DISCARD, LEARN_LESSON_ONLY, LEARN_DISCARD_ONLY)
+
     /** Endure trigger resolution "put +1/+1 counters or create a Spirit token" (OptionalActionMessage).
      *  Loc text: "Put N +1/+1 counters on this creature?" — Yes = counters, No = Spirit token. */
     const val ENDURE_PUT_COUNTERS = 13976

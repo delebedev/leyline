@@ -244,7 +244,7 @@ internal open class GreedyPromptPolicy(
         DefaultDecisions.staticListFallback(msg)?.let { return SimDecision.SelectN(it) }
         val req = msg.selectNReq
         if (DefaultDecisions.isTriggerOrder(req)) return DefaultDecisions.selectN(msg)
-        if (msg.prompt.promptId == PromptIds.LEARN_LESSON_OR_DISCARD || msg.prompt.promptId == PromptIds.LEARN_LESSON_ONLY) {
+        if (msg.prompt.promptId in PromptIds.LEARN) {
             return SimDecision.SelectN(learnLessonIds(req).take(1))
         }
         if (msg.prompt.promptId == PromptIds.SUSPECT_ONE_OF_THOSE_CREATURES) {

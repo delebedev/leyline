@@ -301,7 +301,7 @@ Leyline cannot play at all is `absent`.
 | Infusion | `AbilityWordScanner`, `AbilityWordTriggerRecognizers` | `implemented` |
 | [JobSelect](mechanics/JobSelect.md) | `AnnotationBuilder.attachmentCreated`, `MechanicAnnotations` | `implemented` |
 | [JumpStart](mechanics/JumpStart.md) | `CastRails`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
-| [Learn](mechanics/Learn.md) | `CardSelectWindowMaterializer` | `partial` |
+| [Learn](mechanics/Learn.md) | `CardSelectWindowMaterializer` | `implemented` |
 | [Madness](mechanics/Madness.md) | `CastRails`, `ReplacementWindowCapture`, `TransferCategoryResolver` | `partial` |
 | [ManifestDread](mechanics/ManifestDread.md) | `CardSelectWindowCapture`, `PersistentFeedBuilder`, `ActionMapper.addSpecialTurnFaceUpActions` | `partial` |
 | [MaxSpeed](mechanics/MaxSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `EffectTracker` | `implemented` |
@@ -2904,13 +2904,6 @@ A singleton return keeps the ordinary identity handoff.
     and inner prompt `1024`, no `minSel` and no `allowCancel`; choosing no
     card takes the cast back.
   - Owner: `CardSelectWindowMaterializer`, `SelectNEnvelope.default`
-
-#### Learn
-
-- **`diverges`** — [Learn.prompt](mechanics/Learn.md#Learn.prompt), no Lesson in the sideboard
-  - Contract: a choice over hand cards alone uses prompt `149`.
-  - Leyline: uses `147`.
-  - Owner: `CardSelectWindowMaterializer`
 
 #### Madness
 
