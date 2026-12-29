@@ -1,10 +1,10 @@
 package leyline.bridge.coord
 
 import forge.card.mana.ManaCostShard
-import forge.game.cost.CostPayLife
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
 import forge.game.spellability.SpellAbility
+import leyline.bridge.ActionManaCosts
 import leyline.bridge.handoff.HybridManaAnswer
 import leyline.bridge.types.ManaColorMapping
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -33,7 +33,7 @@ internal object HybridManaChoices {
 
     /**
      * Whether [player] can pay [amount] life for symbols of [ability]'s mana cost and still pay the life its cost names.
-     * Forge pays the mana cost first and does not give that life back when a later part cannot be paid.
+     * Other cards may add to that life, and Forge gives none back when a later part cannot be paid.
      */
     fun canPayLife(
         ability: SpellAbility,
@@ -41,13 +41,7 @@ internal object HybridManaChoices {
         amount: Int,
     ): Boolean {
         if (amount == 0) return true
-        val named =
-            ability.payCosts
-                ?.costParts
-                .orEmpty()
-                .filterIsInstance<CostPayLife>()
-                .sumOf { it.getAbilityAmount(ability) }
-        return player.canPayLife(amount + named, false, ability)
+        return player.canPayLife(amount + ActionManaCosts.lifeInCost(ability, player), false, ability)
     }
 
     /** Rewrites only answered symbols. A missing occurrence never falls back to a different symbol. */

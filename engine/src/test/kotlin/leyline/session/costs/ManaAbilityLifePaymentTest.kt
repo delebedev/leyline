@@ -1,12 +1,14 @@
 package leyline.session.costs
 
 import forge.card.MagicColor
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.after
-import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionsReq
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -38,8 +40,14 @@ class ManaAbilityLifePaymentTest :
                 puzzle = puzzle(withKrrik),
                 fullControl = true,
             ) {
-                submitAction(manaOffer("Swamp"))
-                val request = after { submitAction(manaOffer("Blood Celebrant", ManaColor.Blue_afc9)) }.expectOneCastingTimeOptionsReq()
+                activateMana("Swamp").shouldBeTrue()
+                val request =
+                    after {
+                        activateMana(
+                            "Blood Celebrant",
+                            selectedColor = ManaColor.Blue_afc9,
+                        ).shouldBeTrue()
+                    }.expectOneCastingTimeOptionsReq()
                 val row = request.castingTimeOptionReqList.single { it.hasSelectManaTypeReq() }
                 row.selectManaTypeReq.manaColorsList shouldBe listOf(ManaColor.Phyrexian_afc9, ManaColor.Black_afc9)
                 assertSoftly {
@@ -57,20 +65,26 @@ class ManaAbilityLifePaymentTest :
         }
 
         session("cancelling the payment choice keeps the mana and life", puzzle = puzzle(withKrrik), fullControl = true) {
-            submitAction(manaOffer("Swamp"))
-            after { submitAction(manaOffer("Blood Celebrant", ManaColor.Blue_afc9)) }.expectOneCastingTimeOptionsReq()
+            activateMana("Swamp").shouldBeTrue()
+            after { activateMana("Blood Celebrant", selectedColor = ManaColor.Blue_afc9).shouldBeTrue() }.expectOneCastingTimeOptionsReq()
             cancelAction()
             assertSoftly {
                 human.life shouldBe 20
                 human.manaPool.getAmountOfColor(MagicColor.BLACK) shouldBe 1
                 human.manaPool.totalMana() shouldBe 1
             }
-            manaOffer("Blood Celebrant", ManaColor.Blue_afc9)
+            manaOffers() shouldContain human.battlefield.iid("Blood Celebrant")
         }
 
         session("two life cannot pay both the symbol and the printed life", puzzle = puzzle(withKrrik, life = 2), fullControl = true) {
-            submitAction(manaOffer("Swamp"))
-            val request = after { submitAction(manaOffer("Blood Celebrant", ManaColor.Blue_afc9)) }.expectOneCastingTimeOptionsReq()
+            activateMana("Swamp").shouldBeTrue()
+            val request =
+                after {
+                    activateMana(
+                        "Blood Celebrant",
+                        selectedColor = ManaColor.Blue_afc9,
+                    ).shouldBeTrue()
+                }.expectOneCastingTimeOptionsReq()
             val lifeFor = { asked: CastingTimeOptionsReq ->
                 listOf(asked.castingTimeOptionReqList.single().ctoId to ManaColor.Phyrexian_afc9)
             }
@@ -84,13 +98,45 @@ class ManaAbilityLifePaymentTest :
             }
         }
 
+        // The cost that follows the symbol is asked after the life answer. Backing out there must give everything back.
+        for ((source, card, zone) in listOf(
+            Triple("Bog Witch", "Island", ZoneType.Hand),
+            Triple("Transmogrant Altar", "Grizzly Bears", ZoneType.Battlefield),
+        )) {
+            for (declined in listOf(true, false)) {
+                session(
+                    "$source under K'rrik, black symbol answered with life, its other cost ${if (declined) "declined" else "paid"}",
+                    puzzle = puzzle("$source;K'rrik, Son of Yawgmoth;Grizzly Bears") + "\nhumanhand=Island;Plains",
+                    fullControl = true,
+                ) {
+                    val request = after { activateMana(source).shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+                    respondToManaTypeChoices(listOf(request.castingTimeOptionReqList.single().ctoId to ManaColor.Phyrexian_afc9))
+                    val cost = human.getZone(zone).cards.single { it.name == card }
+                    human.life shouldBe 20
+                    if (declined) {
+                        cancelAction()
+                    } else if (zone == ZoneType.Hand) {
+                        respondToSelectN(listOf(human.hand.iid(card)))
+                    } else {
+                        respondToEffectCost(listOf(human.battlefield.iid(card)))
+                    }
+                    assertSoftly {
+                        human.life shouldBe if (declined) 20 else 18
+                        human.manaPool.totalMana() shouldBe if (declined) 0 else 3
+                        human.battlefield.card(source).isTapped shouldBe !declined
+                        human.getZone(zone).cards.contains(cost) shouldBe declined
+                    }
+                }
+            }
+        }
+
         session(
             "without K'rrik the ability takes black mana and 1 life, unasked",
             puzzle = puzzle("Blood Celebrant;Swamp"),
             fullControl = true,
         ) {
-            submitAction(manaOffer("Swamp"))
-            after { submitAction(manaOffer("Blood Celebrant", ManaColor.Blue_afc9)) }.expectNoCastingTimeOptionsReq()
+            activateMana("Swamp").shouldBeTrue()
+            after { activateMana("Blood Celebrant", selectedColor = ManaColor.Blue_afc9).shouldBeTrue() }.expectNoCastingTimeOptionsReq()
             assertSoftly {
                 human.life shouldBe 19
                 human.manaPool.getAmountOfColor(MagicColor.BLUE) shouldBe 1
@@ -99,23 +145,9 @@ class ManaAbilityLifePaymentTest :
         }
     })
 
-/** The offered activation of [source], answered with [output] when it makes a choice of colors. */
-private fun MatchFlowHarness.manaOffer(
-    source: String,
-    output: ManaColor? = null,
-): Action {
-    val iid = human.battlefield.iid(source)
-    val offer =
-        allMessages
-            .last { it.hasActionsAvailableReq() }
-            .actionsAvailableReq.actionsList
-            .single { it.actionType == ActionType.ActivateMana && it.instanceId == iid }
-    if (output == null) return offer
-    val chosen = offer.manaPaymentOptionsList.single { option -> option.manaList.single().color == output }
-    return offer
-        .toBuilder()
-        .clearManaPaymentOptions()
-        .addManaPaymentOptions(chosen)
-        .clearManaSelections()
-        .build()
-}
+private fun MatchFlowHarness.manaOffers(): List<Int> =
+    allMessages
+        .last { it.hasActionsAvailableReq() }
+        .actionsAvailableReq.actionsList
+        .filter { it.actionType == ActionType.ActivateMana }
+        .map { it.instanceId }

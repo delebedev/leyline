@@ -398,6 +398,40 @@ class PhyrexianManaCostInteractionTest :
             }
         }
 
+        session(
+            "a life answer that leaves too little for the ability's printed life is refused before any is paid",
+            puzzle = puzzle(hand = "", battlefield = "$krrik;Erebos, God of the Dead;Swamp", life = 3),
+        ) {
+            val request = after { activateAbility("Erebos, God of the Dead").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+            val again =
+                after {
+                    respondToManaTypeChoices(listOf(request.castingTimeOptionReqList.single().ctoId to ManaColor.Phyrexian_afc9))
+                }.expectOneCastingTimeOptionsReq()
+            respondToManaTypeChoices(listOf(again.castingTimeOptionReqList.single().ctoId to ManaColor.Phyrexian_afc9))
+            assertSoftly {
+                human.life shouldBe 3
+                human.battlefield.card("Swamp").isTapped shouldBe false
+                human.getZone(ZoneType.Hand).cards.size shouldBe 0
+                game().stack.isEmpty shouldBe true
+            }
+        }
+
+        session(
+            "life another card adds to a spell counts against its life answer",
+            puzzle =
+                puzzle(hand = "Doom Blade", battlefield = "$krrik;Swamp", life = 4) +
+                    "\naibattlefield=Terror of the Peaks",
+        ) {
+            val request = after { castSpellByName("Doom Blade").shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+            respondToManaTypeChoices(listOf(request.castingTimeOptionReqList.single().ctoId to ManaColor.Phyrexian_afc9))
+            selectTargets(listOf(ai.battlefield.iid("Terror of the Peaks")))
+            assertSoftly {
+                human.life shouldBe 4
+                human.getZone(ZoneType.Hand).cards.map { it.name } shouldContain "Doom Blade"
+                human.battlefield.card("Swamp").isTapped shouldBe false
+            }
+        }
+
         session("unoffered color and incomplete life answer keep the exact choice usable", puzzle = puzzle()) {
             val request = after { castSpellByName(krrik).shouldBeTrue() }.expectOneCastingTimeOptionsReq()
             respondToManaTypeChoices(listOf(2 to ManaColor.Green_afc9, 3 to ManaColor.Black_afc9, 4 to ManaColor.Black_afc9))

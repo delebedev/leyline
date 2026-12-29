@@ -10,6 +10,7 @@ import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.card.CardCopyService
 import forge.game.cost.CostAdjustment
+import forge.game.cost.CostPayLife
 import forge.game.mana.ManaConversionMatrix
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.player.Player
@@ -155,6 +156,24 @@ internal object ActionManaCosts {
             if (originalActivator == null) sa.setActivatingPlayer(null)
         }
     }
+
+    /** The life [sa]'s cost names once other cards have changed it, as Forge pays it. */
+    fun lifeInCost(
+        sa: SpellAbility,
+        player: Player,
+    ): Int =
+        withCastCostContext(sa, player) { probe ->
+            preservingPaymentProbeState(probe, player) {
+                NonInteractiveScope.quiet {
+                    CostAdjustment
+                        .adjust(probe.payCosts, probe, false)
+                        ?.costParts
+                        .orEmpty()
+                        .filterIsInstance<CostPayLife>()
+                        .sumOf { it.getAbilityAmount(probe) }
+                }
+            }
+        }
 
     private fun <T> withCastCostContext(
         sa: SpellAbility,

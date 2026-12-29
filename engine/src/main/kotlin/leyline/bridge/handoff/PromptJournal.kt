@@ -220,6 +220,8 @@ class PromptJournal {
         return out
     }
 
+    fun hasHybridManaStash(): Boolean = currentHybridManaStash != null
+
     fun consumeHybridManaStash(): List<HybridManaAnswer>? {
         val out = currentHybridManaStash
         currentHybridManaStash = null

@@ -193,4 +193,7 @@ abandon the cast or activation, or `UndoReq`.
   `13201` ask?
 - What does the server do with a hybrid payment answer whose combination of
   choices the board cannot pay, though each choice is listed?
+- Does a mana ability whose cost has a symbol payable with life send a
+  `ManaType` request, and which object does `affectedId` name when the ability
+  never uses the stack?
 - Does a `ChooseOrCost` row list a branch whose cost the player cannot pay?
