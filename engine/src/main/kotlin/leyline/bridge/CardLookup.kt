@@ -344,10 +344,10 @@ private fun appendMdfcBackFaceSAs(
         if (sa.isSpell && expanded.none { existing -> existing === sa }) {
             sa.setActivatingPlayer(player)
             expanded.add(sa)
-            // Keep zone permissions outside the hand; in hand, add the free
-            // casts Forge grants the back face without changing other prices.
-            GameActionUtil.getAlternativeCosts(sa, player, false).forEach {
-                if (!fromHand || it.isGrantedFreeCast()) {
+            // Keep zone permissions outside the hand; in hand, enumerate
+            // the alternate prices that the dedicated face offer can show.
+            GameActionUtil.getAlternativeCosts(sa, player, fromHand).forEach {
+                if (!fromHand || it.isGrantedFreeCast() || it.payCosts?.isOnlyManaCost == true) {
                     it.setActivatingPlayer(player)
                     expanded.add(it)
                 }
@@ -356,9 +356,14 @@ private fun appendMdfcBackFaceSAs(
     }
 }
 
-/** Forge already waived this spell's mana cost through another object's permission. */
-internal fun SpellAbility.isGrantedFreeCast(): Boolean =
-    isSpell && mayPlayOption?.let { it.payManaCost == CardPlayOption.PayManaCost.NO && it.host != hostCard } == true
+/** Forge waived the printed mana cost or set an alternative price of {0}. */
+internal fun SpellAbility.isGrantedFreeCast(): Boolean {
+    if (!isSpell || isBasicSpell) return false
+    val grant = mayPlayOption
+    if (grant?.payManaCost == CardPlayOption.PayManaCost.NO && grant.host != hostCard) return true
+    val price = grant?.altManaCost ?: payCosts ?: return false
+    return price.isOnlyManaCost && price.totalMana.isZero
+}
 
 fun buildMdfcBackLandAbility(card: Card): LandAbility? {
     if (!card.isModal || !card.hasState(forge.card.CardStateName.Backside)) return null

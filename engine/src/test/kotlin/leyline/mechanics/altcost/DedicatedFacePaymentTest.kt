@@ -72,20 +72,22 @@ class DedicatedFacePaymentTest :
             }
         }
 
-        session(
-            "Exude Toxin with three Swamps keeps a positive X under Omniscience",
-            puzzle = board(regent, "Swamp;Swamp;Swamp", omni),
-            fullControl = true,
-        ) {
-            val offer = faceOffer(regent, ActionType.CastOmen)
-            offer.manaCostList.flatMap { it.colorList } shouldContain ManaColor.X
-            nextNumericInput(1)
-            submitAction(faceReply(offer))
-            passUntilResolved()
-            assertSoftly {
-                human.getCardsIn(ZoneType.Library).count { it.name == regent } shouldBe 1
-                ai.getCardsIn(ZoneType.Graveyard).any { it.name == "Llanowar Elves" } shouldBe true
-                tappedLands() shouldBe 3
+        for ((grant, permanent) in listOf(omni to omni, "As Foretold" to "As Foretold|Counters:TIME=4")) {
+            session(
+                "Exude Toxin with three Swamps keeps a positive X under $grant",
+                puzzle = board(regent, "Swamp;Swamp;Swamp", permanent),
+                fullControl = true,
+            ) {
+                val offer = faceOffer(regent, ActionType.CastOmen)
+                offer.manaCostList.flatMap { it.colorList } shouldContain ManaColor.X
+                nextNumericInput(1)
+                submitAction(faceReply(offer))
+                passUntilResolved()
+                assertSoftly {
+                    human.getCardsIn(ZoneType.Library).count { it.name == regent } shouldBe 1
+                    ai.getCardsIn(ZoneType.Graveyard).any { it.name == "Llanowar Elves" } shouldBe true
+                    tappedLands() shouldBe 3
+                }
             }
         }
 
@@ -123,6 +125,21 @@ class DedicatedFacePaymentTest :
             }
         }
 
+        session(
+            "Tibalt can use Jodah's payable mana price",
+            puzzle = board("Valki, God of Lies", basics, jodah),
+            fullControl = true,
+        ) {
+            val offer = faceOffer("Valki, God of Lies", ActionType.CastMdfc)
+            offer.manaCostList.sumOf { it.count } shouldBe 5
+            submitAction(offer.toBuilder().clearManaCost().build())
+            passUntilResolved()
+            assertSoftly {
+                human.getCardsIn(ZoneType.Battlefield).single { it.isModal }.name shouldBe "Tibalt, Cosmic Impostor"
+                tappedLands() shouldBe 5
+            }
+        }
+
         val room = "Mirror Room // Fractured Realm"
         session(
             "Fractured Realm can pay its printed price instead of Jodah's price",
@@ -136,6 +153,23 @@ class DedicatedFacePaymentTest :
             assertSoftly {
                 human.getCardsIn(ZoneType.Battlefield).single { it.isRoom }.unlockedRooms shouldBe setOf(CardStateName.RightSplit)
                 tappedLands() shouldBe 7
+            }
+        }
+
+        session(
+            "Fractured Realm does not switch to an unlabelled life cost",
+            puzzle = board(room, "Island;Island;Island", "Cramped Vents|UnlockedRoom:RightSplit"),
+            fullControl = true,
+        ) {
+            val iid = human.hand.iid(room)
+            val window = allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq
+
+            fun rightDoor(action: Action) = action.instanceId == iid && action.actionType == ActionType.CastRightRoom
+            val inactive = window.inactiveActionsList.singleOrNull(::rightDoor)
+            assertSoftly {
+                window.actionsList.count(::rightDoor) shouldBe 0
+                inactive?.manaCostList?.sumOf { it.count } shouldBe 7
+                human.life shouldBe 20
             }
         }
     })

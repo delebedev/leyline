@@ -852,10 +852,11 @@ grouped by family, then by entity.
     dedicated face action.
   - Leyline: preserves one offer per face in hand and binds it to a Forge
     candidate the player can pay for, when one is available. It favors a
-    granted free cast, unless another payable cast allows positive X (CR 107.3b).
-    If none is payable, the existing inactive offer stays. A cast selected
-    through Zaffai and the Tempests spends the turn's permission; there is
-    no second Adventure offer to pay mana instead.
+    waived mana cost or a `{0}` alternative unless another payable cast
+    allows positive X (CR 107.3b). It does not substitute a new nonmana price
+    that the action cannot display. If none is payable, the existing inactive
+    offer stays. A cast selected through Zaffai and the Tempests spends the
+    turn's permission; there is no second Adventure offer to pay mana instead.
   - Owner: `ActionMapper.chooseDedicatedCast`, `ActionAvailability`, `PriorityActionCandidates`
 
 #### CastAdventure

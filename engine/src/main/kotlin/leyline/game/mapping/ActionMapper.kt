@@ -1841,12 +1841,22 @@ object ActionMapper {
         options: List<IndexedValue<SpellAbility>>,
         player: Player,
     ): IndexedValue<SpellAbility>? {
-        val free = options.firstOrNull { it.value.isGrantedFreeCast() && canExecute(it.value, player) }
-        if (free == null) return options.firstOrNull { canExecute(it.value, player) }
-        return options.firstOrNull {
+        // This action shows only mana. Do not replace the existing price with
+        // a different life, energy or discard payment that the player cannot see.
+        val existing = options.first()
+        val displayable =
+            options.filter {
+                it === existing || it.value.isBasicSpell || it.value.isGrantedFreeCast() || it.value.payCosts?.isOnlyManaCost == true
+            }
+        val preferred =
+            displayable.firstOrNull { it.value.isGrantedFreeCast() && canExecute(it.value, player) }
+                ?: displayable.firstOrNull { canExecute(it.value, player) }
+                ?: return null
+        if (preferred.value.costHasManaX()) return preferred
+        return displayable.firstOrNull {
             it.value.costHasManaX() &&
                 ActionAvailability.affordability(it.value, player, requirePositiveManaX = true) == Affordability.Affordable
-        } ?: free
+        } ?: preferred
     }
 
     private fun accountOtherDedicatedCast(
