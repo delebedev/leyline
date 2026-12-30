@@ -16,12 +16,15 @@ import leyline.testkit.declareBlockersResp
 import leyline.testkit.performAction
 import leyline.testkit.selectNResp
 import leyline.testkit.selectTargetsResp
+import leyline.testkit.settingsMessage
 import leyline.testkit.submitTargetsReq
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.PlayerStatus
+import wotc.mtgo.gre.external.messaging.Messages.SetSettingsReq
+import wotc.mtgo.gre.external.messaging.Messages.SmartStopsSetting
 import kotlin.time.Duration.Companion.seconds
 
 /** Positions at a table of four people where several of them have to decide. */
@@ -44,33 +47,7 @@ class TablePositionsTest :
                         gre.hasDeclareAttackersReq()
                     }
                 attacker shouldBe 1
-                val (first, second) = attack.declareAttackersReq.attackersList.map { it.attackerInstanceId }
-                val targets = mapOf(first to 2, second to 3)
-                val recipients =
-                    targets.mapValues { (id, seat) ->
-                        attack.declareAttackersReq.attackersList
-                            .single { it.attackerInstanceId == id }
-                            .legalDamageRecipientsList
-                            .single { it.playerSystemSeatId == seat }
-                    }
-                match.reply(1, attack, declareAttackersResp(targets.keys.toList(), damageRecipients = recipients))
-                val (_, echo) = match.awaitGre(1) { it.hasDeclareAttackersReq() }
-                match.reply(1, echo, clientMessage(ClientMessageType.SubmitAttackersReq))
-
-                for ((attackerId, defender) in targets) {
-                    val (asked, block) = match.playUntil(NOTHING) { _, gre -> gre.hasDeclareBlockersReq() }
-                    asked shouldBe defender
-                    val blocker = block.declareBlockersReq.blockersList.single()
-                    blocker.attackerInstanceIdsList shouldBe listOf(attackerId)
-                    match
-                        .view(defender)
-                        .objects
-                        .getValue(blocker.blockerInstanceId)
-                        .controllerSeatId shouldBe defender
-                    match.reply(asked, block, declareBlockersResp(mapOf(blocker.blockerInstanceId to attackerId)))
-                    val (_, chosen) = match.awaitGre(defender) { it.hasDeclareBlockersReq() }
-                    match.reply(asked, chosen, clientMessage(ClientMessageType.SubmitBlockersReq))
-                }
+                match.blockTwoAttackers(attack)
                 match.playUntil(NOTHING) { seat, _ -> match.permanents(seat, 1, memnite).isEmpty() }
                 everybodySees {
                     for (viewer in EVERYBODY) {
@@ -80,6 +57,48 @@ class TablePositionsTest :
                         }
                     }
                     EVERYBODY.filter { seat -> match.greHistory(seat).any { it.hasDeclareBlockersReq() } } shouldBe listOf(2, 3)
+                }
+            }
+        }
+
+        test("one defender disabling smart stops does not pass another defender's chance to sacrifice") {
+            val defenders = deck("49 Swamp\n50 Blood Pet")
+            table(
+                deck("25 Mountain\n25 Mass Hysteria\n49 Memnite"),
+                defenders,
+                defenders,
+                deck("99 Memnite"),
+                first = 2,
+            ).use { match ->
+                match.keepAll()
+                val (memnite, haste, pet) = listOf("Memnite", "Mass Hysteria", "Blood Pet").map(::grpId)
+                val plays = match.castUpTo(mapOf(memnite to { if (it == 1) 2 else 1 }, haste to { 1 }, pet to { 1 }))
+                val (attacker, attack) = match.playUntil(plays) { _, gre -> gre.hasDeclareAttackersReq() }
+                attacker shouldBe 1
+                match.sendGre(
+                    2,
+                    clientMessage(ClientMessageType.SetSettingsReq_097b) {
+                        setSetSettingsReq(
+                            SetSettingsReq.newBuilder().setSettings(
+                                settingsMessage { smartStopsSetting = SmartStopsSetting.Disable_a188 },
+                            ),
+                        )
+                    },
+                )
+                match.blockTwoAttackers(attack)
+                val (seat, prompt) = match.playUntil(NOTHING) { _, gre -> gre.hasActionsAvailableReq() }
+                val mana = prompt.actionsAvailableReq.actionsList.single { it.actionType == ActionType.ActivateMana }
+                assertSoftly {
+                    seat shouldBe 3
+                    mana.instanceId shouldBe match.permanents(seat, seat, pet).single()
+                    match.permanents(seat, 2, pet).size shouldBe 1
+                }
+                match.reply(seat, prompt, performAction { actionType = ActionType.Pass })
+                match.playUntil(NOTHING) { viewer, _ -> match.permanents(viewer, 1, memnite).isEmpty() }
+                everybodySees {
+                    for (viewer in EVERYBODY) {
+                        match.lifeTotals(viewer) shouldBe listOf(40, 40, 40, 40)
+                    }
                 }
             }
         }
@@ -240,6 +259,35 @@ class TablePositionsTest :
     private companion object {
         val EVERYBODY = listOf(1, 2, 3, 4)
         val NOTHING: (Int, List<Action>) -> Action? = { _, _ -> null }
+
+        fun HumanMatchFixture.blockTwoAttackers(attack: GREToClientMessage) {
+            val (first, second) = attack.declareAttackersReq.attackersList.map { it.attackerInstanceId }
+            val targets = mapOf(first to 2, second to 3)
+            val recipients =
+                targets.mapValues { (id, seat) ->
+                    attack.declareAttackersReq.attackersList
+                        .single { it.attackerInstanceId == id }
+                        .legalDamageRecipientsList
+                        .single { it.playerSystemSeatId == seat }
+                }
+            reply(1, attack, declareAttackersResp(targets.keys.toList(), damageRecipients = recipients))
+            val (_, echo) = awaitGre(1) { it.hasDeclareAttackersReq() }
+            reply(1, echo, clientMessage(ClientMessageType.SubmitAttackersReq))
+
+            for ((attackerId, defender) in targets) {
+                val (asked, block) = playUntil(NOTHING) { _, gre -> gre.hasDeclareBlockersReq() }
+                asked shouldBe defender
+                val blocker = block.declareBlockersReq.blockersList.single()
+                blocker.attackerInstanceIdsList shouldBe listOf(attackerId)
+                view(defender)
+                    .objects
+                    .getValue(blocker.blockerInstanceId)
+                    .controllerSeatId shouldBe defender
+                reply(asked, block, declareBlockersResp(mapOf(blocker.blockerInstanceId to attackerId)))
+                val (_, chosen) = awaitGre(defender) { it.hasDeclareBlockersReq() }
+                reply(asked, chosen, clientMessage(ClientMessageType.SubmitBlockersReq))
+            }
+        }
 
         fun deck(cards: String) = "[Commander]\n1 Ghalta, Primal Hunger\n[Deck]\n$cards"
 

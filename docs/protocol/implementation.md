@@ -444,6 +444,17 @@ grouped by family, then by entity.
   - Leyline: still requests the declaration when declaring no attackers is
     not legal, such as with a creature that must attack.
   - Owner: `PriorityLoopCoordinator.declareAttackers`
+- **`diverges`** — [Priority.opponent-stack-no-action](stream/priority.md#Priority.opponent-stack-no-action) *(provisional statement)*
+  - Contract: ordinary priority passes on mana alone against an opposing spell.
+  - Leyline: after blocks, a smart stop can offer a mana ability that
+    sacrifices a blocker even with a spell on the stack.
+  - Owner: `PriorityPolicyRuntime`, `PriorityLoopCoordinator`
+- **`compat`** — [Open points](stream/priority.md#open-points), smart stops
+  - Contract: the full set of smart windows and exceptions for mana abilities
+    is open.
+  - Leyline: when enabled, [smart stops](../priority-flow.md#smart-stops)
+    add a regular action request for a usable sacrifice after blocks.
+  - Owner: `PriorityLoopCoordinator`, `PriorityPolicyRuntime`
 - **`compat`** — [Open points](stream/priority.md#open-points), windows at the seat's own beginning of combat
   - Contract: which activated abilities, special actions and spells limited to
     combat open a window there is not yet known, nor whether one opens after

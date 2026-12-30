@@ -64,6 +64,31 @@ class PriorityLoopCoordinator(
     private var keepNextVisible = false
     private var submittedCast: Pair<SpellAbility, CastChoices>? = null
 
+    private fun observePriority(priorityCandidates: PriorityActionCandidates): PriorityWindowObservation {
+        val handler = game.phaseHandler
+        val isOwnTurn = handler.playerTurn?.id == player.id
+        val promptJustResolved = actionBridge.prioritySignal?.consumePromptResolved() == true
+        return PriorityWindowObservation(
+            isOwnTurn = isOwnTurn,
+            turn = handler.turn,
+            playerId = player.id,
+            stopOwnerId = player.controllingPlayer?.takeIf { player.isControlled }?.id ?: player.id,
+            stack = game.stack.map { PriorityStackObject(it.id, it.activatingPlayer.id) },
+            phase = handler.phase,
+            smartPhaseSkip = smartPhaseSkip,
+            promptJustResolved = promptJustResolved,
+            stackEmpty = game.stack.isEmpty,
+            forceVisible = keepNextVisible,
+            smartStop = SmartStop.SACRIFICE_BLOCKER.takeIf { canSacrificeBlocker(player, priorityCandidates) },
+            hasMeaningfulAction = priorityCandidates.hasLegalNonManaAction(player, isOwnTurn),
+            onlySpells =
+                isOwnTurn &&
+                    handler.phase == PhaseType.COMBAT_BEGIN &&
+                    game.stack.isEmpty &&
+                    priorityCandidates.hasOnlyUnrestrictedSpells(player),
+        )
+    }
+
     /**
      * Main priority window entry point. Notify state, block until the client
      * responds, translate the response into a Forge [SpellAbility] (or null
@@ -81,32 +106,9 @@ class PriorityLoopCoordinator(
             priorityPolicy.requestTurnYield(handler.turn)
         }
 
-        val isOwnTurn = handler.playerTurn?.id == player.id
-
         val priorityCandidates = PriorityActionCandidates.query(game, player)
         actionBridge.consumeSynchronizationContinuation()
-        val promptJustResolved = actionBridge.prioritySignal?.consumePromptResolved() == true
-        val decision =
-            priorityPolicy.classifyPriorityWindow(
-                PriorityWindowObservation(
-                    isOwnTurn = isOwnTurn,
-                    turn = handler.turn,
-                    playerId = player.id,
-                    stopOwnerId = player.controllingPlayer?.takeIf { player.isControlled }?.id ?: player.id,
-                    stack = game.stack.map { PriorityStackObject(it.id, it.activatingPlayer.id) },
-                    phase = handler.phase,
-                    smartPhaseSkip = smartPhaseSkip,
-                    promptJustResolved = promptJustResolved,
-                    stackEmpty = game.stack.isEmpty,
-                    forceVisible = keepNextVisible,
-                    hasMeaningfulAction = priorityCandidates.hasLegalNonManaAction(player, isOwnTurn),
-                    onlySpells =
-                        isOwnTurn &&
-                            handler.phase == PhaseType.COMBAT_BEGIN &&
-                            game.stack.isEmpty &&
-                            priorityCandidates.hasOnlyUnrestrictedSpells(player),
-                ),
-            )
+        val decision = priorityPolicy.classifyPriorityWindow(observePriority(priorityCandidates))
         keepNextVisible = false
         val skipped = decision is PriorityWindowDecision.Skip
         if (skipped) {

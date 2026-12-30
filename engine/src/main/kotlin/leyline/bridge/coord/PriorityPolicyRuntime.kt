@@ -13,6 +13,11 @@ internal data class PriorityStackObject(
     val controllerId: Int,
 )
 
+/** Tactical opportunities identified on the game thread before any automatic pass. */
+internal enum class SmartStop {
+    SACRIFICE_BLOCKER,
+}
+
 /** Engine facts sampled together at a genuine rules-priority boundary. */
 internal data class PriorityWindowObservation(
     val isOwnTurn: Boolean,
@@ -29,6 +34,7 @@ internal data class PriorityWindowObservation(
     val stack: List<PriorityStackObject> = emptyList(),
     /** Player whose phase stops apply: the controlling player while [playerId] is controlled (CR 723.5). */
     val stopOwnerId: Int = playerId,
+    val smartStop: SmartStop? = null,
 )
 
 internal sealed interface PriorityWindowDecision {
@@ -51,12 +57,17 @@ private enum class PriorityWindowReason(
     ASKED_AGAIN(true),
     TURN_YIELD(false),
     STACK_YIELD(false),
+    SMART_STOP(true),
     NO_EXECUTABLE_ACTION(false),
     OWN_STACK(false),
     OPPONENT_STACK(true),
     ENABLED_PHASE(true),
     PHASE_NOT_ENABLED(false),
     QUIET_COMBAT_BEGINNING(false),
+    ;
+
+    /** A smart stop can override an automatic pass, never a player's yield. */
+    val allowsSmartStop: Boolean get() = !visible && this != TURN_YIELD && this != STACK_YIELD
 }
 
 /** Owns priority preferences, explicit stops and bounded player-requested yields. */
@@ -242,7 +253,7 @@ class PriorityPolicyRuntime(
             val held = holdNextPriority
             holdNextPriority = false
 
-            val reason =
+            val ordinary =
                 when {
                     settings.autoPassOption == AutoPassOption.FullControl -> PriorityWindowReason.FULL_CONTROL
                     held -> PriorityWindowReason.ACTION_HOLD
@@ -257,6 +268,15 @@ class PriorityPolicyRuntime(
                     observation.onlySpells && stepJustBegan -> PriorityWindowReason.QUIET_COMBAT_BEGINNING
                     observation.phase in turnPhaseStops(observation) -> PriorityWindowReason.ENABLED_PHASE
                     else -> PriorityWindowReason.PHASE_NOT_ENABLED
+                }
+            val reason =
+                if (ordinary.allowsSmartStop &&
+                    settings.smartStopsSetting == SmartStopsSetting.Enable_a188 &&
+                    observation.smartStop != null
+                ) {
+                    PriorityWindowReason.SMART_STOP
+                } else {
+                    ordinary
                 }
             val visible = reason.visible
             val decision =
@@ -274,9 +294,11 @@ class PriorityPolicyRuntime(
                 .atDebug()
                 .addKeyValue("event", "match.priority_decision")
                 .addKeyValue("match_id", matchId)
+                .addKeyValue("player_id", observation.playerId)
                 .addKeyValue("turn", observation.turn)
                 .addKeyValue("phase", observation.phase?.name)
                 .addKeyValue("reason", reason.name.lowercase())
+                .addKeyValue("smart_stop", observation.smartStop?.name?.lowercase())
                 .addKeyValue("visible", visible)
                 .addKeyValue("stack_top_id", observation.stack.firstOrNull()?.id)
                 .addKeyValue("stack_controller", observation.stack.firstOrNull()?.controllerId)
