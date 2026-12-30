@@ -67,5 +67,9 @@ internal class DeckPrintings {
         pending.clear()
     }
 
-    operator fun get(card: Card): Int? = assigned[ForgeCardId(card.id)]
+    // A merged permanent retains the target's id even when another component is on top.
+    operator fun get(card: Card): Int? {
+        val visible = if (card.hasMergedCard()) card.topMergedCard else card
+        return assigned[ForgeCardId(visible.id)]
+    }
 }

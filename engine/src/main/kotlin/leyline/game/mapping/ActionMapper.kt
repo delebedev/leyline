@@ -531,7 +531,7 @@ object ActionMapper {
                 }
                 plays.mdfcLandAbility?.takeIf { it.canPlay() }?.let { back ->
                     val instanceId = bridge.getOrAllocInstanceId(fid).value
-                    val action = buildMdfcLandAction(back, instanceId, bridge.cardRepository, canPlay = true)
+                    val action = buildMdfcLandAction(back, instanceId, card.grpId, bridge.cardRepository, canPlay = true)
                     addOffer(action, PlayerAction.PlayLand(fid, back))
                     accounting.active(back)
                 }
@@ -1023,7 +1023,11 @@ object ActionMapper {
             action: Action,
             ability: SpellAbility,
         ): Action {
-            val face = ability.cardState?.name?.let(bridge.cardRepository::findGrpIdByNameAnyFace)
+            val face =
+                ability.cardState?.name?.let { name ->
+                    bridge.deckPrintings[card]?.let { bridge.cardRepository.findLinkedFaceByName(it, name) }
+                        ?: bridge.cardRepository.findGrpIdByNameAnyFace(name)
+                }
             return action
                 .toBuilder()
                 .setFacetId(instanceId)
@@ -1636,7 +1640,7 @@ object ActionMapper {
         if (landAbility != null) {
             landAbility.activatingPlayer = player
             val canPlay = checkLegality && canPlay(landAbility)
-            val action = buildMdfcLandAction(landAbility, instanceId, cardRepository, canPlay)
+            val action = buildMdfcLandAction(landAbility, instanceId, parentGrpId, cardRepository, canPlay)
             if (canPlay) {
                 onLand(action, landAbility)
                 accounting?.active(landAbility)
@@ -1651,6 +1655,7 @@ object ActionMapper {
     private fun buildMdfcLandAction(
         ability: LandAbility,
         instanceId: Int,
+        parentGrpId: Int,
         repository: CardRepository?,
         canPlay: Boolean,
     ): Action =
@@ -1662,7 +1667,7 @@ object ActionMapper {
             .apply {
                 ability.cardState
                     ?.name
-                    ?.let { repository?.findGrpIdByNameAnyFace(it) }
+                    ?.let { repository?.findLinkedFaceByName(parentGrpId, it) ?: repository?.findGrpIdByNameAnyFace(it) }
                     ?.let(::setGrpId)
                 if (canPlay) setShouldStop(ShouldStopEvaluator.shouldStop(ActionType.PlayMdfc))
             }.build()
@@ -1699,7 +1704,7 @@ object ActionMapper {
         if (cardRepository == null) return 0
         val backName = sa.cardState?.name
         val backGrpId =
-            backName?.let(cardRepository::findGrpIdByNameAnyFace)
+            backName?.let { cardRepository.findLinkedFaceByName(parentGrpId, it) ?: cardRepository.findGrpIdByNameAnyFace(it) }
                 ?: cardRepository.findLinkedFaces(parentGrpId).firstOrNull { it != parentGrpId }
                 ?: return 0
         return cardRepository

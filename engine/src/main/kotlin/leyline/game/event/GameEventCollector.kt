@@ -357,6 +357,7 @@ class GameEventCollector(
         val grpId =
             choices.spellGrpId
                 ?: realCard?.let { PreparedSpell.resolveCopyGrpId(it, bridge.cardRepository) }
+                ?: realCard?.let(bridge::cardGrpId)
                 ?: bridge.cardRepository.findGrpIdByName(card.name)
                 ?: 0
         val keywordId = castThroughAbilityKeywordId(eventSa, saAltCost)

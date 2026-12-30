@@ -203,6 +203,7 @@ object GrpIdResolver {
         // face-down, which would crash the strict resolver. Look up via the
         // Original state's name (the underlying card identity) instead.
         if (Foretell.isForetold(card)) {
+            if (printing != null) return printing
             val originalName =
                 card.getOriginalState(forge.card.CardStateName.Original)?.name ?: card.name
             return resolveByName(originalName, cards)

@@ -88,7 +88,7 @@ activation and the emblem's own abilities.
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
-| [MDFC](actions/MDFC.md) | `PriorityActionCandidates` (separate spell and land candidates), `ActionMapper.addMdfcFaceActions`, `ActionMapper.addZoneMdfcBackCast`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
+| [MDFC](actions/MDFC.md) | `ActionMapper.buildMdfcLandAction` (linked printing), `PriorityActionCandidates` (separate spell and land candidates), `ActionMapper.addMdfcFaceActions`, `ActionMapper.addZoneMdfcBackCast`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [Rooms](actions/Rooms.md) | `ActionMapper.addRoomCastActions`, `CardStateDesignations` | `partial` |
 | [Special](actions/Special.md) | `ActionMapper`, `CardStateDesignations`, `ActionPerformer` | `partial` |
 | [Special_TurnFaceUp](actions/Special_TurnFaceUp.md) | `ActionMapper.addSpecialTurnFaceUpActions` | `partial` |
@@ -197,7 +197,7 @@ activation and the emblem's own abilities.
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection`, `ZoneTransferDetector` (source zone) | `partial` |
 | [UserActionTaken](annotations/UserActionTaken.md) | `ZoneTransferDetector`, `AnnotationBuilder.userActionTaken`, `TransferAnnotations` | `implemented` |
-| [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `TransferCategoryResolver`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer`. The detector expands consecutive moves through a face-up battlefield or graveyard lifetime when the ordered moves match the prior and final zones. The intermediate ID has a public Limbo object for the transfer frame and can take or deal damage during its battlefield lifetime. | `partial` |
+| [ZoneTransfer](annotations/ZoneTransfer.md) | `GameEventCollector` (cast printing), `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `TransferCategoryResolver`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer`. The detector expands consecutive moves through a face-up battlefield or graveyard lifetime when the ordered moves match the prior and final zones. The intermediate ID has a public Limbo object for the transfer frame and can take or deal damage during its battlefield lifetime. | `partial` |
 
 Annotation types without a page have no Contract to check. This table records
 only whether Leyline emits each one and which builder owns it. A type moves to
@@ -307,7 +307,7 @@ Leyline cannot play at all is `absent`.
 | [MaxSpeed](mechanics/MaxSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `EffectTracker` | `implemented` |
 | [Mentor](mechanics/Mentor.md) | `TargetingCoordinator`, `TargetingWindowCapture` | `implemented` |
 | [Mobilize](mechanics/Mobilize.md) | `PersistentTemporaryFeedBuilder`, `PersistentFeedBuilder` | `implemented` |
-| [Mutate](mechanics/Mutate.md) | `CastRails`, `TargetingWindowCapture`, `ZoneTransferDetector` | `partial` |
+| [Mutate](mechanics/Mutate.md) | `DeckPrintings` (top component), `CastRails`, `TargetingWindowCapture`, `ZoneTransferDetector` | `partial` |
 | [Ninjutsu](mechanics/Ninjutsu.md) | `ActionMapper`, `OneShotPayCostsMaterializer`, `ZoneTransferDetector` | `partial` |
 | [Offspring](mechanics/Offspring.md) | `DeferredCastCostPlanMaterializer`, `GameEventCollector` | `implemented` |
 | [OpeningHand](mechanics/OpeningHand.md) | `OpeningHandActionCoordinator`, `BlockingInteractionMaterializer.openingHandActions`, `MatchBlockingInteractionRuntime.submitOpeningHandActions`, `ForgeCardRepository`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |

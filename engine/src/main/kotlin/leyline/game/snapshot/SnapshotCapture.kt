@@ -315,7 +315,7 @@ object SnapshotCapture {
             }
         val otherState =
             (if (permanentCopy != null) card.getOriginalState(otherStateName) else card.getState(otherStateName)) ?: return 0
-        if (printing != null && permanentCopy == null && !card.isCloned) {
+        if (printing != null && (permanentCopy != null || !card.isCloned)) {
             if (onBack) return printing
             cards.findLinkedFaceByName(printing, otherState.name)?.let { return it }
         }
@@ -861,8 +861,9 @@ object SnapshotCapture {
         // DFC fields — pre-resolve the other face's grpId here, so the
         // projection step ([ObjectMapper.buildFromSnapshot]) reads from
         // [CardSnapshot.othersideGrpId] without bridge access.
-        val permanentCopy = if (onBf) PermanentCopy.capture(card, bridge.cardRepository) else null
-        val othersideGrpId = resolveOthersideGrpId(card, bridge.cardRepository, permanentCopy, bridge.deckPrintings[card])
+        val printing = bridge.deckPrintings[card]
+        val permanentCopy = if (onBf) PermanentCopy.capture(card, bridge.cardRepository, printing) else null
+        val othersideGrpId = resolveOthersideGrpId(card, bridge.cardRepository, permanentCopy, printing)
         val currentStateNameIsBackside =
             card.currentState?.stateName == forge.card.CardStateName.Backside
 
