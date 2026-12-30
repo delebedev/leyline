@@ -5,9 +5,8 @@ package leyline.game.codes
  *
  * Produced by [leyline.game.state.AbilityRegistry.build] from a card's
  * Forge spell abilities and its [leyline.game.data.CardData] slot list.
- * Consumed by action-offer projection. Eliminates the
- * dual-derivation bug class where keyword count was computed independently
- * in two places.
+ * Exposes the registry's slot classification for inspection. Optional costs
+ * use keyword identity, not this layout's counts.
  *
  * Slot ordering matches the source `Cards.AbilityIds` array verbatim. Slots
  * may interleave kinds (e.g. an intrinsic trigger at slot 0 followed by

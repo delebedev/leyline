@@ -12,6 +12,9 @@ internal fun CardRepository.catalogKeywords(abilityGrpId: Int): Set<String> {
     if (abilityGrpId <= 0) return emptySet()
     val names = mutableSetOf<String>()
     EvergreenKeywords.fromAbilityId(abilityGrpId)?.let(names::add)
+    names += KEYWORD_BASE_NAMES[abilityGrpId].orEmpty()
+    // The extra-mana and behold variants have direct rows but no common base.
+    if (abilityGrpId == 184787 || abilityGrpId == 188814) names += "MayFlashCost"
     findAbilityInfo(abilityGrpId)?.baseId?.takeIf { it != 0 }?.let { base ->
         EvergreenKeywords.fromAbilityId(base)?.let(names::add)
         names += KEYWORD_BASE_NAMES[base].orEmpty()

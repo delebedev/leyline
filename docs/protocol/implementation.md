@@ -1169,8 +1169,11 @@ non-mana actions.
 #### CastingTimeOptionsReq
 
 `DeferredCastWindowRuntime` binds the request to the cost plan before
-publication. Optional costs use the row IDs except for Done. Mana choices
-use the IDs in prompt order. ChooseOrCost uses the nested SelectN IDs,
+publication. Optional costs use the row IDs except for Done. For both hand
+and resolution casts, `DeferredCastCostPlanMaterializer.OptionalCostRows`
+sets `grpId` from the matching keyword row, or zero if none is identified.
+A spell's own generic optional static uses its unique additional-cost row.
+Mana choices use the IDs in prompt order. ChooseOrCost uses the nested SelectN IDs,
 since all its branches share one outer row.
 
 A spell cast while another spell or ability resolves (cascade, discover,
@@ -1200,6 +1203,11 @@ An unanswered confirmation declines the cost.
     resolving effect goes on as for an uncast card (cascade puts it on the
     bottom of the library).
   - Owner: `MatchResolutionCastCostRuntime.admitLocked`, `CostPaymentCoordinator.chooseOptionalCosts`
+- **`diverges`** — [Lifecycle](prompts/CastingTimeOptionsReq.md#lifecycle), paid additional cost without an identified ability
+  - Contract: a paid optional cost appears as a persistent `CastingTimeOption`.
+  - Leyline: when an `AdditionalCost` offer has no matching row (`grpId` zero),
+    payment produces no `AdditionalCost` marker on the stack.
+  - Owner: `TransferAnnotations`
 - **`diverges`** — [CastingTimeOptionsReq.cost-type](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.cost-type)
   - Contract: bargain and casualty rows use the `Bargain` and `Casualty`
     types.

@@ -53,18 +53,12 @@ internal class MatchResolutionCastCostRuntime(
     ): ResolutionCastCostResult {
         val card = spell.hostCard
         val cardData = owner.bridge.cardGrpId(card)?.let(owner.bridge.cardRepository::findByGrpId)
-        val keywordCount =
-            owner.bridge
-                .abilityRegistryFor(card, cardData)
-                ?.slotLayout
-                ?.keywordCount ?: 0
+        val rows = DeferredCastCostPlanMaterializer.OptionalCostRows(card, cardData, owner.bridge.cardRepository)
         val effectComparison = DeferredCastCostPlanMaterializer.optionalEffectComparison(spell, costs)
         val value =
             ResolutionCastCostWindowValue(
                 ForgeCardId(card.id),
-                costs.mapIndexed { index, cost ->
-                    DeferredCastCostPlanMaterializer.optionalCostEntry(card, cardData, keywordCount, index, cost, effectComparison)
-                },
+                costs.map { rows.entry(it, effectComparison) },
                 cardData?.manaCost.orEmpty(),
             )
         val pending = publish(value)

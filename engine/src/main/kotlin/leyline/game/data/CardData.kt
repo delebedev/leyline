@@ -7,6 +7,9 @@ import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 /** Client ability category of an opening-hand action, such as Leyline Axe's. */
 const val OPENING_HAND_ABILITY_CATEGORY = 9
 
+/** An additional cost printed on the spell, whether optional or required. */
+const val ADDITIONAL_COST_ABILITY_CATEGORY = 5
+
 /**
  * Immutable card metadata from a [CardRepository].
  *

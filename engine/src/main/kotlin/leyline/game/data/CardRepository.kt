@@ -290,6 +290,8 @@ object KeywordAbilityIds {
     // Direct ability ids — well-known shared row used verbatim per card.
     const val CONVOKE = 52
     const val DELVE = 67
+    const val CONSPIRE = 79
+    const val BARGAIN = 303
 
     // Ids from KeywordGrpIds are fields, so the by-name lookups over this object still find them.
     @JvmField val HASTE = KeywordGrpIds.rowOf("Haste")
@@ -315,6 +317,10 @@ object KeywordAbilityIds {
 
     // BaseId roots — each printing has its own ability row chaining to this.
     const val KICKER = 34
+    const val ENTWINE = 43
+    const val CASUALTY = 241
+    const val OFFSPRING = 341
+    const val GIFT = 342
     const val FLASHBACK = 35
     const val MADNESS = 36
     const val MORPH = 37

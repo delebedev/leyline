@@ -32,9 +32,13 @@ import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.hasAdditionalCostChoice
 import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.SelectedAdditionalCost
+import leyline.game.data.ADDITIONAL_COST_ABILITY_CATEGORY
 import leyline.game.data.CardData
+import leyline.game.data.CardRepository
+import leyline.game.data.catalogKeywords
 import leyline.game.mapping.ActionMapper
 import leyline.game.state.GameBridge
+import leyline.game.state.KeywordRowSlots
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
@@ -51,16 +55,12 @@ internal object DeferredCastCostPlanMaterializer {
         nextToken: () -> Long,
     ): Result? {
         materializeActivation(offer)?.let { return it }
-        val card = (offer.command as? PlayerAction.CastSpell)?.ability?.hostCard ?: return null
-        val cardData = bridge.cardRepository.findByGrpId(offer.action.grpId)
-        val keywordCount = bridge.abilityRegistryFor(card, cardData)?.slotLayout?.keywordCount ?: 0
-        return materialize(offer, cardData, keywordCount, nextToken)
+        return materialize(offer, bridge.cardRepository, nextToken)
     }
 
     fun materialize(
         offer: GameActionBridge.ActionOffer,
-        cardData: CardData?,
-        keywordCount: Int,
+        repository: CardRepository,
         nextToken: () -> Long,
     ): Result? {
         val command = offer.command as? PlayerAction.CastSpell ?: return null
@@ -78,18 +78,19 @@ internal object DeferredCastCostPlanMaterializer {
             if (optionalCosts.isEmpty() && keywordCosts.isEmpty()) {
                 null
             } else {
+                val cardData = repository.findByGrpId(offer.action.grpId)
+                val rows = OptionalCostRows(card, cardData, repository)
                 val entries =
-                    optionalCosts.mapIndexed { index, cost ->
-                        optionalCostEntry(card, cardData, keywordCount, index, cost, effectComparison)
+                    optionalCosts.map { cost ->
+                        rows
+                            .entry(cost, effectComparison)
                             .copy(manaPlan = materializeManaPlan(GameActionUtil.addOptionalCosts(ability, listOf(cost)), player))
                     } +
                         keywordCosts.map { keyword ->
                             val name = keyword.keyword.toString()
-                            val slot = card.findKeywordSlot(name, keywordCount)
-                            val abilityGrpId = slot?.let { cardData?.abilityIds?.getOrNull(it)?.first } ?: 0
                             DeferredCastCostPlan.OptionalCostEntry(
                                 type = CastingTimeOptionType.AdditionalCost,
-                                abilityGrpId = abilityGrpId,
+                                abilityGrpId = rows.id(name),
                                 keywordName = name,
                                 description = (keyword as? KeywordWithCostInterface)?.title,
                                 manaPlan = hybrid,
@@ -140,36 +141,66 @@ internal object DeferredCastCostPlanMaterializer {
         )
     }
 
-    /** The request row for Forge's [index]th optional cost of [card]: its type and its ability grpId. */
-    fun optionalCostEntry(
-        card: Card,
-        cardData: CardData?,
-        keywordCount: Int,
-        index: Int,
-        cost: OptionalCostValue,
-        effectComparison: DeferredCastCostPlan.CastEffectComparison? = null,
-    ): DeferredCastCostPlan.OptionalCostEntry {
-        val type =
-            when (cost.type) {
-                OptionalCost.Kicker1, OptionalCost.Kicker2 -> CastingTimeOptionType.Kicker
-                else -> CastingTimeOptionType.AdditionalCost
-            }
-        val abilityGrpId =
-            if (cost.type == OptionalCost.Bargain || cost.type == OptionalCost.Teamwork) {
-                card
-                    .findKeywordSlot(cost.type.name, keywordCount)
-                    ?.let { cardData?.abilityIds?.getOrNull(it)?.first }
-                    ?: 0
-            } else {
-                cardData?.abilityIds?.getOrNull(keywordCount + index)?.first ?: 0
-            }
-        return DeferredCastCostPlan.OptionalCostEntry(
-            type,
-            abilityGrpId,
-            keywordName = null,
-            description = cost.toString(),
-            effectComparison = effectComparison,
-        )
+    class OptionalCostRows(
+        private val card: Card,
+        private val cardData: CardData?,
+        private val repository: CardRepository,
+    ) {
+        private val ids = cardData?.abilityIds.orEmpty().map { it.first }
+        private val named = ids.map(repository::catalogKeywords)
+
+        fun id(keyword: String): Int = KeywordRowSlots.matching(named, keyword).firstOrNull()?.let(ids::get) ?: 0
+
+        // Generic costs have no keyword. Only a spell's own optional static can use its
+        // additional-cost row; a cost granted by a different card cannot claim it.
+        private fun genericCost(): Int {
+            val own =
+                card.staticAbilities.singleOrNull {
+                    it.isIntrinsic && it.getParam("Mode") == "OptionalCost" && it.getParam("ValidCard") == "Card.Self"
+                } ?: return 0
+            // A named cost part such as Waterbend<4> can have its own keyword base.
+            val keyword = own.getParam("Cost").substringBefore('<')
+            id(keyword).takeIf { it != 0 }?.let { return it }
+            val categories = cardData?.abilityCategories ?: return 0
+            val row = ids.indices.singleOrNull { categories.getOrNull(it) == ADDITIONAL_COST_ABILITY_CATEGORY } ?: return 0
+            return if (named[row].isEmpty()) ids[row] else 0
+        }
+
+        // Forge splits Kicker:G:W into two costs. A catalog can keep the declaration together
+        // or give each cost its own Kicker row. An already-paid first cost can be absent from the offer.
+        private fun secondKicker(): Int {
+            val rows = KeywordRowSlots.matching(named, "Kicker").map(ids::get).toList()
+            rows.getOrNull(1)?.let { return it }
+            val only = rows.singleOrNull() ?: return 0
+            val declaration = repository.findAbilityLocalization(only)?.declaration
+            return if (declaration != null && declaration.count { it == ':' } >= 2) only else 0
+        }
+
+        fun entry(
+            cost: OptionalCostValue,
+            effectComparison: DeferredCastCostPlan.CastEffectComparison?,
+        ): DeferredCastCostPlan.OptionalCostEntry {
+            val kicker = cost.type == OptionalCost.Kicker1 || cost.type == OptionalCost.Kicker2
+            val abilityGrpId =
+                when (cost.type) {
+                    OptionalCost.Kicker1 -> id("Kicker")
+                    OptionalCost.Kicker2 -> secondKicker()
+                    OptionalCost.PromiseGift -> id("Gift")
+                    OptionalCost.Flash -> id("MayFlashCost")
+                    OptionalCost.Generic -> genericCost()
+                    OptionalCost.AltCost, OptionalCost.ReduceW, OptionalCost.ReduceU,
+                    OptionalCost.ReduceB, OptionalCost.ReduceR, OptionalCost.ReduceG,
+                    -> 0
+                    else -> id(cost.type.name)
+                }
+            return DeferredCastCostPlan.OptionalCostEntry(
+                if (kicker) CastingTimeOptionType.Kicker else CastingTimeOptionType.AdditionalCost,
+                abilityGrpId,
+                keywordName = null,
+                description = cost.toString(),
+                effectComparison = effectComparison,
+            )
+        }
     }
 
     fun optionalEffectComparison(
@@ -278,18 +309,6 @@ internal object DeferredCastCostPlanMaterializer {
 
     private fun Card.binaryKeywordCosts(): List<KeywordInterface> =
         keywords.mapNotNull { keyword -> keyword.takeIf { it.keyword in binaryKeywordCostNames } }
-
-    private fun Card.findKeywordSlot(
-        keywordName: String,
-        slotBound: Int,
-    ): Int? =
-        rules
-            ?.mainPart
-            ?.keywords
-            ?.toList()
-            ?.withIndex()
-            ?.firstOrNull { (index, text) -> index < slotBound && text.startsWith(keywordName) }
-            ?.index
 
     private fun additionalCostKind(ability: SpellAbility): DeferredCastCostPlan.AdditionalCostKind {
         val costs = ability.payCosts ?: return DeferredCastCostPlan.AdditionalCostKind.Unsupported
