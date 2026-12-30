@@ -2,6 +2,7 @@ package leyline.behavior.annotations.controllerchanged
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
@@ -59,7 +60,7 @@ class ContinuousEffectLifecycleTest :
             val foodTarget = cookieFrames.flatMap { it.targetRows(foodStack, food) }.distinct().single()
             val foodBirth = cookieFrames.single { frame -> foodRows.any(frame::introduces) }
             assertSoftly {
-                foodBirth.diffDeletedPersistentAnnotationIdsList.contains(foodTarget.id) shouldBe true
+                foodBirth.diffDeletedPersistentAnnotationIdsList shouldContain foodTarget.id
                 foodBirth.targetRows(cookie, food) shouldBe emptyList()
             }
             val (idolRows, idolStack) = animate(IDOL, idol, idol, hasTarget = false, hasSubtype = true)
@@ -128,7 +129,7 @@ class ContinuousEffectLifecycleTest :
             // protocol: TargetSpec.tapped-source-retirement
             assertSoftly {
                 reverted.assertRetiredAnimation(cookieRows, cookieStack, blackstaff)
-                reverted.diffDeletedPersistentAnnotationIdsList.contains(standing.id) shouldBe true
+                reverted.diffDeletedPersistentAnnotationIdsList shouldContain standing.id
                 reverted.gameObjectsList
                     .single { it.instanceId == cookie }
                     .power.value shouldBe 2
