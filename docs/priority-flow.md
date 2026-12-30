@@ -64,6 +64,22 @@ rules, not a list of card names.
 | Window | Why pause | When to keep passing |
 |---|---|---|
 | After blocks | A mana ability can sacrifice a blocker you control before damage. | A land just taps for mana, or the blocker cannot pay the sacrifice cost. |
+| Pending untap | Use a ready tap ability before its source untaps, even with an unrelated trigger above the untap. | An unchanged pending untap was already offered or the source cannot tap. |
+| Sacrifice trigger | Use, sacrifice, bounce or blink a permanent about to sacrifice itself, including evoked creatures and Titans. | The trigger's condition fails or the source has left play. |
+| Final chapter | Use the Saga while the chapter is on the stack. | It has no available activation or mana ability. |
+| End-step land untap | Float mana before a trigger untaps your lands or asks you to select lands. | No eligible land can tap for mana. |
+| Your instant or sorcery | Cast or activate a targeted copy effect, including Lutri's entry trigger. | The spell cannot be copied by that effect or the cost cannot be paid. |
+| Opposing main phase | Remove an opposing source before its beginning-of-combat or end-step trigger. | No matching live trigger or usable targeted answer. |
+| Your upkeep | Remove an opposing source that deals damage or causes life loss when you draw. | Fixed damage falls short of lethal. |
+| Your beginning of combat | Tap, phase out or move a creature required to attack. | No such requirement applies. |
+| Your end step | Use an activation on a newly arrived permanent or remove a new opposing permanent. | The stack clears without a new relevant permanent. |
+
+These rules deliberately have limited reach. For example, step checks
+recognize direct targeted effects, including fixed toughness reduction
+to zero and fixed damage against Forge's lethal threshold. The threshold
+accounts for deathtouch. They do not simulate a future resolution, search
+for combinations, inspect a future draw or cover every modal or mass spell.
+Full control remains available for other plays.
 
 ## Player controls
 

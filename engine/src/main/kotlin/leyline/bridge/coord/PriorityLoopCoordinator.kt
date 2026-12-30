@@ -60,6 +60,9 @@ class PriorityLoopCoordinator(
     private val damageAssignmentGate = DamageAssignmentGate(actionBridge, interactionRuntime, promptDeadlines)
     private var pendingAttackAlternativeByAttacker: Map<ForgeCardId, Int> = emptyMap()
 
+    private val steps = StepPriority()
+    private val ownStack = OwnStackPriority()
+
     /** The player's last window closed on a mana ability or a recheck, not a pass; the next one stays visible. */
     private var keepNextVisible = false
     private var submittedCast: Pair<SpellAbility, CastChoices>? = null
@@ -68,6 +71,8 @@ class PriorityLoopCoordinator(
         val handler = game.phaseHandler
         val isOwnTurn = handler.playerTurn?.id == player.id
         val promptJustResolved = actionBridge.prioritySignal?.consumePromptResolved() == true
+        val hasAction = priorityCandidates.hasLegalNonManaAction(player, isOwnTurn)
+        val stepStop = steps.reason(player, priorityCandidates, hasAction)
         return PriorityWindowObservation(
             isOwnTurn = isOwnTurn,
             turn = handler.turn,
@@ -79,8 +84,13 @@ class PriorityLoopCoordinator(
             promptJustResolved = promptJustResolved,
             stackEmpty = game.stack.isEmpty,
             forceVisible = keepNextVisible,
-            smartStop = SmartStop.SACRIFICE_BLOCKER.takeIf { canSacrificeBlocker(player, priorityCandidates) },
-            hasMeaningfulAction = priorityCandidates.hasLegalNonManaAction(player, isOwnTurn),
+            smartStop =
+                when {
+                    canSacrificeBlocker(player, priorityCandidates) -> SmartStop.SACRIFICE_BLOCKER
+                    game.stack.firstOrNull()?.activatingPlayer == player -> ownStack.reason(player, priorityCandidates)
+                    else -> stepStop
+                },
+            hasMeaningfulAction = hasAction,
             onlySpells =
                 isOwnTurn &&
                     handler.phase == PhaseType.COMBAT_BEGIN &&

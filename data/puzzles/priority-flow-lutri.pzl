@@ -1,0 +1,23 @@
+# Mechanic: Default priority lets Lutri copy the player's own spell before it resolves.
+# Forcing: The opponent has two life. One End the Festivities deals one damage,
+# and only the copy makes it lethal on this turn.
+# AI behavior: An empty hand and battlefield give the opponent nothing to play.
+# Failure modes: An automatic pass lets the original resolve before Lutri can copy it.
+# Card roles: End the Festivities supplies untargeted damage, Lutri copies it,
+# and Forest leaves a playable land after passing on the copy.
+[metadata]
+Name:priority-flow-lutri
+Goal:Win
+Turns:1
+Difficulty:Easy
+Description:Use Lutri to copy End the Festivities for lethal damage.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=2
+humanbattlefield=Mountain;Mountain;Island;Island
+humanhand=End the Festivities;Lutri, the Spellchaser;Forest
+humanlibrary=Island;Mountain;Forest
+ailibrary=Mountain;Mountain;Mountain

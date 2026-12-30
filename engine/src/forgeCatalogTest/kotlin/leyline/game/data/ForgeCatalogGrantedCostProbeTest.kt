@@ -1,6 +1,7 @@
 package leyline.game.data
 
 import com.google.protobuf.util.JsonFormat
+import forge.game.ability.ApiType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
@@ -37,7 +38,17 @@ class ForgeCatalogGrantedCostProbeTest :
                 val evoke = offers.single { it.alternativeGrpId != 0 }
                 evoke.manaCostList.sumOf { it.count } shouldBe 4
                 submitAction(evoke)
+                // The creature spell has resolved, but the evoke trigger still allows a response.
                 passUntilResolved(maxPasses = 20)
+                val unsummon = repo.findGrpIdByName("Unsummon")!!
+                assertSoftly {
+                    game().stack.peekAbility().api shouldBe ApiType.Sacrifice
+                    allMessages
+                        .last { it.hasActionsAvailableReq() }
+                        .actionsAvailableReq.actionsList
+                        .any { it.actionType == ActionType.Cast && it.grpId == unsummon } shouldBe true
+                }
+                passPriority()
                 assertSoftly {
                     human.getZone(ZoneType.Graveyard).cards.count { it.name == "Yarok, the Desecrated" } shouldBe 1
                     allMessages
