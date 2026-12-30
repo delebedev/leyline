@@ -334,6 +334,21 @@ class ConvokeCancelTest :
             rest.paymentActions.actionsList.count { it.instanceId == expanse } shouldBe 0
         }
 
+        session(
+            "A land that costs a counter does not hide Boros Signet after a helper is chosen",
+            puzzle = board("Venerated Loxodon", "Plains;Boros Signet;Vivid Meadow|Counters:CHARGE=2;Savannah Lions;Savannah Lions"),
+        ) {
+            after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
+            val (first, second) = iidsOf("Savannah Lions")
+            after { respondToMakePayment(first) }.expectOnePayCostsReq()
+            val rest = after { respondToMakePayment(second) }.expectOnePayCostsReq()
+            val signet = rest.paymentActions.actionsList.first { it.instanceId == human.battlefield.iid("Boros Signet") }
+            val last = after { respondToActivateMana(signet) }.expectOnePayCostsReq()
+            after { respondToActivateMana(last.paymentActions.actionsList.first()) }.messages.none { it.hasPayCostsReq() }.shouldBeTrue()
+            tapped() shouldContainExactlyInAnyOrder
+                listOf("Plains", "Boros Signet", "Vivid Meadow", "Savannah Lions", "Savannah Lions")
+        }
+
         val spawnBoard = board("Plains", "Giant Koi;T:c_0_1_eldrazi_spawn_sac;Skycloud Expanse")
 
         session("An Eldrazi Spawn already chosen does not also pay for Skycloud Expanse", puzzle = spawnBoard) {

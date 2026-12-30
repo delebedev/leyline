@@ -10,7 +10,7 @@ import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.cost.CostPart
 import forge.game.cost.CostPartMana
-import forge.game.cost.CostPayLife
+import forge.game.cost.CostPartWithList
 import forge.game.cost.CostSacrifice
 import forge.game.cost.CostTap
 import forge.game.cost.CostUntap
@@ -305,7 +305,7 @@ internal class ManaSourcePaymentWindowCapture(
     /**
      * Whether [player] can still pay the mana [mana] costs, now that the [chosen] cards are used. Forge can only
      * be told to leave their {T} abilities alone, so none is payable while a chosen card makes mana without
-     * {T}, such as an Eldrazi Spawn, or another card can use one up for mana, such as a Springleaf Drum.
+     * {T}, such as an Eldrazi Spawn, or an untapped card can use one up for mana, such as a Springleaf Drum.
      */
     private fun payableWithout(
         chosen: List<Card>,
@@ -316,7 +316,11 @@ internal class ManaSourcePaymentWindowCapture(
         if (chosen.isEmpty() || fee.isZero) return true
         return chosen.all { card -> card.manaAbilities.all { it.payCosts.hasTapCost() } } &&
             player.getCardsIn(ZoneType.Battlefield).all { card ->
-                card.manaAbilities.all { ability -> ability.payCosts.costParts.all { it is CostPayLife || it.isOwnSourceOrMana() } }
+                card.manaAbilities.all { ability ->
+                    card.isTapped &&
+                        ability.payCosts.hasTapCost() ||
+                        ability.payCosts.costParts.none { it.usesAnotherCard() }
+                }
             } &&
             AutomaticPayer.manaPays(fee, mana, player, chosen + mana.hostCard)
     }
@@ -398,6 +402,8 @@ internal class ManaSourcePaymentWindowCapture(
                     .map { ManaSourcePaymentManaAbilityValue(ForgeCardId(card.id), it.action) to it.ability }
             }.toMap()
     }
+
+    private fun CostPart.usesAnotherCard(): Boolean = this is CostPartWithList && !payCostFromSource()
 
     private fun CostPart.isOwnSourceOrMana(): Boolean =
         this is CostTap || this is CostUntap || this is CostPartMana || (this is CostSacrifice && payCostFromSource())
