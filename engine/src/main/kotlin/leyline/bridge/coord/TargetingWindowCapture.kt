@@ -92,6 +92,7 @@ internal class TargetingWindowCapture(
             castAlternateCostGrpId = castAlternateCostGrpId,
             castAbilityGrpId = if (SpellAbilityShapes.usesCostOnlyCastingOption(targetingAbility)) 0 else castAlternateCostGrpId,
             allowCancel = mayCancel(request, askingAbility),
+            activatorSeatId = owner.bridge.seatOf(targetingAbility?.rootAbility?.activatingPlayer),
         )
     }
 

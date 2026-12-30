@@ -1,6 +1,7 @@
 package leyline.bridge.handoff
 
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.ResolvedAbilityIdentity
 
 /** Exact callback source that capture must freeze before a PayCosts prompt is materialized. */
@@ -11,6 +12,7 @@ sealed interface PayCostsPromptSourceInput {
         val sourceForgeCardId: ForgeCardId,
         val abilityIdentity: ResolvedAbilityIdentity?,
         val targetForgeCardIds: List<ForgeCardId>,
+        val activatorId: ForgePlayerId? = null,
     ) : PayCostsPromptSourceInput
 
     data class StackCard(

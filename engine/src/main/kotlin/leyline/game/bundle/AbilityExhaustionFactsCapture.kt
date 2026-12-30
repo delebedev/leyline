@@ -65,28 +65,37 @@ object AbilityExhaustionFactsCapture {
         card: Card,
         player: Player,
         onBattlefield: Boolean,
-    ): List<Pair<SpellAbility, Int>> =
-        (
-            card.allSpellAbilities.orEmpty() +
-                card.manaAbilities.orEmpty() +
-                getNonManaActivatedAbilities(card, player)
-        ).distinctBy { it.id }
-            .mapNotNull { ability ->
-                val used =
-                    when {
-                        ability.isExhaust || ability.isPowerUp -> ability.activationsThisGame
-                        ability.isBoast || (onBattlefield && ability.isActivatedAbility) -> ability.activationsThisTurn
-                        else -> 0
-                    }
-                if (used == 0) return@mapNotNull null
-                val limit =
-                    when {
-                        ability.isBoast || ability.isExhaust || ability.isPowerUp ->
-                            StaticAbilityAdditionalActivations.getLimit(card, ability, player)
-                        else -> ability.perTurnActivationLimit()
-                    }
-                limit?.let { ability to (it - used).coerceAtLeast(0) }
+    ): List<Pair<SpellAbility, Int>> {
+        val baseAbilities = card.allSpellAbilities.orEmpty()
+        // The listing binds the card's controller for its probe. Forge may be
+        // waiting to resume a live activation by another player on this card.
+        val otherActivators =
+            baseAbilities.mapNotNull { ability ->
+                ability.activatingPlayer?.takeIf { it !== player }?.let { ability to it }
             }
+        try {
+            return (baseAbilities + card.manaAbilities.orEmpty() + getNonManaActivatedAbilities(card, player))
+                .distinctBy { it.id }
+                .mapNotNull { ability ->
+                    val used =
+                        when {
+                            ability.isExhaust || ability.isPowerUp -> ability.activationsThisGame
+                            ability.isBoast || (onBattlefield && ability.isActivatedAbility) -> ability.activationsThisTurn
+                            else -> 0
+                        }
+                    if (used == 0) return@mapNotNull null
+                    val limit =
+                        when {
+                            ability.isBoast || ability.isExhaust || ability.isPowerUp ->
+                                StaticAbilityAdditionalActivations.getLimit(card, ability, player)
+                            else -> ability.perTurnActivationLimit()
+                        }
+                    limit?.let { ability to (it - used).coerceAtLeast(0) }
+                }
+        } finally {
+            otherActivators.forEach { (ability, activator) -> ability.activatingPlayer = activator }
+        }
+    }
 
     private fun uniqueAbilityIdFor(
         cardData: CardData?,

@@ -4,6 +4,7 @@ import forge.game.card.Card
 import forge.game.spellability.AbilitySub
 import forge.game.spellability.SpellAbility
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.SeatId
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 /** One modal option in the full Forge mode list; [weight] is its share of a weighted choice's budget. */
@@ -45,6 +46,7 @@ data class ModalChoiceWindowValue(
     val activationModeChoice: Boolean = false,
     /** Total weight the chosen modes may spend, such as a season's paw budget; null when the choice is unweighted. */
     val budget: Int? = null,
+    val activatorSeatId: SeatId? = null,
 ) {
     init {
         require(min in 0..max)

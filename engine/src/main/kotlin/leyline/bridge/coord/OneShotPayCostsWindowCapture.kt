@@ -171,13 +171,16 @@ internal class OneShotPayCostsWindowCapture(
                 if (abilityGrpId == 0 || sourceCardGrpId == 0) {
                     owner.bridge.promptBridge(seatId).recordOptionGap(request, PromptOptionGap.MissingLabel, emptyList())
                 }
+                val activator = input.activatorId?.let { id -> game.players.firstOrNull { it.id == id.value } }
                 PayCostsPromptSourceValue.StackAbility(
                     forgeAbilityId = input.forgeAbilityId,
                     sourceForgeCardId = input.sourceForgeCardId,
                     abilityGrpId = abilityGrpId,
                     sourceCardGrpId = sourceCardGrpId,
                     ownerSeatId = owner.bridge.seatOf(source.owner)?.value ?: error("PayCosts source owner is unavailable"),
-                    controllerSeatId = owner.bridge.seatOf(source.controller)?.value ?: error("PayCosts source controller is unavailable"),
+                    controllerSeatId =
+                        owner.bridge.seatOf(activator ?: source.controller)?.value
+                            ?: error("PayCosts ability controller is unavailable"),
                     targetForgeCardIds = input.targetForgeCardIds,
                 )
             }

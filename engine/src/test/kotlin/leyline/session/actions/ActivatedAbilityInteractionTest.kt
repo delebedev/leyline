@@ -17,6 +17,8 @@ import leyline.testkit.FixturePinned
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import leyline.testkit.allGameObjects
+import leyline.testkit.annotationsOfType
 import leyline.testkit.deletedPersistentAnnotationIds
 import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
@@ -35,6 +37,47 @@ import wotc.mtgo.gre.external.messaging.Messages.SettingsMessage
 @FixturePinned
 class ActivatedAbilityInteractionTest :
     SessionTest({
+        session(
+            "the player activating an opponent's Samite Sanctuary controls its ability before and after targeting",
+            forgeCatalog = true,
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Forest;Forest;Grizzly Bears
+                aibattlefield=Samite Sanctuary
+                humanlibrary=Forest;Forest
+                ailibrary=Swamp;Swamp
+            """,
+        ) {
+            val source = ai.battlefield.iid("Samite Sanctuary")
+            val offer =
+                allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList.single {
+                    it.instanceId == source && it.actionType == ActionType.Activate_add3
+                }
+            val asking = after { submitAction(offer) }
+            val abilityId = asking.expectOneSelectTargetsReq().sourceId
+            val staged = asking.messages.allGameObjects().first { it.instanceId == abilityId }
+            assertSoftly {
+                staged.type shouldBe GameObjectType.Ability
+                staged.parentId shouldBe source
+                staged.ownerSeatId shouldBe 2
+                staged.controllerSeatId shouldBe 1
+            }
+            val admitted = after { selectTargets(listOf(human.battlefield.iid("Grizzly Bears"))) }
+            val action =
+                admitted.messages.annotationsOfType(AnnotationType.UserActionTaken).single {
+                    it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.Activate_add3.number
+                }
+            assertSoftly {
+                action.affectedIdsList shouldBe listOf(abilityId)
+                action.affectorId shouldBe 1
+                accumulator.objects.getValue(abilityId).controllerSeatId shouldBe 1
+            }
+        }
+
         for ((label, description) in listOf(
             "plus" to "You gain 3 life and draw a card.",
             "zero" to "Add {C}{C}{C}.",

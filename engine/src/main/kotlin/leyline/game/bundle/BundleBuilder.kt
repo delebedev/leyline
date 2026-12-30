@@ -2209,7 +2209,7 @@ class BundleBuilder(
             abilityGrpId = window.parentGrpId,
             sourceCardGrpId = window.sourceCardGrpId,
             ownerSeatId = ownerSeat,
-            controllerSeatId = bridge.seatOf(card.controller) ?: ownerSeat,
+            controllerSeatId = window.activatorSeatId ?: bridge.seatOf(card.controller) ?: ownerSeat,
             holdUntilAdmitted = true,
             targetForgeCardIds = emptyList(),
         )
@@ -2328,6 +2328,7 @@ class BundleBuilder(
             }
             if (abilityId != null && sourceId != null && transientSourceCard != null) {
                 val source = transientSourceCard.snapshot
+                val activator = window.activatorSeatId.takeIf { window.isActivatedAbility }
                 add(
                     ProjectionSupplement.PreStackAbility(
                         forgeAbilityId = abilityId,
@@ -2335,7 +2336,7 @@ class BundleBuilder(
                         abilityGrpId = window.stackAbilityGrpId,
                         sourceCardGrpId = source.grpId,
                         ownerSeatId = source.owner,
-                        controllerSeatId = source.controller,
+                        controllerSeatId = activator ?: source.controller,
                         targetForgeCardIds = emptyList(),
                         isActivatedAbility = window.isActivatedAbility,
                     ),
