@@ -284,7 +284,12 @@ class WaterbendLifecycleTest :
             return after { respondToOptionalCost(waterbend.ctoId) }.expectOnePayCostsReq()
         }
 
-        fun MatchFlowHarness.tapped() = human.getZone(ZoneType.Battlefield).cards.filter { it.isTapped }.map { it.name }
+        fun MatchFlowHarness.tapped() =
+            human
+                .getZone(ZoneType.Battlefield)
+                .cards
+                .filter { it.isTapped }
+                .map { it.name }
 
         listOf(
             WaterbendSpell(
@@ -328,7 +333,13 @@ class WaterbendLifecycleTest :
                     human.getZone(ZoneType.Hand).cards.none { it.name == spell.name } shouldBe true
                     // Ruinous Waterbending kills its own small helpers, so compare what is left untapped.
                     tapped() shouldContainAll spell.lands
-                    human.getZone(ZoneType.Battlefield).cards.filterNot { it.isTapped }.map { it.name }.minus(spell.extra).shouldBeEmpty()
+                    human
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .filterNot { it.isTapped }
+                        .map { it.name }
+                        .minus(spell.extra)
+                        .shouldBeEmpty()
                 }
             }
         }
