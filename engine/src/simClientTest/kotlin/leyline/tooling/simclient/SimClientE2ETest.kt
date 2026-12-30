@@ -380,7 +380,7 @@ class SimClientE2ETest :
                                 Goal:Win
                                 Turns:1
                                 Difficulty:Easy
-                                Description:Venerated Loxodon whose mana plan uses a Treasure.
+                                Description:Venerated Loxodon whose mana plan uses Mana Confluence.
 
                                 [state]
                                 ActivePlayer=Human
@@ -389,7 +389,7 @@ class SimClientE2ETest :
                                 AILife=20
 
                                 humanhand=Venerated Loxodon
-                                humanbattlefield=Plains;Plains;Plains;Plains;T:c_a_treasure_sac;Savannah Lions
+                                humanbattlefield=Plains;Plains;Plains;Plains;Mana Confluence;Savannah Lions
                                 humanlibrary=Plains;Plains;Plains
                                 ailibrary=Mountain;Mountain;Mountain
                                 """.trimIndent(),

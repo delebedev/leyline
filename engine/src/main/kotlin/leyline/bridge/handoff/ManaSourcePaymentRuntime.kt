@@ -15,4 +15,7 @@ interface ManaSourcePaymentRuntime {
     ): ManaSourcePaymentResult
 
     fun recordFinalPayment(value: FinalManaSourcePaymentValue)
+
+    /** The Forge ids of the permanents already chosen for the open payment; Forge has not tapped them yet. */
+    fun chosenPermanents(): Set<Int> = emptySet()
 }

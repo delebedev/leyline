@@ -228,7 +228,7 @@ class WaterbendLifecycleTest :
         }
 
         session(
-            "Giant Koi completes native Waterbend when empty payment UI sends Cancel",
+            "Giant Koi's Waterbend is paid by the last helper without another request",
             puzzle =
                 """
                 ActivePlayer=Human
@@ -248,10 +248,9 @@ class WaterbendLifecycleTest :
             after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
             respondToMakePayment(merfolkIid)
             respondToMakePayment(solRingIid)
-            respondToMakePayment(koiIid)
 
             val resolveSnap = messageSnapshot()
-            cancelAction()
+            after { respondToMakePayment(koiIid) }.messages.none { it.hasPayCostsReq() }.shouldBeTrue()
             passUntilResolved(maxPasses = 8)
 
             val tappedIds =
@@ -308,16 +307,34 @@ class WaterbendLifecycleTest :
             ),
         ).forEach { spell ->
             session(
-                "${spell.name} offers no helper past its waterbend amount, and mana pays the rest",
+                "${spell.name} offers no helper past its waterbend amount, can be taken back there, and lands pay the rest",
                 puzzle = board(spell.name, (spell.lands + spell.helpers + spell.extra).joinToString(";")),
             ) {
-                var payment = castWithWaterbend(spell.name)
-                spell.helpers.forEach { helper ->
-                    payment.paymentActions.actionsCount shouldBeGreaterThan 0
-                    payment = after { respondToMakePayment(human.battlefield.iid(helper)) }.expectOnePayCostsReq()
+                fun chooseEveryHelper(): PayCostsReq {
+                    castWithWaterbend(spell.name)
+                    return spell.helpers.map { after { respondToMakePayment(human.battlefield.iid(it)) }.expectOnePayCostsReq() }.last()
                 }
+                val lands =
+                    human
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .filter { it.isLand }
+                        .map { bridge.instanceId(it) }
+                chooseEveryHelper()
+                cancelAction()
                 assertSoftly {
-                    payment.paymentActions.actionsList.shouldBeEmpty()
+                    human.getZone(ZoneType.Hand).cards.map { it.name } shouldBe listOf(spell.name)
+                    tapped().shouldBeEmpty()
+                }
+
+                val payment = chooseEveryHelper()
+                assertSoftly {
+                    payment.paymentActions.actionsList.none { it.actionType == ActionType.MakePayment } shouldBe true
+                    payment.paymentActions.actionsList.map { it.instanceId } shouldContainAll lands
+                    payment.autoTapActionsReq.autoTapSolutionsList
+                        .single()
+                        .autoTapActionsList
+                        .map { it.instanceId } shouldContainExactlyInAnyOrder lands
                     payment.manaCostList.sumOf { it.count } shouldBe spell.rest
                 }
 
@@ -367,7 +384,7 @@ class WaterbendLifecycleTest :
                 "a mana ability the payment does not offer" to
                     performAction {
                         actionType = ActionType.ActivateMana
-                        instanceId = island
+                        instanceId = human.battlefield.iid("Sol Ring")
                     },
                 "an action that is no payment" to performAction { actionType = ActionType.Cast },
                 "a tap for an older state" to pay(merfolk).toBuilder().setGameStateId(1).build(),

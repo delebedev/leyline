@@ -1663,13 +1663,17 @@ An unanswered confirmation declines the cost.
     It sends the mana family only for convoke, improvise and waterbend, as
     `Make_Payment` steps, and for an optional payment while an ability
     resolves (see `PayCostsReq.resolving-optional` below), which offers the
-    payer's mana abilities as `Activate_Mana` steps with floating mana, only those
-    whose mana can pay part of what is left or that Forge's plan uses; convoke and improvise also offer the player's other
-    untapped mana sources as `Activate_Mana` steps, only abilities whose cost
-    is the source's own tap or mana. Forge activates the chosen ability with
-    the colour the player picked, and its mana floats; the next request asks for what the
-    floating mana leaves, and floating mana that pays the rest ends the
-    payment. A convoke or improvise payment that floating mana already covers
+    payer's mana abilities as `Activate_Mana` steps with floating mana. Convoke,
+    improvise and waterbend offer the player's other untapped mana sources
+    the same way. Every request offers only abilities whose cost is the
+    source's own tap, its own sacrifice or mana, and only those whose mana can
+    pay part of what is left or that Forge's plan uses; a source that
+    sacrifices itself, such as a Treasure, is offered only when the plan uses
+    it. A helper already chosen does not pay an offered ability's own mana cost, and a
+    source used for one is no longer a helper. Forge activates the chosen ability with the colour the player picked,
+    and its mana floats; the next request asks for what the floating mana leaves, and floating mana that pays the rest ends the
+    payment, as the helper that pays the last symbol does. A convoke, improvise
+    or waterbend payment that floating mana already covers
     is not asked for; an optional payment still is.
     A waterbend request offers no further `Make_Payment` once as many
     permanents are chosen as Forge lets help pay; mana pays the rest.
@@ -1678,29 +1682,28 @@ An unanswered confirmation declines the cost.
     `IllegalRequest` and then the same payment again. A reply whose `respId`
     names an earlier request gets `IllegalRequest` alone.
     Cancelling convoke, improvise or waterbend takes the spell or ability
-    back with no candidate tapped, whether or not mana could pay the rest.
-    It completes the payment when nothing is left to pay, or when the
-    request offers no action and mana from sources it does not list pays
-    the rest: a waterbend request with no candidate left, or a convoke or
-    improvise request whose only source is a Treasure.
-    Cancelling after an activation leaves the source tapped and its
-    mana floating. When a mana payment fails, automatic or one of those
-    families, Leyline rolls the action back, sends `IllegalRequest` reason
+    back with no candidate tapped, whatever is left to pay. Forge untaps a
+    source activated during the payment when it can undo the activation; a
+    source it cannot undo (a sacrificed Treasure, a pain land, a tap that
+    triggers something) stays used and its mana floats. A request that would offer no
+    action while mana pays the rest is not sent, as the client could only
+    cancel it: Forge pays with the source the request cannot offer (one that
+    costs life, or a chosen Eldrazi Spawn that is then sacrificed).
+    When a mana payment fails, automatic or one of those families, Leyline rolls the action back, sends `IllegalRequest` reason
     `UnpayableCost` echoing the `PerformActionResp` that chose the action to
     the acting seat, and publishes the same action window again.
   - Owner: `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `ActionMapper`, `ActionManaCosts`, `MatchCutCoordinator.publishUnpayableCost`
 - **`partial`** — [PayCostsReq.auto-tap-index](prompts/PayCostsReq.md#PayCostsReq.auto-tap-index)
   - Contract: a mana payment can propose `autoTapActionsReq` solutions that
     the client accepts with `PerformAutoTapActionsResp`.
-  - Leyline: convoke and improvise requests carry one solution, Forge's
-    plan for the rest of the cost; an optional payment carries Forge's plan
+  - Leyline: convoke, improvise and waterbend requests carry one solution, Forge's
+    plan for the rest of the cost without the cards already chosen; an optional payment carries Forge's plan
     for the whole cost. Each step names an offered action, as the client applies no plan with any other step. A step that taps a
     candidate for one mana its payment pays names the candidate's
     `Make_Payment` ability and payment option, that option's mana without
     the `FromCreature` spec, the shape of a convoke step in Arena's own
     plans. A plan with any other step is dropped: one on a source the
-    request does not offer, including a card already chosen to convoke or
-    improvise, or a candidate step that made other mana (two mana, or a
+    request does not offer, or a candidate step that made other mana (two mana, or a
     colour a coloured symbol needs that the candidate does not pay).
     Every mana in the request's actions carries a `manaId` of its own, and
     each step carries the payment option of the action it names, `manaId`
@@ -1716,7 +1719,6 @@ An unanswered confirmation declines the cost.
     that mana cannot finish is cancelled.
     For an optional payment it passes on whether Forge's AI pays, and declines,
     marked as a default, when Forge's AI gives no answer.
-    Waterbend requests carry no solution.
   - Owner: `ManaSourcePaymentWindowCapture`, `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `PromptDecisionAdvisor`, `ForgeAiPolicy`
 - **`diverges`** — [PayCostsReq.select-threshold](prompts/PayCostsReq.md#PayCostsReq.select-threshold), collect evidence
   - Contract: a total-weight cost carries the threshold in `minSel`, sets

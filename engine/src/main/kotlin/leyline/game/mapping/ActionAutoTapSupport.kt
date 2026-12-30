@@ -3,6 +3,7 @@ package leyline.game.mapping
 import forge.ai.ComputerUtilMana
 import forge.card.mana.ManaCost
 import forge.game.GameActionUtil
+import forge.game.card.Card
 import forge.game.mana.ManaCostBeingPaid
 import forge.game.spellability.SpellAbility
 import leyline.bridge.ActionManaCosts
@@ -32,12 +33,14 @@ internal object ActionAutoTapSupport {
     /**
      * The solution for paying [displayedCost] for [ability], or null when Forge's plan cannot pay it
      * or taps nothing. An unchosen X counts at its smallest legal value, set before Forge's cost
-     * adjustment so a reducer takes off what it would at that X.
+     * adjustment so a reducer takes off what it would at that X. The plan taps none of the [tapped] cards, which
+     * a payment has already committed though Forge taps them only once it is paid.
      */
     fun build(
         ability: SpellAbility,
         displayedCost: ManaCost,
         context: ActionBuildContext,
+        tapped: Collection<Card> = emptyList(),
     ): AutoTapSolution? {
         val player = context.player
         val cost =
@@ -46,6 +49,8 @@ internal object ActionAutoTapSupport {
             } else {
                 displayedCost
             }
+        val toPay = ManaCostBeingPaid(cost)
+        tapped.forEach(toPay::addTappedToReduce)
         val activatingPlayer = ability.activatingPlayer
         if (activatingPlayer == null) ability.setActivatingPlayer(player)
         val plan =
@@ -54,7 +59,7 @@ internal object ActionAutoTapSupport {
                 ActionManaCosts.affordabilityProbe(
                     probe = {
                         AutomaticPayer.ask(ability, player) {
-                            ComputerUtilMana.getManaPaymentPlan(ManaCostBeingPaid(cost), ability, player, false)
+                            ComputerUtilMana.getManaPaymentPlan(toPay, ability, player, false)
                         }
                     },
                     fallback = { null },

@@ -402,9 +402,9 @@ class PaymentConsultTest :
             }
 
             session(
-                "The $source consult pays with a Treasure that the request does not offer",
+                "The $source consult pays with a Mana Confluence that the request does not offer",
                 forgeCatalog = true,
-                puzzle = board("Plains;Plains;Plains;Plains;T:c_a_treasure_sac;Savannah Lions", "Venerated Loxodon"),
+                puzzle = board("Plains;Plains;Plains;Plains;Mana Confluence;Savannah Lions", "Venerated Loxodon"),
             ) {
                 castSpellByName("Venerated Loxodon").shouldBeTrue()
                 consult(source, lastPayment()).intent shouldBe "pass"
