@@ -3,6 +3,7 @@ package leyline.game.data
 import leyline.game.codes.SlotKind
 import org.jetbrains.exposed.v1.core.CustomFunction
 import org.jetbrains.exposed.v1.core.JoinType
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.TextColumnType
@@ -51,6 +52,7 @@ internal class SqliteCardRepository(
         val isPrimaryCard = integer("IsPrimaryCard").default(1)
         val isDigitalOnly = integer("IsDigitalOnly").default(0)
         val isRebalanced = integer("IsRebalanced").default(0)
+        val collectorNumber = text("CollectorNumber").default("")
         val expansionCode = text("ExpansionCode").default("")
         val linkedFaceType = integer("LinkedFaceType").default(0)
         val linkedFaceGrpIds = text("LinkedFaceGrpIds").default("")
@@ -90,6 +92,7 @@ internal class SqliteCardRepository(
     private val dataCache = ConcurrentHashMap<Int, CardData?>()
     private val grpIdToName = ConcurrentHashMap<Int, String>()
     private val nameToGrpId = ConcurrentHashMap<String, Int>()
+    private val anyFaceByName = ConcurrentHashMap<String, Int>()
     private val missingNames = ConcurrentHashMap.newKeySet<String>()
     private val missingAnyFaceNames = ConcurrentHashMap.newKeySet<String>()
     private val tokenNameToGrpId = ConcurrentHashMap<String, Int>()
@@ -111,14 +114,8 @@ internal class SqliteCardRepository(
 
     override fun findNameByGrpId(grpId: Int): String? {
         grpIdToName[grpId]?.let { return it }
-        return queryNameByGrpId(grpId)?.also { name ->
-            rememberNameResolution(
-                name,
-                grpId,
-                clearPrimaryMiss = true,
-                clearAnyFaceMiss = true,
-            )
-        }
+        // A reverse lookup may be for a particular seat's printing, not the default.
+        return queryNameByGrpId(grpId)?.also { grpIdToName[grpId] = it }
     }
 
     override fun findGrpIdByName(name: String): Int? {
@@ -128,19 +125,23 @@ internal class SqliteCardRepository(
             if (grpId == null) {
                 missingNames.add(name)
             } else {
-                rememberNameResolution(name, grpId, clearAnyFaceMiss = true)
+                nameToGrpId[name] = grpId
+                grpIdToName[grpId] = name
+                missingAnyFaceNames.remove(name)
             }
         }
     }
 
     override fun findGrpIdByNameAnyFace(name: String): Int? {
         nameToGrpId[name]?.let { return it }
+        anyFaceByName[name]?.let { return it }
         if (name in missingAnyFaceNames) return null
         return queryGrpIdByNameAnyFace(name).also { grpId ->
             if (grpId == null) {
                 missingAnyFaceNames.add(name)
             } else {
-                rememberNameResolution(name, grpId, clearPrimaryMiss = true)
+                anyFaceByName[name] = grpId
+                grpIdToName[grpId] = name
             }
         }
     }
@@ -161,27 +162,13 @@ internal class SqliteCardRepository(
     override fun findGrpIdByNameAndSet(
         name: String,
         setCode: String,
-    ): Int? =
-        queryGrpIdByNameAndSet(name, setCode)?.also { grpId ->
-            rememberNameResolution(
-                name,
-                grpId,
-                clearPrimaryMiss = true,
-                clearAnyFaceMiss = true,
-            )
-        }
+    ): Int? = queryGrpIdByNameAndSet(name, setCode)?.also { grpIdToName[it] = name }
 
-    private fun rememberNameResolution(
+    override fun findPrintingGrpId(
         name: String,
-        grpId: Int,
-        clearPrimaryMiss: Boolean = false,
-        clearAnyFaceMiss: Boolean = false,
-    ) {
-        nameToGrpId[name] = grpId
-        grpIdToName[grpId] = name
-        if (clearPrimaryMiss) missingNames.remove(name)
-        if (clearAnyFaceMiss) missingAnyFaceNames.remove(name)
-    }
+        setCode: String,
+        collectorNumber: String,
+    ): Int? = queryGrpIdByNameAndSet(name, setCode, collectorNumber)
 
     override fun findAllGrpIds(): List<Int> =
         try {
@@ -384,6 +371,7 @@ internal class SqliteCardRepository(
     private fun queryGrpIdByNameAndSet(
         cardName: String,
         setCode: String,
+        collectorNumber: String? = null,
     ): Int? =
         try {
             transaction(database) {
@@ -394,10 +382,11 @@ internal class SqliteCardRepository(
                         (Localizations.formatted eq 1) and
                             locMatches(cardName) and
                             (Cards.expansionCode eq setCode) and
+                            (collectorNumber?.let { Cards.collectorNumber eq it } ?: Op.TRUE) and
                             (Cards.isToken eq 0)
                     }
-                    // An explicit name + set uniquely identifies a printing, so
-                    // we don't require IsPrimaryCard here: Universes Within sets
+                    // A set can contain multiple printings of one card.
+                    // We don't require IsPrimaryCard here: Universes Within sets
                     // mark every printing non-primary (the linked base printing
                     // in another set carries IsPrimaryCard=1 under a different
                     // name). Still prefer a primary printing when one exists in

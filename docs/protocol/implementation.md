@@ -58,7 +58,7 @@ Rows are grouped by family and sorted by entity name.
 | [Ability](object_types/Ability.md) | `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot`, `ZoneTransferDetector.detectStackAbilityAppearances` | `partial` |
 | [Adventure](object_types/Adventure.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
 | [Boon](object_types/Boon.md) | — | `absent` |
-| [Card](object_types/Card.md) | `GrpIdResolver` (face definition), `SnapshotCapture` (live colors, subtypes, type-derived mana and catalog titles for overwritten names), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
+| [Card](object_types/Card.md) | `DeckPrintings` (submitted printing per starting card), `GrpIdResolver` (active face), `SnapshotCapture` (live colors, subtypes, type-derived mana and catalog titles for overwritten names), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
 | [DisturbBack](object_types/DisturbBack.md) | `ZoneMapper.addDisturbBackObject`, `ObjectMapper.buildDisturbBackObject`, `StateMapper` | `partial` |
 | [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot`, `ForgeCardRepository` | `implemented` |
 | [MDFCBack](object_types/MDFCBack.md) | `LinkedFaceCompanionProjector` | `absent` |
@@ -84,7 +84,7 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper`, `RuntimeActionWindow.resolveOfferedSelection` (reply binding) | `partial` |
 | [Activate_Mana](actions/Activate_Mana.md) | `AbilityRegistry.resolveActivated`, `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
-| [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildProhibitedHandCast`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
+| [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildProhibitedHandCast`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` (linked faces of the selected printing) | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
@@ -3117,6 +3117,28 @@ A singleton return keeps the ordinary identity handoff.
 Shapes Leyline emits that no protocol page defines. They are normative for
 Leyline's heads only. A reviewer checks a change against the description here,
 not against a protocol page.
+
+### Printing IDs in embedded games
+
+The host chooses the printing catalog for the match. The same set code and
+collector number must map to the same slot for every viewer and for replay.
+Keep collector numbers as strings, including leading zeros and suffixes.
+Persist those references with the deck. Treat numeric IDs as catalog-local.
+
+With a Forge catalog, call `ForgeCardRepository.registerPrinting` for the
+selected rows before play. Each zero-based slot reserves 16 IDs starting at
+`250000000 + 16 * index`. The parent uses the first ID and the linked faces
+follow in catalog order. These rows share the definition's abilities.
+The host versions the slot mapping alongside the definition catalog and
+uses it to resolve artwork. Registration leaves name search unchanged.
+Native games use the IDs in the installed card catalog directly.
+
+Submit the parent IDs through `DeckSource.Cards`. A name-only list keeps
+the default definition. Once Forge prepares the starting zones, the bridge
+binds each submitted printing to a game-local card ID. The normal viewer
+projection publishes the visible face through [Card.printing](object_types/Card.md#Card.printing).
+No viewer needs a mapping of another player's deck or a stable handle to a
+hidden card. A new card with the same name has no such binding.
 
 ### Commander tables of three and four
 

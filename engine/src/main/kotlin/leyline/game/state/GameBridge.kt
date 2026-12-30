@@ -25,7 +25,6 @@ import leyline.DevCheck
 import leyline.bridge.AffordabilityDiagnostics
 import leyline.bridge.CompanionAction
 import leyline.bridge.OfferDiffDiagnostics
-import leyline.bridge.bootstrap.DeckLoader
 import leyline.bridge.bootstrap.ForgeCatalog
 import leyline.bridge.bootstrap.ForgeGames
 import leyline.bridge.coord.GameLoopController
@@ -360,6 +359,10 @@ class GameBridge(
     val isBrawlOrCommander: Boolean
         get() = game?.let { isCommanderGame(it) } ?: false
     private val players: MutableMap<Int, Player> = mutableMapOf()
+    internal val deckPrintings = DeckPrintings()
+
+    internal fun bindDeckPrintings() = deckPrintings.bind(players)
+
     private var loopController: GameLoopController? = null
 
     /** Ability identity state and lookups; [AbilityIdentities.ledger] counts how each lookup ended. */
@@ -393,7 +396,7 @@ class GameBridge(
      */
     internal fun cardGrpId(card: Card): Int? =
         GrpIdResolver
-            .peek(card, cardRepository, peekInstanceId(ForgeCardId(card.id))?.value ?: 0, tokenRegistry)
+            .peek(card, cardRepository, peekInstanceId(ForgeCardId(card.id))?.value ?: 0, tokenRegistry, deckPrintings[card])
             .takeIf { it != FALLBACK_GRPID }
 
     fun recordSelectedModalAbilityGrpId(
@@ -693,7 +696,7 @@ class GameBridge(
     fun resolveGrpId(
         card: Card,
         instanceId: Int = 0,
-    ): Int = GrpIdResolver.resolve(card, cardRepository, instanceId, tokenRegistry)
+    ): Int = GrpIdResolver.resolve(card, cardRepository, instanceId, tokenRegistry, deckPrintings[card])
 
     // --- Composed components ---
 
@@ -1130,6 +1133,7 @@ class GameBridge(
      * but don't need the game loop or player interaction.
      */
     fun wrapGame(g: Game) {
+        deckPrintings.clear()
         game = g
         applyAiTimeout(g)
         populateSeatMap(g)
@@ -1254,7 +1258,7 @@ class GameBridge(
     }
 
     /**
-     * Initialize card DB, realize both decks through [DeckLoader], create game, start
+     * Initialize card DB, realize both decks through [leyline.bridge.bootstrap.DeckLoader], create game, start
      * engine loop, wait for mulligan. Blocks caller until engine has dealt hands and is
      * waiting for keep/mull.
      *
@@ -1294,7 +1298,7 @@ class GameBridge(
             namedPeople = people
             people.forEach(::configureInteractiveSeat)
         }
-        val g = ForgeGames.createDeckGame(decks.map { DeckLoader.load(it, cardRepository::findNameByGrpId) }, variant, people)
+        val g = ForgeGames.createDeckGame(deckPrintings.load(decks, cardRepository), variant, people)
         game = g
         applyAiTimeout(g)
 
@@ -1376,7 +1380,7 @@ class GameBridge(
 
     /**
      * Initialize a native Forge game that only the AI plays, for spectator mode, with one deck per
-     * seat. [DeckLoader] realizes them before Forge card-lookup-dependent construction runs.
+     * seat. [leyline.bridge.bootstrap.DeckLoader] realizes them before Forge card-lookup-dependent construction runs.
      *
      * No bridged [PlayerController] is installed; every seat keeps Forge's AI
      * controller. [beforeStart] runs on the game thread before Forge starts the
@@ -1395,7 +1399,7 @@ class GameBridge(
         log.info("GameBridge: initializing AI-vs-AI spectator game")
         ForgeCatalog.awaitLoaded()
         seedRandom(seed)
-        val g = ForgeGames.createDeckGame(decks.map { DeckLoader.load(it, cardRepository::findNameByGrpId) }, variant, people)
+        val g = ForgeGames.createDeckGame(deckPrintings.load(decks, cardRepository), variant, people)
         game = g
         applyAiTimeout(g)
         populateSeatMap(g)
@@ -1439,12 +1443,12 @@ class GameBridge(
     fun getDeckGrpIds(seatId: SeatId): List<Int> {
         val player = getPlayer(seatId) ?: return emptyList()
         // Combine library + hand + any other zones to reconstruct full deck
-        val allCards = mutableListOf<String>()
+        val allCards = mutableListOf<Card>()
         for (zone in listOf(ZoneType.Library, ZoneType.Hand)) {
-            player.getZone(zone).cards.forEach { allCards.add(it.name) }
+            player.getZone(zone).cards.forEach { allCards.add(it) }
         }
         return allCards.map {
-            DevCheck.requireOrNull(cardRepository.findGrpIdByName(it)) { "deck grpId miss: '$it'" }
+            deckPrintings[it] ?: DevCheck.requireOrNull(cardRepository.findGrpIdByName(it.name)) { "deck grpId miss: '${it.name}'" }
                 ?: FALLBACK_GRPID
         }
     }
@@ -1454,7 +1458,8 @@ class GameBridge(
         val seatFirst = listOfNotNull(getPlayer(seatId))
         val remaining = players.values.filterNot { it === seatFirst.firstOrNull() }
         return (seatFirst + remaining).flatMap { player -> player.commanders }.map { card ->
-            DevCheck.requireOrNull(cardRepository.findGrpIdByName(card.name)) { "commander grpId miss: '${card.name}'" }
+            deckPrintings[card]
+                ?: DevCheck.requireOrNull(cardRepository.findGrpIdByName(card.name)) { "commander grpId miss: '${card.name}'" }
                 ?: FALLBACK_GRPID
         }
     }
@@ -1804,6 +1809,7 @@ class GameBridge(
         beforeRuntimeStart: ((Game) -> Unit)?,
         startRuntime: Boolean,
     ) {
+        deckPrintings.clear()
         log.info("GameBridge: starting puzzle mode")
         ForgeCatalog.awaitLoaded()
 

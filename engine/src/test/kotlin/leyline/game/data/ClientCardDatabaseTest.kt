@@ -44,7 +44,7 @@ class ClientCardDatabaseTest :
                           AbilityIdToLinkedTokenGrpId TEXT DEFAULT '',
                           IsToken INT DEFAULT 0, IsPrimaryCard INT DEFAULT 1,
                           IsDigitalOnly INT DEFAULT 0, IsRebalanced INT DEFAULT 0,
-                          ExpansionCode TEXT DEFAULT '', LinkedFaceType INTEGER DEFAULT 0,
+                          ExpansionCode TEXT DEFAULT '', CollectorNumber TEXT DEFAULT '', LinkedFaceType INTEGER DEFAULT 0,
                           LinkedFaceGrpIds TEXT DEFAULT ''
                         );
                         """.trimIndent(),
@@ -193,7 +193,7 @@ class ClientCardDatabaseTest :
                           AbilityIdToLinkedTokenGrpId TEXT DEFAULT '',
                           IsToken INT DEFAULT 0, IsPrimaryCard INT DEFAULT 1,
                           IsDigitalOnly INT DEFAULT 0, IsRebalanced INT DEFAULT 0,
-                          ExpansionCode TEXT DEFAULT '', LinkedFaceType INTEGER DEFAULT 0,
+                          ExpansionCode TEXT DEFAULT '', CollectorNumber TEXT DEFAULT '', LinkedFaceType INTEGER DEFAULT 0,
                           LinkedFaceGrpIds TEXT DEFAULT ''
                         );
                         """.trimIndent(),

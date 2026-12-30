@@ -32,6 +32,7 @@ class ForgeCardRepository private constructor(
     private val forgeAbilityTexts: Map<String, String>,
 ) : CardRepository {
     private val rows = InMemoryCardRepository().also(RingCatalog::register).also(MonarchCatalog::register)
+    private val printings = ForgePrintings()
     private val loading = mutableSetOf<String>()
 
     /** Rows whose effect makes a choice the permanent remembers: ChooseType, ChooseColor or NameCard. */
@@ -646,6 +647,29 @@ class ForgeCardRepository private constructor(
         return names.map { deckParentName(it) ?: looseDeckNames.parentName(it) }.distinct().singleOrNull()
     }
 
+    /**
+     * Install a host catalog row before starting a match. The host supplies a stable index
+     * shared by all viewers of this catalog version. Load only the printings in use.
+     */
+    @Synchronized
+    fun registerPrinting(
+        index: Int,
+        name: String,
+        setCode: String,
+        collectorNumber: String,
+    ): Int {
+        val parent = requireNotNull(findDeckGrpIdByName(name)) { "Unknown card: $name" }
+        return printings.register(index, parent, setCode, collectorNumber, rows)
+    }
+
+    @Synchronized
+    override fun findPrintingGrpId(
+        name: String,
+        setCode: String,
+        collectorNumber: String,
+    ): Int? = findDeckGrpIdByName(name)?.let { printings.find(it, setCode, collectorNumber) }
+
+    // A set alone cannot distinguish a set's variants.
     override fun findDeckGrpIdByNameAndSet(
         name: String,
         setCode: String,
@@ -653,7 +677,7 @@ class ForgeCardRepository private constructor(
 
     @Synchronized
     override fun findNamesByGrpId(grpId: Int): List<String> {
-        val parentName = primaryNameById[grpId] ?: return super.findNamesByGrpId(grpId)
+        val parentName = primaryNameById[printings.definition(grpId)] ?: return super.findNamesByGrpId(grpId)
         return buildList {
             add(parentName)
             addAll(faceAliasesByParent[parentName].orEmpty().map(FaceAlias::name))
@@ -1039,6 +1063,7 @@ class ForgeCardRepository private constructor(
 
     @Synchronized
     override fun findByGrpId(grpId: Int): CardData? {
+        printings.data(grpId)?.let { return it }
         rows.findByGrpId(grpId)?.let { return it }
         primaryNameById[grpId]?.let(::findGrpIdByName)
         faceAliasById[grpId]?.let { findGrpIdByName(it.parentName) }
@@ -1046,7 +1071,10 @@ class ForgeCardRepository private constructor(
     }
 
     @Synchronized
-    override fun findNameByGrpId(grpId: Int): String? = rows.findNameByGrpId(grpId) ?: primaryNameById[grpId] ?: faceAliasById[grpId]?.name
+    override fun findNameByGrpId(grpId: Int): String? {
+        val id = printings.definition(grpId)
+        return rows.findNameByGrpId(id) ?: primaryNameById[id] ?: faceAliasById[id]?.name
+    }
 
     @Synchronized
     override fun findGrpIdByNameAnyFace(name: String): Int? {
@@ -1100,7 +1128,7 @@ class ForgeCardRepository private constructor(
             .replace(ELLIPSIS_REGEX, "...")
 
     @Synchronized
-    override fun lookupModalOptions(cardGrpId: Int): ModalAbilityInfo? = rows.lookupModalOptions(cardGrpId)
+    override fun lookupModalOptions(cardGrpId: Int): ModalAbilityInfo? = rows.lookupModalOptions(printings.definition(cardGrpId))
 
     @Synchronized
     override fun findGrantedKeywordAbilityGrpId(

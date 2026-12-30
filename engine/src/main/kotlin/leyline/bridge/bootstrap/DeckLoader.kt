@@ -8,6 +8,7 @@ import forge.deck.DeckRecognizer
 import forge.deck.DeckRule
 import forge.deck.DeckRuleColorIdentity
 import forge.item.PaperCard
+import leyline.domain.DeckCard
 import leyline.domain.deck.DeckCards
 import leyline.domain.deck.DeckSource
 import forge.deck.DeckSection as ForgeDeckSection
@@ -34,10 +35,16 @@ object DeckLoader {
     fun load(
         source: DeckSource,
         nameByGrpId: (Int) -> String? = { null },
+    ): Deck = loadForMatch(source, nameByGrpId) { _, _, _ -> }
+
+    internal fun loadForMatch(
+        source: DeckSource,
+        nameByGrpId: (Int) -> String?,
+        onCard: (ForgeDeckSection, String, DeckCard) -> Unit,
     ): Deck {
         val deck =
             when (source) {
-                is DeckSource.Cards -> buildFromCards(source.cards, nameByGrpId)
+                is DeckSource.Cards -> buildFromCards(source.cards, nameByGrpId, onCard)
                 is DeckSource.ForgeText -> buildFromForgeText(source.text)
             }
         circleDeckConstructionColors(deck)
@@ -124,6 +131,7 @@ object DeckLoader {
     private fun buildFromCards(
         cards: DeckCards,
         nameByGrpId: (Int) -> String?,
+        onCard: (ForgeDeckSection, String, DeckCard) -> Unit,
     ): Deck {
         val deck = Deck()
         val errors = mutableListOf<String>()
@@ -140,6 +148,7 @@ object DeckLoader {
                     continue
                 }
                 deck.getOrCreate(section).add(card, entry.quantity)
+                onCard(section, card.name, entry)
             }
         }
 

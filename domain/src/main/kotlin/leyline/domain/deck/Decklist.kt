@@ -12,12 +12,13 @@ enum class DecklistSection {
     Companion,
 }
 
-/** One unresolved decklist line: quantity, card name, and an optional set code hint. */
+/** One unresolved decklist line: quantity, card name, and optional set and collector number. */
 data class DecklistEntry(
     val section: DecklistSection,
     val quantity: Int,
     val name: String,
     val setCode: String? = null,
+    val collectorNumber: String? = null,
 )
 
 /** A parsed, unresolved decklist — sectioned entries in source order. */
@@ -299,11 +300,11 @@ private fun ParsedLine.withTags(): Pair<DecklistEntry, SectionTag> {
     }
     // Listed last: a section tag written on the card, `[Maybeboard]` included, outranks the comment.
     if (commentStart >= 0 && COMMENT_COMMANDER_REGEX.containsMatchIn(text.substring(commentStart))) tags += "Commander"
-    val (name, printedSetCode) = splitPrinting(raw)
+    val (name, printedSetCode, collectorNumber) = splitPrinting(raw)
     val setCode = printedSetCode ?: leadingSetCode
     val sectionTag = tags.flatMap { it.split(',') }.map { it.replace(TAG_MODIFIER_REGEX, "").trim() }.sectionTag()
     val tag = if (sideboardPrefix && sectionTag == SectionTag()) SectionTag(DecklistSection.Sideboard) else sectionTag
-    return DecklistEntry(DecklistSection.Main, quantity, name, setCode) to tag
+    return DecklistEntry(DecklistSection.Main, quantity, name, setCode, collectorNumber) to tag
 }
 
 /**
@@ -462,7 +463,13 @@ private fun splitCsv(line: String): List<String> {
  * Set codes are matched case-insensitively by the card database, so they are
  * normalized to upper case here.
  */
-private fun splitPrinting(raw: String): Pair<String, String?> {
+private data class PrintedName(
+    val name: String,
+    val set: String?,
+    val number: String? = null,
+)
+
+private fun splitPrinting(raw: String): PrintedName {
     if ('|' in raw) {
         val fields = raw.split('|')
         val setCode =
@@ -471,19 +478,21 @@ private fun splitPrinting(raw: String): Pair<String, String?> {
                 ?.trim()
                 ?.uppercase()
                 ?.takeIf { it.isNotEmpty() && it != "???" }
-        return fields
-            .first()
-            .trim()
-            .removeSuffix("+")
-            .trim()
-            .unquoted() to setCode
+        val name =
+            fields
+                .first()
+                .trim()
+                .removeSuffix("+")
+                .trim()
+                .unquoted()
+        return PrintedName(name, setCode)
     }
 
     val withoutFoil = raw.replace(FOIL_MARKER_REGEX, "")
     val suffix = PRINTING_SUFFIX_REGEX.find(withoutFoil)
     val name = if (suffix == null) withoutFoil.trim() else withoutFoil.substring(0, suffix.range.first).trim()
     val setCode = suffix?.groupValues?.get(1)?.uppercase()
-    return name.unquoted() to setCode
+    return PrintedName(name.unquoted(), setCode, suffix?.groups?.get(2)?.value)
 }
 
 /** Drop straight or curly double quotes an export or a paste left around a name, balanced or not. */
@@ -501,7 +510,10 @@ private fun sectionFor(label: String): DecklistSection =
  * Resolve every entry's name (+ optional set code) to a grpId via [resolve].
  * All-or-nothing: any unresolved entry rejects the whole decklist.
  */
-fun Decklist.resolveCards(resolve: (name: String, setCode: String?) -> Int?): DeckCards {
+fun Decklist.resolveCards(resolve: (name: String, setCode: String?) -> Int?): DeckCards = resolveEntries { resolve(it.name, it.setCode) }
+
+/** Resolve a whole row when the catalog can distinguish printings within a set. */
+fun Decklist.resolveEntries(resolve: (DecklistEntry) -> Int?): DeckCards {
     val errors = mutableListOf<String>()
     val main = mutableListOf<DeckCard>()
     val sideboard = mutableListOf<DeckCard>()
@@ -509,7 +521,7 @@ fun Decklist.resolveCards(resolve: (name: String, setCode: String?) -> Int?): De
     val companions = mutableListOf<DeckCard>()
 
     for (entry in entries) {
-        val grpId = resolve(entry.name, entry.setCode)
+        val grpId = resolve(entry)
         if (grpId == null) {
             errors += "Card not found: ${entry.name}"
             continue

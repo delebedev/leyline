@@ -264,6 +264,8 @@ class GameEventCollector(
         ev.visit(this)
     }
 
+    override fun visit(ev: GameEventGameStarted) = bridge.bindDeckPrintings()
+
     override fun visit(ev: GameEventLandPlayed) {
         val seat = bridge.seatOf(ev.player()) ?: return
         val land = ev.land()

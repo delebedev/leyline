@@ -57,7 +57,7 @@ class SqliteCardRepositoryNameLookupTest :
                           AbilityIdToLinkedTokenGrpId TEXT DEFAULT '',
                           IsToken INT DEFAULT 0, IsPrimaryCard INT DEFAULT 1,
                           IsDigitalOnly INT DEFAULT 0, IsRebalanced INT DEFAULT 0,
-                          ExpansionCode TEXT DEFAULT '', LinkedFaceType INTEGER DEFAULT 0,
+                          ExpansionCode TEXT DEFAULT '', CollectorNumber TEXT DEFAULT '', LinkedFaceType INTEGER DEFAULT 0,
                           LinkedFaceGrpIds TEXT DEFAULT ''
                         );
                         """.trimIndent(),
@@ -89,6 +89,31 @@ class SqliteCardRepositoryNameLookupTest :
                 insertCard(url, grpId = 300, titleId = 1, name = "Detect Intrusion", expansion = "OM1", isPrimary = 0)
 
                 repo.findGrpIdByNameAndSet("Detect Intrusion", "ZZZ") shouldBe null
+            }
+        }
+
+        test("collector numbers select a specific card within a set and keep suffixes") {
+            withDb { repo, url ->
+                insertCard(url, 400, 1, "Forest", "ABC", 1)
+                insertCard(url, 401, 2, "Forest", "ABC", 1)
+                DriverManager.getConnection(url).use { db ->
+                    db.createStatement().use { it.executeUpdate("UPDATE Cards SET CollectorNumber='01a' WHERE GrpId=400") }
+                }
+                repo.findPrintingGrpId("Forest", "ABC", "01a") shouldBe 400
+                repo.findPrintingGrpId("Forest", "ABC", "1") shouldBe null
+                repo.findPrintingGrpId("Island", "ABC", "01a") shouldBe null
+                repo.findGrpIdByName("Forest") shouldBe 401
+            }
+        }
+
+        test("reading a submitted printing does not change the default for another deck") {
+            withDb { repo, url ->
+                insertCard(url, 400, 1, "Forest", "OLD", 1)
+                insertCard(url, 401, 2, "Forest", "NEW", 1)
+                repo.findNameByGrpId(400) shouldBe "Forest"
+                repo.findGrpIdByName("Forest") shouldBe 401
+                repo.findGrpIdByNameAndSet("Forest", "OLD") shouldBe 400
+                repo.findGrpIdByName("Forest") shouldBe 401
             }
         }
 

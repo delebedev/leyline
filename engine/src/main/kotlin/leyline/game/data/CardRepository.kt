@@ -69,6 +69,13 @@ interface CardRepository {
         setCode: String,
     ): Int? = findGrpIdByNameAndSet(name, setCode) ?: findDeckGrpIdByName(name)
 
+    /** Exact deck printing. A miss leaves fallback policy to the importer. */
+    fun findPrintingGrpId(
+        name: String,
+        setCode: String,
+        collectorNumber: String,
+    ): Int? = null
+
     /** Names that identify one primary card in catalog search. */
     fun findNamesByGrpId(grpId: Int): List<String> = listOfNotNull(findNameByGrpId(grpId))
 
