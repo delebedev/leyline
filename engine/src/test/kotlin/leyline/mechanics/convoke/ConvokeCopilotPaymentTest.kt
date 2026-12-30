@@ -26,16 +26,16 @@ class ConvokeCopilotPaymentTest :
                 AILife=20
 
                 humanhand=Venerated Loxodon
-                humanbattlefield=Plains;Plains;Plains;Plains;T:c_a_treasure_sac;Savannah Lions
+                humanbattlefield=Plains;Plains;Plains;Plains;Mana Confluence;Savannah Lions
                 humanlibrary=Plains;Plains;Plains
                 ailibrary=Mountain;Mountain;Mountain
                 """.trimIndent(),
         ) {
-            val treasure = bridge.instanceId(game().getCardsIn(ZoneType.Battlefield).single { it.name == "Treasure Token" })
+            val confluence = bridge.instanceId(game().getCardsIn(ZoneType.Battlefield).single { it.name == "Mana Confluence" })
             val payCosts = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
             assertSoftly {
-                // Forge plans {4}{W} with the four Plains and the Treasure, whose sacrifice the payment cannot ask about.
-                payCosts.paymentActions.actionsList.none { it.instanceId == treasure } shouldBe true
+                // Forge plans {4}{W} with the four Plains and Mana Confluence, whose life payment the request cannot ask about.
+                payCosts.paymentActions.actionsList.none { it.instanceId == confluence } shouldBe true
                 payCosts.autoTapActionsReq.autoTapSolutionsList.shouldBeEmpty()
             }
 

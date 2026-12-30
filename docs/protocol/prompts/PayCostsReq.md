@@ -171,6 +171,8 @@ a cancellation.
 3. The client answers with the family's response, or cancels.
 4. For a single mana payment step (`PerformActionResp`), the server applies
    it and sends a new GSM and a new `PayCostsReq` for the rest of the cost.
+   A step that pays the last of the cost gets no new request: the next GSM
+   completes the payment.
 5. Otherwise the next GSM applies the whole payment: tapped or untapped
    permanents, objects moved to their new zones, removed counters or spent
    mana. The spell or ability then continues to its next step.

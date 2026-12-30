@@ -114,8 +114,7 @@ internal class MatchManaSourcePaymentRuntime(
             } catch (ex: Exception) {
                 owner.failPrompt(ex)
             }
-        // Floating mana already pays the whole cost, so nothing is left to choose.
-        if (initial.value.kind in SKIPPED_WHEN_COVERED && initial.value.manaCost.isEmpty()) return paid(initial.value)
+        if (settled(initial.value)) return paid(initial.value)
         val interactionId = UUID.randomUUID().toString()
         lateinit var pending: Window
         publish(interactionId, initial.value) { publication ->
@@ -307,16 +306,16 @@ internal class MatchManaSourcePaymentRuntime(
         while (true) {
             val command = nextCommand(pending)
             when (command) {
-                is Command.Select ->
-                    republish(
-                        pending,
-                        command,
-                        capture.select(pending.value, pending.handlesByOption, command.optionIndices, pending.payingAbility, pending.payer),
-                    )
+                is Command.Select -> {
+                    val next =
+                        capture.select(pending.value, pending.handlesByOption, command.optionIndices, pending.payingAbility, pending.payer)
+                    if (settled(next.value)) return complete(pending, command, next.value)
+                    republish(pending, command, next)
+                }
                 is Command.ActivateMana -> {
                     val next = activateMana(pending, command)
                     // Floating mana that pays the whole rest ends the payment, as paying the last symbol does.
-                    if (next.value.manaCost.isEmpty()) {
+                    if (next.value.manaCost.isEmpty() || settled(next.value)) {
                         return complete(pending, command, next.value)
                     }
                     reissue(pending, command, next)
@@ -340,24 +339,24 @@ internal class MatchManaSourcePaymentRuntime(
     }
 
     /**
-     * Declining an optional payment lets the resolution go on with the cost unpaid. A payment that offers
-     * nothing more to choose is done, as the client then has nothing but Cancel to send: nothing is left to
-     * pay, or mana sources the request does not list pay the rest. Any other is abandoned.
+     * Whether a payment that takes the spell or ability back on Cancel is over without another request: nothing
+     * is left to pay, or the request would offer nothing and mana pays the rest. The client has only Cancel to
+     * send for such a request.
      */
+    private fun settled(value: ManaSourcePaymentWindowValue): Boolean =
+        value.kind in SETTLED_WITHOUT_ASKING &&
+            (value.manaCost.isEmpty() || (value.candidates.isEmpty() && value.manaAbilities.isEmpty() && value.manaPaysRest))
+
+    /** Declining an optional payment lets the resolution go on with the cost unpaid. Any other payment is abandoned. */
     private fun cancel(
         pending: Window,
         command: Command.Cancel,
     ): ManaSourcePaymentResult {
         val value = pending.value
-        if (value.kind == ManaSourcePaymentKind.AttackTax) {
-            return complete(pending, command, value).copy(cancelled = true)
-        }
-        val done =
-            value.manaCost.isEmpty() ||
-                (value.candidates.isEmpty() && value.manaAbilities.isEmpty() && value.manaPaysRest)
-        val abandoned = value.kind != ManaSourcePaymentKind.OptionalPayment && !done
-        val result = complete(pending, command, if (abandoned) value.copy(selections = emptyList()) else value)
-        return result.copy(declined = value.kind == ManaSourcePaymentKind.OptionalPayment, cancelled = abandoned)
+        val declined = value.kind == ManaSourcePaymentKind.OptionalPayment
+        val kept = declined || value.kind == ManaSourcePaymentKind.AttackTax
+        val result = complete(pending, command, if (kept) value else value.copy(selections = emptyList()))
+        return result.copy(declined = declined, cancelled = !declined)
     }
 
     /** Forge activates the offered mana ability; its mana floats until Forge pays the rest of the cost. */
@@ -379,11 +378,13 @@ internal class MatchManaSourcePaymentRuntime(
         color: Byte?,
         player: Player,
     ): Boolean {
-        if (pending.value.kind == ManaSourcePaymentKind.AttackTax && !capture.canReverseAttackMana(ability, player)) return false
+        val reversible = pending.value.kind != ManaSourcePaymentKind.OptionalPayment && capture.canReverseMana(ability, player)
+        if (pending.value.kind == ManaSourcePaymentKind.AttackTax && !reversible) return false
         val activated =
             SpellExecutor(player.game, player, owner.bridge.promptBridge(runtimeSeat))
                 .activateMana(offer.forgeCardId, selectedColor = color, offeredAbility = ability)
-        if (activated && pending.value.kind == ManaSourcePaymentKind.AttackTax) {
+        // Forge untaps the source when the payment is taken back.
+        if (activated && reversible) {
             checkNotNull(pending.payingAbility).payingManaAbilities.add(ability)
         }
         return activated
@@ -650,10 +651,8 @@ internal class MatchManaSourcePaymentRuntime(
     }
 
     private companion object {
-        /**
-         * The payments that end without a request when floating mana covers the whole cost. It covers an
-         * optional payment too, but the player may still decline that one.
-         */
-        val SKIPPED_WHEN_COVERED = setOf(ManaSourcePaymentKind.Convoke, ManaSourcePaymentKind.Improvise)
+        /** An optional payment that floating mana covers is still asked, as the player may decline it. */
+        val SETTLED_WITHOUT_ASKING =
+            setOf(ManaSourcePaymentKind.Convoke, ManaSourcePaymentKind.Improvise, ManaSourcePaymentKind.Waterbend)
     }
 }
