@@ -34,16 +34,17 @@ internal class ContinuousEffectCapture(
                 originalInstanceId = bridge.peekInstanceId(sourceId),
                 resolvingAbilityId = ability?.id,
                 abilityGrpId = ability?.let { bridge.resolveAbilityIdentity(source, it) }?.abilityGrpId?.let(::GrpId),
+                keepsTargetWhileTapped = ability != null && application.endCondition() == EndCondition.WHILE_SOURCE_TAPPED,
             )
         val timestamp = application.timestamp()
         val setPt = target.setPTTable.get(timestamp, 0L)
         val hasType = target.hasChangedCardTypes(timestamp, 0L)
         // A lone Forge type contribution belongs to this timestamp. Its operands can distinguish
-        // the separate card type and subtype rows of an end-of-turn artifact animation.
+        // the separate card type and subtype rows of a temporary artifact animation.
         val typeChange = if (hasType) target.changedCardTypes.singleOrNull() as? CardChangedType else null
         val addedType = typeChange?.addType()
         val artifactCreature =
-            application.endCondition() == EndCondition.END_OF_TURN &&
+            application.endCondition() in setOf(EndCondition.END_OF_TURN, EndCondition.WHILE_SOURCE_TAPPED) &&
                 target.type.coreTypes.toSet() == setOf(CoreType.Artifact, CoreType.Creature) &&
                 addedType?.coreTypes?.isNotEmpty() == true
         val temporaryCardTypes = if (artifactCreature) listOf(CardType.Artifact_a80b.number, CardType.Creature.number) else emptyList()

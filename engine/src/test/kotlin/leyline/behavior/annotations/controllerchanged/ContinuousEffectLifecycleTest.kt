@@ -39,15 +39,29 @@ class ContinuousEffectLifecycleTest :
                 ailibrary=Mountain;Mountain;Mountain
                 """.trimIndent(),
             fullControl = true,
-            turns = 4,
+            turns = 6,
         ) {
             val blackstaff = human.battlefield.iid(BLACKSTAFF)
             val cookie = human.battlefield.iid(COOKIE)
             val food = human.battlefield.iid(FOOD)
             val idol = human.battlefield.iid(IDOL)
             val firstTurn = turn()
+            val beforeBlackstaff = messageSnapshot()
             val (cookieRows, cookieStack) = animate(BLACKSTAFF, blackstaff, cookie)
+            val blackstaffFrames = messagesSince(beforeBlackstaff).gameStateMessages()
+            val submitted = blackstaffFrames.flatMap { it.targetRows(cookieStack, cookie) }.distinct().single()
+            val standing = blackstaffFrames.flatMap { it.targetRows(blackstaff, cookie) }.distinct().single()
+            // protocol: TargetSpec.tapped-source-rehome
+            standing shouldBe submitted.toBuilder().setAffectorId(blackstaff).build()
+            val beforeCookie = messageSnapshot()
             val (foodRows, foodStack) = animate(COOKIE, cookie, food)
+            val cookieFrames = messagesSince(beforeCookie).gameStateMessages()
+            val foodTarget = cookieFrames.flatMap { it.targetRows(foodStack, food) }.distinct().single()
+            val foodBirth = cookieFrames.single { frame -> foodRows.any(frame::introduces) }
+            assertSoftly {
+                foodBirth.diffDeletedPersistentAnnotationIdsList.contains(foodTarget.id) shouldBe true
+                foodBirth.targetRows(cookie, food) shouldBe emptyList()
+            }
             val (idolRows, idolStack) = animate(IDOL, idol, idol, hasTarget = false, hasSubtype = true)
 
             val cold = coldState()
@@ -55,6 +69,7 @@ class ContinuousEffectLifecycleTest :
                 cold.effectRows(cookie) shouldBe cookieRows
                 cold.effectRows(food) shouldBe foodRows
                 cold.effectRows(idol) shouldBe idolRows
+                cold.targetRows(blackstaff, cookie) shouldBe listOf(standing)
                 cold.gameObjectsList
                     .single { it.instanceId == cookie }
                     .power.value shouldBe 4
@@ -70,8 +85,8 @@ class ContinuousEffectLifecycleTest :
             // protocol: ModifiedType.expiry-destroys
             // protocol: LayeredEffectCreated.artifact-animation-retirement-source
             assertSoftly {
-                changed.assertDestroyed(foodRows, foodStack)
-                changed.assertDestroyed(idolRows, idolStack)
+                changed.assertRetiredAnimation(foodRows, foodStack, cookie)
+                changed.assertRetiredAnimation(idolRows, idolStack, idol)
                 changed.gameObjectsList.single { it.instanceId == food }.cardTypesList shouldBe listOf(CardType.Artifact_a80b)
                 changed.diffDeletedPersistentAnnotationIdsList.intersect(cookieRows.map { it.id }.toSet()) shouldBe emptySet()
             }
@@ -84,6 +99,7 @@ class ContinuousEffectLifecycleTest :
                     .getValue(cookie)
                     .power.value shouldBe 4
                 bridge.viewerProjectionCursor().fullState!!.effectRows(cookie) shouldBe cookieRows
+                bridge.viewerProjectionCursor().fullState!!.targetRows(blackstaff, cookie) shouldBe listOf(standing)
             }
             val beforeKeep = messageSnapshot()
             respondToSelectN(listOf(untap.selectNReq.idsList.last()))
@@ -97,7 +113,10 @@ class ContinuousEffectLifecycleTest :
             val beforeNextUntap = messageSnapshot()
             passUntil(maxPasses = 35) { messagesSince(beforeNextUntap).any { it.hasSelectNReq() } }.shouldBeTrue()
             val nextUntap = messagesSince(beforeNextUntap).last { it.hasSelectNReq() }
-            bridge.viewerProjectionCursor().fullState!!.effectRows(cookie) shouldBe cookieRows
+            assertSoftly {
+                bridge.viewerProjectionCursor().fullState!!.effectRows(cookie) shouldBe cookieRows
+                bridge.viewerProjectionCursor().fullState!!.targetRows(blackstaff, cookie) shouldBe listOf(standing)
+            }
             val beforeAnswer = messageSnapshot()
             respondToSelectN(listOf(nextUntap.selectNReq.idsList.first()))
             passUntil {
@@ -106,8 +125,10 @@ class ContinuousEffectLifecycleTest :
                     .power.value == 2
             }.shouldBeTrue()
             val reverted = messagesSince(beforeAnswer).gameStateMessages().single { it.retires(cookieRows) }
+            // protocol: TargetSpec.tapped-source-retirement
             assertSoftly {
-                reverted.assertDestroyed(cookieRows, cookieStack)
+                reverted.assertRetiredAnimation(cookieRows, cookieStack, blackstaff)
+                reverted.diffDeletedPersistentAnnotationIdsList.contains(standing.id) shouldBe true
                 reverted.gameObjectsList
                     .single { it.instanceId == cookie }
                     .power.value shouldBe 2
@@ -233,10 +254,8 @@ private fun MatchFlowHarness.animate(
             setOf(AnnotationType.ModifiedType, AnnotationType.ModifiedPower, AnnotationType.ModifiedToughness)
         rows.count { AnnotationType.ModifiedType in it.typeList } shouldBe if (hasSubtype) 2 else 1
         // protocol: ModifiedType.artifact-animation-card-types, ModifiedType.artifact-animation-subtype
-        if (source != BLACKSTAFF) {
-            rows.mapNotNull { row -> row.detailsList.singleOrNull { it.key == DetailKeys.TEMPORARY_CARD_TYPE }?.valueInt32List } shouldBe
-                listOf(listOf(CardType.Artifact_a80b.number, CardType.Creature.number))
-        }
+        rows.mapNotNull { row -> row.detailsList.singleOrNull { it.key == DetailKeys.TEMPORARY_CARD_TYPE }?.valueInt32List } shouldBe
+            listOf(listOf(CardType.Artifact_a80b.number, CardType.Creature.number))
         // protocol: LayeredEffect.resolving-ability-source
         rows.map { it.detailInt(DetailKeys.SOURCE_ABILITY_GRPID) }.distinct() shouldBe listOf(complete.detailInt(DetailKeys.GRPID))
         birth.assertBorn(rows, complete.affectorId)
@@ -264,6 +283,14 @@ private fun GameStateMessage.effectRows(target: Int): List<AnnotationInfo> =
 private fun GameStateMessage.controlRows(target: Int): List<AnnotationInfo> =
     persistentAnnotationsList.filter {
         target in it.affectedIdsList && AnnotationType.LayeredEffect in it.typeList && AnnotationType.ControllerChanged in it.typeList
+    }
+
+private fun GameStateMessage.targetRows(
+    source: Int,
+    target: Int,
+): List<AnnotationInfo> =
+    persistentAnnotationsList.filter {
+        AnnotationType.TargetSpec in it.typeList && it.affectorId == source && it.affectedIdsList == listOf(target)
     }
 
 private fun GameStateMessage.retires(rows: List<AnnotationInfo>): Boolean =
@@ -294,4 +321,17 @@ private fun GameStateMessage.assertDestroyed(
         .filter { AnnotationType.LayeredEffectDestroyed in it.typeList && it.affectorId == stackId }
         .flatMap { it.affectedIdsList }
         .intersect(rows.map { it.effectId() }.toSet()) shouldBe rows.map { it.effectId() }.toSet()
+}
+
+private fun GameStateMessage.assertRetiredAnimation(
+    rows: List<AnnotationInfo>,
+    stackId: Int,
+    source: Int,
+) {
+    assertDestroyed(rows, stackId)
+    // protocol: AbilityInstanceDeleted.temporary-artifact-animation
+    annotationsList
+        .single {
+            AnnotationType.AbilityInstanceDeleted in it.typeList && it.affectedIdsList == listOf(stackId)
+        }.affectorId shouldBe source
 }

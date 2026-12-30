@@ -110,8 +110,8 @@ the subtype row has a separate `effect_id` and carries no
   `LayeredEffectDestroyed` for its `effect_id`.
 - <a id="ModifiedType.artifact-animation-card-types"></a>**ModifiedType.artifact-animation-card-types.**
   *(provisional)* When a resolution turns an artifact into an artifact
-  creature until end of turn, the card type row's `temporaryCardType`
-  `MUST` include Artifact and Creature.
+  creature until end of turn or while its source remains tapped, the card
+  type row's `temporaryCardType` `MUST` include Artifact and Creature.
 - <a id="ModifiedType.artifact-animation-subtype"></a>**ModifiedType.artifact-animation-subtype.**
   *(provisional)* When an activated ability turns an artifact into an
   artifact creature with a new creature subtype until end of turn, the

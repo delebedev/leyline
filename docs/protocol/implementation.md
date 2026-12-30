@@ -140,7 +140,7 @@ activation and the emblem's own abilities.
 | Entity | Owner | Status |
 |---|---|---|
 | [AbilityInstanceCreated](annotations/AbilityInstanceCreated.md) | `AnnotationBuilder.abilityInstanceCreated`, `ZoneTransferDetector.detectStackAbilityAppearances`, `TransferAnnotations`, `AnnotationPipeline`, `StateProjectionCompiler`, `FrameIdResolver.manaAbilityForgeId` | `partial` |
-| [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector` | `implemented` |
+| [AbilityInstanceDeleted](annotations/AbilityInstanceDeleted.md) | `AnnotationBuilder.abilityInstanceDeleted`, `TransferAnnotations`, `AnnotationPipeline`, `ZoneTransferDetector`, `SourcedContinuousEffects` | `implemented` |
 | [AbilityWordActive](annotations/AbilityWordActive.md) | `AnnotationBuilder.abilityWordActive`, `AbilityWordScanner`, `AbilityWordValueRecognizers`, `AbilityWordTriggerRecognizers`, `PersistentAbilityWordFeedBuilder`, `ConvokeContributor` | `partial` |
 | [AddAbility](annotations/AddAbility.md) | `AnnotationBuilder.addAbilityLayered`, `AnnotationBuilder.addAbilityPacked`, `AnnotationBuilder.addAbilityMulti`, `MechanicAnnotations`, `AbilityRegistry.grantedAbilityEntries` (activated, triggered, static and replacement abilities), `EffectTracker` (a keyword grant's ability slot), `StateMapper` (layered keyword grant visibility), `GameBridge.grantedKeywordAbilityGrpId` and `KeywordGrpIds` (source and shared rows, including resolving Defender grants) | `partial` |
 | [BoonInfo](annotations/BoonInfo.md) | — | `absent` |
@@ -194,7 +194,7 @@ activation and the emblem's own abilities.
 | [Shuffle](annotations/Shuffle.md) | `AnnotationBuilder.shuffle`, `StateMapper.planShuffleIdentities`, `StateMapper.applyShuffleIdentityPlans`, `LibraryArrivalShufflePlanner`, `ShuffleFollowsArrivalRule` | `partial` |
 | [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
 | [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `SourceSacrificeCostRule`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
-| [TargetSpec](annotations/TargetSpec.md) | `TargetGroupShapes`, `TargetingCoordinator.recordCompletedTargetSpec`, `TargetingCoordinator.isSpellTargeting` (source card identity), `AnnotationContext.stackEntryIidByAbilityId`, `AnnotationContext.targetSpecStackAbilityIid`, `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind` | `implemented` |
+| [TargetSpec](annotations/TargetSpec.md) | `TargetGroupShapes`, `TargetingCoordinator.recordCompletedTargetSpec`, `TargetingCoordinator.isSpellTargeting` (source card identity), `AnnotationContext.stackEntryIidByAbilityId`, `AnnotationContext.targetSpecStackAbilityIid`, `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind`, `SourcedContinuousEffects` (standing animations) | `implemented` |
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection`, `ZoneTransferDetector` (source zone) | `partial` |
 | [UserActionTaken](annotations/UserActionTaken.md) | `ZoneTransferDetector`, `AnnotationBuilder.userActionTaken`, `TransferAnnotations` | `implemented` |
@@ -2433,14 +2433,6 @@ is an open point.
     is no longer on the Battlefield.
   - Owner: `EffectTracker.diffBoosts`
 
-- **`partial`** — [Artifact animation retirement](annotations/LayeredEffectCreated.md#LayeredEffectCreated.artifact-animation-retirement-source)
-  - Contract: a self-animation such as Guardian Idol sends
-    `AbilityInstanceDeleted` for the original activation when the effect
-    expires. The scope of this extra deletion across other animations is open.
-  - Leyline: sends the activation's deletion on resolution and ends its
-    layered identities when Forge removes them.
-  - Owner: `SourcedContinuousEffects`, `AnnotationPipeline`
-
 #### LinkInfo
 
 - **`partial`** — [Variants](annotations/LinkInfo.md#variants), `LinkType` `2` for sacrifice costs
@@ -2548,9 +2540,10 @@ is an open point.
     row, including animated lands and artifacts, Spacecraft thresholds and
     perpetual and type-replacement effects.
   - Leyline: emits `ModifiedType` for `Animate`, crew, reconfigure and
-    earthbend. A single Forge type contribution for an end-of-turn artifact
-    creature includes `temporaryCardType` and a separate subtype row when
-    the contribution adds a subtype. The other temporary-card-type shapes,
+    earthbend. A single Forge type contribution for an artifact creature that
+    lasts until end of turn or depends on a tapped source includes each
+    `temporaryCardType` value once and emits a subtype row when the
+    contribution adds a subtype. The other temporary-card-type shapes,
     Spacecraft thresholds, perpetual and type-replacement branches remain absent.
   - Owner: `VehicleAttachContributor`, `EarthbendEmitter`, `SourcedContinuousEffects`
 - **`diverges`** — [Variants](annotations/ModifiedType.md#variants), reconfigure on the plain branch

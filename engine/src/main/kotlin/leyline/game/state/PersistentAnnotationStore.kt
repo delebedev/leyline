@@ -153,6 +153,7 @@ object PersistentAnnotationStore {
         resolveForgeCardId: (InstanceId) -> ForgeCardId? = { null },
         destroyedEffectIds: List<Int> = emptyList(),
         sourcedTypeEffectIds: Set<Int> = emptySet(),
+        targetSpecOwners: Map<Pair<Int, Int>, Int> = emptyMap(),
         previousImprintDisplayIds: Set<Int> = emptySet(),
         startCounterIdentity: Int = INITIAL_COUNTER_IDENTITY,
     ): BatchResult {
@@ -166,20 +167,7 @@ object PersistentAnnotationStore {
         val delayedTriggerAffectorsAtFrameStart =
             active.values.filter(DelayedTriggerAffecteesKind::matches).mapTo(mutableSetOf()) { it.affectorId }
 
-        // 0. Lifecycle expiry — drop rows whose shouldExpire fires this frame.
-        //    EZTT clears at the controller's Upkeep; ColorProduction clears
-        //    when its source iid leaves the battlefield. See per-kind
-        //    [PersistentAnnotationKind.shouldExpire] for the rule.
-        for (kind in PersistentAnnotationKinds.all) {
-            val expiredIds =
-                active.entries
-                    .filter { (_, ann) -> kind.matches(ann) && kind.shouldExpire(ann, frame) }
-                    .map { it.key }
-            for (id in expiredIds) {
-                active.remove(id)
-                deletions.add(id)
-            }
-        }
+        expireRows(active, deletions, frame, targetSpecOwners)
 
         // 1. Effect lifecycle. Keyword counter grants wait for their Counter row (3b).
         val counterRows = CounterRows(active, deletions, startCounterIdentity)
@@ -290,6 +278,28 @@ object PersistentAnnotationStore {
             activeStealForgeCardIds = nextActiveSteals,
             imprintDisplayIds = imprintDisplayIds.intersect(active.keys),
         )
+    }
+
+    private fun expireRows(
+        active: MutableMap<Int, AnnotationInfo>,
+        deletions: MutableList<Int>,
+        frame: FrameContext,
+        targetSpecOwners: Map<Pair<Int, Int>, Int>,
+    ) {
+        for (kind in PersistentAnnotationKinds.all) {
+            val rows = active.entries.iterator()
+            for (row in rows) {
+                val ann = row.value
+                if (!kind.matches(ann)) continue
+                val animation = if (kind === TargetSpecKind) TargetSpecKind.animationTargetSpec(ann, targetSpecOwners) else null
+                if (animation != null) {
+                    row.setValue(animation)
+                } else if (kind.shouldExpire(ann, frame)) {
+                    deletions.add(row.key)
+                    rows.remove()
+                }
+            }
+        }
     }
 
     /** The crew feed owns its own type rows. Resolved animations retire through their effect identity. */

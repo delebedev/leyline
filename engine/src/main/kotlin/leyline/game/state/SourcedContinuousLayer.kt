@@ -24,5 +24,6 @@ data class SourcedContinuousLayer(
         val originalInstanceId: InstanceId?,
         val resolvingAbilityId: Int?,
         val abilityGrpId: GrpId?,
+        val keepsTargetWhileTapped: Boolean,
     )
 }

@@ -1302,7 +1302,12 @@ object AnnotationPipeline {
                             InstanceRevealedToOpponentKind,
                             revealState.persistent[InstanceRevealedToOpponentKind].orEmpty(),
                         )
-                        put(TargetSpecKind, targetSpec.persistent[TargetSpecKind].orEmpty())
+                        put(
+                            TargetSpecKind,
+                            targetSpec.persistent[TargetSpecKind].orEmpty().map {
+                                TargetSpecKind.animationTargetSpec(it, sourcedEffects.targetSpecOwners) ?: it
+                            },
+                        )
                         put(PredictedDirectDamageKind, predictedDamage.persistent[PredictedDirectDamageKind].orEmpty())
                         put(MutateLayeredEffectKind, mutateMerge.persistent[MutateLayeredEffectKind].orEmpty())
                         put(ManaCreatureDesignationKind, earthbend.designations)
@@ -1330,6 +1335,7 @@ object AnnotationPipeline {
                         removalDiff.destroyed.map { it.syntheticId } + handLimits.destroyed + permanentCopies.destroyed +
                         sourcedEffects.destroyed,
                 sourcedTypeEffectIds = sourcedEffects.typeEffectIds,
+                targetSpecOwners = sourcedEffects.targetSpecOwners,
                 transferPersistent = transferPersistent,
                 mechanicResult = enrichedMechanicResult,
                 combatResult = combatResult,

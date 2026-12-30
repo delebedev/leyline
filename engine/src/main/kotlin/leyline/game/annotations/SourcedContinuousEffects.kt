@@ -6,6 +6,7 @@ import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.game.codes.DetailKeys
 import leyline.game.event.GameEvent
+import leyline.game.mapping.ZoneIds
 import leyline.game.state.SourcedContinuousLayer
 import leyline.game.state.SourcedContinuousLayer.Layer
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
@@ -19,6 +20,7 @@ internal object SourcedContinuousEffects {
         val statTargets: Set<Int>,
         val controlledCards: Set<ForgeCardId>,
         val typeEffectIds: Set<Int>,
+        val targetSpecOwners: Map<Pair<Int, Int>, Int> = emptyMap(),
     )
 
     fun diff(
@@ -31,25 +33,16 @@ internal object SourcedContinuousEffects {
         val active = ctx.effectFacts.sourcedLayers
         if (previous.isEmpty() && active.isEmpty()) return Result(emptyList(), emptyList(), emptyList(), emptySet(), emptySet(), emptySet())
         val destroyed = planner.releaseMissing(active.mapTo(mutableSetOf()) { it.key })
-        val oldRows = if (destroyed.isEmpty()) emptyMap() else previousRows.associateBy { it.detailInt(DetailKeys.EFFECT_ID) }
-        val transient = mutableListOf<AnnotationInfo>()
-        val persistent = mutableListOf<AnnotationInfo>()
         val statTargets = mutableSetOf<Int>()
         val controlledCards = mutableSetOf<ForgeCardId>()
         val typeEffectIds = mutableSetOf<Int>()
+        val transient = retire(ctx, previous.filterValues { it in destroyed }, previousRows, statTargets, controlledCards)
+        val persistent = mutableListOf<AnnotationInfo>()
         val controlChanges =
             ctx.events
                 .filterIsInstance<GameEvent.ControllerChanged>()
                 .map { it.cardId }
                 .toMutableSet()
-        for ((key, id) in previous) {
-            if (id !in destroyed) continue
-            if (key.layer == Layer.Controller) controlledCards += key.target
-            val oldRow = oldRows[id]
-            val source = ctx.effects.sourcedLayerStackInstances.remove(id)
-            transient += AnnotationBuilder.layeredEffectDestroyed(EffectId(id), source)
-            if (key.layer.isStat) statTargets.addAll(oldRow?.affectedIdsList.orEmpty())
-        }
 
         val resolutions = ctx.events.filterIsInstance<GameEvent.SpellResolved>().associateBy { it.abilityForgeId }
         for (observed in active) {
@@ -76,7 +69,78 @@ internal object SourcedContinuousEffects {
             if (key.layer.isStat) statTargets += target.value
             persistent += persistentRow(observed, target, id, sourceObject, ability)
         }
-        return Result(transient, persistent, destroyed, statTargets, controlledCards, typeEffectIds)
+        return Result(transient, persistent, destroyed, statTargets, controlledCards, typeEffectIds, targetSpecOwners(ctx, active))
+    }
+
+    private fun retire(
+        ctx: AnnotationContext,
+        ended: Map<SourcedContinuousLayer.Key, Int>,
+        previousRows: Collection<AnnotationInfo>,
+        statTargets: MutableSet<Int>,
+        controlledCards: MutableSet<ForgeCardId>,
+    ): MutableList<AnnotationInfo> {
+        val transient = mutableListOf<AnnotationInfo>()
+        if (ended.isEmpty()) return transient
+        val oldRows = previousRows.associateBy { it.detailInt(DetailKeys.EFFECT_ID) }
+        val endedAnimations = linkedMapOf<InstanceId, InstanceId>()
+        for ((key, id) in ended) {
+            if (key.layer == Layer.Controller) controlledCards += key.target
+            val oldRow = oldRows[id]
+            val source = ctx.effects.sourcedLayerStackInstances.remove(id)
+            transient += AnnotationBuilder.layeredEffectDestroyed(EffectId(id), source)
+            retiringAnimationSource(ctx, key, oldRow, source)?.let { (stack, card) -> endedAnimations[stack] = card }
+            if (key.layer.isStat) statTargets.addAll(oldRow?.affectedIdsList.orEmpty())
+        }
+        for ((stack, card) in endedAnimations) {
+            if (stack !in ctx.effects.sourcedLayerStackInstances.values) {
+                transient += AnnotationBuilder.abilityInstanceDeleted(stack, card)
+            }
+        }
+        return transient
+    }
+
+    private fun retiringAnimationSource(
+        ctx: AnnotationContext,
+        key: SourcedContinuousLayer.Key,
+        row: AnnotationInfo?,
+        stack: InstanceId?,
+    ): Pair<InstanceId, InstanceId>? {
+        if (stack == null || row == null || key.layer != Layer.Type) return null
+        if (!row.detailsList.any { it.key == DetailKeys.TEMPORARY_CARD_TYPE } ||
+            row.detailInt(DetailKeys.SOURCE_ABILITY_GRPID) == 0
+        ) {
+            return null
+        }
+        if (key.target !in
+            ctx.snap.zones[ZoneIds.BATTLEFIELD]
+                ?.contents
+                .orEmpty()
+        ) {
+            return null
+        }
+        if (row.affectedIdsList.singleOrNull() != ctx.frameIds.cardIid(key.target).value) return null
+        if (row.affectorId !in ctx.frameIds.battlefieldInstanceIds(ctx.snap)) return null
+        return stack to InstanceId(row.affectorId)
+    }
+
+    /** The submitted stack group can remain as one standing single-target relationship. */
+    private fun targetSpecOwners(
+        ctx: AnnotationContext,
+        active: List<SourcedContinuousLayer>,
+    ): Map<Pair<Int, Int>, Int> {
+        val ids =
+            ctx.effects.sourcedLayers
+                .freeze()
+                .active
+        return buildMap {
+            for ((key, source) in active) {
+                if (key.layer != Layer.Type || !source.keepsTargetWhileTapped) continue
+                val stack = ctx.effects.sourcedLayerStackInstances[ids.getValue(key)] ?: continue
+                val parent = source.originalInstanceId ?: continue
+                val target = ctx.frameIds.cardIid(key.target)
+                put(stack.value to target.value, parent.value)
+            }
+        }
     }
 
     private fun resolvingInstance(
