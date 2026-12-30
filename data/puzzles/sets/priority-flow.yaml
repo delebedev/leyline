@@ -15,3 +15,41 @@ scenarios:
             - zone_contains: { side: ours, zone: hand, card: Forest }
             - phase: Main1
             - action: { type: play_land, card: Forest }
+  - id: lutri-copies-our-spell
+    puzzle: priority-flow-lutri
+    run: cast Lutri in response to End the Festivities and copy it
+    expect: the original and the copy deal lethal damage together
+    steps:
+      - cast: End the Festivities
+      - expect:
+          all:
+            - opponent_life: 2
+            - zone_not_contains: { side: ours, zone: hand, card: End the Festivities }
+            - action: { type: cast, card: "Lutri, the Spellchaser", zone: hand }
+      - cast: "Lutri, the Spellchaser"
+      - expect:
+          prompt: SelectTargetsReq
+      - target: { side: ours, zone: stack, card: End the Festivities }
+      - resolve_stack: {}
+      - expect:
+          winner: ours
+  - id: lutri-pass-resolves-our-spell
+    puzzle: priority-flow-lutri
+    run: pass the opportunity to cast Lutri in response to End the Festivities
+    expect: only the original resolves and the next priority window offers Forest
+    steps:
+      - cast: End the Festivities
+      - expect:
+          all:
+            - opponent_life: 2
+            - zone_not_contains: { side: ours, zone: hand, card: End the Festivities }
+            - action: { type: cast, card: "Lutri, the Spellchaser", zone: hand }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - phase: Main1
+            - opponent_life: 1
+            - stack_empty: true
+            - zone_contains: { side: ours, zone: graveyard, card: End the Festivities }
+            - zone_contains: { side: ours, zone: hand, card: "Lutri, the Spellchaser" }
+            - action: { type: play_land, card: Forest }

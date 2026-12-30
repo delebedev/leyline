@@ -16,6 +16,17 @@ internal data class PriorityStackObject(
 /** Tactical opportunities identified on the game thread before any automatic pass. */
 internal enum class SmartStop {
     SACRIFICE_BLOCKER,
+    TAP_BEFORE_UNTAP,
+    USE_BEFORE_SACRIFICE,
+    FINAL_CHAPTER,
+    FLOAT_BEFORE_UNTAP,
+    COPY_SPELL,
+    BEFORE_COMBAT_TRIGGER,
+    BEFORE_END_TRIGGER,
+    BEFORE_DRAW_LOSS,
+    BEFORE_REQUIRED_ATTACK,
+    END_STEP_ACTIVATION,
+    END_STEP_REMOVAL,
 }
 
 /** Engine facts sampled together at a genuine rules-priority boundary. */

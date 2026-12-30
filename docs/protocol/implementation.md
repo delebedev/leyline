@@ -48,7 +48,7 @@ Rows are grouped by family and sorted by entity name.
 | [Enums](model/enums.md) | `PlayerMapper.mapPhase`, `PlayerMapper.mapStep`, `AnnotationBuilder.userActionTaken` | `implemented` |
 | [IdentityAndZones](model/identity-and-zones.md) | `ZoneIds`, `ZoneMapper`, `StateZoneProjection`, `ZoneHandoffProjection`, `StateMapper`, `StateProjectionCompiler` | `partial` |
 | [Messages](stream/messages.md) | `InvariantChecker`, `RecipientStateChain`, `BundleBuilder`, `GsmBuilder`, `PhaseSnapshot`, `StateMapper`, `LifecycleMessageMaterializer`, `MatchLifecycleRuntime`, `SettledPromptOwner`, `MatchConnection` | `partial` |
-| [Priority](stream/priority.md) | `PriorityPolicyRuntime`, `PriorityLoopCoordinator`, `PriorityActionCandidates.hasLegalNonManaAction`, `MatchCutCoordinator`, `MatchActionWindowRuntime` | `partial` |
+| [Priority](stream/priority.md) | `PriorityPolicyRuntime`, `OwnStackPriority`, `StepPriority`, `PriorityLoopCoordinator`, `PriorityActionCandidates.hasLegalNonManaAction`, `MatchCutCoordinator`, `MatchActionWindowRuntime` | `partial` |
 | [Timers](stream/timers.md) | `SeatClock`, `TurnTime`, `MatchClocks`, `RecipientTimers`, `PlayerMapper.buildTimers` | `partial` |
 
 ### Objects
@@ -453,8 +453,15 @@ grouped by family, then by entity.
   - Contract: the full set of smart windows and exceptions for mana abilities
     is open.
   - Leyline: when enabled, [smart stops](../priority-flow.md#smart-stops)
-    add a regular action request for a usable sacrifice after blocks.
+    add ordinary action requests after blocks, before certain spells and
+    triggers resolve and at steps where the next decision can be too late.
   - Owner: `PriorityLoopCoordinator`, `PriorityPolicyRuntime`
+- **`diverges`** — [Priority.own-combat-spells-only](stream/priority.md#Priority.own-combat-spells-only) *(provisional statement)*
+  - Contract: ordinary unrestricted spells alone skip the first window at
+    the seat's own beginning of combat.
+  - Leyline: smart stops make an exception for a spell that can prevent a
+    mandatory attack.
+  - Owner: `StepPriority`, `PriorityPolicyRuntime`
 - **`compat`** — [Open points](stream/priority.md#open-points), windows at the seat's own beginning of combat
   - Contract: which activated abilities, special actions and spells limited to
     combat open a window there is not yet known, nor whether one opens after
