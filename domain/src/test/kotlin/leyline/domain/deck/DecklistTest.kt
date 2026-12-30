@@ -39,7 +39,7 @@ class DecklistTest :
                 ).entries
 
             assertSoftly {
-                entries[0] shouldBe DecklistEntry(DecklistSection.Main, 1, "High Tide", "FEM")
+                entries[0] shouldBe DecklistEntry(DecklistSection.Main, 1, "High Tide", "FEM", "18a")
                 entries[1] shouldBe DecklistEntry(DecklistSection.Main, 1, "Control Magic", "ARENA")
             }
         }
@@ -164,10 +164,10 @@ class DecklistTest :
             entries shouldBe
                 listOf(
                     DecklistEntry(DecklistSection.Commander, 1, "Ashling, the Limitless"),
-                    DecklistEntry(DecklistSection.Main, 1, "Abandoned Air Temple", "TLA"),
-                    DecklistEntry(DecklistSection.Main, 1, "Adeline, Resplendent Cathar", "PMID"),
-                    DecklistEntry(DecklistSection.Main, 1, "Sol Ring", "CMM"),
-                    DecklistEntry(DecklistSection.Commander, 1, "Atraxa, Praetors' Voice", "2XM"),
+                    DecklistEntry(DecklistSection.Main, 1, "Abandoned Air Temple", "TLA", "386"),
+                    DecklistEntry(DecklistSection.Main, 1, "Adeline, Resplendent Cathar", "PMID", "1p"),
+                    DecklistEntry(DecklistSection.Main, 1, "Sol Ring", "CMM", "410"),
+                    DecklistEntry(DecklistSection.Commander, 1, "Atraxa, Praetors' Voice", "2XM", "190"),
                     DecklistEntry(DecklistSection.Commander, 1, "Lurrus of the Dream-Den"),
                     DecklistEntry(DecklistSection.Commander, 1, "Kenrith, the Returned King"),
                     DecklistEntry(DecklistSection.Commander, 1, "The Ur-Dragon"),
@@ -212,7 +212,7 @@ class DecklistTest :
                 listOf(
                     DecklistEntry(DecklistSection.Main, 1, "Sol Ring"),
                     DecklistEntry(DecklistSection.Main, 1, "Arcane Signet"),
-                    DecklistEntry(DecklistSection.Main, 1, "Mind Stone", "CMM"),
+                    DecklistEntry(DecklistSection.Main, 1, "Mind Stone", "CMM", "100"),
                     DecklistEntry(DecklistSection.Commander, 1, "The Ur-Dragon"),
                     DecklistEntry(DecklistSection.Commander, 1, "Empress Galina"),
                 )
@@ -406,8 +406,8 @@ class DecklistTest :
             val entries = parseDecklist("1 The Ur-Dragon (SLD) 11 *F*\n1 Sol Ring (SLD) 142 *E*").entries
 
             assertSoftly {
-                entries[0] shouldBe DecklistEntry(DecklistSection.Main, 1, "The Ur-Dragon", "SLD")
-                entries[1] shouldBe DecklistEntry(DecklistSection.Main, 1, "Sol Ring", "SLD")
+                entries[0] shouldBe DecklistEntry(DecklistSection.Main, 1, "The Ur-Dragon", "SLD", "11")
+                entries[1] shouldBe DecklistEntry(DecklistSection.Main, 1, "Sol Ring", "SLD", "142")
             }
         }
 
@@ -415,8 +415,8 @@ class DecklistTest :
             val entries = parseDecklist("1 Arcane Signet (SLD) 1492★\n1 Necron Deathmark (40K) 42★").entries
 
             assertSoftly {
-                entries[0] shouldBe DecklistEntry(DecklistSection.Main, 1, "Arcane Signet", "SLD")
-                entries[1] shouldBe DecklistEntry(DecklistSection.Main, 1, "Necron Deathmark", "40K")
+                entries[0] shouldBe DecklistEntry(DecklistSection.Main, 1, "Arcane Signet", "SLD", "1492★")
+                entries[1] shouldBe DecklistEntry(DecklistSection.Main, 1, "Necron Deathmark", "40K", "42★")
             }
         }
 
@@ -424,8 +424,8 @@ class DecklistTest :
             val entries = parseDecklist("1 Skullclamp (PLST) C17-222\n1 Kaya's Ghostform (plst) WAR-94").entries
 
             assertSoftly {
-                entries[0] shouldBe DecklistEntry(DecklistSection.Main, 1, "Skullclamp", "PLST")
-                entries[1] shouldBe DecklistEntry(DecklistSection.Main, 1, "Kaya's Ghostform", "PLST")
+                entries[0] shouldBe DecklistEntry(DecklistSection.Main, 1, "Skullclamp", "PLST", "C17-222")
+                entries[1] shouldBe DecklistEntry(DecklistSection.Main, 1, "Kaya's Ghostform", "PLST", "WAR-94")
             }
         }
 

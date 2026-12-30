@@ -10,6 +10,7 @@ import leyline.domain.DeckCard
 import leyline.domain.deck.DecklistException
 import leyline.domain.deck.parseDecklist
 import leyline.domain.deck.resolveCards
+import leyline.domain.deck.resolveEntries
 
 /**
  * Import lines the Web decklist route must accept: export suffixes, printing
@@ -19,6 +20,35 @@ import leyline.domain.deck.resolveCards
 class DecklistImportResolutionTest :
     FunSpec({
         tags(UnitTag)
+
+        test("registered printings share rules, keep distinct linked faces and leave search unchanged") {
+            val repo = ForgeCardRepository.open()
+            val name = "Delver of Secrets"
+            val original = requireNotNull(repo.findDeckGrpIdByName(name))
+            val first = repo.registerPrinting(1, name, "ABC", "01a")
+            val second = repo.registerPrinting(2, name, "ABC", "02")
+            val imported =
+                parseDecklist("1 Delver of Secrets (abc) 01a\n1 Delver of Secrets (ABC) 02").resolveEntries {
+                    repo.findPrintingGrpId(it.name, requireNotNull(it.setCode), requireNotNull(it.collectorNumber))
+                }
+            assertSoftly {
+                imported.mainDeck.map { it.grpId } shouldBe listOf(first, second)
+                repo.findGrpIdByName(name) shouldBe original
+                repo.findPrintingGrpId("Forest", "ABC", "01a") shouldBe null
+                repo.findByGrpId(first)?.abilityIds shouldBe repo.findByGrpId(original)?.abilityIds
+            }
+            val backs =
+                listOf(original, first, second).map { id ->
+                    val back = requireNotNull(repo.findLinkedFaceByName(id, "Insectile Aberration"))
+                    repo.findLinkedFaceByName(back, name) shouldBe id
+                    back
+                }
+            assertSoftly {
+                backs.distinct().size shouldBe 3
+                repo.registerPrinting(1, name, "ABC", "01a") shouldBe first
+                shouldThrow<IllegalArgumentException> { repo.registerPrinting(1, name, "ABC", "03") }
+            }
+        }
 
         test("exported lines with printing suffixes and multi-face names resolve to their cards") {
             val repo = ForgeCardRepository.open()

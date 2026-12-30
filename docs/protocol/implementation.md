@@ -58,7 +58,7 @@ Rows are grouped by family and sorted by entity name.
 | [Ability](object_types/Ability.md) | `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot`, `ZoneTransferDetector.detectStackAbilityAppearances` | `partial` |
 | [Adventure](object_types/Adventure.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
 | [Boon](object_types/Boon.md) | — | `absent` |
-| [Card](object_types/Card.md) | `GrpIdResolver` (face definition), `SnapshotCapture` (live colors, subtypes, type-derived mana and catalog titles for overwritten names), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
+| [Card](object_types/Card.md) | `DeckPrintings` (submitted printing per starting card), `GrpIdResolver` (active face), `SnapshotCapture` (live colors, subtypes, type-derived mana and catalog titles for overwritten names), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
 | [DisturbBack](object_types/DisturbBack.md) | `ZoneMapper.addDisturbBackObject`, `ObjectMapper.buildDisturbBackObject`, `StateMapper` | `partial` |
 | [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot`, `ForgeCardRepository` | `implemented` |
 | [MDFCBack](object_types/MDFCBack.md) | `LinkedFaceCompanionProjector` | `absent` |
@@ -84,11 +84,11 @@ activation and the emblem's own abilities.
 |---|---|---|
 | [Activate](actions/Activate.md) | `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ActionMapper`, `RuntimeActionWindow.resolveOfferedSelection` (reply binding) | `partial` |
 | [Activate_Mana](actions/Activate_Mana.md) | `AbilityRegistry.resolveActivated`, `ActionMapper.forbiddenBy` (public static restrictions), `ActivatedActionEmitter`, `ManaSourcePaymentMaterializer`, `ActionPerformer`, `TransferAnnotations` (bracket, cost sacrifices) | `partial` |
-| [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildProhibitedHandCast`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` | `partial` |
+| [Cast](actions/Cast.md) | `ActionMapper.classifyHandCasts`, `ActionMapper.buildProhibitedHandCast`, `ActionMapper.buildZoneCastAction`, `AdditionalCostChoices`, `CastDisplayCost`, `CastRails`, `CastingTimeOptionsBuilder`, `MatchActionWindowRuntime.claimPriority`, `SplitCastActions` (linked faces of the selected printing) | `partial` |
 | [CastAdventure](actions/CastAdventure.md) | `ActionMapper.buildAdventureAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastOmen](actions/CastOmen.md) | `ActionMapper.buildOmenAction`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [CastRight](actions/CastRight.md) | `SplitCastActions`, `TransferAnnotations.castSpellEventAnnotations` | `absent` |
-| [MDFC](actions/MDFC.md) | `PriorityActionCandidates` (separate spell and land candidates), `ActionMapper.addMdfcFaceActions`, `ActionMapper.addZoneMdfcBackCast`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
+| [MDFC](actions/MDFC.md) | `ActionMapper.buildMdfcLandAction` (linked printing), `PriorityActionCandidates` (separate spell and land candidates), `ActionMapper.addMdfcFaceActions`, `ActionMapper.addZoneMdfcBackCast`, `TransferAnnotations.castSpellEventAnnotations` | `partial` |
 | [Rooms](actions/Rooms.md) | `ActionMapper.addRoomCastActions`, `CardStateDesignations` | `partial` |
 | [Special](actions/Special.md) | `ActionMapper`, `CardStateDesignations`, `ActionPerformer` | `partial` |
 | [Special_TurnFaceUp](actions/Special_TurnFaceUp.md) | `ActionMapper.addSpecialTurnFaceUpActions` | `partial` |
@@ -197,7 +197,7 @@ activation and the emblem's own abilities.
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
 | [TriggeringObject](annotations/TriggeringObject.md) | `AnnotationBuilder.triggeringObject`, `AnnotationPipeline`, `TriggeringObjectProjection`, `ZoneTransferDetector` (source zone) | `partial` |
 | [UserActionTaken](annotations/UserActionTaken.md) | `ZoneTransferDetector`, `AnnotationBuilder.userActionTaken`, `TransferAnnotations` | `implemented` |
-| [ZoneTransfer](annotations/ZoneTransfer.md) | `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `TransferCategoryResolver`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer`. The detector expands consecutive moves through a face-up battlefield or graveyard lifetime when the ordered moves match the prior and final zones. The intermediate ID has a public Limbo object for the transfer frame and can take or deal damage during its battlefield lifetime. | `partial` |
+| [ZoneTransfer](annotations/ZoneTransfer.md) | `GameEventCollector` (cast printing), `AnnotationBuilder.zoneTransfer`, `ZoneTransferDetector`, `TransferCategoryResolver`, `ZoneMoveLedger`, `TransferAnnotations.annotationsForTransfer`. The detector expands consecutive moves through a face-up battlefield or graveyard lifetime when the ordered moves match the prior and final zones. The intermediate ID has a public Limbo object for the transfer frame and can take or deal damage during its battlefield lifetime. | `partial` |
 
 Annotation types without a page have no Contract to check. This table records
 only whether Leyline emits each one and which builder owns it. A type moves to
@@ -307,7 +307,7 @@ Leyline cannot play at all is `absent`.
 | [MaxSpeed](mechanics/MaxSpeed.md) | `AnnotationBuilder.playerSpeedDesignation`, `EffectTracker` | `implemented` |
 | [Mentor](mechanics/Mentor.md) | `TargetingCoordinator`, `TargetingWindowCapture` | `implemented` |
 | [Mobilize](mechanics/Mobilize.md) | `PersistentTemporaryFeedBuilder`, `PersistentFeedBuilder` | `implemented` |
-| [Mutate](mechanics/Mutate.md) | `CastRails`, `TargetingWindowCapture`, `ZoneTransferDetector` | `partial` |
+| [Mutate](mechanics/Mutate.md) | `DeckPrintings` (top component), `CastRails`, `TargetingWindowCapture`, `ZoneTransferDetector` | `partial` |
 | [Ninjutsu](mechanics/Ninjutsu.md) | `ActionMapper`, `OneShotPayCostsMaterializer`, `ZoneTransferDetector` | `partial` |
 | [Offspring](mechanics/Offspring.md) | `DeferredCastCostPlanMaterializer`, `GameEventCollector` | `implemented` |
 | [OpeningHand](mechanics/OpeningHand.md) | `OpeningHandActionCoordinator`, `BlockingInteractionMaterializer.openingHandActions`, `MatchBlockingInteractionRuntime.submitOpeningHandActions`, `ForgeCardRepository`, `TransferAnnotations`, `TransferCategoryResolver` | `partial` |
@@ -3123,6 +3123,28 @@ A singleton return keeps the ordinary identity handoff.
 Shapes Leyline emits that no protocol page defines. They are normative for
 Leyline's heads only. A reviewer checks a change against the description here,
 not against a protocol page.
+
+### Printing IDs in embedded games
+
+The host chooses the printing catalog for the match. The same set code and
+collector number must map to the same slot for every viewer and for replay.
+Keep collector numbers as strings, including leading zeros and suffixes.
+Persist those references with the deck. Treat numeric IDs as catalog-local.
+
+With a Forge catalog, call `ForgeCardRepository.registerPrinting` for the
+selected rows before play. Each zero-based slot reserves 16 IDs starting at
+`250000000 + 16 * index`. The parent uses the first ID and the linked faces
+follow in catalog order. These rows share the definition's abilities.
+The host versions the slot mapping alongside the definition catalog and
+uses it to resolve artwork. Registration leaves name search unchanged.
+Native games use the IDs in the installed card catalog directly.
+
+Submit the parent IDs through `DeckSource.Cards`. A name-only list keeps
+the default definition. Once Forge prepares the starting zones, the bridge
+binds each submitted printing to a game-local card ID. The normal viewer
+projection publishes the visible face through [Card.printing](object_types/Card.md#Card.printing).
+No viewer needs a mapping of another player's deck or a stable handle to a
+hidden card. A new card with the same name has no such binding.
 
 ### Commander tables of three and four
 

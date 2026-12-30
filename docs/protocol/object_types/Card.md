@@ -13,11 +13,22 @@ that zones, actions, prompts and most card-directed annotations use.
 | Field | Role |
 |---|---|
 | `instanceId` | One object lifetime. Not a durable card identity across zone changes. |
-| `grpId` | The card face and characteristics currently shown to the viewer. |
+| `grpId` | The catalog entry for the printing and face shown to the viewer. |
 | `overlayGrpId` | The visual overlay; it normally follows the shown face. |
 | `zoneId` | The object's zone. Membership is decided by `zones[].objectInstanceIds`. |
 | `uniqueAbilities[].id` | An ability handle within this object lifetime. |
 | `uniqueAbilities[].grpId` | That ability's definition. |
+
+Two copies with the same name can show different artwork. Each printing
+has its own catalog entry, so the copies can carry different `grpId` values
+even when their rules agree. Several copies of one printing can share a
+`grpId`. A name or a set code alone cannot identify a printing.
+
+For an ordinary land played from hand, the battlefield object shows the
+same printing as the hand object. The zone change can replace the
+`instanceId`. A face change can also replace the `grpId`: the reverse face
+has its own catalog entry. A viewer who sees only zone membership learns
+no printing from the member ID.
 
 A `Card` is identified by its own instance, not through a parent. Card-side
 companions point their `parentId` at the `Card`, or at the `Token` when the
@@ -59,6 +70,9 @@ parent card and are never zone members.
 
 ## Contract
 
+- <a id="Card.printing"></a>**Card.printing.** When a card moves between
+  zones showing the same printed face to a viewer, the server MUST keep
+  that face's `grpId` even if the card receives a new `instanceId`.
 - <a id="Card.composite-member"></a>**Card.composite-member.** For a
   composite card, the zone `MUST` list the parent `Card` instance and `MUST
   NOT` list its companion objects.
@@ -77,5 +91,6 @@ parent card and are never zone members.
 
 ## Open points
 
+- How do `skinCode` and `baseSkinCode` interact with an overlay or a copied face?
 - When does a `Card` carry `parentId` of its own?
 - What decides whether an old ID leaves Limbo, and when?

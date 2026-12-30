@@ -9,7 +9,7 @@ import leyline.domain.SystemPlayers
 import leyline.domain.deck.DeckCards
 import leyline.domain.deck.DecklistException
 import leyline.domain.deck.parseDecklist
-import leyline.domain.deck.resolveCards
+import leyline.domain.deck.resolveEntries
 import leyline.domain.repo.DeckRepository
 import leyline.game.data.CardRepository
 import leyline.game.data.ClientCardDatabase
@@ -134,7 +134,14 @@ object SeedDb {
 
         for ((deckName, deckFile) in deckFiles) {
             try {
-                val cards = parseDecklist(deckFile.readText()).resolveCards(cardNameResolver::resolve)
+                val cards =
+                    parseDecklist(deckFile.readText()).resolveEntries { entry ->
+                        val exact =
+                            entry.setCode?.let { set ->
+                                entry.collectorNumber?.let { number -> cardRepo.findPrintingGrpId(entry.name, set, number) }
+                            }
+                        exact ?: cardNameResolver.resolve(entry.name, entry.setCode)
+                    }
                 resolved.add(ResolvedDeck(deckName, cards))
             } catch (e: DecklistException) {
                 e.errors.forEach { errors.add("  $deckName: $it") }

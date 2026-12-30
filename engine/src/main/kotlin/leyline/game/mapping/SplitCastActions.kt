@@ -28,7 +28,7 @@ internal object SplitCastActions {
     ) {
         val cardRepository = bridge.cardRepository
         val parentName = card.getOriginalState(CardStateName.Original)?.name ?: return
-        val parentGrpId = cardRepository.findGrpIdByName(parentName) ?: return
+        val parentGrpId = bridge.deckPrintings[card] ?: cardRepository.findGrpIdByName(parentName) ?: return
 
         fun offer(
             grpId: Int,

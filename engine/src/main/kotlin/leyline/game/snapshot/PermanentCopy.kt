@@ -21,6 +21,7 @@ data class PermanentCopy(
         fun capture(
             card: Card,
             cards: CardRepository,
+            printing: Int? = null,
         ): PermanentCopy? {
             if (!card.isCloned || card.isFaceDown || card.gamePieceType != GamePieceType.CARD) return null
             val (timestamp, layer) = card.cloneStates.maxBy { it.key }
@@ -40,7 +41,9 @@ data class PermanentCopy(
                     else -> card.currentStateName
                 }
             val original = if (physicalFace == CardStateName.Original) printed else card.getOriginalState(physicalFace) ?: printed
-            val originalGrpId = cards.findGrpIdByNameAnyFace(original.name) ?: return null
+            val originalGrpId =
+                printing?.let { if (original === printed) it else cards.findLinkedFaceByName(it, original.name) }
+                    ?: cards.findGrpIdByNameAnyFace(original.name) ?: return null
             val copied =
                 layer.get(CardStateName.Original).takeIf { it.type.hasSubtype("Room") } ?: card.currentState
             val copiedGrpId = GrpIdResolver.resolveCopiedFace(copied, layer.origin, cards) ?: return null

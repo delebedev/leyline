@@ -105,7 +105,8 @@ object GrpIdResolver {
         cards: CardRepository,
         instanceId: Int = 0,
         tokenRegistry: TokenIdentityRegistry = TokenIdentityRegistry(),
-    ): Int = resolveChain(card, cards, instanceId, tokenRegistry, quiet = false)
+        printing: Int? = null,
+    ): Int = resolveChain(card, cards, instanceId, tokenRegistry, printing, quiet = false)
 
     /**
      * Resolve grpId for [card] without side effects: reads a registered token identity for
@@ -117,9 +118,10 @@ object GrpIdResolver {
         cards: CardRepository,
         instanceId: Int,
         tokenRegistry: TokenIdentityRegistry,
+        printing: Int? = null,
     ): Int =
         instanceId.takeIf { card.isToken && !card.isCloned && it != 0 }?.let(tokenRegistry::resolve)
-            ?: resolveChain(card, cards, instanceId = 0, tokenRegistry = tokenRegistry, quiet = true)
+            ?: resolveChain(card, cards, instanceId = 0, tokenRegistry = tokenRegistry, printing = printing, quiet = true)
 
     @Suppress(
         // Each branch is a distinct case in the chain (EFFECT, token cache, prepared
@@ -134,6 +136,7 @@ object GrpIdResolver {
         cards: CardRepository,
         instanceId: Int,
         tokenRegistry: TokenIdentityRegistry,
+        printing: Int?,
         quiet: Boolean,
     ): Int {
         if (card.type.isDungeon) return DungeonSnapshot.grpId(card.name, cards) ?: GameBridge.FALLBACK_GRPID
@@ -200,10 +203,17 @@ object GrpIdResolver {
         // face-down, which would crash the strict resolver. Look up via the
         // Original state's name (the underlying card identity) instead.
         if (Foretell.isForetold(card)) {
+            if (printing != null) return printing
             val originalName =
                 card.getOriginalState(forge.card.CardStateName.Original)?.name ?: card.name
             return resolveByName(originalName, cards)
                 ?: GameBridge.FALLBACK_GRPID
+        }
+
+        if (printing != null && !card.isCloned) {
+            if (FaceDown.kind(card) != null || (card.isRoom && !card.isInZone(forge.game.zone.ZoneType.Stack))) return printing
+            if (card.currentState.stateName == forge.card.CardStateName.Original) return printing
+            cards.findLinkedFaceByName(printing, card.currentState.name)?.let { return it }
         }
 
         // Supported face-down cards retain their underlying grpId while their

@@ -264,6 +264,8 @@ class GameEventCollector(
         ev.visit(this)
     }
 
+    override fun visit(ev: GameEventGameStarted) = bridge.bindDeckPrintings()
+
     override fun visit(ev: GameEventLandPlayed) {
         val seat = bridge.seatOf(ev.player()) ?: return
         val land = ev.land()
@@ -355,6 +357,7 @@ class GameEventCollector(
         val grpId =
             choices.spellGrpId
                 ?: realCard?.let { PreparedSpell.resolveCopyGrpId(it, bridge.cardRepository) }
+                ?: realCard?.let(bridge::cardGrpId)
                 ?: bridge.cardRepository.findGrpIdByName(card.name)
                 ?: 0
         val keywordId = castThroughAbilityKeywordId(eventSa, saAltCost)
