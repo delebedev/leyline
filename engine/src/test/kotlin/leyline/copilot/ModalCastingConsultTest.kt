@@ -1,10 +1,12 @@
 package leyline.copilot
 
+import forge.game.phase.PhaseType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
 import leyline.tooling.headless.ScriptedAction
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 
 class ModalCastingConsultTest :
     SessionTest({
@@ -116,6 +118,50 @@ class ModalCastingConsultTest :
                 choice.modalReq.modalOptionsList.map { it.grpId } shouldBe printed
                 live.decisionSource shouldBe PromptDecisionSource.ForgeAi.name
                 live.modalGrpIds shouldBe listOf(printed[1])
+                rebuilt.decisionSource shouldBe PromptDecisionSource.ForgeAi.name
+                rebuilt.modalGrpIds shouldBe live.modalGrpIds
+            }
+        }
+
+        session(
+            "advice uses the casting player for an opponent's spell cast from exile",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Mountain;Sol Ring;Ragavan, Nimble Pilferer
+                humanlibrary=Mountain;Mountain
+                aibattlefield=Goblin Piker
+                ailibrary=Abrade;Mountain;Mountain
+                """.trimIndent(),
+            aiScript = listOf(ScriptedAction.DeclareNoBlockers),
+            fullControl = true,
+        ) {
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            declareAttackers(listOf(human.battlefield.iid("Ragavan, Nimble Pilferer")))
+            passUntil { game().phaseHandler.phase == PhaseType.MAIN2 } shouldBe true
+            val abrade = ai.exile.iid("Abrade")
+            val cast =
+                allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList.single {
+                    it.actionType == ActionType.Cast && it.instanceId == abrade
+                }
+            submitAction(cast)
+            val prompt = allMessages.last { it.hasCastingTimeOptionsReq() }
+            val choice = prompt.castingTimeOptionsReq.castingTimeOptionReqList.single()
+            val printed =
+                bridge.cardRepository
+                    .lookupModalOptions(choice.grpId)
+                    .shouldNotBeNull()
+                    .childGrpIds
+            val live = consult("live", prompt)
+            val rebuilt = consult("snapshot", prompt)
+            assertSoftly {
+                choice.affectedId shouldBe abrade
+                choice.modalReq.modalOptionsList.map { it.grpId } shouldBe printed
+                live.decisionSource shouldBe PromptDecisionSource.ForgeAi.name
+                live.modalGrpIds shouldBe listOf(printed[0])
                 rebuilt.decisionSource shouldBe PromptDecisionSource.ForgeAi.name
                 rebuilt.modalGrpIds shouldBe live.modalGrpIds
             }
