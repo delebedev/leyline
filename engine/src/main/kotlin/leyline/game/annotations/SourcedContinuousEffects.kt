@@ -19,7 +19,7 @@ internal object SourcedContinuousEffects {
         val destroyed: List<Int>,
         val statTargets: Set<Int>,
         val controlledCards: Set<ForgeCardId>,
-        val typeEffectIds: Set<Int>,
+        val activeEffectIds: Set<Int>,
         val targetSpecOwners: Map<Pair<Int, Int>, Int> = emptyMap(),
     )
 
@@ -35,7 +35,7 @@ internal object SourcedContinuousEffects {
         val destroyed = planner.releaseMissing(active.mapTo(mutableSetOf()) { it.key })
         val statTargets = mutableSetOf<Int>()
         val controlledCards = mutableSetOf<ForgeCardId>()
-        val typeEffectIds = mutableSetOf<Int>()
+        val activeEffectIds = mutableSetOf<Int>()
         val transient = retire(ctx, previous.filterValues { it in destroyed }, previousRows, statTargets, controlledCards)
         val persistent = mutableListOf<AnnotationInfo>()
         val controlChanges =
@@ -48,7 +48,7 @@ internal object SourcedContinuousEffects {
         for (observed in active) {
             val (key, source) = observed
             val allocation = planner.getOrAlloc(key)
-            if (key.layer == Layer.Type || key.layer == Layer.Subtype) typeEffectIds += allocation.effectId
+            activeEffectIds += allocation.effectId
             if (!allocation.created) continue
             if (key.layer == Layer.Controller) controlledCards += key.target
             val id = EffectId(allocation.effectId)
@@ -69,7 +69,7 @@ internal object SourcedContinuousEffects {
             if (key.layer.isStat) statTargets += target.value
             persistent += persistentRow(observed, target, id, sourceObject, ability)
         }
-        return Result(transient, persistent, destroyed, statTargets, controlledCards, typeEffectIds, targetSpecOwners(ctx, active))
+        return Result(transient, persistent, destroyed, statTargets, controlledCards, activeEffectIds, targetSpecOwners(ctx, active))
     }
 
     private fun retire(

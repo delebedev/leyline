@@ -199,6 +199,51 @@ class ContinuousEffectLifecycleTest :
         }
 
         session(
+            "temporary control keeps its layer while a borrowed creature is phased out",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Mountain;Island
+                humanhand=$CLAIM;Slip Out the Back
+                humanlibrary=Forest;Forest;Forest
+                aibattlefield=$INITIATE|Tapped
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+            fullControl = true,
+            turns = 2,
+        ) {
+            val initiate = ai.battlefield.iid(INITIATE)
+            val nextTurn = turn() + 1
+            castSpellByName(CLAIM).shouldBeTrue()
+            selectTargets(listOf(initiate))
+            passUntilResolved()
+            val control = coldState().controlRows(initiate).single()
+
+            val beforePhase = messageSnapshot()
+            castSpellByName("Slip Out the Back").shouldBeTrue()
+            selectTargets(listOf(initiate))
+            passUntilResolved()
+            val phaseFrame =
+                messagesSince(beforePhase).gameStateMessages().single { state ->
+                    state.annotationsList.any { AnnotationType.PhasedOut_af5a in it.typeList && initiate in it.affectedIdsList }
+                }
+            assertSoftly {
+                phaseFrame.gameObjectsList.single { it.instanceId == initiate }.zoneId shouldBe ZoneIds.PHASED_OUT
+                coldState().controlRows(initiate) shouldBe listOf(control)
+            }
+
+            val beforeReturn = messageSnapshot()
+            passUntilTurn(nextTurn)
+            turn() shouldBe nextTurn
+            val retirement = messagesSince(beforeReturn).gameStateMessages().single { it.retires(listOf(control)) }
+            retirement.assertDestroyed(listOf(control), control.affectorId)
+            coldState().controlRows(initiate) shouldBe emptyList()
+        }
+
+        session(
             "a creature that dies while borrowed loses the control layer in its departure frame",
             puzzle =
                 """

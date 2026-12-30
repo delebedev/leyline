@@ -152,7 +152,7 @@ object PersistentAnnotationStore {
         resolveInstanceId: (ForgeCardId) -> InstanceId,
         resolveForgeCardId: (InstanceId) -> ForgeCardId? = { null },
         destroyedEffectIds: List<Int> = emptyList(),
-        sourcedTypeEffectIds: Set<Int> = emptySet(),
+        sourcedEffectIds: Set<Int> = emptySet(),
         targetSpecOwners: Map<Pair<Int, Int>, Int> = emptyMap(),
         previousImprintDisplayIds: Set<Int> = emptySet(),
         startCounterIdentity: Int = INITIAL_COUNTER_IDENTITY,
@@ -237,7 +237,7 @@ object PersistentAnnotationStore {
                     nextId,
                     kind,
                     mechanicResult.perKindPersistent[kind].orEmpty(),
-                    existingIds = existingUpsertIds(kind, active.values, imprintDisplayIds, sourcedTypeEffectIds),
+                    existingIds = existingUpsertIds(kind, active.values, imprintDisplayIds, sourcedEffectIds),
                 )
             if (kind === ImprintDisplayKind) {
                 imprintDisplayIds.addAll(firstNewId until nextId)
@@ -264,6 +264,7 @@ object PersistentAnnotationStore {
                 mechanicResult,
                 resolveInstanceId,
                 resolveForgeCardId,
+                sourcedEffectIds,
             )
 
         val nextActiveSteals =
@@ -307,13 +308,13 @@ object PersistentAnnotationStore {
         kind: PersistentAnnotationKind,
         active: Collection<AnnotationInfo>,
         imprintDisplayIds: Set<Int>,
-        sourcedTypeEffectIds: Set<Int>,
+        sourcedEffectIds: Set<Int>,
     ): Set<Int>? =
         when {
             kind === ImprintDisplayKind -> imprintDisplayIds
-            kind === ModifiedTypeForCrewKind && sourcedTypeEffectIds.isNotEmpty() ->
+            kind === ModifiedTypeForCrewKind && sourcedEffectIds.isNotEmpty() ->
                 active
-                    .filterNot { it.detailInt(DetailKeys.EFFECT_ID) in sourcedTypeEffectIds }
+                    .filterNot { it.detailInt(DetailKeys.EFFECT_ID) in sourcedEffectIds }
                     .mapTo(mutableSetOf()) { it.id }
             else -> null
         }
@@ -457,6 +458,7 @@ object PersistentAnnotationStore {
         mechanicResult: MechanicAnnotationResult,
         resolveInstanceId: (ForgeCardId) -> InstanceId,
         resolveForgeCardId: (InstanceId) -> ForgeCardId?,
+        sourcedEffectIds: Set<Int>,
     ): List<Int> {
         val revertedEffectIds = mutableListOf<Int>()
 
@@ -484,10 +486,11 @@ object PersistentAnnotationStore {
             }
         }
 
-        // 6. Controller-change revert
+        // 6. The legacy revert only retires its own row. Observed control layers
+        //    have independent ids and retire when Forge drops their layer.
         for (forgeCardId in mechanicResult.controllerRevertedForgeCardIds) {
             val cardIid = resolveInstanceId(forgeCardId).value
-            val annId = findControllerChanged(active, cardIid)
+            val annId = findControllerChanged(active, cardIid, sourcedEffectIds)
             if (annId != null) {
                 val ann = active[annId]
                 active.remove(annId)
@@ -577,12 +580,14 @@ object PersistentAnnotationStore {
     private fun findControllerChanged(
         active: Map<Int, AnnotationInfo>,
         cardIid: Int,
+        sourcedEffectIds: Set<Int>,
     ): Int? =
         active.entries
             .firstOrNull { (_, ann) ->
                 ann.typeList.any { it == AnnotationType.ControllerChanged } &&
                     ann.typeList.any { it == AnnotationType.LayeredEffect } &&
-                    ann.affectedIdsList.contains(cardIid)
+                    ann.affectedIdsList.contains(cardIid) &&
+                    ann.detailInt(DetailKeys.EFFECT_ID) !in sourcedEffectIds
             }?.key
 
     private fun findByAura(

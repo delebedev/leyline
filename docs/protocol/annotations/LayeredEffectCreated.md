@@ -101,11 +101,11 @@ power/toughness change; it does not introduce an effect identity.
   GSM `MUST NOT` carry a `LayeredEffectCreated` or a `PowerToughnessModCreated`
   for it.
 - <a id="LayeredEffectCreated.artifact-animation-stack-source"></a>**LayeredEffectCreated.artifact-animation-stack-source.**
-  *(provisional)* When a resolving spell or ability turns an artifact into an
+  *(provisional)* When a resolving spell or ability turns a nonland artifact into an
   artifact creature until end of turn or while its source remains tapped, the type and base-stat layers'
   `LayeredEffectCreated` rows `MUST` name the resolving stack instance.
 - <a id="LayeredEffectCreated.artifact-animation-retirement-source"></a>**LayeredEffectCreated.artifact-animation-retirement-source.**
-  *(provisional)* When a temporary artifact animation expires on the
+  *(provisional)* When a temporary animation of a nonland artifact expires on the
   battlefield at end of turn or because its source untaps, `LayeredEffectDestroyed`
   for its type and base-stat layers `MUST` name the stack instance that
   introduced those layers.

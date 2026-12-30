@@ -8,6 +8,7 @@ import forge.game.ContinuousEffectObserver.Kind
 import forge.game.Game
 import forge.game.ability.ApiType
 import forge.game.card.Card
+import forge.game.zone.ZoneType
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.game.state.SourcedContinuousLayer.Layer
@@ -21,9 +22,8 @@ internal class ContinuousEffectCapture(
     private val applications = linkedMapOf<SourcedContinuousLayer.Key, SourcedContinuousLayer>()
 
     fun record(application: Application) {
+        if (!isSupported(application)) return
         val target = application.target()
-        val cause = application.cause()
-        if (application.kind() == Kind.ANIMATION && (cause.api != ApiType.Animate || cause.isCrew)) return
         val resolving = game.stack.resolvingAbility ?: return
         val source = resolving.hostCard
         val sourceId = ForgeCardId(source.id)
@@ -43,15 +43,12 @@ internal class ContinuousEffectCapture(
         // the separate card type and subtype rows of a temporary artifact animation.
         val typeChange = if (hasType) target.changedCardTypes.singleOrNull() as? CardChangedType else null
         val addedType = typeChange?.addType()
-        val artifactCreature =
-            application.endCondition() in setOf(EndCondition.END_OF_TURN, EndCondition.WHILE_SOURCE_TAPPED) &&
-                target.type.coreTypes.toSet() == setOf(CoreType.Artifact, CoreType.Creature) &&
-                addedType?.coreTypes?.isNotEmpty() == true
-        val temporaryCardTypes = if (artifactCreature) listOf(CardType.Artifact_a80b.number, CardType.Creature.number) else emptyList()
+        val addsCardType = addedType?.coreTypes?.isNotEmpty() == true
+        val temporaryCardTypes = if (addsCardType) listOf(CardType.Artifact_a80b.number, CardType.Creature.number) else emptyList()
         val layers =
             buildList {
                 if (hasType) add(Layer.Type)
-                if (artifactCreature && addedType.subtypes.isNotEmpty()) add(Layer.Subtype)
+                if (addsCardType && addedType.subtypes.isNotEmpty()) add(Layer.Subtype)
                 if (setPt?.left != null) add(Layer.Power)
                 if (setPt?.right != null) add(Layer.Toughness)
                 if (target.hasTemporaryController(timestamp)) add(Layer.Controller)
@@ -62,9 +59,23 @@ internal class ContinuousEffectCapture(
         }
     }
 
-    fun activeLayers(battlefield: List<Card>): List<SourcedContinuousLayer> {
+    private fun isSupported(application: Application): Boolean {
+        val duration = application.endCondition()
+        if (application.kind() == Kind.CONTROL) return duration == EndCondition.END_OF_TURN
+        val cause = application.cause()
+        return cause.api == ApiType.Animate &&
+            !cause.isCrew &&
+            (duration == EndCondition.END_OF_TURN || duration == EndCondition.WHILE_SOURCE_TAPPED) &&
+            application
+                .target()
+                .type.coreTypes
+                .toSet() == setOf(CoreType.Artifact, CoreType.Creature)
+    }
+
+    fun activeLayers(): List<SourcedContinuousLayer> {
         if (applications.isEmpty()) return emptyList()
-        val current = battlefield.associateBy { it.id }
+        // Phased-out cards retain their battlefield incarnation and can still hold an applied layer.
+        val current = game.players.flatMap { it.getZone(ZoneType.Battlefield).getCards(false) }.associateBy { it.id }
         applications.keys.removeIf { !isActive(it, current[it.target.value]) }
         return applications.values.toList()
     }
