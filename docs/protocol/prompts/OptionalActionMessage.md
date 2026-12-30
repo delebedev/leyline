@@ -5,8 +5,8 @@ entity: prompt/OptionalActionMessage
 # OptionalActionMessage
 
 `OptionalActionMessage` asks whether the player wants an optional effect to
-happen: a "you may" in a resolving spell or ability (CR 609.3) or a choice
-to put a card somewhere. The answer is yes or no. An optional mana payment
+happen. It covers a "you may" in a resolving spell or ability (CR 609.3), a choice
+to move a card, or a permanent's optional normal untap. The answer is yes or no. An optional mana payment
 asked while a spell or ability resolves, such as a ward tax or "you may pay
 {1}", is not asked here: it is a
 [PayCostsReq](PayCostsReq.md#optional-payment-while-resolving) the player
@@ -86,6 +86,16 @@ The response does not repeat the source or the hints.
    [SelectTargetsReq](SelectTargetsReq.md); a declined effect is skipped and
    resolution continues.
 
+### Optional normal untap
+
+During the untap step, a tapped permanent such as The Blackstaff of Waterdeep
+may let its controller leave it tapped. The request uses prompt `137` and the
+`UntapPermanent` hint. The permanent is both the source and the sole recipient.
+The pending GSM is in Beginning/Untap, with the controller as decision player
+and no priority player. Accepting untaps the permanent. Declining leaves it
+tapped and the turn proceeds. An effect that limits which permanents untap
+can instead require a selection among candidates.
+
 ## Contract
 
 - <a id="OptionalActionMessage.no-cancel"></a>**OptionalActionMessage.no-cancel.**
@@ -133,6 +143,17 @@ The response does not repeat the source or the hints.
   The server `MUST` treat `Allow_Yes` as accepting the effect and
   `OptionResponse_Cancel_No` as declining it, and `MUST NOT` treat a decline
   as cancelling the enclosing spell or ability.
+- <a id="OptionalActionMessage.untap-for-turn-prompt"></a>**OptionalActionMessage.untap-for-turn-prompt.**
+  For a tapped permanent whose controller may leave it tapped during their
+  untap step, the request `MUST` use prompt `137` with the permanent as its
+  sole `CardId` parameter.
+- <a id="OptionalActionMessage.untap-for-turn-payload"></a>**OptionalActionMessage.untap-for-turn-payload.**
+  The normal untap request `MUST` name the permanent as its source and sole
+  recipient and carry exactly the `UntapPermanent` hint.
+- <a id="OptionalActionMessage.untap-for-turn-window"></a>**OptionalActionMessage.untap-for-turn-window.**
+  The normal untap request `MUST` follow the GSM it names, which `MUST` mark
+  one pending message in Beginning/Untap with the controller as decision
+  player and no priority player.
 
 ## Open points
 

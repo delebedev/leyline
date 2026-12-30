@@ -1008,6 +1008,13 @@ class BundleBuilder(
                 player.bundle.actionGameStateId,
             )
         }
+        if (interaction.customPromptId == PromptIds.OPTIONAL_UNTAP_FOR_TURN) {
+            return finishViewerPrompt(
+                prepareViewerPromptProjection(game, counter, routes),
+                { gsm, _, transition -> blockingInteractions.optionalUntapForTurn(gsm, counter, interaction, transition) },
+                { it.bundle.messages },
+            )
+        }
         val projectedSourceCard = sourceCard ?: interaction.sourceId?.let(bridge::findCard)
         val transientSourceCard =
             projectedSourceCard?.let { card ->

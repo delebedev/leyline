@@ -183,6 +183,43 @@ internal class BlockingInteractionMaterializer(
             )
         }
 
+    fun optionalUntapForTurn(
+        state: GameStateMessage,
+        counter: LogicalSequencePlanner,
+        interaction: BlockingInteraction.Optional,
+        transition: ProjectionTransition,
+    ): Prepared {
+        val sourceId =
+            transition.nextState.identities.keyToInstanceId[interaction.sourceId]?.value
+                ?: error("The optional untap permanent has no projected identity")
+        val gameStateId = state.gameStateId
+        // The turn-based action owes priority to neither seat while the permanent's controller chooses.
+        val pending = state.toBuilder().setPendingMessageCount(1).apply { turnInfoBuilder.clearPriorityPlayer() }.build()
+        return Prepared(
+            BundleBuilder.BundleResult(
+                listOf(
+                    makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) {
+                        it.gameStateMessage = pending
+                    },
+                    makeGRE(GREMessageType.OptionalActionMessage_695e, gameStateId, counter.nextMsgId()) {
+                        it.optionalActionMessage =
+                            OptionalActionMessage
+                                .newBuilder()
+                                .setSourceId(sourceId)
+                                .addRecipientIds(sourceId)
+                                .addOptionalActionTypes(CardMechanicType.UntapPermanent)
+                                .build()
+                        it.prompt = checkNotNull(optionalPrompt(interaction, sourceId, promptCardId = null))
+                        it.allowCancel = AllowCancel.No_a526
+                    },
+                ),
+                actionGameStateId = gameStateId,
+            ),
+            transition,
+            closesPlaybackFrame = true,
+        )
+    }
+
     fun snapshotOptional(
         stateMessages: List<GREToClientMessage>,
         counter: LogicalSequencePlanner,
