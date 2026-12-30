@@ -138,7 +138,7 @@ class NamedCastingAmountTest :
                 HumanLife=20
                 AILife=20
                 humanhand=March of Otherworldly Light;Repeal
-                humanbattlefield=Plains;Island
+                humanbattlefield=Plains;Island;Island
                 humanlibrary=Island;Island;Island
                 aibattlefield=Ornithopter;Memnite
                 ailibrary=Mountain;Mountain;Mountain

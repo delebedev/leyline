@@ -31,6 +31,7 @@ import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.StackAbilityKey
+import leyline.config.CostChoicePresentation
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.annotations.AnnotationLossReason
 import leyline.game.codes.DetailKeys
@@ -1213,7 +1214,16 @@ class BundleBuilder(
     internal fun numericInteractionBundle(
         counter: LogicalSequencePlanner,
         interaction: BlockingInteraction.Numeric,
-    ): BlockingInteractionMaterializer.Prepared = blockingInteractions.numeric(bridge.projectionStateSnapshot(), counter, interaction)
+    ): BlockingInteractionMaterializer.Prepared {
+        val reduction = interaction.genericXReduction
+        val instruction =
+            if (bridge.engineSettings.costChoicePresentation == CostChoicePresentation.ForgeText && reduction != null && reduction > 0) {
+                "Cost reduction covers $reduction generic mana of the X cost."
+            } else {
+                interaction.instruction
+            }
+        return blockingInteractions.numeric(bridge.projectionStateSnapshot(), counter, interaction, instruction)
+    }
 
     internal fun damageInteractionBundle(
         counter: LogicalSequencePlanner,

@@ -8,7 +8,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 import wotc.mtgo.gre.external.messaging.Messages.Prompt
 import wotc.mtgo.gre.external.messaging.Messages.PromptParameter
 
-/** A number with an explicit instruction is `ChooseAnyAmount`; an unlabelled number is `ChooseX`. */
+/** The semantic label of a named amount selects `ChooseAnyAmount`; X can have separate display text. */
 internal fun numericInputReq(
     interaction: BlockingInteraction.Numeric,
     sourceId: Int,
@@ -23,17 +23,17 @@ internal fun numericInputReq(
         ).also { if (interaction.min > 0) it.minValue = interaction.min }
         .build()
 
-/** Prompt `51` with the source card, plus the instruction text when the interaction has one. */
+/** Prompt `51` with the source card and any opt-in instruction text. */
 internal fun numericInputPrompt(
-    interaction: BlockingInteraction.Numeric,
     cardId: Int,
+    instruction: String?,
 ): Prompt =
     Prompt
         .newBuilder()
         .setPromptId(PromptIds.NUMERIC_INPUT)
         .addParameters(cardIdPromptParameter(cardId))
         .apply {
-            interaction.instruction?.let { text ->
+            instruction?.let { text ->
                 addParameters(
                     PromptParameter
                         .newBuilder()

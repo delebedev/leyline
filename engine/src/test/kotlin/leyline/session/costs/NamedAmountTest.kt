@@ -47,6 +47,7 @@ class NamedAmountTest :
                 kicks.numericInputReq.numericInputType shouldBe NumericInputType.ChooseAnyAmount
                 x.instruction() shouldBe null
                 x.numericInputReq.numericInputType shouldBe NumericInputType.ChooseX_ad80
+                x.numericInputReq.maxValue shouldBe 2
                 numbers().size shouldBe 2
                 ai.getCardsIn(ZoneType.Battlefield).map { it.name }.shouldBeEmpty()
             }
