@@ -75,6 +75,8 @@ internal object ActivatedActionEmitter {
         forbiddenBy: (SpellAbility) -> Int? = { null },
     ) {
         for ((abilityIndex, ability) in abilities.withIndex()) {
+            // Frame capture may have inspected this live ability as its controller.
+            ability.activatingPlayer = player
             val source = if (ability.canActivate()) null else forbiddenBy(ability) ?: continue
             if (skipSpecialTurnFaceUp && ability.isTurnFaceUp) continue
             val canPay = source == null && ActionAvailability.canExecute(ability, player)

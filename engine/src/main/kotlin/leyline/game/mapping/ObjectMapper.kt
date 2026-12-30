@@ -106,6 +106,7 @@ object ObjectMapper {
         sourceCardGrpId: Int,
         instanceId: Int,
         ownerSeatId: Int,
+        controllerSeatId: Int,
         parentInstanceId: Int = 0,
         zoneId: Int = ZoneIds.STACK,
     ): GameObjectInfo {
@@ -118,7 +119,7 @@ object ObjectMapper {
                 .setZoneId(zoneId)
                 .setVisibility(Visibility.Public)
                 .setOwnerSeatId(ownerSeatId)
-                .setControllerSeatId(ownerSeatId)
+                .setControllerSeatId(controllerSeatId)
                 .setObjectSourceGrpId(sourceCardGrpId)
         if (parentInstanceId != 0) builder.parentId = parentInstanceId
         return builder.build()

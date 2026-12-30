@@ -180,6 +180,7 @@ internal class ModalChoiceWindowCapture(
                         sourceAbility === sourceAbility.rootAbility &&
                         isModeChoice(request.route.semantic, sourceAbility),
                 budget = ModeBudget.of(sourceAbility),
+                activatorSeatId = owner.bridge.seatOf(sourceAbility.activatingPlayer),
             ),
             handlesByOptionIndex = possible.indices.associateWith(possible::get),
             aiContext = ModalChoiceAiContext(sourceAbility, possible.toList(), possibleOptions.map { it.fullIndex }),

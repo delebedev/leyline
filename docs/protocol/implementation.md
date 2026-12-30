@@ -1085,6 +1085,12 @@ Scripted per-turn limits are included as `maxActivations` on activation
 offers. `ActivatedActionEmitter` reads the same Forge limit for mana and
 non-mana actions.
 
+Battlefield activation offers can name a permanent another player controls.
+`PriorityActionCandidates` considers such sources only when they carry an
+activated ability with a non-default activator restriction; Forge checks
+whether the priority player meets that restriction, can act now, and can
+pay. This path adds no casts or land plays.
+
 - **`compat`** — [Open points](prompts/ActionsAvailableReq.md#open-points), which cast restrictions name a source
   - Leyline: an otherwise playable ordinary fixed-cost cast from the priority
     player's own hand appears only in `inactiveActions` when Forge prohibits

@@ -408,23 +408,12 @@ private fun nonManaActivatedAbilities(
     player: Player,
 ): List<SpellAbility> {
     val abilities = mutableListOf<SpellAbility>()
-    val sourceAbilities = card.spellAbilities.toMutableList()
-    val sourceIds = sourceAbilities.map { it.id }.toMutableSet()
-    for (ability in card.allSpellAbilities.orEmpty()) {
-        if (ability.id !in sourceIds && (isReconfigureUnattach(ability) || CompanionAction.matches(ability))) {
-            sourceAbilities.add(ability)
-            sourceIds.add(ability.id)
+    val sourceAbilities =
+        if (card.isInPlay && card.controller != player) {
+            card.spellAbilities.filter(SpellAbility::hasNonControllerActivator)
+        } else {
+            activationSources(card, player)
         }
-    }
-    // Turning face up exists only for a face-down permanent. Any other card is not asked: for a spell
-    // on the stack Forge's lookahead would treat the stack as the zone it was cast from.
-    val faceUpAbilities = if (card.isFaceDown && card.isInPlay) card.getAllPossibleAbilities(player, false) else emptyList()
-    for (ability in faceUpAbilities) {
-        if (ability.id !in sourceIds && ability.isTurnFaceUp) {
-            sourceAbilities.add(ability)
-            sourceIds.add(ability.id)
-        }
-    }
     for (ability in sourceAbilities) {
         ability.setActivatingPlayer(player)
         val isSpecialTurnFaceUp =
@@ -437,6 +426,29 @@ private fun nonManaActivatedAbilities(
     }
     return abilities
 }
+
+private fun activationSources(
+    card: Card,
+    player: Player,
+): List<SpellAbility> {
+    val sources = card.spellAbilities.toMutableList()
+    val sourceIds = sources.map { it.id }.toMutableSet()
+    for (ability in card.allSpellAbilities.orEmpty()) {
+        if ((isReconfigureUnattach(ability) || CompanionAction.matches(ability)) && sourceIds.add(ability.id)) {
+            sources.add(ability)
+        }
+    }
+    // Only ask Forge for the turn-face-up rail of a permanent in play.
+    if (card.isFaceDown && card.isInPlay) {
+        for (ability in card.getAllPossibleAbilities(player, false)) {
+            if (ability.isTurnFaceUp && sourceIds.add(ability.id)) sources.add(ability)
+        }
+    }
+    return sources
+}
+
+/** Forge defaults to the source's controller ("You"). Anything else needs Forge's legality check. */
+internal fun SpellAbility.hasNonControllerActivator(): Boolean = isActivatedAbility && restrictions.activator != "You"
 
 private fun isReconfigureUnattach(ability: SpellAbility): Boolean =
     ability.api == ApiType.Unattach && ability.getParam("PrecostDesc") == "Reconfigure"
@@ -459,6 +471,7 @@ fun getPlayableManaAbilities(
 ): List<SpellAbility> {
     val abilities = mutableListOf<SpellAbility>()
     for (ability in card.manaAbilities) {
+        if (card.isInPlay && card.controller != player && !ability.hasNonControllerActivator()) continue
         ability.setActivatingPlayer(player)
         if (ability.canActivate()) abilities.add(ability)
     }

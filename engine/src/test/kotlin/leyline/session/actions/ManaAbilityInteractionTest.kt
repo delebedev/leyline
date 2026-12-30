@@ -11,8 +11,11 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.StaticChoiceIds
+import leyline.game.codes.DetailKeys
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import leyline.testkit.annotationsOfType
+import leyline.testkit.detailInt
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -21,6 +24,42 @@ import wotc.mtgo.gre.external.messaging.Messages.StaticList
 
 class ManaAbilityInteractionTest :
     SessionTest({
+        session(
+            "Mana Cache lets the priority player float mana from an opponent's permanent",
+            fullControl = true,
+            puzzle = """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                aibattlefield=Mana Cache|Counters:CHARGE=1;Mountain
+                humanlibrary=Forest
+                ailibrary=Mountain
+            """,
+        ) {
+            val cacheId = ai.battlefield.iid("Mana Cache")
+            val offer =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .single { it.actionType == ActionType.ActivateMana }
+            offer.instanceId shouldBe cacheId
+
+            submitAction(offer)
+            // protocol: UserActionTaken.seat-affector
+            val floated =
+                allMessages.annotationsOfType(AnnotationType.UserActionTaken).single {
+                    it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.ActivateMana.number
+                }
+            assertSoftly {
+                ai.battlefield.card("Mana Cache").getCounters(CounterEnumType.CHARGE) shouldBe 0
+                human.manaPool.getAmountOfColor(ManaAtom.COLORLESS.toByte()) shouldBe 1
+                ai.manaPool.totalMana() shouldBe 0
+                floated.affectorId shouldBe 1
+                floated.detailInt(DetailKeys.ABILITY_GRP_ID) shouldBe offer.abilityGrpId
+            }
+        }
+
         session(
             "Throne of Eldraine offers four mana of the chosen color and still offers its draw ability",
             fullControl = true,

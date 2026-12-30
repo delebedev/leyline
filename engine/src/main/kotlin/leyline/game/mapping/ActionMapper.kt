@@ -375,17 +375,19 @@ object ActionMapper {
             return bridge.getOrAllocInstanceId(source.first).value
         }
 
-        // --- Battlefield: ActivateMana + Activate (own permanents only) ---
+        // --- Battlefield: ActivateMana + Activate ---
         for (fid in battlefield) {
             val card = snap.objects[fid] ?: continue
-            if (card.controller.value != seatId) continue
+            val controlled = card.controller.value == seatId
+            val plays = candidates?.forCard(fid)
+            if (!controlled && plays == null) continue
 
             val instanceId = bridge.getOrAllocInstanceId(fid).value
             val grpId = card.grpId
 
             if (card.hasManaAbilities) {
                 val forgeCard = bridge.findCard(fid) ?: continue
-                val playableMana = candidates?.forCard(forgeCard)?.manaAbilities.orEmpty()
+                val playableMana = plays?.manaAbilities.orEmpty()
                 for (
                 manaAction in
                 ActivatedActionEmitter.buildActivateManaActions(
@@ -403,7 +405,7 @@ object ActionMapper {
                         PlayerAction.ActivateMana(fid, manaAction.abilityIndex, ability = manaAction.ability),
                     )
                 }
-                if (card.tapped || (!card.isFaceDown && playableMana.size != forgeCard.manaAbilities.size)) {
+                if (controlled && (card.tapped || (!card.isFaceDown && playableMana.size != forgeCard.manaAbilities.size))) {
                     inactiveActions.addAll(
                         ActivatedActionEmitter.buildInactiveActivateManaActions(
                             forgeCard,
@@ -433,8 +435,8 @@ object ActionMapper {
                     missingRowLedger = bridge.abilityIdentities.ledger,
                     autoTapSolution = { sa, cost -> autoTapForCost(player, sa, cost) },
                     skipSpecialTurnFaceUp = true,
-                    forbiddenBy = { if (card.isFaceDown) null else forbiddenBy(it) },
-                    abilities = candidates?.forCard(forgeCard)?.activations ?: emptyList(),
+                    forbiddenBy = { if (!controlled || card.isFaceDown) null else forbiddenBy(it) },
+                    abilities = plays?.activations.orEmpty(),
                     occurrences = activationOccurrences[fid]?.get(SeatId(seatId)).orEmpty(),
                     onInactive = accounting::inactive,
                     onActive = { action, abilityIndex, ability, abilityGrpId ->

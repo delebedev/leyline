@@ -12,6 +12,7 @@ import leyline.bridge.handoff.PayCostsPromptSourceInput
 import leyline.bridge.handoff.TapPaymentDescriptor
 import leyline.bridge.handoff.TapPaymentKind
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.ResolvedAbilityIdentity
 import org.slf4j.LoggerFactory
 
@@ -27,6 +28,7 @@ internal fun payCostsPromptSource(
         forgeAbilityId = forgeAbilityId,
         sourceForgeCardId = ForgeCardId(root.hostCard.id),
         abilityIdentity = resolveIdentity(root),
+        activatorId = root.activatingPlayer?.let { ForgePlayerId(it.id) },
         targetForgeCardIds =
             root.targets
                 ?.targetCards

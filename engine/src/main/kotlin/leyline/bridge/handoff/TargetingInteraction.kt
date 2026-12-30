@@ -60,6 +60,7 @@ data class TargetingWindowValue(
      * entity choice Forge cannot back out of, such as one made during resolution.
      */
     val allowCancel: Boolean = true,
+    val activatorSeatId: SeatId? = null,
 ) {
     init {
         require(targetIndex > 0)

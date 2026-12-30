@@ -7,6 +7,7 @@ import forge.game.player.Player
 import forge.game.spellability.LandAbility
 import forge.game.spellability.SpellAbility
 import forge.game.zone.ZoneType
+import leyline.bridge.types.ForgeCardId
 
 /**
  * One Forge-owned traversal of candidates available during a priority window.
@@ -35,6 +36,8 @@ class PriorityActionCandidates internal constructor(
     fun forCard(card: Card): CardCandidates =
         byCardId[card.id]
             ?: CardCandidates(card, emptyList(), emptyList(), emptyList(), null, null)
+
+    internal fun forCard(cardId: ForgeCardId): CardCandidates? = byCardId[cardId.value]
 
     fun hasLegalNonManaAction(
         player: Player,
@@ -108,6 +111,7 @@ class PriorityActionCandidates internal constructor(
                         .flatMap { it.getZone(ZoneType.Hand).cards }
                         .filter { card -> card.mayPlay(player).any { it.grantsZonePermissions() } } +
                     player.getZone(ZoneType.Battlefield).cards +
+                    otherActivationSources(game, player) +
                     game.getCardsIn(
                         listOf(
                             ZoneType.Graveyard,
@@ -118,6 +122,17 @@ class PriorityActionCandidates internal constructor(
                     game.players.flatMap { it.getZone(ZoneType.Library).getCardsPlayerCanActivate(player) }
             ).distinctBy { it.id }
 
+        private fun otherActivationSources(
+            game: Game,
+            player: Player,
+        ): List<Card> =
+            game.players
+                .asSequence()
+                .filter { it != player }
+                .flatMap { it.getZone(ZoneType.Battlefield).cards.asSequence() }
+                .filter { card -> !card.isPhasedOut && card.spellAbilities.any(SpellAbility::hasNonControllerActivator) }
+                .toList()
+
         private fun buildCandidate(
             card: Card,
             player: Player,
@@ -125,6 +140,21 @@ class PriorityActionCandidates internal constructor(
             includeMana: Boolean = true,
             prohibited: MutableMap<Int, List<ProhibitedCast>>? = null,
         ): CardCandidates {
+            if (card.isInPlay && card.controller != player) {
+                return CardCandidates(
+                    card = card,
+                    casts = emptyList(),
+                    activations = getNonManaActivatedAbilities(card, player),
+                    manaAbilities =
+                        if (includeMana) {
+                            getPlayableManaAbilities(card, player).filter { ActionAvailability.canExecute(it, player) }
+                        } else {
+                            emptyList()
+                        },
+                    landAbility = null,
+                    mdfcLandAbility = null,
+                )
+            }
             val backIsLand = card.isModal && card.hasState(CardStateName.Backside) && card.getState(CardStateName.Backside).type.isLand
             // Forge's alternate-host pass finds permissions on the back land
             // even when the front is a spell.
