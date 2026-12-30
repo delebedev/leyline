@@ -194,6 +194,15 @@ class OptionalActionPromptsTest :
             }
         }
 
+        test("a counter offer counts on its source without naming a recipient") {
+            val counters = triggered("Mold Adder", ApiType.PutCounter)
+            OptionalActionPrompts.forEffect(counters) shouldBe prompt(1402)
+            counters.putParam("CounterNum", "3")
+            OptionalActionPrompts.forEffect(counters) shouldBe prompt(6378, 3)
+            counters.putParam("CounterNum", "0")
+            OptionalActionPrompts.forEffect(counters) shouldBe null
+        }
+
         test("a count without a prompt of its own fills the plural prompt") {
             val mill = triggered("Deathcap Marionette", ApiType.Mill).also { it.putParam("NumCards", "5") }
             OptionalActionPrompts.forEffect(mill) shouldBe prompt(PromptIds.OPTIONAL_MILL_N, 5)

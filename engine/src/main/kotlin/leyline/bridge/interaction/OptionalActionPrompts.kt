@@ -41,10 +41,10 @@ object OptionalActionPrompts {
                 }
             ApiType.CopySpellAbility -> copy(sa)
             ApiType.SetState -> transformItself(sa)
-            ApiType.Dig -> prompt(PromptIds.OPTIONAL_EXILE_TOP_CARD).takeIf { isExileTopCard(sa) }
-            ApiType.DigUntil -> prompt(PromptIds.OPTIONAL_REVEAL_FROM_TOP).takeIf { asksYou(sa) && !sa.hasParam("NoReveal") }
+            ApiType.Dig -> OptionalPromptCatalog.exileTopCard().takeIf { isExileTopCard(sa) }
+            ApiType.DigUntil -> OptionalPromptCatalog.revealFromTop().takeIf { asksYou(sa) && !sa.hasParam("NoReveal") }
             ApiType.Tap, ApiType.Untap, ApiType.TapOrUntap -> tapOrUntap(sa)
-            ApiType.Repeat -> prompt(PromptIds.OPTIONAL_REPEAT_PROCESS).takeIf { sa.hasParam("RepeatOptional") }
+            ApiType.Repeat -> OptionalPromptCatalog.repeatProcess().takeIf { sa.hasParam("RepeatOptional") }
             else -> null
         }
 
@@ -59,7 +59,7 @@ object OptionalActionPrompts {
                 instead.getParam("Defined") == "Self" &&
                 instead.getParam("Origin") == "Graveyard" &&
                 instead.getParam("Destination") == "Battlefield"
-        return prompt(PromptIds.OPTIONAL_RETURN_INSTEAD_OF_LEARNING).takeIf { re.mode == ReplacementType.Learn && returnsItself }
+        return OptionalPromptCatalog.returnInsteadOfLearning().takeIf { re.mode == ReplacementType.Learn && returnsItself }
     }
 
     /** "Reveal that card?": the optional reveal of the one card [sa] looks at. */
@@ -70,7 +70,7 @@ object OptionalActionPrompts {
                 ApiType.Dig -> sa.getParam("DigNum")
                 else -> null
             }
-        return prompt(PromptIds.OPTIONAL_REVEAL_THAT_CARD).takeIf { looked == "1" }
+        return OptionalPromptCatalog.revealThatCard().takeIf { looked == "1" }
     }
 
     /**
@@ -105,7 +105,7 @@ object OptionalActionPrompts {
             is CostDraw -> OptionalPromptCatalog.draw(n).takeIf { cost.getPotentialPlayers(payer, sa).toList() == listOf(payer) }
             is CostMill -> OptionalPromptCatalog.mill(n)
             is CostDiscard -> OptionalPromptCatalog.discardHand().takeIf { cost.type == "Hand" }
-            is CostPartMana -> prompt(PromptIds.OPTIONAL_PAY_MANA).takeUnless { cost.mana.isZero }
+            is CostPartMana -> OptionalPromptCatalog.payMana().takeUnless { cost.mana.isZero }
             is CostPayLife -> OptionalPromptCatalog.payLife(n)
             is CostPayEnergy -> OptionalPromptCatalog.payEnergy(n)
             is CostSacrifice -> OptionalPromptCatalog.sacrifice(sa.hostCard).takeIf { cost.payCostFromSource() }
@@ -136,14 +136,11 @@ object OptionalActionPrompts {
     ): OptionalActionPrompt? {
         val card = AbilityUtils.getDefinedCards(sa.hostCard, sa.getParam("Defined"), sa).singleOrNull() ?: return null
         return when {
-            destination == "Exile" && origin != "Library" -> OptionalActionPrompt(PromptIds.OPTIONAL_EXILE_IT, card = card)
+            destination == "Exile" && origin != "Library" -> OptionalPromptCatalog.exileIt(card)
             destination == "Graveyard" && card.owner == sa.activatingPlayer ->
-                OptionalActionPrompt(PromptIds.OPTIONAL_PUT_IT_INTO_GRAVEYARD, card = card)
+                OptionalPromptCatalog.putItIntoGraveyard(card)
             origin == "Battlefield" && destination == "Hand" ->
-                OptionalActionPrompt(
-                    if (card == sa.hostCard) PromptIds.OPTIONAL_RETURN_ITSELF_TO_HAND else PromptIds.OPTIONAL_RETURN_IT_TO_HAND,
-                    card = card,
-                )
+                if (card == sa.hostCard) OptionalPromptCatalog.returnItselfToHand(card) else OptionalPromptCatalog.returnItToHand(card)
             else -> null
         }
     }
@@ -153,9 +150,9 @@ object OptionalActionPrompts {
         val changeType = sa.getParam("ChangeType")
         return when {
             SearchShape.isBasicLandSearch(changeType) ->
-                prompt(if (one) PromptIds.OPTIONAL_SEARCH_BASIC_LAND else PromptIds.OPTIONAL_SEARCH_BASIC_LANDS)
-            SearchShape.promptId(changeType) == PromptIds.SEARCH_CREATURE -> prompt(PromptIds.OPTIONAL_SEARCH_CREATURE).takeIf { one }
-            else -> prompt(PromptIds.OPTIONAL_SEARCH_CARD).takeIf { one }
+                if (one) OptionalPromptCatalog.searchBasicLand() else OptionalPromptCatalog.searchBasicLands()
+            SearchShape.promptId(changeType) == PromptIds.SEARCH_CREATURE -> OptionalPromptCatalog.searchCreature().takeIf { one }
+            else -> OptionalPromptCatalog.searchCard().takeIf { one }
         }
     }
 
@@ -165,7 +162,12 @@ object OptionalActionPrompts {
             sa.targetRestrictions.validTgts
                 .map { valid -> valid.substringBefore('.').takeIf { valid.substringAfter('.', "") in OWN_CARD } }
                 .toSet()
-        return RETURN_TO_HAND[kinds.singleOrNull()]?.let(::prompt)
+        return when (kinds.singleOrNull()) {
+            "Creature" -> OptionalPromptCatalog.returnCreatureToHand()
+            "Card" -> OptionalPromptCatalog.returnCardToHand()
+            "Artifact" -> OptionalPromptCatalog.returnArtifactToHand()
+            else -> null
+        }
     }
 
     private fun tapOrUntap(sa: SpellAbility): OptionalActionPrompt? {
@@ -181,14 +183,13 @@ object OptionalActionPrompts {
     }
 
     private fun transformItself(sa: SpellAbility): OptionalActionPrompt? =
-        OptionalActionPrompt(PromptIds.OPTIONAL_TRANSFORM_IT, card = sa.hostCard)
+        OptionalPromptCatalog
+            .transformIt(sa.hostCard)
             .takeIf { sa.getParam("Mode") == "Transform" && sa.getParam("Defined") == "Self" }
 
     private fun plusOneCountersOnSelf(sa: SpellAbility): OptionalActionPrompt? {
         if (sa.getParam("Defined") != "Self" || sa.getParam("CounterType") != "P1P1") return null
-        val n = amount(sa, "CounterNum")
-        if (n == 1) return prompt(PromptIds.OPTIONAL_PLUS_ONE_COUNTER_ON_IT)
-        return OptionalActionPrompt(PromptIds.OPTIONAL_PLUS_ONE_COUNTERS_ON_IT, n)
+        return OptionalPromptCatalog.plusOneCounters(amount(sa, "CounterNum"))
     }
 
     private fun copy(sa: SpellAbility): OptionalActionPrompt {
@@ -198,14 +199,12 @@ object OptionalActionPrompts {
                 ?.getParam("Defined")
                 ?.let { AbilityUtils.getDefinedSpellAbilities(sa.hostCard, it, sa).toList() }
                 .orEmpty()
-        return prompt(
-            when {
-                copied.isEmpty() -> PromptIds.OPTIONAL_COPY_IT
-                copied.all { it.isSpell } -> PromptIds.OPTIONAL_COPY_SPELL
-                copied.none { it.isSpell } -> PromptIds.OPTIONAL_COPY_ABILITY
-                else -> PromptIds.OPTIONAL_COPY_IT
-            },
-        )
+        return when {
+            copied.isEmpty() -> OptionalPromptCatalog.copyIt()
+            copied.all { it.isSpell } -> OptionalPromptCatalog.copySpell()
+            copied.none { it.isSpell } -> OptionalPromptCatalog.copyAbility()
+            else -> OptionalPromptCatalog.copyIt()
+        }
     }
 
     private fun isExileTopCard(sa: SpellAbility): Boolean =
@@ -224,16 +223,6 @@ object OptionalActionPrompts {
         sa: SpellAbility,
         param: String,
     ): Int = AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault(param, "1"), sa)
-
-    private fun prompt(id: Int) = OptionalActionPrompt(id)
-
-    /** "Return target <kind> card from your graveyard to your hand?" by the target's card type. */
-    private val RETURN_TO_HAND =
-        mapOf(
-            "Creature" to PromptIds.OPTIONAL_RETURN_CREATURE_TO_HAND,
-            "Card" to PromptIds.OPTIONAL_RETURN_CARD_TO_HAND,
-            "Artifact" to PromptIds.OPTIONAL_RETURN_ARTIFACT_TO_HAND,
-        )
 
     /** Restrictions that keep a graveyard target the deciding player's own card. */
     private val OWN_CARD = setOf("YouCtrl", "YouOwn")

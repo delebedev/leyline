@@ -1523,9 +1523,10 @@ An unanswered confirmation declines the cost.
 #### OptionalActionMessage
 
 [The prompt catalog](../../engine/prompts.json) generates `PromptIds` and
-`OptionalPromptCatalog`. It binds counts for life gain, life and energy
-payments, drawing and milling, recipients for sacrifice, tap and untap,
-and a plain question for discarding a hand.
+`OptionalPromptCatalog`. It binds every `OPTIONAL_*` entry as a count, a
+recipient or a question without a second argument. For example, a
++1/+1 counter offer uses a positive count on the source, returning a
+blocked creature names the recipient, and a search needs no extra argument.
 `OptionalActionPrompts` selects the question. `BlockingInteractionMaterializer`
 writes its parameters and recipients ([ADR 0024](../decisions/0024-share-optional-prompt-meanings.md)).
 

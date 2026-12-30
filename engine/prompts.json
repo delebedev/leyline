@@ -209,6 +209,78 @@
     },
     "untap": {
       "recipient": "OPTIONAL_UNTAP_IT"
+    },
+    "payMana": {
+      "plain": "OPTIONAL_PAY_MANA"
+    },
+    "searchBasicLand": {
+      "plain": "OPTIONAL_SEARCH_BASIC_LAND"
+    },
+    "searchBasicLands": {
+      "plain": "OPTIONAL_SEARCH_BASIC_LANDS"
+    },
+    "searchCreature": {
+      "plain": "OPTIONAL_SEARCH_CREATURE"
+    },
+    "searchCard": {
+      "plain": "OPTIONAL_SEARCH_CARD"
+    },
+    "copySpell": {
+      "plain": "OPTIONAL_COPY_SPELL"
+    },
+    "copyAbility": {
+      "plain": "OPTIONAL_COPY_ABILITY"
+    },
+    "copyIt": {
+      "plain": "OPTIONAL_COPY_IT"
+    },
+    "exileTopCard": {
+      "plain": "OPTIONAL_EXILE_TOP_CARD"
+    },
+    "revealFromTop": {
+      "plain": "OPTIONAL_REVEAL_FROM_TOP"
+    },
+    "revealThatCard": {
+      "plain": "OPTIONAL_REVEAL_THAT_CARD"
+    },
+    "returnCreatureToHand": {
+      "plain": "OPTIONAL_RETURN_CREATURE_TO_HAND"
+    },
+    "returnCardToHand": {
+      "plain": "OPTIONAL_RETURN_CARD_TO_HAND"
+    },
+    "returnArtifactToHand": {
+      "plain": "OPTIONAL_RETURN_ARTIFACT_TO_HAND"
+    },
+    "repeatProcess": {
+      "plain": "OPTIONAL_REPEAT_PROCESS"
+    },
+    "returnInsteadOfLearning": {
+      "plain": "OPTIONAL_RETURN_INSTEAD_OF_LEARNING"
+    },
+    "shuffle": {
+      "plain": "OPTIONAL_SHUFFLE"
+    },
+    "exileIt": {
+      "recipient": "OPTIONAL_EXILE_IT"
+    },
+    "putItIntoGraveyard": {
+      "recipient": "OPTIONAL_PUT_IT_INTO_GRAVEYARD"
+    },
+    "returnItselfToHand": {
+      "recipient": "OPTIONAL_RETURN_ITSELF_TO_HAND"
+    },
+    "returnItToHand": {
+      "recipient": "OPTIONAL_RETURN_IT_TO_HAND"
+    },
+    "transformIt": {
+      "recipient": "OPTIONAL_TRANSFORM_IT"
+    },
+    "plusOneCounters": {
+      "fixed": {
+        "1": "OPTIONAL_PLUS_ONE_COUNTER_ON_IT"
+      },
+      "variable": "OPTIONAL_PLUS_ONE_COUNTERS_ON_IT"
     }
   }
 }

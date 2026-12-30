@@ -124,7 +124,7 @@ object ConfirmActionPlanner {
                     false,
                     true,
                     "confirmAction:MayShuffle",
-                    OptionalActionPrompt(PromptIds.OPTIONAL_SHUFFLE),
+                    OptionalPromptCatalog.shuffle(),
                 )
             sa?.api == ApiType.Repeat && sa.hasParam("RepeatOptional") ->
                 ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:RepeatOptional", OptionalActionPrompts.forEffect(sa))
