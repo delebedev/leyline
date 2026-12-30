@@ -184,7 +184,12 @@ class SimClientRunner internal constructor(
     }
 
     private fun engineSettings(): EngineSettings =
-        MatchFlowHarness.headlessEngineSettings().let { it.copy(dev = it.dev.copy(offerDiff = config.offerDiff)) }
+        MatchFlowHarness.headlessEngineSettings().let {
+            it.copy(
+                dev = it.dev.copy(offerDiff = config.offerDiff),
+                publishForgeCounters = config.policy == SimClientPolicyMode.SnapshotShadow || config.policy == SimClientPolicyMode.Snapshot,
+            )
+        }
 
     private fun createHarness(
         row: SimClientRow,

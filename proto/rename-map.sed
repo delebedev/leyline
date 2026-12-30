@@ -140,7 +140,8 @@ s/\tStop = 7;/\tStop_2117 = 7;/
 
 # Opt-in embedded match state. The native projection never populates these fields.
 /^message GameObjectInfo {$/a\
-	repeated ForgeCounterInfo forgeCounters = 50001;
+	repeated ForgeCounterInfo forgeCounters = 50001;\
+	optional bool forgeFirstTurnControlled = 50002;
 /^message PlayerInfo {$/a\
 	repeated ForgeCounterInfo forgeCounters = 50001;
 $a\

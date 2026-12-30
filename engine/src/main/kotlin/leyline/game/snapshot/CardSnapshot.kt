@@ -88,6 +88,8 @@ data class CardSnapshot(
     val tapped: Boolean = false,
     /** Whether the creature has summoning sickness (battlefield creatures only). */
     val hasSickness: Boolean = false,
+    /** Forge's control-age flag, independent of the card's current type or haste. */
+    val forgeFirstTurnControlled: Boolean = false,
     /** Combat damage marked on this creature. */
     val damage: Int = 0,
     /** Standing non-GRE counter totals for the embedded view. */

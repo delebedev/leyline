@@ -45,7 +45,7 @@ class SagaTransformPuzzleTest :
                 ailibrary=Mountain;Mountain;Mountain;Mountain
                 """.trimIndent()
 
-            val harness = MatchFlowHarness()
+            val harness = MatchFlowHarness(engineSettings = MatchFlowHarness.headlessEngineSettings().copy(publishForgeCounters = true))
             try {
                 harness.connectAndKeepPuzzleText(puzzleText)
                 val game = harness.bridge.getGame()!!
@@ -145,6 +145,7 @@ class SagaTransformPuzzleTest :
                         }
                 val exileIid = transfers[0].detailInt("new_id")
                 val echoIid = transfers[2].detailInt("new_id")
+                val transformObjects = transform.gameObjectsList.associateBy { it.instanceId }
                 assertSoftly {
                     transfers.map { it.typeList.first() } shouldBe
                         listOf(
@@ -159,6 +160,12 @@ class SagaTransformPuzzleTest :
                     transfers[2].detailInt("orig_id") shouldBe exileIid
                     transfers[3].affectedIdsList shouldBe listOf(echoIid)
                     transfers[3].detailString("category") shouldBe "Return"
+                    transformObjects.getValue(echoIid).forgeFirstTurnControlled shouldBe true
+                    for (retired in listOf(sagaIid, exileIid)) {
+                        val limbo = transformObjects.getValue(retired)
+                        limbo.zoneId shouldBe ZoneIds.LIMBO
+                        limbo.hasForgeFirstTurnControlled() shouldBe false
+                    }
                     transform.annotationsList.single {
                         AnnotationType.ResolutionStart in it.typeList && it.affectorId == chapter.instanceId
                     }

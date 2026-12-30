@@ -749,6 +749,7 @@ object SnapshotCapture {
             netToughness = if (identity.type.isCreature && !identity.isFaceDownInExile) card.netToughness else null,
             tapped = if (identity.onBf) card.isTapped else false,
             hasSickness = identity.onBf && identity.type.isCreature && card.hasSickness(),
+            forgeFirstTurnControlled = identity.onBf && bridge.engineSettings.publishForgeCounters && card.isFirstTurnControlled,
             damage = if (identity.onBf && identity.type.isCreature) card.damage else 0,
             forgeCounters = details.forgeCounters,
             currentLoyalty = if (identity.onBf && identity.type.isPlaneswalker) card.currentLoyalty else 0,

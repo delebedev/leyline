@@ -17,6 +17,7 @@ import leyline.game.state.InstanceIdRegistry
 import leyline.game.state.ZoneHandoff
 import leyline.game.state.ZoneHandoffProjection
 import leyline.game.state.ZoneProjectionLifecycle
+import leyline.game.state.retiredInLimbo
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.*
 import kotlin.collections.iterator
@@ -1810,20 +1811,8 @@ object ZoneTransferDetector {
             // ZoneTransfer annotations referencing them resolve against a real
             // object (matches tribute-to-horobi.md gsId 145: both 288 and 318
             // persist in Limbo alongside 319 on BF for animation continuity).
-            patchedObjects.add(
-                currentObj
-                    .toBuilder()
-                    .setInstanceId(currentIid)
-                    .setZoneId(ZoneIds.LIMBO)
-                    .build(),
-            )
-            patchedObjects.add(
-                currentObj
-                    .toBuilder()
-                    .setInstanceId(exileIid)
-                    .setZoneId(ZoneIds.LIMBO)
-                    .build(),
-            )
+            patchedObjects.add(currentObj.retiredInLimbo(currentIid))
+            patchedObjects.add(currentObj.retiredInLimbo(exileIid))
 
             log.debug(
                 "exile-return transform: forgeCardId={} currentIid={} exileIid={} returnIid={}",

@@ -10,6 +10,7 @@ import leyline.bridge.types.SeatId
 import leyline.game.mapping.PlayerMapper
 import leyline.game.state.GameBridge
 import wotc.mtgo.gre.external.messaging.Messages.BlockState
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.Phase
@@ -18,19 +19,22 @@ import wotc.mtgo.gre.external.messaging.Messages.Phase
 internal object SnapshotPhase {
     /**
      * The Forge phase of the snapshot's phase and step, or null when the game stays in the first main phase
-     * instead. That is an unstarted turn, a phase without its step, and a declare-attackers step without
-     * attackers: the AI's "would I attack" judgement is main-phase shaped.
+     * instead. The AI's "would I attack" judgement is main-phase shaped, but a priority
+     * request in that same step needs combat timing even when no one attacked.
      */
     fun of(
         gsm: GameStateMessage,
         activeSeat: Int,
+        prompt: GREToClientMessage?,
     ): PhaseType? =
         PhaseType.entries
             .firstOrNull {
                 PlayerMapper.mapStep(it) == gsm.turnInfo.step &&
                     (!it.isMain || PlayerMapper.mapPhase(it) == gsm.turnInfo.phase)
             }?.takeUnless {
-                it == PhaseType.COMBAT_DECLARE_ATTACKERS && gsm.gameObjectsList.none { card -> card.isCombatAttacker(activeSeat) }
+                it == PhaseType.COMBAT_DECLARE_ATTACKERS &&
+                    (prompt == null || prompt.hasDeclareAttackersReq()) &&
+                    gsm.gameObjectsList.none { card -> card.isCombatAttacker(activeSeat) }
             }
 
     /**
@@ -43,9 +47,10 @@ internal object SnapshotPhase {
         cards: Map<Int, Card>,
         bridge: GameBridge,
         consultSeat: Int,
+        phase: PhaseType?,
     ) {
+        if (phase == null || phase.isMain) return
         val activeSeat = activeSeatOf(gsm, consultSeat)
-        val phase = of(gsm, activeSeat)?.takeUnless { it.isMain } ?: return
         val game = bridge.getGame() ?: return
         val player = bridge.getPlayer(SeatId(consultSeat)) ?: return
         game.phaseHandler.devModeSet(phase, game.phaseHandler.playerTurn, true, game.phaseHandler.turn)

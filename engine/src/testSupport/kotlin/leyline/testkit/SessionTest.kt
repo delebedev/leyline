@@ -122,6 +122,7 @@ abstract class SessionTest(
         costChoicePresentation: CostChoicePresentation = CostChoicePresentation.Native,
         offerDiff: Boolean = false,
         allowPromptOptionGaps: Boolean = false,
+        publishForgeCounters: Boolean = false,
         block: suspend MatchFlowHarness.() -> Unit,
     ) {
         require(puzzle == null || puzzleFile == null) {
@@ -151,7 +152,9 @@ abstract class SessionTest(
                     responseMode = responseMode,
                     cardRepositoryOverride = cardRepository?.invoke() ?: if (forgeCatalog) ForgeCardRepository.open() else null,
                     engineSettings =
-                        MatchFlowHarness.headlessEngineSettings().let { it.copy(dev = it.dev.copy(offerDiff = offerDiff)) },
+                        MatchFlowHarness.headlessEngineSettings().let {
+                            it.copy(dev = it.dev.copy(offerDiff = offerDiff), publishForgeCounters = publishForgeCounters)
+                        },
                 )
             try {
                 harness.connect(puzzleText = puzzleText, puzzleResource = puzzleFile, aiScript = aiScript)

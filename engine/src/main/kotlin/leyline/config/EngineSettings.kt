@@ -60,7 +60,7 @@ data class EngineSettings(
     /** Alternate cost and type-choice GRE labels. All connections to a match share this setting. */
     @SerialName("cost_choice_presentation")
     val costChoicePresentation: CostChoicePresentation = CostChoicePresentation.Native,
-    /** Embedded hosts can opt into standing counters with no native GRE counter type. */
+    /** Embedded hosts can opt into Forge-only object state, including counters with no native GRE counter type. */
     @Transient
     val publishForgeCounters: Boolean = false,
 ) {

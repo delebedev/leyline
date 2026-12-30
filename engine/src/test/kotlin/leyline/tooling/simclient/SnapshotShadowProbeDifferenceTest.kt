@@ -1,5 +1,7 @@
 package leyline.tooling.simclient
 
+import forge.game.phase.PhaseType
+import forge.game.zone.ZoneType
 import forge.util.MyRandom
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -19,6 +21,7 @@ import leyline.copilot.SimDecision
 import leyline.copilot.SnapshotDecisionConsult
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 
 /** What the snapshot-shadow probe keeps as a repeatable difference, and what it calls noise. */
@@ -224,6 +227,112 @@ class SnapshotShadowProbeDifferenceTest :
 
         session("an attack prompt without attackers compares equal to no combat", puzzle = twoAttackers) {
             boardDifferences(attackPrompt()) shouldBe emptyMap()
+        }
+
+        session(
+            "priority after no attacks keeps Forge's combat timing for an activation",
+            puzzle =
+                twoAttackers
+                    .replace("ActivePlayer=Human", "ActivePlayer=AI")
+                    .replace("humanbattlefield=Grizzly Bears;Grizzly Bears", "humanbattlefield=Mountain;Mountain;Retrofitter Foundry"),
+            fullControl = true,
+        ) {
+            passUntil { game().phaseHandler.phase == PhaseType.COMBAT_DECLARE_ATTACKERS } shouldBe true
+            val prompt = priorityPrompt()
+            val foundry = human.battlefield.iid("Retrofitter Foundry")
+            val live = CopilotProposalService(bridge, SeatId(1)).decide(prompt)
+            val rebuilt = SnapshotProposalSource(this).decide(prompt)
+            assertSoftly {
+                game().phaseHandler.phase shouldBe PhaseType.COMBAT_DECLARE_ATTACKERS
+                game().combat.attackers.size shouldBe 0
+                prompt.actionsAvailableReq.actionsList.any {
+                    it.instanceId == foundry && it.actionType == ActionType.Activate_add3
+                } shouldBe
+                    true
+                ((live as PromptDecisionResult.Chosen).decision as SimDecision.PerformAction).action.instanceId shouldBe foundry
+            }
+            rebuilt.result shouldBe live
+        }
+
+        for (playedThisTurn in listOf(false, true)) {
+            val factoryBoard =
+                playableLand.replace(
+                    "humanbattlefield=Forest;Forest\nhumanhand=Forest",
+                    if (playedThisTurn) {
+                        "humanbattlefield=Forest;Forest\nhumanhand=Mishra's Factory"
+                    } else {
+                        "humanbattlefield=Forest;Forest;Mishra's Factory"
+                    },
+                )
+            session(
+                "combat advice preserves a creature-land's readiness when played this turn is $playedThisTurn",
+                puzzle = factoryBoard,
+                fullControl = true,
+                publishForgeCounters = true,
+            ) {
+                if (playedThisTurn) playLand("Mishra's Factory") shouldBe true
+                passUntil { game().phaseHandler.phase == PhaseType.COMBAT_BEGIN } shouldBe true
+                val prompt = priorityPrompt()
+                val factory = human.battlefield.card("Mishra's Factory")
+                val instanceId = bridge.instanceId(factory)
+                val live = CopilotProposalService(bridge, SeatId(1)).decide(prompt)
+                assertSoftly {
+                    game().phaseHandler.phase shouldBe PhaseType.COMBAT_BEGIN
+                    factory.isFirstTurnControlled shouldBe playedThisTurn
+                    prompt.actionsAvailableReq.actionsList.any {
+                        it.instanceId == instanceId && it.actionType == ActionType.ActivateMana
+                    } shouldBe
+                        true
+                    (live as? PromptDecisionResult.Chosen)?.let { (it.decision as? SimDecision.PerformAction)?.action?.instanceId } shouldBe
+                        instanceId.takeUnless { playedThisTurn }
+                }
+                SnapshotProposalSource(this).decide(prompt).result shouldBe live
+            }
+        }
+
+        session(
+            "combat advice preserves a creature-land's readiness after it changes control",
+            puzzle =
+                playableLand
+                    .replace("humanbattlefield=Forest;Forest", "humanbattlefield=Island;Island;Island;Island;Island")
+                    .replace("humanhand=Forest", "humanhand=Annex\naibattlefield=Mishra's Factory"),
+            fullControl = true,
+            publishForgeCounters = true,
+        ) {
+            val before = ai.battlefield.card("Mishra's Factory")
+            before.isFirstTurnControlled shouldBe false
+            val target = ai.battlefield.iid("Mishra's Factory")
+            castSpellUntilSelectTargetsReq("Annex")
+            selectTargets(listOf(target))
+            passUntilResolved()
+            val factory = human.battlefield.card("Mishra's Factory")
+            passUntil { game().phaseHandler.phase == PhaseType.COMBAT_BEGIN } shouldBe true
+            val prompt = priorityPrompt()
+            val live = CopilotProposalService(bridge, SeatId(1)).decide(prompt)
+            assertSoftly {
+                factory.id shouldBe before.id
+                factory.isFirstTurnControlled shouldBe true
+                factory.isCreature shouldBe false
+                prompt.actionsAvailableReq.actionsList.any {
+                    it.instanceId == bridge.instanceId(factory) && it.actionType == ActionType.ActivateMana
+                } shouldBe true
+                (live as PromptDecisionResult.Unavailable).reason shouldBe PromptUnavailableReason.NoForgeChoice
+            }
+            SnapshotProposalSource(this).decide(prompt).result shouldBe live
+        }
+
+        session(
+            "board facts report a resolved commander's current zone",
+            puzzle =
+                playableLand
+                    .replace("humanbattlefield=Forest;Forest", "humanbattlefield=Plains;Plains")
+                    .replace("humanhand=Forest", "humancommand=Isamaru, Hound of Konda|IsCommander"),
+            fullControl = true,
+        ) {
+            castSpellByName("Isamaru, Hound of Konda", ZoneType.Command) shouldBe true
+            passUntilResolved()
+            human.battlefield.card("Isamaru, Hound of Konda").isInPlay shouldBe true
+            boardFacts(bridge)["commanders"] shouldBe setOf("seat 1: Isamaru, Hound of Konda in Battlefield")
         }
 
         test("board parts come in name order whichever side has them") {

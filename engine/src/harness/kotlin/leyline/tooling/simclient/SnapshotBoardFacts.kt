@@ -25,7 +25,10 @@ internal fun boardFacts(bridge: GameBridge): Map<String, Set<String>> {
         note("life", "$seat: ${player.life}, poison ${player.poisonCounters}")
         note("floating mana", "$seat: ${player.manaPool.totalMana()}")
         note("land drops", "$seat: ${player.landsPlayedThisTurn} of ${player.maxLandPlays}")
-        player.commanders.forEach { note("commanders", "$seat: ${it.name} in ${it.zone?.zoneType}") }
+        player.commanders.forEach {
+            val current = game.getCardState(it)
+            note("commanders", "$seat: ${current.name} in ${current.zone?.zoneType}")
+        }
         for (zone in listOf(ZoneType.Battlefield, ZoneType.Graveyard, ZoneType.Exile)) {
             for (card in player.getCardsIn(zone)) {
                 note("cards in ${zone.name.lowercase()}", "$seat: ${label(card)}")

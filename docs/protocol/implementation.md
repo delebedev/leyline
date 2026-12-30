@@ -58,7 +58,7 @@ Rows are grouped by family and sorted by entity name.
 | [Ability](object_types/Ability.md) | `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot`, `ZoneTransferDetector.detectStackAbilityAppearances` | `partial` |
 | [Adventure](object_types/Adventure.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
 | [Boon](object_types/Boon.md) | — | `absent` |
-| [Card](object_types/Card.md) | `DeckPrintings` (submitted printing per starting card), `GrpIdResolver` (active face), `SnapshotCapture` (live colors, subtypes, type-derived mana and catalog titles for overwritten names), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
+| [Card](object_types/Card.md) | `DeckPrintings` (submitted printing per starting card), `GrpIdResolver` (active face), `SnapshotCapture` (live colors, subtypes, type-derived mana, catalog titles for overwritten names and embedded control age), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
 | [DisturbBack](object_types/DisturbBack.md) | `ZoneMapper.addDisturbBackObject`, `ObjectMapper.buildDisturbBackObject`, `StateMapper` | `partial` |
 | [Emblem](object_types/Emblem.md) | `ObjectMapper.buildFromSnapshot`, `EmblemSnapshot`, `ForgeCardRepository` | `implemented` |
 | [MDFCBack](object_types/MDFCBack.md) | `LinkedFaceCompanionProjector` | `absent` |
@@ -77,6 +77,12 @@ ability's definition card for `objectSourceGrpId` and the execution host for
 from the hidden activation rows used by `AbilityRegistry`. This mapping
 preserves the grant, action and stack rows when the same card defines both the
 activation and the emblem's own abilities.
+
+The embedded `forgeFirstTurnControlled` object field supplements the
+native creature sickness bit with Forge's control-age flag. `SnapshotCapture`
+reads it from Forge, and `ObjectMapper` emits it only for an opted-in host,
+on a battlefield object without `hasSummoningSickness`. Native messages
+do not include the extension.
 
 ### Actions
 

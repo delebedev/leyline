@@ -176,8 +176,8 @@ object SnapshotHydration {
             restoreAttachments(gsm, puzzle, bridge, projection)
             restoreGrantedKeywords(gsm, puzzle)
             // Statics that read combat roles or tap state must apply before power and toughness are reconciled.
-            SnapshotPhase.restorePhase(gsm, idToCardOf(puzzle), bridge, consultSeat)
-            enforceTapState(gsm, puzzle)
+            SnapshotPhase.restorePhase(gsm, idToCardOf(puzzle), bridge, consultSeat, projection.phase)
+            restorePermanentFlags(gsm, puzzle)
             game.action.checkStaticAbilities(false)
             reconcilePowerAndToughness(gsm, puzzle)
             projection.heldDamageById = restoreMarkedDamage(gsm, puzzle)
@@ -195,15 +195,18 @@ object SnapshotHydration {
      * application. Placement replays enters-the-battlefield replacements
      * (e.g. a pay-life-or-enter-tapped land) whose unanswered prompt defaults
      * can tap a card the source game shows untapped — the GSM is the truth.
+     * Restore the underlying sickness flag separately from effective creature sickness.
      */
-    private fun enforceTapState(
+    private fun restorePermanentFlags(
         gsm: GameStateMessage,
         puzzle: Puzzle,
     ) {
-        val tappedByIid = gsm.gameObjectsList.associate { it.instanceId to it.isTapped }
+        val sources = gsm.gameObjectsList.associateBy { it.instanceId }
         for ((sourceIid, card) in idToCardOf(puzzle)) {
-            val tapped = tappedByIid[sourceIid] ?: continue
-            if (card.isInPlay && card.isTapped != tapped) card.isTapped = tapped
+            val source = sources[sourceIid] ?: continue
+            if (!card.isInPlay) continue
+            if (card.isTapped != source.isTapped) card.isTapped = source.isTapped
+            if (source.forgeFirstTurnControlled) card.setSickness(true)
         }
     }
 
@@ -504,11 +507,12 @@ object SnapshotHydration {
         ): String? = if (entries.isEmpty()) null else "$key=${entries.joinToString(";")}"
 
         val lines = mutableListOf<String>()
+        val phase = SnapshotPhase.of(gsm, activeSeat, prompt)
 
         lines += "ActivePlayer=P${activeSeat - 1}"
         // Cards are placed in a main phase, because placement can invoke mana decisions before Forge
         // initializes combat. SnapshotPhase.restorePhase moves the game to any other step once every card exists.
-        lines += "ActivePhase=${(SnapshotPhase.of(gsm, activeSeat)?.takeIf { it.isMain } ?: PhaseType.MAIN1).name}"
+        lines += "ActivePhase=${(phase?.takeIf { it.isMain } ?: PhaseType.MAIN1).name}"
         lines += "Turn=${gsm.turnInfo.turnNumber.coerceAtLeast(1)}"
         for (player in gsm.playersList) {
             lines += "${prefix(player.systemSeatNumber).replaceFirstChar { it.uppercase() }}Life=${player.lifeTotal}"
@@ -607,7 +611,7 @@ object SnapshotHydration {
             stackAbilityIds = SnapshotStackImport.stackAbilities(gsm).mapTo(mutableSetOf()) { it.instanceId },
             hiddenHandCount = hiddenHandCount,
             combat = combat,
-            exactPhase = SnapshotPhase.of(gsm, activeSeat) != null,
+            phase = phase,
         )
     }
 
@@ -697,9 +701,9 @@ object SnapshotHydration {
                 ),
                 SnapshotFidelityFeature(
                     "phase",
-                    if (projection.exactPhase) "carried" else "approximated",
+                    if (projection.phase != null) "carried" else "approximated",
                     1,
-                    if (projection.exactPhase) null else "source phase and step asked as MAIN1",
+                    if (projection.phase != null) null else "source phase and step asked as MAIN1",
                 ),
                 SnapshotFidelityFeature("library_order", "unknown", 2, "hidden libraries use filler cards"),
                 SnapshotFidelityFeature(
@@ -734,7 +738,7 @@ object SnapshotHydration {
         var uncertainSagas: Set<Int> = emptySet(),
         var heldDamageById: Map<Int, Int> = emptyMap(),
         val combat: Boolean,
-        val exactPhase: Boolean,
+        val phase: PhaseType?,
     )
 
     /**

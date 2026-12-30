@@ -4,6 +4,14 @@ import leyline.game.mapping.ZoneIds
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectInfo
 import wotc.mtgo.gre.external.messaging.Messages.ZoneInfo
 
+/** A retired object retains its display identity but no current battlefield control age. */
+internal fun GameObjectInfo.retiredInLimbo(instanceId: Int): GameObjectInfo =
+    toBuilder()
+        .setInstanceId(instanceId)
+        .setZoneId(ZoneIds.LIMBO)
+        .clearForgeFirstTurnControlled()
+        .build()
+
 /** Zone history produced by one tentative projection, applied after frame assembly. */
 data class ZoneProjectionLifecycle(
     val retiredIds: List<Int> = emptyList(),
@@ -41,14 +49,7 @@ internal class ZoneHandoffProjection(
         val original = objects[objectIndex]
         apply(handoff, objectIndex = objectIndex)
         handoff.limboRetirement?.let { retired ->
-            objects.add(
-                objectIndex,
-                original
-                    .toBuilder()
-                    .setInstanceId(retired.value)
-                    .setZoneId(ZoneIds.LIMBO)
-                    .build(),
-            )
+            objects.add(objectIndex, original.retiredInLimbo(retired.value))
         }
     }
 

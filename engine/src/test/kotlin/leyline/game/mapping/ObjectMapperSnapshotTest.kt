@@ -1,5 +1,6 @@
 package leyline.game.mapping
 
+import forge.game.card.Card
 import forge.game.keyword.Keyword
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -10,6 +11,7 @@ import leyline.bridge.types.SeatId
 import leyline.game.seedDiffBaseline
 import leyline.game.snapshot.CombatRole
 import leyline.game.snapshot.EarthbendProjection
+import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.SnapshotCapture
 import leyline.game.state.AbilityRemoval
 import leyline.game.state.EffectTracker
@@ -18,6 +20,7 @@ import leyline.testkit.BoardTest
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.aiPlayer
 import leyline.testkit.humanPlayer
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AttackState
 import wotc.mtgo.gre.external.messaging.Messages.BlockState
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
@@ -264,6 +267,61 @@ class ObjectMapperSnapshotTest :
                 fromSnap.power.value shouldBe card.netPower
                 fromSnap.toughness.value shouldBe card.netToughness
                 fromSnap.isTapped shouldBe card.isTapped
+            }
+        }
+
+        test("embedded control age leaves creature sickness and offers byte for byte unchanged") {
+            val (bridge, game, _) =
+                startWithBoard { _, human, _ ->
+                    addCard("Mishra's Factory", human, ZoneType.Battlefield)
+                    addCard("Forest", human, ZoneType.Battlefield)
+                    addCard("Grizzly Bears", human, ZoneType.Battlefield)
+                }
+            val factory = game.humanPlayer.battlefield.card("Mishra's Factory")
+            val bear = game.humanPlayer.battlefield.card("Grizzly Bears")
+            factory.setSickness(true)
+            bear.setSickness(true)
+            val native = SnapshotCapture.run(game, bridge, "test", 0)
+            val embedded =
+                native.copy(
+                    boundCards =
+                        native.boundCards.mapValues { (_, card) ->
+                            card.copy(snapshot = card.snapshot.copy(forgeFirstTurnControlled = true))
+                        },
+                )
+
+            fun objectFor(
+                snapshot: GsmSnapshot,
+                card: Card,
+                zoneId: Int = ZoneIds.BATTLEFIELD,
+            ) = ObjectMapper.buildFromSnapshot(
+                snapshot.objects.getValue(ForgeCardId(card.id)),
+                bridge.instanceId(card),
+                zoneId,
+                1,
+                bridge.cardProto,
+            )
+
+            val nativeFactory = objectFor(native, factory)
+            val embeddedFactory = objectFor(embedded, factory)
+            val nativeBear = objectFor(native, bear)
+            val nativeOffers = ActionMapper.buildFromSnapshot(1, native, bridge)
+            val embeddedOffers = ActionMapper.buildFromSnapshot(1, embedded, bridge)
+            assertSoftly {
+                nativeFactory.hasForgeFirstTurnControlled() shouldBe false
+                embeddedFactory.forgeFirstTurnControlled shouldBe true
+                embeddedFactory
+                    .toBuilder()
+                    .clearForgeFirstTurnControlled()
+                    .build()
+                    .toByteArray() shouldBe nativeFactory.toByteArray()
+                objectFor(embedded, factory, ZoneIds.P1_HAND).hasForgeFirstTurnControlled() shouldBe false
+                nativeBear.hasSummoningSickness shouldBe true
+                objectFor(embedded, bear).toByteArray() shouldBe nativeBear.toByteArray()
+                nativeOffers.actionsList.any {
+                    it.instanceId == nativeFactory.instanceId && it.actionType == ActionType.ActivateMana
+                } shouldBe true
+                embeddedOffers.toByteArray() shouldBe nativeOffers.toByteArray()
             }
         }
 

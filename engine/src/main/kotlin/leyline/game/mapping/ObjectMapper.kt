@@ -290,6 +290,7 @@ object ObjectMapper {
                     addAllForgeCounters(cardSnap.forgeCounters.map { it.toProto() })
                     setIsTapped(cardSnap.tapped)
                     setHasSummoningSickness(cardSnap.hasSickness)
+                    applyForgeControlAge(cardSnap)
                     if (cardSnap.damage > 0) setDamage(cardSnap.damage)
                 }
             }.build()
@@ -599,6 +600,7 @@ object ObjectMapper {
                 setHasSummoningSickness(cardSnap.hasSickness)
                 if (cardSnap.damage > 0) setDamage(cardSnap.damage)
             }
+            applyForgeControlAge(cardSnap)
             val isPlaneswalker = cardSnap.liveCardTypeNumbers.contains(CardType.Planeswalker.number)
             if (isPlaneswalker) {
                 setLoyalty(UInt32Value.newBuilder().setValue(cardSnap.currentLoyalty))
@@ -635,6 +637,12 @@ object ObjectMapper {
         }
 
         return this
+    }
+
+    private fun GameObjectInfo.Builder.applyForgeControlAge(cardSnap: CardSnapshot) {
+        if (zoneId == ZoneIds.BATTLEFIELD && cardSnap.forgeFirstTurnControlled && !hasSummoningSickness) {
+            setForgeFirstTurnControlled(true)
+        }
     }
 
     /** Apply attackState/blockState and attackInfo/blockInfo from a [CombatRole]. */
