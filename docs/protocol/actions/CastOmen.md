@@ -99,6 +99,9 @@ does.
 ## Open points
 
 - How does a reply distinguish two payments for the same Omen face?
+  No reply selector is established. The
+  [single-price fallback](../implementation.md#dedicated-face-payments)
+  offers a payable cast, favoring the free cast unless paying permits positive X.
 - Which non-hand permissions offer `CastOmen`, and do they all use the paired
   `sourceId` and `abilityGrpId` shape?
 - Does a permission-branch cast install a `CastingTimeOption` on the stack

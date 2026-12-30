@@ -27,6 +27,7 @@ import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.handoff.disambiguateActionCatalog
 import leyline.bridge.handoff.forgeAbility
 import leyline.bridge.hasAdditionalCostChoice
+import leyline.bridge.isGrantedFreeCast
 import leyline.bridge.offerShape
 import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
@@ -1622,7 +1623,12 @@ object ActionMapper {
     ) {
         if (!card.isModal || !card.hasState(CardStateName.Backside)) return
 
-        val backCast = chooseDedicatedCast(castable.withIndex().filter { isMdfcBackSpell(it.value) }, accounting)
+        val backCast =
+            chooseDedicatedCast(
+                castable.withIndex().filter { isMdfcBackSpell(it.value) },
+                accounting,
+                handPlayer = player.takeIf { checkLegality && card.isInZone(ZoneType.Hand) },
+            )
         if (backCast != null) {
             val (index, backSpell) = backCast
             val action = buildMdfcSpellAction(backSpell, player, instanceId, parentGrpId, cardRepository)
@@ -1772,7 +1778,7 @@ object ActionMapper {
     ) {
         val indexed = castable.withIndex()
         if (cardSnap.isAdventureCard) {
-            val selected = chooseDedicatedCast(indexed.filter { it.value.isAdventure }, accounting)
+            val selected = chooseDedicatedCast(indexed.filter { it.value.isAdventure }, accounting, handPlayer = player)
             val adventureSa = selected?.value
             val advAction = adventureSa?.let { buildAdventureAction(it, player, instanceId, grpId, checkLegality = true) }
             if (advAction != null) {
@@ -1785,7 +1791,7 @@ object ActionMapper {
             }
         }
         if (cardSnap.isOmenCard) {
-            val selected = chooseDedicatedCast(indexed.filter { it.value.isOmen }, accounting)
+            val selected = chooseDedicatedCast(indexed.filter { it.value.isOmen }, accounting, handPlayer = player)
             val omenSa = selected?.value
             val omenAction = omenSa?.let { buildOmenAction(it, player, instanceId, checkLegality = true) }
             if (omenAction != null) {
@@ -1799,19 +1805,48 @@ object ActionMapper {
         }
     }
 
-    /** A dedicated face action has one supported hand payment: keep the existing choice in Forge order. */
+    /** Keep one exact reply binding per face. In hand, choose a payable price without adding a reply selector. */
     private fun chooseDedicatedCast(
         options: List<IndexedValue<SpellAbility>>,
         accounting: OfferAccounting?,
         includeResourceCosts: Boolean = false,
+        handPlayer: Player? = null,
     ): IndexedValue<SpellAbility>? {
-        val kept = options.firstOrNull { includeResourceCosts || GrantedAlternativeCosts.resourceCostGrant(it.value) == null }
+        val supported =
+            if (includeResourceCosts) {
+                options
+            } else {
+                options.filter {
+                    GrantedAlternativeCosts.resourceCostGrant(
+                        it.value,
+                    ) == null
+                }
+            }
+        val kept =
+            if (handPlayer != null && supported.size > 1) {
+                choosePayableHandFace(supported, handPlayer) ?: supported.first()
+            } else {
+                supported.firstOrNull()
+            }
         if (accounting != null) {
             for (option in options) {
                 if (option !== kept) accountOtherDedicatedCast(accounting, kept?.value, option.value)
             }
         }
         return kept
+    }
+
+    /** Favor a free cast unless paying lets the player choose positive X (CR 107.3b). */
+    private fun choosePayableHandFace(
+        options: List<IndexedValue<SpellAbility>>,
+        player: Player,
+    ): IndexedValue<SpellAbility>? {
+        val free = options.firstOrNull { it.value.isGrantedFreeCast() && canExecute(it.value, player) }
+        if (free == null) return options.firstOrNull { canExecute(it.value, player) }
+        return options.firstOrNull {
+            it.value.costHasManaX() &&
+                ActionAvailability.affordability(it.value, player, requirePositiveManaX = true) == Affordability.Affordable
+        } ?: free
     }
 
     private fun accountOtherDedicatedCast(
@@ -1897,8 +1932,16 @@ object ActionMapper {
             val door = byDoor[descriptor.state].orEmpty()
             val options = if (preferPayable) door.sortedByDescending { canExecute(it.value, player) } else door
             val (abilityIndex, sa) =
-                (if (card.isInPlay) options.firstOrNull() else chooseDedicatedCast(options, accounting, includeResourceCosts = true))
-                    ?: continue
+                if (card.isInPlay) {
+                    options.firstOrNull()
+                } else {
+                    chooseDedicatedCast(
+                        options,
+                        accounting,
+                        includeResourceCosts = true,
+                        handPlayer = player.takeIf { card.isInZone(ZoneType.Hand) },
+                    )
+                } ?: continue
             val canPay = canExecute(sa, player)
             val actionBuilder =
                 Action

@@ -828,11 +828,8 @@ grouped by family, then by entity.
     as before. Each split half and the fused spell use their own `grpId`
     with the same choice of costs. Without a grant row, each keeps its
     first Forge candidate as a single unmarked offer.
-    An Adventure, Omen, spell back or Room door keeps a single dedicated
-    action and its supported payment. A second payment is recorded as a
-    named omission rather than emitted as a second action with the same reply
-    identity. Forge controls the grant's scope and uses.
-  - Owner: `GrantedAlternativeCosts`, `ActionMapper.chooseDedicatedCast`, `ActionMapper.addHandAltCostCastActions`, `SplitCastActions`
+    Forge controls the grant's scope and uses.
+  - Owner: `GrantedAlternativeCosts`, `ActionMapper.addHandAltCostCastActions`, `SplitCastActions`
 - **`diverges`** — [Offer](actions/Cast.md#offer), requirement order
   - Contract: `manaCost` normally lists the generic requirement first;
     `{3}{B/G}{B/G}` is `{Generic, 3}` then `{[Black, Green], 2}`.
@@ -845,6 +842,21 @@ grouped by family, then by entity.
     known.
   - Leyline: identical Phyrexian symbols share one requirement's `count`.
   - Owner: `ActionManaCosts.forgeManaCostToRequirements`
+
+#### Dedicated face payments
+
+- **`compat`** — [Adventure](actions/CastAdventure.md#open-points),
+  [Omen](actions/CastOmen.md#open-points), [MDFC](actions/MDFC.md#open-points),
+  [Rooms](actions/Rooms.md#open-points)
+  - Contract: no reply selector is established for two prices on the same
+    dedicated face action.
+  - Leyline: preserves one offer per face in hand and binds it to a Forge
+    candidate the player can pay for, when one is available. It favors a
+    granted free cast, unless another payable cast allows positive X (CR 107.3b).
+    If none is payable, the existing inactive offer stays. A cast selected
+    through Zaffai and the Tempests spends the turn's permission; there is
+    no second Adventure offer to pay mana instead.
+  - Owner: `ActionMapper.chooseDedicatedCast`, `ActionAvailability`, `PriorityActionCandidates`
 
 #### CastAdventure
 

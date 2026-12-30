@@ -51,6 +51,7 @@ internal object ActionAvailability {
         sa: SpellAbility,
         player: Player,
         allowPreTargetChoices: Boolean = true,
+        requirePositiveManaX: Boolean = false,
     ): Affordability {
         val verdict =
             try {
@@ -59,6 +60,7 @@ internal object ActionAvailability {
                     stableTapChecks(player.game) {
                         when {
                             !sa.canActivate() || !canPayCosts(sa, player) -> Affordability.Unaffordable
+                            requirePositiveManaX -> affordabilityWithPositiveManaX(sa, player)
                             hasLegalTargetsAndModes(sa) -> manaAffordability(sa, player)
                             allowPreTargetChoices -> affordabilityWithPreTargetChoices(sa, player)
                             else -> Affordability.Unaffordable
@@ -328,6 +330,17 @@ internal object ActionAvailability {
      */
     private fun hasUnannouncedX(sa: SpellAbility): Boolean = sa.xManaCostPaid == null && (sa.costHasManaX() || hasNonManaX(sa))
 
+    private fun affordabilityWithPositiveManaX(
+        sa: SpellAbility,
+        player: Player,
+    ): Affordability =
+        when {
+            !sa.costHasManaX() -> Affordability.Unaffordable
+            sa.xManaCostPaid == null -> affordabilityWithAnnouncedX(sa, player, checkStackRestrictions = true)
+            sa.xManaCostPaid > 0 && passesAnnouncedCastChecks(sa) && hasLegalTargetsAndModes(sa) -> manaAffordability(sa, player)
+            else -> Affordability.Unaffordable
+        }
+
     // Matches the plain `Count$xPaid` read-back only; a derived X (`Count$xPaid/Twice`) is left unoffered.
     private fun hasNonManaX(sa: SpellAbility): Boolean = sa.payCosts?.hasXInAnyCostPart() == true && sa.getSVar("X") == "Count\$xPaid"
 
@@ -343,13 +356,18 @@ internal object ActionAvailability {
     private fun affordabilityWithAnnouncedX(
         sa: SpellAbility,
         player: Player,
+        checkStackRestrictions: Boolean = false,
     ): Affordability {
         val probe = sa.copy(sa.hostCard, player, true)
         val maxX = if (sa.costHasManaX()) MAX_PROBED_X else minOf(MAX_PROBED_X, sa.payCosts.getMaxForNonManaX(sa, player, false) ?: 0)
+        val bounds = if (checkStackRestrictions) AbilityUtils.getAnnouncementBounds(probe, "X") else null
+        val firstX = maxOf(1, bounds?.minimum ?: 1)
+        val lastX = minOf(maxX, bounds?.maximum ?: maxX)
         var best = Affordability.Unaffordable
-        for (x in 1..maxX) {
+        for (x in firstX..lastX) {
             probe.xManaCostPaid = x
             if (!canPayMana(probe, player)) break
+            if (checkStackRestrictions && !passesAnnouncedCastChecks(probe)) continue
             if (!hasLegalTargetsAndModes(probe, probe)) continue
             when (manaAffordability(probe, player)) {
                 Affordability.Affordable -> return Affordability.Affordable
