@@ -2255,7 +2255,9 @@ class PlayerController(
             if (costX != null && !player.controller.isFullControl(flag)) {
                 effectiveMax = minOf(effectiveMax, costX)
             }
-            manaX?.maximum()?.let { effectiveMax = minOf(effectiveMax, it) }
+            // Keep the choice open when bounding it would auto-announce the minimum.
+            // An unpayable X can then roll back through normal payment.
+            manaX?.maximum()?.takeIf { it > min }?.let { effectiveMax = minOf(effectiveMax, it) }
         }
 
         if (min > effectiveMax) return null

@@ -3,16 +3,22 @@ package leyline.session.costs
 import forge.game.card.CounterEnumType
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.bridge.types.SeatId
 import leyline.config.CostChoicePresentation
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.beInGraveyardOf
+import leyline.testkit.beInHandOf
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
+import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 
 private const val HYDRA = "Mistcutter Hydra"
+private const val BALLISTA = "Walking Ballista"
 private const val ZIMONE = "Zimone, Infinite Analyst|Counters:P1P1=3"
 private const val FORESTS = "Forest;Forest;Forest;Forest"
 private const val REDUCTION = "Cost reduction covers 3 generic mana of the X cost."
@@ -44,16 +50,45 @@ class ManaXAnnouncementTest :
         }
 
         session(
-            "an X of zero is automatic when it is the only mana price",
+            "Blaze still asks for X when one Mountain pays only for X=0",
             puzzle = board("Blaze", "Mountain"),
             fullControl = true,
         ) {
-            val start = messageSnapshot()
-            castSpellByName("Blaze") shouldBe true
+            val request = castAt("Blaze", 0)
             selectTargets(listOf(2))
             assertSoftly {
-                messagesSince(start).count { it.hasNumericInputReq() } shouldBe 0
+                request.numericInputReq.maxValue shouldBe Int.MAX_VALUE
                 game().stack.peekAbility().xManaCostPaid shouldBe 0
+            }
+        }
+
+        session("a free Walking Ballista is cast only after choosing X=0", puzzle = board(BALLISTA, ""), fullControl = true) {
+            holdNextNumericInput()
+            castSpellByName(BALLISTA) shouldBe true
+            val request = allMessages.single { it.hasNumericInputReq() }
+            assertSoftly {
+                request.numericInputReq.maxValue shouldBe Int.MAX_VALUE
+                request.numericInputReq.numericInputType shouldBe NumericInputType.ChooseX_ad80
+                request.allowCancel shouldBe AllowCancel.No_a526
+                request.prompt.parametersList.map { it.parameterName } shouldBe listOf("CardId")
+            }
+            respondToNumericInput(0)
+            game().stack.peekAbility().xManaCostPaid shouldBe 0
+            passUntilResolved()
+            BALLISTA should beInGraveyardOf(human)
+        }
+
+        session("an unpayable higher X returns Walking Ballista to hand", puzzle = board(BALLISTA, "")) {
+            holdNextNumericInput()
+            castSpellByName(BALLISTA) shouldBe true
+            allMessages.single { it.hasNumericInputReq() }.numericInputReq.maxValue shouldBe Int.MAX_VALUE
+            val start = messageSnapshot()
+            respondToNumericInput(1)
+            assertSoftly {
+                messagesSince(start).single { it.hasIllegalRequestMessage() }.illegalRequestMessage.reason shouldBe
+                    FailureReason.UnpayableCost
+                BALLISTA should beInHandOf(human)
+                game().stack.isEmpty shouldBe true
             }
         }
 
