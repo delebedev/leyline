@@ -59,6 +59,21 @@ class StepPriorityTest :
             game().stack.isEmpty shouldBe true
         }
 
+        for ((hand, battlefield, phase) in listOf(
+            Triple("Disfigure", "Swamp", PhaseType.MAIN1),
+            Triple("Forest", "Swamp;Prodigal Pyromancer|Id:1;Basilisk Collar|AttachedTo:1", PhaseType.MAIN1),
+            Triple("Forest", "Swamp;Prodigal Pyromancer", PhaseType.COMBAT_BEGIN),
+        )) {
+            session(
+                "check lethal removal before combat with $hand and $battlefield",
+                puzzle = stepBoard("AI", "Main1", "Goblin Rabblemaster", hand, battlefield),
+                aiScript = emptyList(),
+            ) {
+                game().phaseHandler.phase shouldBe phase
+                game().stack.isEmpty shouldBe (phase == PhaseType.MAIN1)
+            }
+        }
+
         session(
             "damage short of lethal skips upkeep against the draw penalty",
             puzzle = stepBoard("AI", "End of Turn", "Sheoldred, the Apocalypse", "Shock", "Mountain"),
@@ -79,20 +94,22 @@ class StepPriorityTest :
             game().stack.isEmpty shouldBe false
         }
 
-        session(
-            "remove the opponent's draw penalty before the turn draw",
-            puzzle = stepBoard("AI", "End of Turn", "Sheoldred, the Apocalypse"),
-            aiScript = emptyList(),
-            turns = 3,
-        ) {
-            passPriority()
-            game().phaseHandler.phase shouldBe PhaseType.UPKEEP
-            castSpellUntilSelectTargetsReq("Unsummon")
-            selectTargets(listOf(ai.battlefield.iid("Sheoldred, the Apocalypse")))
-            assertSoftly {
-                game().phaseHandler.phase shouldBe PhaseType.MAIN1
-                human.hand.card("Forest")
-                human.life shouldBe 20
+        for (source in listOf("Sheoldred, the Apocalypse", "Scrawling Crawler", "Razorkin Needlehead")) {
+            session(
+                "remove $source before the turn draw",
+                puzzle = stepBoard("AI", "End of Turn", source),
+                aiScript = emptyList(),
+                turns = 3,
+            ) {
+                passPriority()
+                game().phaseHandler.phase shouldBe PhaseType.UPKEEP
+                castSpellUntilSelectTargetsReq("Unsummon")
+                selectTargets(listOf(ai.battlefield.iid(source)))
+                assertSoftly {
+                    game().phaseHandler.phase shouldBe PhaseType.MAIN1
+                    human.hand.card("Forest")
+                    human.life shouldBe 20
+                }
             }
         }
 

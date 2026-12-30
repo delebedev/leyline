@@ -45,7 +45,8 @@ internal class OwnStackPriority {
     ): Boolean =
         isTrigger &&
             api == ApiType.Untap &&
-            getParam("Defined") == "Self" &&
+            !usesTargeting() &&
+            getParamOrDefault("Defined", "Self") == "Self" &&
             candidates.forCard(hostCard).canUse(hostCard, player, tapOnly = true)
 
     private fun CardCandidates.canUse(
@@ -135,7 +136,7 @@ internal class OwnStackPriority {
             hostCard.triggers.any { trigger ->
                 trigger.mode == TriggerType.ChangesZone &&
                     trigger.getParam("Destination") == "Battlefield" &&
-                    trigger.getParam("ValidCard") == "Card.Self+wasCastByYou" &&
+                    trigger.getParam("ValidCard") in listOf("Card.Self", "Card.Self+wasCastByYou") &&
                     !trigger.isSuppressed &&
                     !StaticAbilityDisableTriggers.disabled(
                         player.game,

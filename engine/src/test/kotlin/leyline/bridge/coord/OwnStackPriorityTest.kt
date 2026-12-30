@@ -56,6 +56,26 @@ class OwnStackPriorityTest :
         }
 
         session(
+            "Thornbite Staff grants an untap with an implicit source",
+            puzzle =
+                puzzle(
+                    "Centaur Courser|Id:1;Thornbite Staff|AttachedTo:1;Memnite;Memnite;Mountain;Mountain;Mountain;Mountain",
+                    "Pyroclasm",
+                ),
+        ) {
+            castSpellByName("Pyroclasm") shouldBe true
+            orderedTriggers()
+            game().stack.peekAbility().api shouldBe ApiType.Untap
+            activateAbility("Centaur Courser") shouldBe true
+            selectTargets(listOf(2))
+            passUntilResolved()
+            assertSoftly {
+                ai.life shouldBe 19
+                human.battlefield.card("Centaur Courser").isTapped shouldBe false
+            }
+        }
+
+        session(
             "a different trigger above the Station does not delay or repeat its offer",
             puzzle = puzzle("Forest;Forest;$station;Soul Warden", "Grizzly Bears"),
         ) {
@@ -235,10 +255,20 @@ class OwnStackPriorityTest :
             human.graveyard.card("See Double").name shouldBe "See Double"
         }
 
-        for ((response, lands) in listOf(lutri to 6, lutri to 5, "Twincast" to 5)) {
+        for ((response, lands) in listOf(
+            lutri to 6,
+            lutri to 5,
+            "Twincast" to 5,
+            "Dualcaster Mage" to 6,
+            "Naru Meha, Master Wizard" to 7,
+        )) {
             session(
                 "copy Divination with $response and $lands lands",
-                puzzle = puzzle(List(lands) { "Island" }.joinToString(";"), "Divination;$response"),
+                puzzle =
+                    puzzle(
+                        List(lands) { if (response == "Dualcaster Mage" && it >= 3) "Mountain" else "Island" }.joinToString(";"),
+                        "Divination;$response",
+                    ),
             ) {
                 castSpellByName("Divination") shouldBe true
                 if (response == lutri && lands == 5) {

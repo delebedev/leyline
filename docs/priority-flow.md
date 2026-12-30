@@ -70,13 +70,14 @@ rules, not a list of card names.
 | End-step land untap | Float mana before a trigger untaps your lands or asks you to select lands. | No eligible land can tap for mana. |
 | Your instant or sorcery | Cast or activate a targeted copy effect, including Lutri's entry trigger. | The spell cannot be copied by that effect or the cost cannot be paid. |
 | Opposing main phase | Remove an opposing source before its beginning-of-combat or end-step trigger. | No matching live trigger or usable targeted answer. |
-| Your upkeep | Remove an opposing source that makes you lose life on drawing. | Fixed damage falls short of lethal. |
+| Your upkeep | Remove an opposing source that deals damage or causes life loss when you draw. | Fixed damage falls short of lethal. |
 | Your beginning of combat | Tap, phase out or move a creature required to attack. | No such requirement applies. |
 | Your end step | Use an activation on a newly arrived permanent or remove a new opposing permanent. | The stack clears without a new relevant permanent. |
 
 These rules deliberately have limited reach. For example, step checks
-recognize direct targeted effects, and only consider fixed damage against
-Forge's lethal threshold. They do not simulate a future resolution, search
+recognize direct targeted effects, including fixed toughness reduction
+to zero and fixed damage against Forge's lethal threshold. The threshold
+accounts for deathtouch. They do not simulate a future resolution, search
 for combinations, inspect a future draw or cover every modal or mass spell.
 Full control remains available for other plays.
 
