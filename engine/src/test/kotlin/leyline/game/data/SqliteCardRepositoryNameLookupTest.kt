@@ -1,5 +1,6 @@
 package leyline.game.data
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -99,10 +100,12 @@ class SqliteCardRepositoryNameLookupTest :
                 DriverManager.getConnection(url).use { db ->
                     db.createStatement().use { it.executeUpdate("UPDATE Cards SET CollectorNumber='01a' WHERE GrpId=400") }
                 }
-                repo.findPrintingGrpId("Forest", "ABC", "01a") shouldBe 400
-                repo.findPrintingGrpId("Forest", "ABC", "1") shouldBe null
-                repo.findPrintingGrpId("Island", "ABC", "01a") shouldBe null
-                repo.findGrpIdByName("Forest") shouldBe 401
+                assertSoftly {
+                    repo.findPrintingGrpId("Forest", "ABC", "01a") shouldBe 400
+                    repo.findPrintingGrpId("Forest", "ABC", "1") shouldBe null
+                    repo.findPrintingGrpId("Island", "ABC", "01a") shouldBe null
+                    repo.findGrpIdByName("Forest") shouldBe 401
+                }
             }
         }
 
@@ -110,10 +113,12 @@ class SqliteCardRepositoryNameLookupTest :
             withDb { repo, url ->
                 insertCard(url, 400, 1, "Forest", "OLD", 1)
                 insertCard(url, 401, 2, "Forest", "NEW", 1)
-                repo.findNameByGrpId(400) shouldBe "Forest"
-                repo.findGrpIdByName("Forest") shouldBe 401
-                repo.findGrpIdByNameAndSet("Forest", "OLD") shouldBe 400
-                repo.findGrpIdByName("Forest") shouldBe 401
+                assertSoftly {
+                    repo.findNameByGrpId(400) shouldBe "Forest"
+                    repo.findGrpIdByName("Forest") shouldBe 401
+                    repo.findGrpIdByNameAndSet("Forest", "OLD") shouldBe 400
+                    repo.findGrpIdByName("Forest") shouldBe 401
+                }
             }
         }
 

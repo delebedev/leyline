@@ -9,6 +9,7 @@ import leyline.domain.deck.DeckCards
 import leyline.domain.deck.DeckSource
 import leyline.game.bundle.LogicalSequencePlanner
 import leyline.game.data.ForgeCardRepository
+import leyline.game.data.registerPrinting
 import leyline.game.seedDiffBaseline
 import leyline.game.state.GameBridge
 import leyline.testkit.Board

@@ -32,7 +32,7 @@ class ForgeCardRepository private constructor(
     private val forgeAbilityTexts: Map<String, String>,
 ) : CardRepository {
     private val rows = InMemoryCardRepository().also(RingCatalog::register).also(MonarchCatalog::register)
-    private val printings = ForgePrintings()
+    internal val printings = ForgePrintings()
     private val loading = mutableSetOf<String>()
 
     /** Rows whose effect makes a choice the permanent remembers: ChooseType, ChooseColor or NameCard. */
@@ -164,8 +164,6 @@ class ForgeCardRepository private constructor(
         private fun categoryOf(keyword: String): Int =
             if (keyword.substringBefore(":") == OPENING_HAND_KEYWORD) OPENING_HAND_ABILITY_CATEGORY else KEYWORD_CATEGORY
 
-        private val MULTI_FACE_SEPARATOR_REGEX = Regex("""\s*//?\s*""")
-        private val ELLIPSIS_REGEX = Regex("""\s*\.(?:\s*\.)+""")
         private val descriptor: ForgeCatalogDescriptor by lazy {
             ForgeCatalog.awaitLoaded()
             StaticData.instance().ensureAllCardsLoaded()
@@ -605,7 +603,7 @@ class ForgeCardRepository private constructor(
         deckParentName(name)?.let { findGrpIdByName(it) }
             ?: canonicalMultiFaceName(name)?.let { deckParentName(it) }?.let { findGrpIdByName(it) }
             ?: looseDeckNames.parentName(name)?.let { findGrpIdByName(it) }
-            ?: sharedParentName(name)?.let { findGrpIdByName(it) }
+            ?: sharedParentName(name) { deckParentName(it) ?: looseDeckNames.parentName(it) }?.let { findGrpIdByName(it) }
 
     /**
      * The catalog name a deck entry's name identifies. Faces, combined
@@ -624,42 +622,6 @@ class ForgeCardRepository private constructor(
                 .getUniqueByName(name)
                 ?.rules
                 ?.name
-    }
-
-    /**
-     * Exports write a multi-face card's name with `A/B`, `A//B` or `A / B`;
-     * the catalog stores `A // B`. Only consulted after the name as written
-     * misses, so a card whose printed name contains `/` keeps its own lookup.
-     */
-    private fun canonicalMultiFaceName(name: String): String? {
-        if ('/' !in name) return null
-        return MULTI_FACE_SEPARATOR_REGEX.replace(name, " // ").trim().takeIf { it != name }
-    }
-
-    /**
-     * The one deck parent that every `/` or `//` separated name identifies. A
-     * reversible printing has a one-faced card on each side, so no combined name
-     * covers the names that exports join for it.
-     */
-    private fun sharedParentName(name: String): String? {
-        val names = name.split(MULTI_FACE_SEPARATOR_REGEX)
-        if (names.size < 2 || names.any(String::isEmpty)) return null
-        return names.map { deckParentName(it) ?: looseDeckNames.parentName(it) }.distinct().singleOrNull()
-    }
-
-    /**
-     * Install a host catalog row before starting a match. The host supplies a stable index
-     * shared by all viewers of this catalog version. Load only the printings in use.
-     */
-    @Synchronized
-    fun registerPrinting(
-        index: Int,
-        name: String,
-        setCode: String,
-        collectorNumber: String,
-    ): Int {
-        val parent = requireNotNull(findDeckGrpIdByName(name)) { "Unknown card: $name" }
-        return printings.register(index, parent, setCode, collectorNumber, rows)
     }
 
     @Synchronized
@@ -1115,18 +1077,6 @@ class ForgeCardRepository private constructor(
 
     override fun findAllGrpIds(): List<Int> = primaryIds.toList()
 
-    /**
-     * Case-insensitive name key. Curly apostrophes match straight ones, and an
-     * ellipsis matches however it is spaced or typed, so `Welcome to...` finds
-     * `Welcome to . . .`.
-     */
-    private fun lookupKey(name: String): String =
-        name
-            .lowercase()
-            .replace('\u2019', '\'')
-            .replace("\u2026", "...")
-            .replace(ELLIPSIS_REGEX, "...")
-
     @Synchronized
     override fun lookupModalOptions(cardGrpId: Int): ModalAbilityInfo? = rows.lookupModalOptions(printings.definition(cardGrpId))
 
@@ -1160,6 +1110,45 @@ class ForgeCardRepository private constructor(
 
     @Synchronized
     override fun findAbilityLocalization(abilityGrpId: Int): AbilityLocalization? = rows.findAbilityLocalization(abilityGrpId)
+}
+
+private val MULTI_FACE_SEPARATOR_REGEX = Regex("""\s*//?\s*""")
+private val ELLIPSIS_REGEX = Regex("""\s*\.(?:\s*\.)+""")
+
+/**
+ * Case-insensitive name key. Curly apostrophes match straight ones, and an
+ * ellipsis matches however it is spaced or typed, so `Welcome to...` finds
+ * `Welcome to . . .`.
+ */
+private fun lookupKey(name: String): String =
+    name
+        .lowercase()
+        .replace('\u2019', '\'')
+        .replace("\u2026", "...")
+        .replace(ELLIPSIS_REGEX, "...")
+
+/**
+ * Exports write a multi-face card's name with `A/B`, `A//B` or `A / B`;
+ * the catalog stores `A // B`. Only consulted after the name as written
+ * misses, so a card whose printed name contains `/` keeps its own lookup.
+ */
+private fun canonicalMultiFaceName(name: String): String? {
+    if ('/' !in name) return null
+    return MULTI_FACE_SEPARATOR_REGEX.replace(name, " // ").trim().takeIf { it != name }
+}
+
+/**
+ * The one deck parent that every `/` or `//` separated name identifies. A
+ * reversible printing has a one-faced card on each side, so no combined name
+ * covers the names that exports join for it.
+ */
+private fun sharedParentName(
+    name: String,
+    parent: (String) -> String?,
+): String? {
+    val names = name.split(MULTI_FACE_SEPARATOR_REGEX)
+    if (names.size < 2 || names.any(String::isEmpty)) return null
+    return names.map(parent).distinct().singleOrNull()
 }
 
 private fun normalize(value: String): String = value.lowercase().filter(Char::isLetterOrDigit)

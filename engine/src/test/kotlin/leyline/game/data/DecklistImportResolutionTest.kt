@@ -31,19 +31,23 @@ class DecklistImportResolutionTest :
                 parseDecklist("1 Delver of Secrets (abc) 01a\n1 Delver of Secrets (ABC) 02").resolveEntries {
                     repo.findPrintingGrpId(it.name, requireNotNull(it.setCode), requireNotNull(it.collectorNumber))
                 }
-            imported.mainDeck.map { it.grpId } shouldBe listOf(first, second)
-            repo.findGrpIdByName(name) shouldBe original
-            repo.findPrintingGrpId("Forest", "ABC", "01a") shouldBe null
-            repo.findByGrpId(first)?.abilityIds shouldBe repo.findByGrpId(original)?.abilityIds
+            assertSoftly {
+                imported.mainDeck.map { it.grpId } shouldBe listOf(first, second)
+                repo.findGrpIdByName(name) shouldBe original
+                repo.findPrintingGrpId("Forest", "ABC", "01a") shouldBe null
+                repo.findByGrpId(first)?.abilityIds shouldBe repo.findByGrpId(original)?.abilityIds
+            }
             val backs =
                 listOf(original, first, second).map { id ->
                     val back = requireNotNull(repo.findLinkedFaceByName(id, "Insectile Aberration"))
                     repo.findLinkedFaceByName(back, name) shouldBe id
                     back
                 }
-            backs.distinct().size shouldBe 3
-            repo.registerPrinting(1, name, "ABC", "01a") shouldBe first
-            shouldThrow<IllegalArgumentException> { repo.registerPrinting(1, name, "ABC", "03") }
+            assertSoftly {
+                backs.distinct().size shouldBe 3
+                repo.registerPrinting(1, name, "ABC", "01a") shouldBe first
+                shouldThrow<IllegalArgumentException> { repo.registerPrinting(1, name, "ABC", "03") }
+            }
         }
 
         test("exported lines with printing suffixes and multi-face names resolve to their cards") {

@@ -1,6 +1,19 @@
 package leyline.game.data
 
-import leyline.game.InMemoryCardRepository
+/**
+ * Install a host catalog row before starting a match. The host supplies a stable index
+ * shared by all viewers of this catalog version. Load only the printings in use.
+ */
+fun ForgeCardRepository.registerPrinting(
+    index: Int,
+    name: String,
+    setCode: String,
+    collectorNumber: String,
+): Int =
+    synchronized(this) {
+        val parent = requireNotNull(findDeckGrpIdByName(name)) { "Unknown card: $name" }
+        printings.register(index, parent, setCode, collectorNumber, this)
+    }
 
 /** Extra faces of host-supplied printings share Forge's rules and ability definitions.
  * Keep them outside the definition index so lookup by name and catalog search stay unchanged.
@@ -35,7 +48,7 @@ internal class ForgePrintings {
         parent: Int,
         set: String,
         number: String,
-        rows: InMemoryCardRepository,
+        rows: CardRepository,
     ): Int {
         require(index in 0 until (LIMIT - BASE) / STRIDE && set.isNotBlank() && number.isNotBlank())
         val key = Printing(parent, set.uppercase(), number)
