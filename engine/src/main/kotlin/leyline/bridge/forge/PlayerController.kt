@@ -2258,12 +2258,17 @@ class PlayerController(
                 else -> null
             }
         val activationMax = manaX?.maximum()?.takeIf { activationX }
+        var confirmSingleValue = false
 
         if ("X" == announce && cost != null) {
             val costX = cost.getMaxForNonManaX(ability, player, false)
             val flag = forge.game.player.PlayerController.FullControlFlag.AllowPaymentStartWithMissingResources
             if (costX != null && !player.controller.isFullControl(flag)) {
                 effectiveMax = minOf(effectiveMax, costX)
+            }
+            confirmSingleValue = activationMax != null && min < effectiveMax
+            if (activationMax != null && activationMax < min && effectiveMax >= min) {
+                costPaymentCoordinator.recordManaPaymentFailure()
             }
             // Preserve the cast path's explicit X choice even when only the minimum is payable.
             val manaMax = activationMax ?: manaX?.maximum()?.takeIf { it > min }
@@ -2278,7 +2283,7 @@ class PlayerController(
             effectiveMax,
             announceInstruction(ability, announce),
             manaX?.genericReduction(),
-            confirmSingleValue = activationMax != null && min < max,
+            confirmSingleValue = confirmSingleValue,
         ) {
             if (announce == "NumTimes") {
                 timesPayable(ability, effectiveMax)

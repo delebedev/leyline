@@ -1516,9 +1516,9 @@ An unanswered confirmation declines the cost.
     reduction, in generic mana of the X cost. Native presentation of X
     retains just `CardId`, as the contract requires. Casts use Forge's
     payable maximum when it is known and above the minimum. Activated
-    abilities use a known payable maximum even if only one value remains,
-    keeping that value explicit in the prompt. An unknown quote preserves
-    the existing range.
+    abilities use a known payable maximum. If the mana bound narrows an
+    existing choice to one value, that value remains explicit in the
+    prompt. An unknown quote preserves the existing range.
   - Owner: `PlayerController`, `LifeBidding`, `BlockingInteractionMaterializer.numeric`
 
 #### OptionalActionMessage

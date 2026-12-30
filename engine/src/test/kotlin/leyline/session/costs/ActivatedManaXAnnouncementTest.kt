@@ -4,6 +4,8 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.NumericInputType
 
@@ -65,6 +67,47 @@ class ActivatedManaXAnnouncementTest :
                 human.battlefield.card(OVERLORD).isTapped shouldBe true
                 human.battlefield.card("Vault of Whispers").isTapped shouldBe false
                 ai.life shouldBe 20
+            }
+        }
+
+        session(
+            "an Overlord with no other artifacts does not gain a new prompt",
+            puzzle = board("$OVERLORD;Swamp"),
+        ) {
+            holdNextNumericInput()
+            val start = messageSnapshot()
+            activateAbility(OVERLORD) shouldBe true
+            messagesSince(start).count { it.hasNumericInputReq() } shouldBe 0
+            selectTargets(listOf(2))
+            passUntilResolved()
+            human.battlefield.card(OVERLORD).isTapped shouldBe true
+        }
+
+        session(
+            "Gogo rejects an activation when the payable bound is below one",
+            puzzle = board("Gogo, Master of Mimicry;Island") + "\nhumanhand=Tranquil Cove",
+            fullControl = true,
+        ) {
+            playLand("Tranquil Cove") shouldBe true
+            val gogo = human.battlefield.card("Gogo, Master of Mimicry")
+            val iid = human.battlefield.iid(gogo.name)
+            val offer =
+                allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList.single {
+                    it.instanceId == iid && it.actionType == ActionType.Activate_add3
+                }
+            val start = messageSnapshot()
+            holdNextNumericInput()
+            submitAction(offer)
+            val results = messagesSince(start)
+            assertSoftly {
+                results.count { it.hasNumericInputReq() } shouldBe 0
+                results.single { it.hasIllegalRequestMessage() }.illegalRequestMessage.reason shouldBe FailureReason.UnpayableCost
+                results
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .contains(offer) shouldBe true
+                gogo.isTapped shouldBe false
+                human.battlefield.card("Island").isTapped shouldBe false
             }
         }
 
