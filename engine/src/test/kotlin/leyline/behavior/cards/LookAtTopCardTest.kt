@@ -85,8 +85,12 @@ class LookAtTopCardTest :
                     "Sorin plus one",
                 ),
         ) {
-            val topIid = looksAtTopThenAsks("Sorin the Mirthless", 0, "Lightning Bolt")
-            allMessages.first { it.hasOptionalActionMessage() }.optionalActionMessage.sourceId shouldBe topIid
+            val sorin = human.getZone(ZoneType.Battlefield).cards.single { it.name == "Sorin the Mirthless" }
+            val sourceId = bridge.instanceId(sorin)
+            val topIid = looksAtTopThenAsks(sorin.name, 0, "Lightning Bolt")
+            val choice = allMessages.first { it.hasOptionalActionMessage() }.optionalActionMessage
+            choice.sourceId shouldBe sourceId
+            choice.recipientIdsList shouldBe listOf(topIid)
         }
 
         session(

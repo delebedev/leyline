@@ -1524,9 +1524,10 @@ An unanswered confirmation declines the cost.
 #### OptionalActionMessage
 
 [The prompt catalog](../../engine/prompts.json) generates `PromptIds` and
-`OptionalPromptCatalog`. It binds counts for life gain, life and energy
-payments, drawing and milling, recipients for sacrifice, tap and untap,
-and a plain question for discarding a hand.
+`OptionalPromptCatalog`. It binds every `OPTIONAL_*` entry as a count, a
+recipient or a question without a second argument. For example, a
++1/+1 counter offer uses a positive count on the source, returning a
+blocked creature names the recipient, and a search needs no extra argument.
 `OptionalActionPrompts` selects the question. `BlockingInteractionMaterializer`
 writes its parameters and recipients ([ADR 0024](../decisions/0024-share-optional-prompt-meanings.md)).
 
@@ -1606,8 +1607,10 @@ writes its parameters and recipients ([ADR 0024](../decisions/0024-share-optiona
     - Copy a spell, an ability, either: `1215` *unconfirmed*, `15175`, `9117`
       *unconfirmed*.
     - Exile the top card of your library: `13207`.
-    - Reveal the one card looked at: `3893`; reveal cards from the top of
-      your library: `13399`.
+    - Reveal the one card looked at: `3893`. The first parameter names the
+      source card. The second and the sole recipient name the preview card
+      Forge supplied. A blind reveal has no preview and no specific prompt.
+      Reveal cards from the top of your library: `13399`.
     - Return target creature, artifact or any card from your graveyard to
       your hand: `1063`, `1860` *unconfirmed*, `1355` *unconfirmed*.
     - Tap or untap one target: `13947` or `11874` with the target; for "tap or

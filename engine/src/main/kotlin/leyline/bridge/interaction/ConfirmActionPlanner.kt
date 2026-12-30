@@ -124,10 +124,13 @@ object ConfirmActionPlanner {
                     false,
                     true,
                     "confirmAction:MayShuffle",
-                    OptionalActionPrompt(PromptIds.OPTIONAL_SHUFFLE),
+                    OptionalPromptCatalog.shuffle(),
                 )
             sa?.api == ApiType.Repeat && sa.hasParam("RepeatOptional") ->
                 ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:RepeatOptional", OptionalActionPrompts.forEffect(sa))
+            // Forge supplies the preview separately. A blind reveal has none.
+            sa != null && ForgeMessages.isRevealToOthers(message) ->
+                askPlan(options, sa.hostCard, OptionalActionPrompts.forReveal(sa, cardToShow))
             // A resolving optional transfer must expose its current zones before consent.
             sa?.api == ApiType.ChangeZone &&
                 sa.hasParam("Optional") &&
@@ -144,7 +147,6 @@ object ConfirmActionPlanner {
     ): OptionalActionPrompt? =
         when {
             sa == null -> null
-            ForgeMessages.isRevealToOthers(message) -> OptionalActionPrompts.forReveal(sa)
             ForgeMessages.asksForEffect(sa.api, message) -> OptionalActionPrompts.forEffect(sa)
             else -> null
         }

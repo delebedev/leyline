@@ -63,6 +63,20 @@ class OptionalActionPromptWireTest :
             card: Int,
         ) = Triple(promptId, card, listOf(card))
 
+        // protocol: OptionalActionMessage.recipient
+        session(
+            "Traveling Botanist offers to reveal the land it looked at without replacing the source",
+            turns = 2,
+            puzzle = board("Traveling Botanist", library = "Island;Forest;Forest"),
+        ) {
+            val top = human.library.iid("Island")
+            val source = human.battlefield.iid("Traveling Botanist")
+            val request = attackWith("Traveling Botanist")
+            val parameters = request.prompt.parametersList
+            parameters.first().numberValue shouldBe source
+            request.named() shouldBe naming(3893, top)
+        }
+
         session(
             "Traveling Botanist's optional move of the card it looked at asks Put it into your graveyard?",
             turns = 2,
