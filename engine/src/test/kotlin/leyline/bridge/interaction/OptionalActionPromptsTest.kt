@@ -168,10 +168,12 @@ class OptionalActionPromptsTest :
 
         test("optional life gain uses its fixed question or sends the amount separately") {
             val gain = triggered("Suture Priest", ApiType.GainLife)
+
             fun offer(n: Int): OptionalActionPrompt? {
                 gain.putParam("LifeAmount", n.toString())
                 return OptionalActionPrompts.forEffect(gain)
             }
+
             assertSoftly {
                 offer(0) shouldBe null
                 offer(1) shouldBe prompt(1056)
