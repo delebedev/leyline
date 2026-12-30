@@ -2176,13 +2176,12 @@ class PlayerController(
         max: Int,
         instruction: String?,
         genericXReduction: Int? = null,
+        confirmSingleValue: Boolean = false,
         question: ForgeAmountQuestion,
     ): Int =
         when {
-            // PCHuman short-circuits when the range is degenerate; preserve that
-            // invariant so we don't ship a NumericInputReq with maxValue == minValue
-            // (or worse, max < min) and wait for a pointless client roundtrip.
-            min >= max -> min
+            // Keep Forge's automatic answer unless a newly bounded activation still needs confirmation.
+            min > max || (min == max && !confirmSingleValue) -> min
             sa.api == ApiType.BidLife -> lifeBidding.chooseNumber(sa, min, max)
             else ->
                 numericInputGate.await(
@@ -2250,7 +2249,15 @@ class PlayerController(
     ): Int? {
         val cost: Cost? = ability.payCosts
         var effectiveMax = max
-        val manaX = if (announce == "X" && ability.isSpell && ability.costHasManaX()) ManaXQuote.forCast(ability, player) else null
+        val hasManaX = announce == "X" && cost != null && ability.costHasManaX()
+        val activationX = hasManaX && ability.isActivatedAbility && !ability.isPwAbility
+        val manaX =
+            when {
+                hasManaX && ability.isSpell -> ManaXQuote.forCast(ability, player)
+                activationX -> ManaXQuote.forActivation(ability, player)
+                else -> null
+            }
+        val activationMax = manaX?.maximum()?.takeIf { activationX }
 
         if ("X" == announce && cost != null) {
             val costX = cost.getMaxForNonManaX(ability, player, false)
@@ -2258,14 +2265,21 @@ class PlayerController(
             if (costX != null && !player.controller.isFullControl(flag)) {
                 effectiveMax = minOf(effectiveMax, costX)
             }
-            // Keep the choice open when bounding it would auto-announce the minimum.
-            // An unpayable X can then roll back through normal payment.
-            manaX?.maximum()?.takeIf { it > min }?.let { effectiveMax = minOf(effectiveMax, it) }
+            // Preserve the cast path's explicit X choice even when only the minimum is payable.
+            val manaMax = activationMax ?: manaX?.maximum()?.takeIf { it > min }
+            manaMax?.let { effectiveMax = minOf(effectiveMax, it) }
         }
 
         if (min > effectiveMax) return null
 
-        return chooseNumericInput(ability, min, effectiveMax, announceInstruction(ability, announce), manaX?.genericReduction()) {
+        return chooseNumericInput(
+            ability,
+            min,
+            effectiveMax,
+            announceInstruction(ability, announce),
+            manaX?.genericReduction(),
+            confirmSingleValue = activationMax != null && min < max,
+        ) {
             if (announce == "NumTimes") {
                 timesPayable(ability, effectiveMax)
             } else {
