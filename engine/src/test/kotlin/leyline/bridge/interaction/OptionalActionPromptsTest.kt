@@ -102,7 +102,7 @@ class OptionalActionPromptsTest :
             val mixed = triggered("Raiders' Spoils", ApiType.Draw).also { it.payCosts = Cost("1 PayLife<1>", true) }
             assertSoftly {
                 OptionalActionPrompts.forTrigger(dreamcatcher, board.human) shouldBe
-                    OptionalActionPrompt(PromptIds.OPTIONAL_SACRIFICE_IT, card = dreamcatcher.hostCard)
+                    OptionalActionPrompt(12211, card = dreamcatcher.hostCard)
                 OptionalActionPrompts.forTrigger(spoils, board.human) shouldBe prompt(PromptIds.OPTIONAL_PAY_1_LIFE)
                 OptionalActionPrompts.forTrigger(mixed, board.human) shouldBe null
                 // Without a cost the effect is the question.
@@ -115,7 +115,7 @@ class OptionalActionPromptsTest :
             // "...you may sacrifice it. If you do, proliferate."
             val scamp = triggered("Cacophony Scamp", ApiType.Proliferate)
             OptionalActionPrompts.forTrigger(scamp, board.human) shouldBe
-                OptionalActionPrompt(PromptIds.OPTIONAL_SACRIFICE_IT, card = scamp.hostCard)
+                OptionalActionPrompt(12211, card = scamp.hostCard)
 
             // "...you may tap or untap target creature": the question is the one that changes it.
             val tapOrUntap = triggered("Sewer-veillance Cam", ApiType.TapOrUntap)
@@ -163,6 +163,22 @@ class OptionalActionPromptsTest :
                 OptionalActionPrompts.forReplacement(learn) shouldBe prompt(PromptIds.OPTIONAL_RETURN_INSTEAD_OF_LEARNING)
                 learn.overridingAbility.putParam("Destination", "Hand")
                 OptionalActionPrompts.forReplacement(learn) shouldBe null
+            }
+        }
+
+        test("optional life gain uses its fixed question or sends the amount separately") {
+            val gain = triggered("Suture Priest", ApiType.GainLife)
+            fun offer(n: Int): OptionalActionPrompt? {
+                gain.putParam("LifeAmount", n.toString())
+                return OptionalActionPrompts.forEffect(gain)
+            }
+            assertSoftly {
+                offer(0) shouldBe null
+                offer(1) shouldBe prompt(1056)
+                offer(2) shouldBe prompt(1191)
+                offer(3) shouldBe prompt(1955)
+                offer(4) shouldBe prompt(13172, 4)
+                OptionalActionPrompts.forEffect(triggered("Fangren Marauder", ApiType.GainLife)) shouldBe prompt(13172, 5)
             }
         }
 

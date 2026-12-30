@@ -116,6 +116,7 @@ object PromptIds {
      */
     const val OPTIONAL_PAY_MANA = 1159
 
+    // See OptionalPromptCatalog for life gain and sacrifice.
     // Optional actions' own questions (OptionalActionMessage), chosen by
     // leyline.bridge.interaction.OptionalActionPrompts. `{2, Number}` and `{2, CardId}` read the
     // prompt's second parameter.
@@ -168,18 +169,6 @@ object PromptIds {
     /** "Pay {2, Number} life?" */
     const val OPTIONAL_PAY_N_LIFE = 8167
 
-    /** "Gain 1 life?" */
-    const val OPTIONAL_GAIN_1_LIFE = 1056
-
-    /** "Gain 2 life?" */
-    const val OPTIONAL_GAIN_2_LIFE = 1191
-
-    /** "Gain 3 life?" */
-    const val OPTIONAL_GAIN_3_LIFE = 1955
-
-    /** "Gain {2, Number} life?" */
-    const val OPTIONAL_GAIN_N_LIFE = 13172
-
     /** "Pay {E}?" */
     const val OPTIONAL_PAY_1_ENERGY = 1151
 
@@ -191,9 +180,6 @@ object PromptIds {
 
     /** "Put {2, Number} +1/+1 counters on {1, CardId}?" */
     const val OPTIONAL_PLUS_ONE_COUNTERS_ON_IT = 6378
-
-    /** "Sacrifice {2, CardId}?" */
-    const val OPTIONAL_SACRIFICE_IT = 12211
 
     /** "Exile it?" */
     const val OPTIONAL_EXILE_IT = 2217

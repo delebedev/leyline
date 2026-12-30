@@ -16,6 +16,7 @@ import forge.game.replacement.ReplacementEffect
 import forge.game.replacement.ReplacementType
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.OptionalActionPrompt
+import leyline.game.mapping.OptionalPromptCatalog
 import leyline.game.mapping.PromptIds
 
 /**
@@ -214,7 +215,7 @@ object OptionalActionPrompts {
     /** The one card [sa] targets, chosen before the question is asked. */
     private fun oneTarget(sa: SpellAbility): Card? = sa.takeIf { it.usesTargeting() && it.maxTargets == 1 }?.targetCard
 
-    private fun sacrifice(card: Card) = OptionalActionPrompt(PromptIds.OPTIONAL_SACRIFICE_IT, card = card)
+    private fun sacrifice(card: Card) = OptionalActionPrompt(OptionalPromptCatalog.sacrifice.id, card = card)
 
     /** The effect acts on the deciding player: no target and no other defined player. */
     private fun asksYou(sa: SpellAbility): Boolean = !sa.usesTargeting() && sa.getParamOrDefault("Defined", "You") == "You"
@@ -228,7 +229,7 @@ object OptionalActionPrompts {
 
     private fun draw(n: Int) = counted(n, DRAWS, PromptIds.OPTIONAL_DRAW_N)
 
-    private fun gainLife(n: Int) = counted(n, LIFE_GAINS, PromptIds.OPTIONAL_GAIN_N_LIFE)
+    private fun gainLife(n: Int) = with(OptionalPromptCatalog.gainLife) { counted(n, fixed, variable) }
 
     /** The prompt whose text names [n] itself, else [plural] with [n] filled in. */
     private fun counted(
@@ -251,8 +252,6 @@ object OptionalActionPrompts {
             4 to PromptIds.OPTIONAL_MILL_4,
         )
     private val DRAWS = mapOf(1 to PromptIds.OPTIONAL_DRAW_1, 2 to PromptIds.OPTIONAL_DRAW_2)
-    private val LIFE_GAINS =
-        mapOf(1 to PromptIds.OPTIONAL_GAIN_1_LIFE, 2 to PromptIds.OPTIONAL_GAIN_2_LIFE, 3 to PromptIds.OPTIONAL_GAIN_3_LIFE)
     private val LIFE_PAYMENTS =
         mapOf(1 to PromptIds.OPTIONAL_PAY_1_LIFE, 2 to PromptIds.OPTIONAL_PAY_2_LIFE, 3 to PromptIds.OPTIONAL_PAY_3_LIFE)
     private val ENERGY_PAYMENTS = mapOf(1 to PromptIds.OPTIONAL_PAY_1_ENERGY, 2 to PromptIds.OPTIONAL_PAY_2_ENERGY)

@@ -12,6 +12,24 @@ import leyline.tooling.headless.HeadlessResponseMode
 
 class OptionalActionHandlerTest :
     SessionTest({
+        // protocol: OptionalActionMessage.count-no-recipient
+        session(
+            "Suture Priest names one life in the ID alone",
+            puzzleFile = "data/puzzles/optional-prompt-catalog.pzl",
+            responseMode = HeadlessResponseMode.PolicyVisible,
+        ) {
+            holdNextOptionalAction()
+            castSpellByName("Llanowar Elves").shouldBeTrue()
+            passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            val request = allMessages.last { it.hasOptionalActionMessage() }
+            assertSoftly {
+                request.prompt.promptId shouldBe 1056
+                request.prompt.parametersCount shouldBe 1
+                request.optionalActionMessage.recipientIdsCount shouldBe 0
+            }
+            respondToOptionalAction(accept = true)
+        }
+
         session(
             "accepted optional action publishes a chained search without waiting for action priority",
             puzzle = """
@@ -91,7 +109,7 @@ class OptionalActionHandlerTest :
 
             val request = allMessages.last { it.hasOptionalActionMessage() }
             assertSoftly {
-                request.prompt.promptId shouldBe PromptIds.OPTIONAL_SACRIFICE_IT
+                request.prompt.promptId shouldBe 12211
                 request.prompt.parametersList.map { it.parameterName } shouldBe listOf("CardId", "CardId")
             }
             respondToOptionalAction(accept = false)

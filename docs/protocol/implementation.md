@@ -1504,6 +1504,11 @@ An unanswered confirmation declines the cost.
 
 #### OptionalActionMessage
 
+[OptionalPromptCatalog](../../engine/src/main/kotlin/leyline/game/mapping/OptionalPromptCatalog.kt)
+owns the fixed and variable life gain IDs and the sacrifice recipient ID.
+`OptionalActionPrompts` selects the question. `BlockingInteractionMaterializer`
+writes its parameters and recipients ([ADR 0024](../decisions/0024-share-optional-prompt-meanings.md)).
+
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), optional life payment
   - Leyline: asks only if Forge allows the player to pay. Declining or a
     refused payment takes the unpaid branch. An entering land gets its

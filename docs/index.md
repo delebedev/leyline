@@ -95,3 +95,4 @@ All ADRs remain part of the decision history, including superseded decisions.
   in one embedded match runtime
 - [`0023`](decisions/0023-contain-one-card-priority-listing-faults.md) - a fault
   listing one card's abilities lists none in a match and fails tests
+- [`0024`](decisions/0024-share-optional-prompt-meanings.md) - share optional prompt meanings with embedded clients
