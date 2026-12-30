@@ -110,6 +110,9 @@ No stack object and no spell resolution belong to the land branch.
 ## Open points
 
 - How does a reply distinguish two payments for the same spell face?
+  No reply selector is established. The
+  [single-price fallback](../implementation.md#dedicated-face-payments)
+  offers a payable cast of the back face, favoring the free cast.
 - When does a `CastMdfc` offer omit `manaCost`?
 - Can `sourceId` name an object other than the parent card?
 - Does a modal double-faced card cast from exile follow the command-zone shape?

@@ -93,7 +93,9 @@ affected object is the stack instance produced by the cast.
 - Which non-hand permissions offer `CastAdventure` without a source and ability?
 - How does a reply distinguish two simultaneous zone permissions for the same
   Adventure face?
-- How does a reply distinguish two payments for the same Adventure face? The
-  displayed `manaCost` is not an established reply selector.
+- How does a reply distinguish two payments for the same Adventure face?
+  `manaCost` is not an established reply selector. The
+  [single-price fallback](../implementation.md#dedicated-face-payments)
+  offers a payable cast, favoring the free cast unless paying permits positive X.
 - Where does the card go when the Adventure spell's effect sends it somewhere
   other than the graveyard?

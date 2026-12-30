@@ -7,6 +7,7 @@ import forge.game.GameEntity
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.card.CardCopyService
+import forge.game.card.CardPlayOption
 import forge.game.combat.CombatUtil
 import forge.game.keyword.Keyword
 import forge.game.player.Player
@@ -294,6 +295,14 @@ private fun stackCopyOfHost(ability: SpellAbility): Card {
     return host
 }
 
+/** Check this announced X on the cast face, letting Forge read its stack mana value. */
+internal fun passesAnnouncedCastChecks(ability: SpellAbility): Boolean {
+    val host = stackCopyOfHost(ability)
+    val cast = ability.copy(host, true)
+    host.castSA = cast
+    return cast.checkRestrictions(host, cast.activatingPlayer) && cast.isLegalAfterStack
+}
+
 private fun secondaryFaceSpellAbilities(card: Card): List<SpellAbility> {
     if (card.isInPlay ||
         !card.hasState(forge.card.CardStateName.Secondary) ||
@@ -330,21 +339,30 @@ private fun appendMdfcBackFaceSAs(
     expanded: MutableList<SpellAbility>,
 ) {
     if (!card.isModal || !card.hasState(forge.card.CardStateName.Backside)) return
+    val fromHand = card.isInZone(ZoneType.Hand)
     for (sa in card.getState(forge.card.CardStateName.Backside).spellAbilities) {
         if (sa.isSpell && expanded.none { existing -> existing === sa }) {
             sa.setActivatingPlayer(player)
             expanded.add(sa)
-            // Outside the hand a face is castable only through a permission
-            // copy (a commander's command-zone cast, a may-cast-from-exile
-            // effect), which Forge builds as an alternative cost of the face.
-            if (!card.isInZone(ZoneType.Hand)) {
-                GameActionUtil.getAlternativeCosts(sa, player, false).forEach {
+            // Keep zone permissions outside the hand; in hand, enumerate
+            // the alternate prices that the dedicated face offer can show.
+            GameActionUtil.getAlternativeCosts(sa, player, fromHand).forEach {
+                if (!fromHand || it.isGrantedFreeCast() || it.payCosts?.isOnlyManaCost == true) {
                     it.setActivatingPlayer(player)
                     expanded.add(it)
                 }
             }
         }
     }
+}
+
+/** Forge waived the printed mana cost or set an alternative price of {0}. */
+internal fun SpellAbility.isGrantedFreeCast(): Boolean {
+    if (!isSpell || isBasicSpell) return false
+    val grant = mayPlayOption
+    if (grant?.payManaCost == CardPlayOption.PayManaCost.NO && grant.host != hostCard) return true
+    val price = grant?.altManaCost ?: payCosts ?: return false
+    return price.isOnlyManaCost && price.totalMana.isZero
 }
 
 fun buildMdfcBackLandAbility(card: Card): LandAbility? {
