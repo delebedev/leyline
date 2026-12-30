@@ -153,7 +153,7 @@ class CastingOfferTableTest :
                     basicLands,
                     listOf(
                         CastingExperiment("printed back spell", 2),
-                        CastingExperiment("free-cast grant with back spell", 3, support = "Omniscience"),
+                        CastingExperiment("free-cast grant with back spell", 3, support = "Omniscience", omittedPayments = 1),
                     ),
                 ),
                 CastingRow(
@@ -221,8 +221,13 @@ class CastingOfferTableTest :
                                 active.filter { it.action.actionType != ActionType.Cast }.forEach {
                                     it.action.manaCostCount shouldBe 0
                                     it.action.alternativeGrpId shouldBe 0
-                                    it.action.sourceId shouldBe 0
-                                    it.action.abilityGrpId shouldBe 0
+                                    if (it.action.actionType == ActionType.CastMdfc) {
+                                        it.action.sourceId shouldBe iid
+                                        (it.action.abilityGrpId > 0) shouldBe true
+                                    } else {
+                                        it.action.sourceId shouldBe 0
+                                        it.action.abilityGrpId shouldBe 0
+                                    }
                                 }
                             }
                             if (experiment.label == "graveyard Omen permission") {
