@@ -1649,7 +1649,8 @@ An unanswered confirmation declines the cost.
     permanents are chosen as Forge lets help pay; mana pays the rest.
     A reply that the open payment cannot take (a card it does not offer, one
     already chosen, or an older `gameStateId`) pays nothing: Leyline sends
-    `IllegalRequest` and then the same payment again.
+    `IllegalRequest` and then the same payment again. A reply whose `respId`
+    names an earlier request gets `IllegalRequest` alone.
     Cancelling convoke, improvise or waterbend takes the spell or ability
     back with no candidate tapped, whether or not mana could pay the rest.
     It completes the payment when nothing is left to pay, or when the

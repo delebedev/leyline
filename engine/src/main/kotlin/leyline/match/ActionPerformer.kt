@@ -41,7 +41,7 @@ internal class ActionPerformer(
         try {
             val bridge = ctx.bridge
             val seatBridge = bridge.seat(counters.seatId)
-            // An open payment answers every reply itself, a stale one included.
+            // An open payment answers every reply to its request itself, one with an older gameStateId included.
             val paymentResult = targetingHandler.tryHandlePayCostsPerformAction(greMsg)
             if (paymentResult != HandlerResult.NotHandled) {
                 if (paymentResult.resumes) continuation.awaitHorizon(completedActionId)
