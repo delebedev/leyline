@@ -1009,9 +1009,11 @@ class BundleBuilder(
             )
         }
         if (interaction.customPromptId == PromptIds.OPTIONAL_UNTAP_FOR_TURN) {
+            val frame = prepareViewerPromptProjection(game, counter, routes)
+            val turnInfo = GsmFrame.from(frame.playerInput.snapshot).turnInfo()
             return finishViewerPrompt(
-                prepareViewerPromptProjection(game, counter, routes),
-                { gsm, _, transition -> blockingInteractions.optionalUntapForTurn(gsm, counter, interaction, transition) },
+                frame,
+                { gsm, _, transition -> blockingInteractions.optionalUntapForTurn(gsm, turnInfo, counter, interaction, transition) },
                 { it.bundle.messages },
             )
         }

@@ -185,16 +185,23 @@ internal class BlockingInteractionMaterializer(
 
     fun optionalUntapForTurn(
         state: GameStateMessage,
+        turnInfo: TurnInfo,
         counter: LogicalSequencePlanner,
         interaction: BlockingInteraction.Optional,
         transition: ProjectionTransition,
     ): Prepared {
         val sourceId =
-            transition.nextState.identities.keyToInstanceId[interaction.sourceId]?.value
+            transition.nextState.identities.keyToInstanceId[checkNotNull(interaction.sourceId)]
+                ?.value
                 ?: error("The optional untap permanent has no projected identity")
         val gameStateId = state.gameStateId
-        // The turn-based action owes priority to neither seat while the permanent's controller chooses.
-        val pending = state.toBuilder().setPendingMessageCount(1).apply { turnInfoBuilder.clearPriorityPlayer() }.build()
+        // Each optional untap uses the untap step as its request context, even when the step has not changed.
+        val pending =
+            state
+                .toBuilder()
+                .setTurnInfo(turnInfo.toBuilder().clearPriorityPlayer().setDecisionPlayer(seatId))
+                .setPendingMessageCount(1)
+                .build()
         return Prepared(
             BundleBuilder.BundleResult(
                 listOf(
