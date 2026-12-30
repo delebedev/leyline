@@ -1671,12 +1671,15 @@ class PlayerController(
     override fun chooseTargetsFor(currentAbility: SpellAbility): Boolean {
         val chosen =
             withTargeting(currentAbility) {
-                // Publish a targeted player's selection even when only one player is legal.
+                // Forge can auto-pick a lone player. Publish that choice only when it is
+                // the sole legal target overall; Forge's count includes stack entries.
+                val restrictions = currentAbility.targetRestrictions
                 val solePlayerTarget =
                     currentAbility.targets.isEmpty() &&
-                        currentAbility.targetRestrictions?.getAllCandidates(currentAbility, true)?.singleOrNull() is Player &&
+                        restrictions?.getAllCandidates(currentAbility, true)?.singleOrNull() is Player &&
                         currentAbility.minTargets == 1 &&
-                        currentAbility.maxTargets == 1
+                        currentAbility.maxTargets == 1 &&
+                        restrictions.getNumCandidates(currentAbility) == 1
                 if (solePlayerTarget && !targetingCoordinator.selectTargets(emptyList(), currentAbility, true, null).isChosen) {
                     false
                 } else {

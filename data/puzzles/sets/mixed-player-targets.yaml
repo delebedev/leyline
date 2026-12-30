@@ -1,0 +1,33 @@
+name: mixed-player-targets
+description: A mixed target group remains selectable when only one player is legal.
+scenarios:
+  - id: redcap-target-own-creature
+    puzzle: redcap-protection-targets
+    headless: { full_control: true }
+    run: cast Murderous Redcap and target your Grizzly Bears
+    expect: Grizzly Bears dies, the protected Walking Corpse survives, and both players stay at 20 life
+    steps:
+      - cast: Murderous Redcap
+      - pass_until: { prompt: SelectTargetsReq }
+      - target: { side: ours, zone: battlefield, card: Grizzly Bears }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Grizzly Bears }
+            - zone_contains: { side: opponent, zone: battlefield, card: Walking Corpse }
+            - our_life: 20
+            - opponent_life: 20
+  - id: redcap-target-self
+    puzzle: redcap-protection-targets
+    headless: { full_control: true }
+    run: cast Murderous Redcap and target yourself instead of a creature
+    expect: You take two damage and Grizzly Bears remains on the battlefield
+    steps:
+      - cast: Murderous Redcap
+      - pass_until: { prompt: SelectTargetsReq }
+      - target: ours
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: battlefield, card: Grizzly Bears }
+            - our_life: 18

@@ -1,0 +1,17 @@
+[metadata]
+Name:Redcap Against Protection
+Goal:Win
+Turns:2
+Difficulty:Easy
+Description:Cast Murderous Redcap and target your Grizzly Bears. Serra's Emissary protects only the opponent and their creatures.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Murderous Redcap
+humanbattlefield=Mountain;Mountain;Swamp;Swamp;Grizzly Bears
+humanlibrary=Mountain;Swamp
+aibattlefield=Serra's Emissary|ChosenType:Creature;Walking Corpse
+ailibrary=Plains;Plains
