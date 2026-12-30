@@ -323,6 +323,17 @@ class ConvokeCancelTest :
             }
         }
 
+        session(
+            "A creature already chosen is not tapped by Springleaf Drum for Skycloud Expanse",
+            puzzle = board("Plains", "Giant Koi;Grizzly Bears;Springleaf Drum;Skycloud Expanse"),
+        ) {
+            val expanse = human.battlefield.iid("Skycloud Expanse")
+            val first = after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+            first.paymentActions.actionsList.count { it.instanceId == expanse } shouldBe 1
+            val rest = after { respondToMakePayment(human.battlefield.iid("Grizzly Bears")) }.expectOnePayCostsReq()
+            rest.paymentActions.actionsList.count { it.instanceId == expanse } shouldBe 0
+        }
+
         val spawnBoard = board("Plains", "Giant Koi;T:c_0_1_eldrazi_spawn_sac;Skycloud Expanse")
 
         session("An Eldrazi Spawn already chosen does not also pay for Skycloud Expanse", puzzle = spawnBoard) {

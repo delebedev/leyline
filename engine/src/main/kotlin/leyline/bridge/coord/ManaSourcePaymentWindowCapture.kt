@@ -10,6 +10,7 @@ import forge.game.card.Card
 import forge.game.card.CardCollection
 import forge.game.cost.CostPart
 import forge.game.cost.CostPartMana
+import forge.game.cost.CostPayLife
 import forge.game.cost.CostSacrifice
 import forge.game.cost.CostTap
 import forge.game.cost.CostUntap
@@ -303,8 +304,8 @@ internal class ManaSourcePaymentWindowCapture(
 
     /**
      * Whether [player] can still pay the mana [mana] costs, now that the [chosen] cards are used. Forge can only
-     * be told to leave their {T} abilities alone, so none is payable beside a chosen card that makes mana
-     * without {T}, such as an Eldrazi Spawn.
+     * be told to leave their {T} abilities alone, so none is payable while a chosen card makes mana without
+     * {T}, such as an Eldrazi Spawn, or another card can use one up for mana, such as a Springleaf Drum.
      */
     private fun payableWithout(
         chosen: List<Card>,
@@ -314,6 +315,9 @@ internal class ManaSourcePaymentWindowCapture(
         val fee = mana.payCosts?.totalMana ?: return true
         if (chosen.isEmpty() || fee.isZero) return true
         return chosen.all { card -> card.manaAbilities.all { it.payCosts.hasTapCost() } } &&
+            player.getCardsIn(ZoneType.Battlefield).all { card ->
+                card.manaAbilities.all { ability -> ability.payCosts.costParts.all { it is CostPayLife || it.isOwnSourceOrMana() } }
+            } &&
             AutomaticPayer.manaPays(fee, mana, player, chosen + mana.hostCard)
     }
 
