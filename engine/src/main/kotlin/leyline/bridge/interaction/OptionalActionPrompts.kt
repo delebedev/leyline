@@ -67,14 +67,8 @@ object OptionalActionPrompts {
         sa: SpellAbility,
         cardToShow: Card?,
     ): OptionalActionPrompt? {
-        if (cardToShow == null) return null
-        val looked =
-            when (sa.api) {
-                ApiType.PeekAndReveal -> sa.getParamOrDefault("PeekAmount", "1")
-                ApiType.Dig -> sa.getParam("DigNum")
-                else -> null
-            }
-        return OptionalPromptCatalog.revealThatCard(cardToShow).takeIf { looked == "1" }
+        if (cardToShow == null || sa.api != ApiType.PeekAndReveal) return null
+        return OptionalPromptCatalog.revealThatCard(cardToShow).takeIf { sa.getParamOrDefault("PeekAmount", "1") == "1" }
     }
 
     /**

@@ -1,7 +1,15 @@
 # protocol: IdentityAndZones.own-library-look, IdentityAndZones.private-viewers
+# protocol: OptionalActionMessage.source-card, OptionalActionMessage.recipient
 name: Sorin the Mirthless looks at the top card before the reveal choice
 scenario: {suite: mechanics-protocol, id: sorin-look-top}
 frames:
+  - id: battlefield
+    events:
+      - id: sorin
+        op: create
+        type: Card
+        lane: object
+        where: {fields: {raw.zoneId: 28, "raw.cardTypes[0]": Planeswalker, raw.controllerSeatId: 1}}
   - id: looked-top
     events:
       - id: top-card
@@ -14,4 +22,15 @@ frames:
       - id: choice
         type: OptionalActionMessage
         lane: prompt
-        equals: {raw.optionalActionMessage.sourceId: top-card.affectorId}
+        fields:
+          raw.prompt.promptId: 3893
+          raw.prompt.parameters.length: 2
+          raw.optionalActionMessage.recipientIds.length: 1
+        equals:
+          raw.optionalActionMessage.sourceId: sorin.affectorId
+          "raw.prompt.parameters[0].numberValue": sorin.affectorId
+          "raw.prompt.parameters[1].numberValue": top-card.affectorId
+          "raw.optionalActionMessage.recipientIds[0]": top-card.affectorId
+accepts:
+  - mutation: drop sorin
+    reason: Sorin appears again with the same battlefield identity before the private look
