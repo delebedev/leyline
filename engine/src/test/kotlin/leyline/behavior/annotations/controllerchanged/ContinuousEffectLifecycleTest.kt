@@ -88,7 +88,9 @@ class ContinuousEffectLifecycleTest :
             respondToSelectN(listOf(untap.selectNReq.idsList.last()))
             assertSoftly {
                 accumulator.objects.getValue(blackstaff).isTapped shouldBe true
-                accumulator.objects.getValue(cookie).power.value shouldBe 4
+                accumulator.objects
+                    .getValue(cookie)
+                    .power.value shouldBe 4
                 messagesSince(beforeKeep).gameStateMessages().any { it.retires(cookieRows) } shouldBe false
             }
             val beforeNextUntap = messageSnapshot()
