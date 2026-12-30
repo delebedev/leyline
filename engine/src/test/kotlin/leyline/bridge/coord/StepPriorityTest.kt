@@ -75,6 +75,15 @@ class StepPriorityTest :
         }
 
         session(
+            "Blazing Torch deals the damage without the equipped creature's deathtouch",
+            puzzle = stepBoard("AI", "Main1", "Lord Skitter, Sewer King", "Forest", "Typhoid Rats|Id:1;Blazing Torch|AttachedTo:1"),
+            aiScript = emptyList(),
+        ) {
+            game().phaseHandler.phase shouldBe PhaseType.COMBAT_BEGIN
+            game().stack.isEmpty shouldBe false
+        }
+
+        session(
             "damage short of lethal skips upkeep against the draw penalty",
             puzzle = stepBoard("AI", "End of Turn", "Sheoldred, the Apocalypse", "Shock", "Mountain"),
             aiScript = emptyList(),

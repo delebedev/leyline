@@ -1,5 +1,6 @@
 package leyline.bridge.coord
 
+import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.combat.AttackConstraints
@@ -128,7 +129,10 @@ internal class StepPriority {
     /** Fixed damage only. Leave variable amounts and other choices to explicit stops. */
     private fun SpellAbility.hasLethalDamage(card: Card): Boolean {
         val amount = getParam("NumDmg")?.toIntOrNull() ?: return false
-        return card.getExcessDamageValue(hostCard.hasKeyword(Keyword.DEATHTOUCH)) in 1..amount
+        // A granted ability can have its Equipment deal the damage instead of its host.
+        return AbilityUtils.getDefinedCards(hostCard, getParam("DamageSource"), this).any { source ->
+            card.getExcessDamageValue(source.hasKeyword(Keyword.DEATHTOUCH)) in 1..amount
+        }
     }
 
     private fun PriorityActionCandidates.canAffect(

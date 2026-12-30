@@ -46,6 +46,8 @@ internal class OwnStackPriority {
         isTrigger &&
             api == ApiType.Untap &&
             !usesTargeting() &&
+            !hasParam("UntapUpTo") &&
+            !hasParam("UntapExactly") &&
             getParamOrDefault("Defined", "Self") == "Self" &&
             candidates.forCard(hostCard).canUse(hostCard, player, tapOnly = true)
 

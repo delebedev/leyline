@@ -56,6 +56,16 @@ class OwnStackPriorityTest :
         }
 
         session(
+            "an untap of chosen lands does not offer the creature's granted tap ability",
+            puzzle = puzzle("Shriekwood Devourer;Cryptolith Rite;Grizzly Bears", "Forest"),
+        ) {
+            passUntil { allMessages.any { it.hasDeclareAttackersReq() } } shouldBe true
+            declareAttackers(listOf(human.battlefield.iid("Grizzly Bears")))
+            game().stack.isEmpty shouldBe true
+            ai.life shouldBe 18
+        }
+
+        session(
             "Thornbite Staff grants an untap with an implicit source",
             puzzle =
                 puzzle(
