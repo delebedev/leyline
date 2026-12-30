@@ -1,6 +1,7 @@
 package leyline.session.costs
 
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
@@ -104,8 +105,7 @@ class ActivatedManaXAnnouncementTest :
                 results.single { it.hasIllegalRequestMessage() }.illegalRequestMessage.reason shouldBe FailureReason.UnpayableCost
                 results
                     .last { it.hasActionsAvailableReq() }
-                    .actionsAvailableReq.actionsList
-                    .contains(offer) shouldBe true
+                    .actionsAvailableReq.actionsList shouldContain offer
                 gogo.isTapped shouldBe false
                 human.battlefield.card("Island").isTapped shouldBe false
             }
