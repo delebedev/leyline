@@ -3,6 +3,7 @@ package leyline.mechanics.altcost
 import forge.card.CardStateName
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
@@ -60,7 +61,7 @@ class DedicatedFacePaymentTest :
             fullControl = true,
         ) {
             val offer = faceOffer(curator, ActionType.CastAdventure)
-            offer.manaCostList.flatMap { it.colorList }.contains(ManaColor.X) shouldBe true
+            offer.manaCostList.flatMap { it.colorList } shouldContain ManaColor.X
             nextNumericInput(1)
             submitAction(faceReply(offer))
             passUntilResolved()
@@ -77,7 +78,7 @@ class DedicatedFacePaymentTest :
             fullControl = true,
         ) {
             val offer = faceOffer(regent, ActionType.CastOmen)
-            offer.manaCostList.flatMap { it.colorList }.contains(ManaColor.X) shouldBe true
+            offer.manaCostList.flatMap { it.colorList } shouldContain ManaColor.X
             nextNumericInput(1)
             submitAction(faceReply(offer))
             passUntilResolved()

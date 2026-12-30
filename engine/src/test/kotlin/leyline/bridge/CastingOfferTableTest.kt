@@ -7,6 +7,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import leyline.bridge.handoff.ActionResponseKey
 import leyline.bridge.handoff.forgeAbility
@@ -223,7 +224,7 @@ class CastingOfferTableTest :
                                     it.action.alternativeGrpId shouldBe 0
                                     if (it.action.actionType == ActionType.CastMdfc) {
                                         it.action.sourceId shouldBe iid
-                                        (it.action.abilityGrpId > 0) shouldBe true
+                                        it.action.abilityGrpId shouldBeGreaterThan 0
                                     } else {
                                         it.action.sourceId shouldBe 0
                                         it.action.abilityGrpId shouldBe 0
