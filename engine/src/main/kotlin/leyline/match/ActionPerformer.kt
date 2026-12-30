@@ -41,6 +41,13 @@ internal class ActionPerformer(
         try {
             val bridge = ctx.bridge
             val seatBridge = bridge.seat(counters.seatId)
+            // An open payment answers every reply itself, a stale one included.
+            val paymentResult = targetingHandler.tryHandlePayCostsPerformAction(greMsg)
+            if (paymentResult != HandlerResult.NotHandled) {
+                if (paymentResult.resumes) continuation.awaitHorizon(completedActionId)
+                return
+            }
+
             // Reject stale actions — client may resend with outdated gameStateId.
             // Compare against the last prompt's gsId, not currentGsId. Trailing
             // post-content echoes (and any future bundle that emits a non-prompt
@@ -98,17 +105,6 @@ internal class ActionPerformer(
                 if (accepted) bridge.cutCoordinator.recordAcceptedAction(counters.seatId, greMsg)
                 if (!blockingRuntime.submitOptional(blocking.interactionId, clientGsId, accepted)) return
                 continuation.awaitHorizon(completedActionId)
-                return
-            }
-
-            val paymentResult = targetingHandler.tryHandlePayCostsPerformAction(greMsg)
-            when (paymentResult) {
-                HandlerResult.Resume -> continuation.awaitHorizon(completedActionId)
-                HandlerResult.Waiting -> Unit
-                HandlerResult.NotHandled -> Unit
-                is HandlerResult.Rejected -> Unit
-            }
-            if (paymentResult != HandlerResult.NotHandled) {
                 return
             }
 

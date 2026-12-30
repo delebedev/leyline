@@ -1,11 +1,12 @@
 package leyline.match
 
-import leyline.DevCheck
 import leyline.bridge.coord.selectedManaColor
 import leyline.bridge.handoff.ManaSourcePaymentCommandReceipt
+import leyline.bridge.handoff.PublishedManaSourcePaymentInteraction
 import org.slf4j.LoggerFactory
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
+import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 
 /** Value-only session adapter for coordinator-owned iterative and one-shot PayCosts windows. */
 internal class ManaSourcePaymentHandler(
@@ -21,8 +22,8 @@ internal class ManaSourcePaymentHandler(
             ctx.bridge.cutCoordinator
                 .promptRuntimes(ctx.seatId)
                 .manaSourcePayments
+        val pending = runtime.current() ?: return HandlerResult.NotHandled
         actions.singleOrNull()?.takeIf { it.actionType == ActionType.ActivateMana }?.let { action ->
-            val pending = runtime.current() ?: return HandlerResult.NotHandled
             val admitted =
                 runtime.activateMana(
                     pending.interactionId,
@@ -32,12 +33,11 @@ internal class ManaSourcePaymentHandler(
                     selectedManaColor(action),
                 )
             // The horizon wait delivers what the activation publishes: its question, or the payment again.
-            return if (admitted) HandlerResult.Resume else unmatched("mana ability")
+            return if (admitted) HandlerResult.Resume else refuse(pending, greMsg)
         }
         if (actions.none { it.actionType == ActionType.MakePayment || it.actionType == ActionType.Pass }) {
-            return HandlerResult.NotHandled
+            return refuse(pending, greMsg)
         }
-        val pending = runtime.current() ?: return HandlerResult.NotHandled
         val selectedIds =
             actions
                 .flatMap { action ->
@@ -52,7 +52,7 @@ internal class ManaSourcePaymentHandler(
             } else {
                 runtime.select(pending.interactionId, greMsg.gameStateId, selectedIds)
             }
-        return deliverOrWait(receipt, "action")
+        return deliverOrRefuse(receipt, pending, greMsg)
     }
 
     /** The client's auto-pay: Forge pays the rest of the cost, as after Done. */
@@ -62,21 +62,35 @@ internal class ManaSourcePaymentHandler(
                 .promptRuntimes(ctx.seatId)
                 .manaSourcePayments
         val pending = runtime.current() ?: return HandlerResult.NotHandled
-        return deliverOrWait(runtime.complete(pending.interactionId, greMsg.gameStateId, emptyList()), "auto-pay")
+        return deliverOrRefuse(runtime.complete(pending.interactionId, greMsg.gameStateId, emptyList()), pending, greMsg)
     }
 
-    private fun deliverOrWait(
+    private fun deliverOrRefuse(
         receipt: ManaSourcePaymentCommandReceipt?,
-        what: String,
+        pending: PublishedManaSourcePaymentInteraction,
+        greMsg: ClientToGREMessage,
     ): HandlerResult {
-        if (receipt == null) return unmatched(what)
+        if (receipt == null) return refuse(pending, greMsg)
         return if (deliver(receipt)) HandlerResult.Resume else HandlerResult.Waiting
     }
 
-    private fun unmatched(what: String): HandlerResult {
-        log.warn("Mana-source payment {} did not match the current interaction", what)
-        DevCheck.failOnAutoPass { "Mana-source payment $what did not match the current interaction" }
-        return HandlerResult.Waiting
+    /** Refuse a reply the open payment cannot take and ask the same payment again, as the client waits for an answer. */
+    private fun refuse(
+        pending: PublishedManaSourcePaymentInteraction,
+        greMsg: ClientToGREMessage,
+    ): HandlerResult {
+        val reason =
+            if (greMsg.gameStateId == pending.gameStateId) FailureReason.InvalidOptionSelection else FailureReason.ReqRespMismatch
+        log.warn("Mana-source payment refused {}: {}", greMsg.type, reason)
+        val coordinator = ctx.bridge.cutCoordinator
+        coordinator.publishIllegalRequest(ctx.seatId, greMsg, reason)
+        val again =
+            coordinator
+                .promptRuntimes(ctx.seatId)
+                .manaSourcePayments
+                .askAgain(pending)
+        // A payment that ended meanwhile is not asked again: the next horizon says what came of it.
+        return if (again == null || deliver(again)) HandlerResult.Resume else HandlerResult.Waiting
     }
 
     fun tryHandleCancel(greMsg: ClientToGREMessage): HandlerResult {
@@ -85,7 +99,7 @@ internal class ManaSourcePaymentHandler(
                 .promptRuntimes(ctx.seatId)
                 .manaSourcePayments
         val pending = runtime.current() ?: return HandlerResult.NotHandled
-        return deliverOrWait(runtime.cancel(pending.interactionId, greMsg.gameStateId), "cancel")
+        return deliverOrRefuse(runtime.cancel(pending.interactionId, greMsg.gameStateId), pending, greMsg)
     }
 
     fun tryHandleEffectCost(greMsg: ClientToGREMessage): HandlerResult {
@@ -95,7 +109,7 @@ internal class ManaSourcePaymentHandler(
                 .manaSourcePayments
         val pending = runtime.current() ?: return HandlerResult.NotHandled
         val selectedIds = greMsg.effectCostResp.costSelection.idsList
-        return deliverOrWait(runtime.complete(pending.interactionId, greMsg.gameStateId, selectedIds), "EffectCost response")
+        return deliverOrRefuse(runtime.complete(pending.interactionId, greMsg.gameStateId, selectedIds), pending, greMsg)
     }
 
     private fun deliver(receipt: ManaSourcePaymentCommandReceipt): Boolean {

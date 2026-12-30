@@ -171,7 +171,8 @@ internal class ManaSourcePaymentWindowCapture(
         val costBeforePool = ManaColorMapping.manaCostOf(shardCounts(manaCost))
         val cost = manaPayment?.let { (ability, player) -> afterFloatingMana(costBeforePool, ability, player) } ?: costBeforePool
         val displayedCost = if (cost === costBeforePool) manaCost else wireCost(cost)
-        val candidates = candidates(kind, handlesByOption, cost)
+        // Forge's limit on how many permanents may help, such as a waterbend amount below the spell's generic cost.
+        val candidates = if (selected.size < maxSelection) candidates(kind, handlesByOption, cost) else emptyList()
         val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
         val paymentSourceIds = handlesByOption.values.mapTo(selectedIds.toMutableSet()) { ForgeCardId(it.id) }
         // A permanent can make mana for its own optional payment; a spell being cast cannot.
