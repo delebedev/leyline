@@ -241,7 +241,7 @@
       "plain": "OPTIONAL_REVEAL_FROM_TOP"
     },
     "revealThatCard": {
-      "plain": "OPTIONAL_REVEAL_THAT_CARD"
+      "recipient": "OPTIONAL_REVEAL_THAT_CARD"
     },
     "returnCreatureToHand": {
       "plain": "OPTIONAL_RETURN_CREATURE_TO_HAND"

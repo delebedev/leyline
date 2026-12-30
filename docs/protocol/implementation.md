@@ -1606,8 +1606,10 @@ writes its parameters and recipients ([ADR 0024](../decisions/0024-share-optiona
     - Copy a spell, an ability, either: `1215` *unconfirmed*, `15175`, `9117`
       *unconfirmed*.
     - Exile the top card of your library: `13207`.
-    - Reveal the one card looked at: `3893`; reveal cards from the top of
-      your library: `13399`.
+    - Reveal the one card looked at: `3893`. The first parameter names the
+      source card. The second and the sole recipient name the preview card
+      Forge supplied. A blind reveal has no preview and no specific prompt.
+      Reveal cards from the top of your library: `13399`.
     - Return target creature, artifact or any card from your graveyard to
       your hand: `1063`, `1860` *unconfirmed*, `1355` *unconfirmed*.
     - Tap or untap one target: `13947` or `11874` with the target; for "tap or

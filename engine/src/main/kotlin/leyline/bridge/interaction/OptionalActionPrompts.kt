@@ -63,14 +63,18 @@ object OptionalActionPrompts {
     }
 
     /** "Reveal that card?": the optional reveal of the one card [sa] looks at. */
-    fun forReveal(sa: SpellAbility): OptionalActionPrompt? {
+    fun forReveal(
+        sa: SpellAbility,
+        cardToShow: Card?,
+    ): OptionalActionPrompt? {
+        if (cardToShow == null) return null
         val looked =
             when (sa.api) {
                 ApiType.PeekAndReveal -> sa.getParamOrDefault("PeekAmount", "1")
                 ApiType.Dig -> sa.getParam("DigNum")
                 else -> null
             }
-        return OptionalPromptCatalog.revealThatCard().takeIf { looked == "1" }
+        return OptionalPromptCatalog.revealThatCard(cardToShow).takeIf { looked == "1" }
     }
 
     /**

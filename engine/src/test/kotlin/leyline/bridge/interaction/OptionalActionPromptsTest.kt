@@ -57,6 +57,11 @@ class OptionalActionPromptsTest :
                     Triple("Ambitious Farmhand", ApiType.ChangeZone, prompt(PromptIds.OPTIONAL_SEARCH_BASIC_LAND)),
                     // "...a basic land card or a Desert card": the broadest true text.
                     Triple("Silver Deputy", ApiType.ChangeZone, prompt(PromptIds.OPTIONAL_SEARCH_CARD)),
+                    Triple("Yavimaya Elder", ApiType.ChangeZone, prompt(1235)),
+                    Triple("Fierce Empath", ApiType.ChangeZone, prompt(2545)),
+                    Triple("Eternal Witness", ApiType.ChangeZone, prompt(1355)),
+                    Triple("Treasure Hunter", ApiType.ChangeZone, prompt(1860)),
+                    Triple("Spinner of Souls", ApiType.DigUntil, prompt(13399)),
                     Triple("Graveshifter", ApiType.ChangeZone, prompt(PromptIds.OPTIONAL_RETURN_CREATURE_TO_HAND)),
                     Triple("Patchwork Beastie", ApiType.Mill, prompt(PromptIds.OPTIONAL_MILL_1)),
                     Triple("Deathcap Marionette", ApiType.Mill, prompt(PromptIds.OPTIONAL_MILL_2)),
@@ -78,9 +83,21 @@ class OptionalActionPromptsTest :
             OptionalActionPrompts.forEffect(copy) shouldBe prompt(PromptIds.OPTIONAL_COPY_ABILITY)
         }
 
-        test("an optional reveal of the one card looked at asks to reveal that card") {
-            OptionalActionPrompts.forReveal(triggered("Traveling Botanist", ApiType.PeekAndReveal)) shouldBe
-                prompt(PromptIds.OPTIONAL_REVEAL_THAT_CARD)
+        test("a spell copy and an unspecified copy have distinct questions") {
+            val copy = triggered("Swarm Intelligence", ApiType.CopySpellAbility)
+            OptionalActionPrompts.forEffect(copy) shouldBe prompt(9117)
+            val spell = addCard("Shock", board.human, ZoneType.Hand).firstSpellAbility
+            copy.rootAbility.setTriggeringObject(AbilityKey.SpellAbility, spell)
+            OptionalActionPrompts.forEffect(copy) shouldBe prompt(1215)
+        }
+
+        test("only the single card Forge shows can be a reveal recipient") {
+            val peek = triggered("Traveling Botanist", ApiType.PeekAndReveal)
+            val land = addCard("Island", board.human, ZoneType.Library)
+            OptionalActionPrompts.forReveal(peek, land) shouldBe OptionalActionPrompt(3893, card = land)
+            OptionalActionPrompts.forReveal(peek, null) shouldBe null
+            peek.putParam("PeekAmount", "2")
+            OptionalActionPrompts.forReveal(peek, land) shouldBe null
         }
 
         test("an optional cost's prompt is the cost's own question") {
