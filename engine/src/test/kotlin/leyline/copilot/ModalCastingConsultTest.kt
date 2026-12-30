@@ -4,6 +4,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.testkit.SessionTest
+import leyline.tooling.headless.ScriptedAction
 
 class ModalCastingConsultTest :
     SessionTest({
@@ -45,6 +46,78 @@ class ModalCastingConsultTest :
                     rebuilt.decisionSource shouldBe PromptDecisionSource.ForgeAi.name
                     rebuilt.modalGrpIds shouldBe live.modalGrpIds
                 }
+            }
+        }
+
+        session(
+            "Izzet Charm advice matches offered modes after an earlier printed mode is excluded",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island;Mountain
+                humanhand=Izzet Charm
+                humanlibrary=Mountain;Mountain
+                aibattlefield=Dark Confidant
+                ailibrary=Mountain;Mountain
+                """.trimIndent(),
+            fullControl = true,
+        ) {
+            castSpellUntilCastingTimeOptionsReq("Izzet Charm")
+            val prompt = allMessages.last { it.hasCastingTimeOptionsReq() }
+            val choice = prompt.castingTimeOptionsReq.castingTimeOptionReqList.single()
+            val printed =
+                bridge.cardRepository
+                    .lookupModalOptions(choice.grpId)
+                    .shouldNotBeNull()
+                    .childGrpIds
+            val live = consult("live", prompt)
+            val rebuilt = consult("snapshot", prompt)
+            assertSoftly {
+                choice.modalReq.excludedOptionsList.map { it.grpId } shouldBe printed.take(1)
+                choice.modalReq.modalOptionsList.map { it.grpId } shouldBe printed.drop(1)
+                live.modalGrpIds shouldBe listOf(printed[1])
+                rebuilt.decisionSource shouldBe PromptDecisionSource.ForgeAi.name
+                rebuilt.modalGrpIds shouldBe live.modalGrpIds
+            }
+        }
+
+        session(
+            "advice keeps the opponent as caster when choosing a Fatal Lore mode",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island
+                humanlibrary=Island;Island;Island;Island
+                aibattlefield=Swamp;Swamp;Swamp;Swamp
+                aihand=Fatal Lore
+                ailibrary=Swamp;Swamp;Swamp;Swamp
+                """.trimIndent(),
+            aiScript = listOf(ScriptedAction.CastSpell("Fatal Lore")),
+            fullControl = true,
+            turns = 3,
+        ) {
+            passUntil { allMessages.any { it.hasCastingTimeOptionsReq() } } shouldBe true
+            val prompt = allMessages.last { it.hasCastingTimeOptionsReq() }
+            val choice = prompt.castingTimeOptionsReq.castingTimeOptionReqList.single()
+            val printed =
+                bridge.cardRepository
+                    .lookupModalOptions(choice.grpId)
+                    .shouldNotBeNull()
+                    .childGrpIds
+            val live = consult("live", prompt)
+            val rebuilt = consult("snapshot", prompt)
+            assertSoftly {
+                choice.modalReq.modalOptionsList.map { it.grpId } shouldBe printed
+                live.decisionSource shouldBe PromptDecisionSource.ForgeAi.name
+                live.modalGrpIds shouldBe listOf(printed[1])
+                rebuilt.decisionSource shouldBe PromptDecisionSource.ForgeAi.name
+                rebuilt.modalGrpIds shouldBe live.modalGrpIds
             }
         }
     })

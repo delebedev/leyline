@@ -1743,7 +1743,7 @@ class ForgeAiPolicy(
                     it.api == ApiType.Charm &&
                     it.getAdditionalAbilityList("Choices")?.size == modes.childGrpIds.size
             } ?: return null
-        return printed.copy(card, seatPlayer, false, true) to indices
+        return printed.copy(card, card.controller, false, true) to indices
     }
 
     private fun chooseOptionalCastingTimeOptions(msg: GREToClientMessage): SimDecision.OptionalCost? {
