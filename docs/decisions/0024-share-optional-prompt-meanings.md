@@ -20,7 +20,7 @@ position as a numeric `CardId`.
 
 ## Decision
 
-Keep one small, typed [catalog](../../engine/src/main/kotlin/leyline/game/mapping/OptionalPromptCatalog.kt)
+Keep one small, typed [catalog](../../engine/src/main/kotlin/leyline/bridge/interaction/OptionalPromptCatalog.kt)
 per request family that needs it. Start with life gain and sacrifice in
 `OptionalActionMessage`. The property name is the decision key. The constructor
 states how to interpret the arguments.

@@ -16,7 +16,6 @@ import forge.game.replacement.ReplacementEffect
 import forge.game.replacement.ReplacementType
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.OptionalActionPrompt
-import leyline.game.mapping.OptionalPromptCatalog
 import leyline.game.mapping.PromptIds
 
 /**

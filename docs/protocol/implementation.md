@@ -1504,7 +1504,7 @@ An unanswered confirmation declines the cost.
 
 #### OptionalActionMessage
 
-[OptionalPromptCatalog](../../engine/src/main/kotlin/leyline/game/mapping/OptionalPromptCatalog.kt)
+[OptionalPromptCatalog](../../engine/src/main/kotlin/leyline/bridge/interaction/OptionalPromptCatalog.kt)
 owns the fixed and variable life gain IDs and the sacrifice recipient ID.
 `OptionalActionPrompts` selects the question. `BlockingInteractionMaterializer`
 writes its parameters and recipients ([ADR 0024](../decisions/0024-share-optional-prompt-meanings.md)).

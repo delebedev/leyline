@@ -1,4 +1,4 @@
-package leyline.game.mapping
+package leyline.bridge.interaction
 
 /**
  * OptionalActionMessage only. A counted question uses a fixed ID when possible and otherwise
