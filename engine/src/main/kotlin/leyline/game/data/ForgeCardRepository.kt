@@ -802,6 +802,15 @@ class ForgeCardRepository private constructor(
         return id
     }
 
+    private fun staticCategory(raw: String): Int {
+        val params = parseParams(raw)
+        return when {
+            params["Mode"] == "AlternativeCost" -> 8
+            params["Mode"] == "OptionalCost" && params["ValidCard"] == "Card.Self" -> ADDITIONAL_COST_ABILITY_CATEGORY
+            else -> 3
+        }
+    }
+
     private fun registerFace(
         face: ICardFace,
         cardId: Int,
@@ -891,8 +900,7 @@ class ForgeCardRepository private constructor(
         }
         face.triggers.forEach { raw -> addRow(raw, 2, SlotKind.Intrinsic) }
         face.staticAbilities.forEach { raw ->
-            val category = if (parseParams(raw)["Mode"] == "AlternativeCost") 8 else 3
-            addRow(raw, category, SlotKind.Intrinsic)
+            addRow(raw, staticCategory(raw), SlotKind.Intrinsic)
             continuousGrants(raw).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(face.name, identityPrefix, it, variables) }
         }
         resolutionGrantedAbilities(face).mapNotNullTo(hiddenAbilities) { registerGrantedAbility(face.name, identityPrefix, it, variables) }

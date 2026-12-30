@@ -1169,8 +1169,11 @@ non-mana actions.
 #### CastingTimeOptionsReq
 
 `DeferredCastWindowRuntime` binds the request to the cost plan before
-publication. Optional costs use the row IDs except for Done. Mana choices
-use the IDs in prompt order. ChooseOrCost uses the nested SelectN IDs,
+publication. Optional costs use the row IDs except for Done. For both hand
+and resolution casts, `DeferredCastCostPlanMaterializer.OptionalCostRows`
+sets `grpId` from the matching keyword row, or zero if none is identified.
+A spell's own generic optional static uses its unique additional-cost row.
+Mana choices use the IDs in prompt order. ChooseOrCost uses the nested SelectN IDs,
 since all its branches share one outer row.
 
 A spell cast while another spell or ability resolves (cascade, discover,

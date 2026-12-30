@@ -3,7 +3,6 @@ package leyline.mechanics.cascade
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
 import leyline.bridge.coord.GameLoopPoller
 import leyline.bridge.handoff.PromptCallStatus
 import leyline.bridge.types.SeatId
@@ -81,7 +80,11 @@ class CascadeOptionalCostTest :
                 cto.castingTimeOptionReqList[0].castingTimeOptionType shouldBe CastingTimeOptionType.Kicker
                 cto.castingTimeOptionReqList[1].castingTimeOptionType shouldBe CastingTimeOptionType.Done
                 cto.castingTimeOptionReqList[1].isRequired shouldBe true
-                cto.castingTimeOptionReqList[0].grpId shouldNotBe 0
+                val kicker = cto.castingTimeOptionReqList[0]
+                bridge.cardRepository.findAbilityLocalization(kicker.grpId)?.keyword shouldBe "Kicker"
+                kicker.prompt.parametersList
+                    .single { it.parameterName == "Cost" }
+                    .stringValue shouldBe "Kicker – {4}"
                 val source = cto.castingTimeOptionReqList[0].affectedId
                 cto.castingTimeOptionReqList.map { option ->
                     option.prompt.parametersList

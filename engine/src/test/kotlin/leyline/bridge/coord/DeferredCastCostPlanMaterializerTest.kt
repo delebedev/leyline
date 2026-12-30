@@ -22,8 +22,14 @@ import leyline.bridge.handoff.GameActionBridge
 import leyline.bridge.handoff.PlayerAction
 import leyline.bridge.types.ForgeCardId
 import leyline.config.CostChoicePresentation
+import leyline.game.InMemoryCardRepository
 import leyline.game.bundle.CastingTimeOptionsBuilder
+import leyline.game.data.AbilityInfo
+import leyline.game.data.AbilityLocalization
+import leyline.game.data.CardRepository
+import leyline.game.data.ForgeCardRepository
 import leyline.game.mapping.ActionMapper
+import leyline.testkit.Board
 import leyline.testkit.BoardTest
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -31,8 +37,88 @@ import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
 
+private fun Board.optionalRows(
+    name: String,
+    cards: CardRepository,
+): List<Int> {
+    val card = human.getZone(ZoneType.Hand).cards.single { it.name == name }
+    val spell = card.getSpells().first().apply { activatingPlayer = human }
+    val grpId = cards.findGrpIdByName(name).shouldNotBeNull()
+    val offer =
+        GameActionBridge.ActionOffer(
+            Action
+                .newBuilder()
+                .setActionType(ActionType.Cast)
+                .setGrpId(grpId)
+                .setInstanceId(123)
+                .build(),
+            PlayerAction.CastSpell(ForgeCardId(card.id), 0, ability = spell),
+        )
+    val result = DeferredCastCostPlanMaterializer.materialize(offer, cards) { 1L }.shouldNotBeNull()
+    return result.plan.optional
+        .shouldNotBeNull()
+        .entries
+        .map { it.abilityGrpId }
+}
+
+private fun BoardTest.checkRows(
+    name: String,
+    rows: List<Int>,
+    expected: List<Int>,
+    grant: String? = null,
+    categories: List<Int> = emptyList(),
+) {
+    test("$name optional costs use only matching keyword rows in $rows") {
+        val board =
+            startWithBoard { game, human, _ ->
+                val target = addCard(name, human, ZoneType.Hand)
+                if (grant != null) {
+                    val source = addCard(grant, human)
+                    game.action.checkStaticAbilities()
+                    if (grant == "Raiding Schemes") {
+                        // Model the grant on the spell without moving it through the stack.
+                        val ability = source.staticAbilities.first()
+                        target.addChangedCardKeywords(listOf("Conspire"), null, false, game.nextTimestamp, ability)
+                    }
+                }
+            }
+        val cards = InMemoryCardRepository()
+        val catalog = board.bridge.cardRepository
+        val data = catalog.findByGrpId(catalog.findGrpIdByName(name)!!).shouldNotBeNull()
+        cards.registerData(
+            data.copy(abilityIds = rows.map { it to 0 }, abilityCategories = categories, abilityKinds = emptyList()),
+            name,
+        )
+        for (id in listOf(1876, 2852, 10685, 2747)) cards.registerAbilityInfo(id, AbilityInfo(34, emptyList()))
+        cards.registerAbilityLocalization(9001, AbilityLocalization("", keyword = "Buyback"))
+        cards.registerAbilityLocalization(9003, AbilityLocalization("", keyword = "Kicker", declaration = "Kicker:G:W"))
+        board.optionalRows(name, cards) shouldBe expected
+    }
+}
+
 class DeferredCastCostPlanMaterializerTest :
     BoardTest({
+        checkRows("Goblin Ruinblaster", listOf(9, 1876, 99199), listOf(1876))
+        checkRows("Burst Lightning", listOf(94999, 2852), listOf(2852))
+        checkRows("Burst Lightning", listOf(2852, 94999), listOf(2852))
+        checkRows("Burst Lightning", listOf(9002, 94999), listOf(0))
+        checkRows("Capsize", listOf(9001, 9002), listOf(9001))
+        checkRows("Gleeful Sabotage", listOf(9002, 79), listOf(79))
+        checkRows("Stronghold Arena", listOf(10685, 2747, 152803, 152804), listOf(10685, 2747))
+        checkRows("Stronghold Arena", listOf(10685, 152803, 152804), listOf(10685, 0))
+        checkRows("Stronghold Arena", listOf(9003, 152803, 152804), listOf(9003, 9003))
+        checkRows("Draconic Roar", listOf(9002, 101961), listOf(101961), categories = listOf(4, 5))
+        checkRows("Llanowar Elves", listOf(1005), listOf(0), grant = "Defiler of Vigor")
+        checkRows("Shock", listOf(9002), listOf(0), grant = "Raiding Schemes")
+
+        test("Forge catalog identifies the optional static separately from Draconic Roar's damage") {
+            val board = startWithBoard { _, human, _ -> addCard("Draconic Roar", human, ZoneType.Hand) }
+            val cards = ForgeCardRepository.open()
+            val row = board.optionalRows("Draconic Roar", cards).single()
+            cards.findAbilityLocalization(row).shouldNotBeNull().text shouldContain "reveal a Dragon"
+            cards.findAbilityInfo(row).shouldNotBeNull().category shouldBe 5
+        }
+
         test("alternate choices retain exact engine-thread ability handles behind opaque tokens") {
             val board =
                 startWithBoard { _, human, _ ->
@@ -61,17 +147,11 @@ class DeferredCastCostPlanMaterializerTest :
                     PlayerAction.CastSpell(cardId, 0, ability = castCandidates.first()),
                     castCandidates = castCandidates,
                 )
-            val cardData = board.bridge.cardRepository.findByGrpId(offer.action.grpId)
-            val keywordCount =
-                board.bridge
-                    .abilityRegistryFor(card, cardData)
-                    ?.slotLayout
-                    ?.keywordCount ?: 0
             var nextToken = 100L
 
             val result =
                 DeferredCastCostPlanMaterializer
-                    .materialize(offer, cardData, keywordCount) { nextToken++ }
+                    .materialize(board.bridge, offer) { nextToken++ }
                     .shouldNotBeNull()
             val choices =
                 result.plan.alternate
@@ -144,7 +224,7 @@ class DeferredCastCostPlanMaterializerTest :
                 )
             val entry =
                 DeferredCastCostPlanMaterializer
-                    .materialize(offer, null, 0) { 1L }
+                    .materialize(offer, InMemoryCardRepository()) { 1L }
                     .shouldNotBeNull()
                     .plan.optional
                     .shouldNotBeNull()
@@ -208,7 +288,7 @@ class DeferredCastCostPlanMaterializerTest :
                 )
             val optional =
                 DeferredCastCostPlanMaterializer
-                    .materialize(offer, null, 0) { 1L }
+                    .materialize(offer, InMemoryCardRepository()) { 1L }
                     .shouldNotBeNull()
                     .plan.optional
                     .shouldNotBeNull()
@@ -267,7 +347,7 @@ class DeferredCastCostPlanMaterializerTest :
             var token = 1L
             val result =
                 DeferredCastCostPlanMaterializer
-                    .materialize(offer, board.bridge.cardRepository.findByGrpId(grpId), 0) {
+                    .materialize(board.bridge, offer) {
                         token++
                     }.shouldNotBeNull()
             val choices =
@@ -339,7 +419,7 @@ class DeferredCastCostPlanMaterializerTest :
             var token = 1L
             for ((cost, expected) in cases) {
                 casts.first().payCosts = Cost("1 R $cost", false)
-                val result = DeferredCastCostPlanMaterializer.materialize(offer, null, 0) { token++ }.shouldNotBeNull()
+                val result = DeferredCastCostPlanMaterializer.materialize(board.bridge, offer) { token++ }.shouldNotBeNull()
                 result.plan.alternate
                     .shouldNotBeNull()
                     .choices
@@ -401,7 +481,7 @@ class DeferredCastCostPlanMaterializerTest :
                         .build(),
                     PlayerAction.CastSpell(id, 0, ability = ability),
                 )
-            val result = DeferredCastCostPlanMaterializer.materialize(offer, null, 0) { error("no child token") }.shouldNotBeNull()
+            val result = DeferredCastCostPlanMaterializer.materialize(board.bridge, offer) { error("no child token") }.shouldNotBeNull()
             assertSoftly {
                 result.plan.hybrid
                     .shouldNotBeNull()
@@ -416,9 +496,8 @@ class DeferredCastCostPlanMaterializerTest :
             val free = ability.copyWithDefinedCost(Cost("0", false))
             DeferredCastCostPlanMaterializer
                 .materialize(
+                    board.bridge,
                     offer.copy(command = PlayerAction.CastSpell(id, 0, ability = free)),
-                    null,
-                    0,
                 ) { error("no child token") }
                 .shouldBeNull()
         }
@@ -453,8 +532,7 @@ class DeferredCastCostPlanMaterializerTest :
                     castCandidates = castCandidates,
                 )
             val command = offer.command as PlayerAction.CastSpell
-            val cardData = board.bridge.cardRepository.findByGrpId(offer.action.grpId)
-            val result = DeferredCastCostPlanMaterializer.materialize(offer, cardData, 0) { error("no child token") }.shouldNotBeNull()
+            val result = DeferredCastCostPlanMaterializer.materialize(board.bridge, offer) { error("no child token") }.shouldNotBeNull()
 
             assertSoftly {
                 command.ability shouldBeSameInstanceAs offer.castCandidates[command.abilityId!!]
@@ -504,7 +582,7 @@ class DeferredCastCostPlanMaterializerTest :
                 )
             val plan =
                 DeferredCastCostPlanMaterializer
-                    .materialize(offer, null, 0) { error("no child token") }
+                    .materialize(board.bridge, offer) { error("no child token") }
                     .shouldNotBeNull()
                     .plan.hybrid
                     .shouldNotBeNull()
@@ -555,8 +633,7 @@ class DeferredCastCostPlanMaterializerTest :
                     castCandidates = castCandidates,
                 )
             val command = offer.command as PlayerAction.CastSpell
-            val cardData = board.bridge.cardRepository.findByGrpId(grpId)
-            val result = DeferredCastCostPlanMaterializer.materialize(offer, cardData, 0) { error("no child token") }.shouldNotBeNull()
+            val result = DeferredCastCostPlanMaterializer.materialize(board.bridge, offer) { error("no child token") }.shouldNotBeNull()
 
             command.ability shouldBeSameInstanceAs castCandidates.first()
             result.plan.optional
@@ -569,6 +646,6 @@ class DeferredCastCostPlanMaterializerTest :
             val pass = Action.newBuilder().setActionType(ActionType.Pass).build()
             val offer = GameActionBridge.ActionOffer(pass, PlayerAction.PassPriority)
 
-            DeferredCastCostPlanMaterializer.materialize(offer, null, 0) { error("no token") } shouldBe null
+            DeferredCastCostPlanMaterializer.materialize(offer, InMemoryCardRepository()) { error("no token") } shouldBe null
         }
     })

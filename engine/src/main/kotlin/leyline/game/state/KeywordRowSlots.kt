@@ -6,6 +6,15 @@ import leyline.game.data.normalizedKeyword
 
 /** Binds intrinsic keyword declarations to the catalog rows that hold them. */
 internal object KeywordRowSlots {
+    /** Only rows that name this keyword. A cost label must never guess by position. */
+    fun matching(
+        named: List<Set<String>>,
+        keyword: String,
+    ): Sequence<Int> {
+        val name = normalizedKeyword(keyword)
+        return named.indices.asSequence().filter { name in named[it] }
+    }
+
     /**
      * Catalog row index for each declaration: by keyword definition first, then by unclaimed position. The
      * positional pass skips a row whose [categories] entry is a different kind than the keyword's abilities, such
@@ -24,9 +33,8 @@ internal object KeywordRowSlots {
         if (named.any { it.isNotEmpty() }) {
             for ((declaration, text) in declarations.withIndex()) {
                 val keyword = bindings[declaration] ?: Keyword.getInstance(text)
-                val name = normalizedKeyword(keyword.keyword.toString())
-                abilityIds.indices
-                    .firstOrNull { it !in slots.values && name in named[it] }
+                matching(named, keyword.keyword.toString())
+                    .firstOrNull { it !in slots.values }
                     ?.let { slots[declaration] = it }
             }
         }

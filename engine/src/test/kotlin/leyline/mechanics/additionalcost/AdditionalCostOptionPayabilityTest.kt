@@ -67,7 +67,7 @@ class AdditionalCostOptionPayabilityTest :
                     var token = 1L
                     val options =
                         DeferredCastCostPlanMaterializer
-                            .materialize(offer, null, 0) { token++ }
+                            .materialize(board.bridge, offer) { token++ }
                             ?.childSelections
                             ?.values
                             .orEmpty()
