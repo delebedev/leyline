@@ -1609,12 +1609,22 @@ object AnnotationBuilder {
         sourceAbilityGrpId: GrpId? = null,
         affectedInstanceIds: List<InstanceId> = listOf(instanceId),
     ): AnnotationInfo =
+        statLayeredEffect(affectedInstanceIds, effectId, powerDelta != 0, toughnessDelta != 0, affectorId, sourceAbilityGrpId)
+
+    fun statLayeredEffect(
+        affectedInstanceIds: List<InstanceId>,
+        effectId: EffectId,
+        modifiesPower: Boolean,
+        modifiesToughness: Boolean,
+        affectorId: InstanceId?,
+        sourceAbilityGrpId: GrpId?,
+    ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
             // Multi-type: co-type with ModifiedPower/ModifiedToughness for P/T buffs
             .apply {
-                if (toughnessDelta != 0) addType(AnnotationType.ModifiedToughness)
-                if (powerDelta != 0) addType(AnnotationType.ModifiedPower)
+                if (modifiesToughness) addType(AnnotationType.ModifiedToughness)
+                if (modifiesPower) addType(AnnotationType.ModifiedPower)
             }.addType(AnnotationType.LayeredEffect)
             .addAllAffectedIds(affectedInstanceIds.map { it.value })
             .setOptionalAffector(affectorId)
@@ -1903,6 +1913,7 @@ object AnnotationBuilder {
         effectId: EffectId,
         affectorId: InstanceId? = null,
         sourceAbilityGrpId: GrpId? = null,
+        temporaryCardTypes: List<Int> = emptyList(),
     ): AnnotationInfo =
         AnnotationInfo
             .newBuilder()
@@ -1912,6 +1923,9 @@ object AnnotationBuilder {
             .addDetails(int32Detail(DetailKeys.EFFECT_ID, effectId.value))
             .setOptionalAffector(affectorId)
             .apply {
+                if (temporaryCardTypes.isNotEmpty()) {
+                    addDetails(int32ListDetail(DetailKeys.TEMPORARY_CARD_TYPE, temporaryCardTypes))
+                }
                 if (sourceAbilityGrpId != null) {
                     addDetails(int32Detail(DetailKeys.SOURCE_ABILITY_GRPID, sourceAbilityGrpId.value))
                 }

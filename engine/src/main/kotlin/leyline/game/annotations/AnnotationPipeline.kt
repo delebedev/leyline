@@ -1127,10 +1127,12 @@ object AnnotationPipeline {
         val castSpellTransferCardIds = castStackIidsByCard.keys
         val naturalUntaps = naturalUntapEventIndices(events, ctx.frameEntryStep)
         val earthbend = EarthbendEmitter.emit(ctx.effects.earthbend, ctx.effectFacts, snap)
+        val sourcedEffects = SourcedContinuousEffects.diff(ctx, resolvingStackIidsByCard, persistSnapshot.values)
         val boostCreatedIids = effectDiff.created.flatMap { it.affectedCardInstanceIds }.toSet()
         val counterTargetResolver = { event: GameEvent.CountersChanged -> counterTarget(event, transferResult.transfers, frameIds) }
         val ptRowCardIids =
             boostCreatedIids +
+                sourcedEffects.statTargets +
                 effectDiff.destroyed.flatMap { it.affectedCardInstanceIds } +
                 earthbend.powerToughnessMods.flatMap { it.affectedIdsList } +
                 events
@@ -1193,7 +1195,8 @@ object AnnotationPipeline {
                 },
                 isExiled = exiledCards::contains,
                 ptRowCardIids = ptRowCardIids,
-                ptModCardIids = boostCreatedIids,
+                ptModCardIids = boostCreatedIids + sourcedEffects.statTargets,
+                sourcedControlCards = sourcedEffects.controlledCards,
             )
         annotations.addAll(earthbend.destroyed)
         annotations.addAll(earthbend.created)
@@ -1216,6 +1219,7 @@ object AnnotationPipeline {
             annotations.addAll(firstCompletionOrDamageIdx, identityMechanicAnns)
         }
         annotations.addAll(otherMechanic)
+        annotations.addAll(sourcedEffects.transient)
         annotations.addAll(libraryArrangementCompletions(events, annotationJournal))
         annotations.addAll(earthbend.powerToughnessMods)
         annotations.addAll(buildChoiceResultAnnotations(ctx.promptFacts, frameIds))
@@ -1317,12 +1321,15 @@ object AnnotationPipeline {
                         retiredDynamicAbilities = keywordDiff.destroyed.mapNotNullTo(mutableSetOf()) { it.fingerprint.dynamicId },
                     ),
                 effectPersistent =
-                    effectPersistent + removalPersistent + handLimits.persistent + permanentCopies.persistent + earthbend.effectPersistent,
+                    effectPersistent + removalPersistent + handLimits.persistent + permanentCopies.persistent +
+                        earthbend.effectPersistent + sourcedEffects.persistent,
                 effectDiff = storeEffectDiff,
                 destroyedEffectIds =
                     keywordDiff.destroyed.map { it.syntheticId } +
                         grantedAbilityDiff.destroyed.map { it.syntheticId } +
-                        removalDiff.destroyed.map { it.syntheticId } + handLimits.destroyed + permanentCopies.destroyed,
+                        removalDiff.destroyed.map { it.syntheticId } + handLimits.destroyed + permanentCopies.destroyed +
+                        sourcedEffects.destroyed,
+                sourcedTypeEffectIds = sourcedEffects.typeEffectIds,
                 transferPersistent = transferPersistent,
                 mechanicResult = enrichedMechanicResult,
                 combatResult = combatResult,

@@ -93,6 +93,7 @@ object MechanicAnnotations {
         idResolver: (ForgeCardId) -> InstanceId,
         effectIdAllocator: () -> EffectId = { EffectId(0) },
         activeStealForgeCardIds: Set<ForgeCardId> = emptySet(),
+        sourcedControlCards: Set<ForgeCardId> = emptySet(),
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
         counterIdsResolver: (Int, GameEvent.CountersChanged) -> Pair<InstanceId, InstanceId?> = { _, ev -> idResolver(ev.cardId) to null },
         damageCounterLossEvents: Set<Int> = emptySet(),
@@ -354,6 +355,7 @@ object MechanicAnnotations {
                     exileSourceLeftPlayForgeCardIds.add(ev.cardId)
                 }
                 is GameEvent.ControllerChanged -> {
+                    if (ev.cardId in sourcedControlCards) continue
                     val cardIid = idResolver(ev.cardId)
                     val isRevert = ev.cardId in activeStealForgeCardIds
 

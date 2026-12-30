@@ -5,6 +5,7 @@ import leyline.bridge.types.InstanceId
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.annotations.CombatAnnotationResult
 import leyline.game.annotations.MechanicAnnotationResult
+import leyline.game.annotations.detailInt
 import leyline.game.codes.DetailKeys
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -151,6 +152,7 @@ object PersistentAnnotationStore {
         resolveInstanceId: (ForgeCardId) -> InstanceId,
         resolveForgeCardId: (InstanceId) -> ForgeCardId? = { null },
         destroyedEffectIds: List<Int> = emptyList(),
+        sourcedTypeEffectIds: Set<Int> = emptySet(),
         previousImprintDisplayIds: Set<Int> = emptySet(),
         startCounterIdentity: Int = INITIAL_COUNTER_IDENTITY,
     ): BatchResult {
@@ -240,6 +242,15 @@ object PersistentAnnotationStore {
             if (kind === CounterKind) continue // Counter handled above with mechanicResult.persistent.
             if (kind === QualificationKind) continue // Qualification handled before Attachment above.
             val firstNewId = nextId
+            val existingIds =
+                when {
+                    kind === ImprintDisplayKind -> imprintDisplayIds
+                    kind === ModifiedTypeForCrewKind && sourcedTypeEffectIds.isNotEmpty() ->
+                        active.values
+                            .filterNot { it.detailInt(DetailKeys.EFFECT_ID) in sourcedTypeEffectIds }
+                            .mapTo(mutableSetOf()) { it.id }
+                    else -> null
+                }
             nextId =
                 upsertByKind(
                     active,
@@ -247,7 +258,7 @@ object PersistentAnnotationStore {
                     nextId,
                     kind,
                     mechanicResult.perKindPersistent[kind].orEmpty(),
-                    existingIds = imprintDisplayIds.takeIf { kind === ImprintDisplayKind },
+                    existingIds = existingIds,
                 )
             if (kind === ImprintDisplayKind) {
                 imprintDisplayIds.addAll(firstNewId until nextId)

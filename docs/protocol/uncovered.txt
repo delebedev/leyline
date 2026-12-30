@@ -261,7 +261,6 @@ Mobilize.cleanup-rows
 Mobilize.sacrifice
 Mobilize.token-rows
 ModifiedType.effect-introduced
-ModifiedType.expiry-destroys
 ModifiedType.perpetual-affected
 Mutate.cast-marker
 Mutate.no-transfer

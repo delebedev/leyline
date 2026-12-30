@@ -500,6 +500,7 @@ data object ResolutionLifecycleRule : OrderRule {
         originalId: Int?,
     ): Boolean =
         AnnotationType.LayeredEffectCreated in annotation.typeList ||
+            AnnotationType.ControllerChanged in annotation.typeList ||
             AnnotationType.AttachmentCreated in annotation.typeList ||
             (
                 AnnotationType.ZoneTransfer_af5a in annotation.typeList &&

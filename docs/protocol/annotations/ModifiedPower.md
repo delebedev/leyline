@@ -30,6 +30,8 @@ Persistent only. The other type on the row picks the branch:
 
 An effect row carries only the co-types for the characteristics it changes.
 For example, a +2/+0 pump has `ModifiedPower` but no `ModifiedToughness`.
+An animation that sets both base stats of an artifact can publish a separate
+identity for each stat.
 
 ## Fields
 
@@ -71,6 +73,10 @@ starts. `ModifiedPower` describes the standing state.
 - <a id="ModifiedPower.co-type"></a>**ModifiedPower.co-type.**
   A row typed `ModifiedPower` or `ModifiedToughness` `MUST` also be typed
   `Counter` or `LayeredEffect`.
+- <a id="ModifiedPower.artifact-animation-split"></a>**ModifiedPower.artifact-animation-split.**
+  *(provisional)* When a resolution turns an artifact into a creature until
+  end of turn and sets both its base power and toughness, the persistent power
+  and toughness rows `MUST` have distinct `effect_id` values.
 
 ## Open points
 

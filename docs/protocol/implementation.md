@@ -153,6 +153,7 @@ activation and the emblem's own abilities.
 | [Counter](annotations/Counter.md) | `AnnotationBuilder.counter`, `AnnotationBuilder.playerCounter`, `AnnotationBuilder.counterWithIdentity`, `AnnotationBuilder.keywordCounterGrant`, `PersistentAnnotationStore` (counter identity, in-place count updates, keyword grants), `CounterKind` (expiry on zone handoff or token deletion), `MechanicAnnotations`; `AnnotationPipeline` resolves the target's identity at the counter event. `CounterTypes` maps Forge enum constants or keyword titles to GRE counter types, also used by `GameBridge` for seeded counters. Types without a GRE equivalent produce no annotation. Embedding hosts can opt into `ForgeCounterSnapshot` totals on public object and player state through `ObjectMapper` and `PlayerMapper`; each updated object or player replaces its own list, which is empty after the last such counter is removed. | `partial` |
 | [CounterAdded](annotations/Counter.md) | `AnnotationBuilder.counterAdded`, `AnnotationBuilder.playerCounterAdded`; same event-time target identity and numeric type as the persistent counter row. Types without a GRE equivalent produce no row. | `partial` |
 | [CounterRemoved](annotations/Counter.md) | `AnnotationBuilder.counterRemoved`, `AnnotationBuilder.playerCounterRemoved`; same event-time target identity and numeric type as the persistent counter row, or `CombatAnnotations` for loyalty or defense loss caused by damage. Types without a GRE equivalent produce no row. | `partial` |
+| [ControllerChanged](annotations/ControllerChanged.md) | `ContinuousEffectCapture`, `SourcedContinuousEffects` for layers from Forge's GainControl API, `MechanicAnnotations` for other controller changes | `partial` |
 | [DamageDealt](annotations/DamageDealt.md) | `AnnotationBuilder.damageDealt`, `CombatAnnotations`, `GameEventCollector`. Each hit can name a battlefield identity that arrived earlier in the same frame. Damage to a planeswalker or battle has its row too, and the loyalty or defense counter removal it causes names the same source. | `implemented` |
 | [DamagedThisTurn](annotations/DamagedThisTurn.md) | `AnnotationBuilder.damagedThisTurn`, `CombatAnnotations`, `PersistentAnnotationStore` | `partial` |
 | [DelayedTriggerAffectees](annotations/DelayedTriggerAffectees.md) | `AnnotationBuilder.delayedTriggerAffectees`, `PersistentTemporaryFeedBuilder` | `partial` |
@@ -164,8 +165,8 @@ activation and the emblem's own abilities.
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
 | [GroupedIds](annotations/GroupedIds.md) | — | `absent` |
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `OpponentKnowledgeTracker`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
-| [LayeredEffect](annotations/LayeredEffect.md) | `AnnotationPipeline.computeRemainingAnnotations` (resolving pump spells), `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked`, `MechanicAnnotations.effectAnnotations` (source ability from the frame's resolving ability) | `partial` |
-| [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet) | `implemented` |
+| [LayeredEffect](annotations/LayeredEffect.md) | `SourcedContinuousEffects` (resolved animation and control), `AnnotationPipeline.computeRemainingAnnotations` (resolving pumps), `MechanicAnnotations.effectAnnotations`, `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked` | `partial` |
+| [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet), `SourcedContinuousEffects` (resolved animation and control) | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `ProjectionCardReferences.titleId` (single named choice), `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `AnnotationPipeline`, `PersistentFeedBuilder`, `CardRepository.findChoiceAbilityGrpId`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
 | [LoopCount](annotations/LoopCount.md) | — | `absent` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
@@ -173,9 +174,9 @@ activation and the emblem's own abilities.
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | `SnapshotCapture`, `HandLimitEffects`, `AnnotationBuilder.handLimit` | `partial` |
 | [ModifiedCost](annotations/ModifiedCost.md) | `RoomState`, `EffectTracker`, `AnnotationBuilder.removeAbility`, `ObjectMapper` | `partial` |
 | [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (gain source, resolving loss and life cost payer), `InvariantChecker`, `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
-| [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
-| [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations` | `partial` |
-| [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind` | `partial` |
+| [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations`, `SourcedContinuousEffects` | `partial` |
+| [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations`, `SourcedContinuousEffects` | `partial` |
+| [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind`, `SourcedContinuousEffects` | `partial` |
 | [ObjectIdChanged](annotations/ObjectIdChanged.md) | `AnnotationBuilder.objectIdChanged`, `ZoneTransferDetector`, `TransferAnnotations.annotationsForTransfer`, `AnnotationOrderEnforcer` | `partial` |
 | [ObjectsSelected](annotations/ObjectsSelected.md) | — | `absent` |
 | [PhaseOrStepModified](annotations/PhaseOrStepModified.md) | `AnnotationBuilder.phaseOrStepModified`, `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline`, `StateProjectionCompiler`, `BundleBuilder.buildPhaseTransitionDiff` | `implemented` |
@@ -209,7 +210,6 @@ the table above when its page is written.
 | `Attachment` | `GameBridge.seedAttachmentAnnotations`, `MechanicAnnotations`, `AnnotationBuilder.attachment` (card instances and player seats) | emitted |
 | `AttachmentCreated` | `GameEventCollector`, `MechanicAnnotations`, `AnnotationBuilder.attachmentCreated`, `ResolutionLifecycleRule` (permanent entry) | emitted |
 | `ColorProduction` | `AnnotationBuilder.colorProduction` | emitted |
-| `ControllerChanged` | `AnnotationBuilder.controllerChanged`, `AnnotationBuilder.controllerChangedEffect` | emitted |
 | `CrewedThisTurn` | `AnnotationBuilder.crewedThisTurn` | emitted |
 | `Designation` | `AnnotationBuilder.designation` | emitted |
 | `DisqualifiedEffect` | — | `absent` |
@@ -2433,6 +2433,14 @@ is an open point.
     is no longer on the Battlefield.
   - Owner: `EffectTracker.diffBoosts`
 
+- **`partial`** — [Artifact animation retirement](annotations/LayeredEffectCreated.md#LayeredEffectCreated.artifact-animation-retirement-source)
+  - Contract: a self-animation such as Guardian Idol sends
+    `AbilityInstanceDeleted` for the original activation when the effect
+    expires. The scope of this extra deletion across other animations is open.
+  - Leyline: sends the activation's deletion on resolution and ends its
+    layered identities when Forge removes them.
+  - Owner: `SourcedContinuousEffects`, `AnnotationPipeline`
+
 #### LinkInfo
 
 - **`partial`** — [Variants](annotations/LinkInfo.md#variants), `LinkType` `2` for sacrifice costs
@@ -2526,24 +2534,25 @@ is an open point.
 - **`diverges`** — [ModifiedPower.persistent](annotations/ModifiedPower.md#ModifiedPower.persistent), [ModifiedPower.co-type](annotations/ModifiedPower.md#ModifiedPower.co-type)
   - Contract: `ModifiedPower` and `ModifiedToughness` appear only as
     persistent co-types of a `Counter` or `LayeredEffect` row.
-  - Leyline: carries them that way for tracked boosts, `+1/+1` and `-1/-1`
-    counters and earthbend. A change from any other source, such as a set
-    base power and toughness, a characteristic-defining ability, a switch or
-    another counter kind, gets bare transient `ModifiedPower` and
-    `ModifiedToughness` rows with no persistent `LayeredEffect`.
-  - Owner: `MechanicAnnotations`, `AnnotationPipeline`
+  - Leyline: carries them that way for tracked boosts, base stats set by
+    `Animate`, `+1/+1` and `-1/-1` counters, and earthbend. Other sources,
+    including characteristic-defining abilities, P/T switches and other
+    counter types, can produce bare transient `ModifiedPower` and
+    `ModifiedToughness` rows.
+  - Owner: `MechanicAnnotations`, `AnnotationPipeline`, `SourcedContinuousEffects`
 
 #### ModifiedType
 
-- **`absent`** — [Variants](annotations/ModifiedType.md#variants), effects other than crew, reconfigure and earthbend
+- **`absent`** — [Variants](annotations/ModifiedType.md#variants), type effects outside the projected branches
   - Contract: every continuous effect that changes a type line publishes a
     row, including animated lands and artifacts, Spacecraft thresholds and
     perpetual and type-replacement effects.
-  - Leyline: emits `ModifiedType` only for a crewed Vehicle, an attached
-    reconfigure permanent and an earthbended land. Other type changes reach
-    the object's type line with no row, and `temporaryCardType`,
-    `perpetualAffectedId` and the type-replacement branch are never produced.
-  - Owner: `VehicleAttachContributor`, `EarthbendEmitter`
+  - Leyline: emits `ModifiedType` for `Animate`, crew, reconfigure and
+    earthbend. A single Forge type contribution for an end-of-turn artifact
+    creature includes `temporaryCardType` and a separate subtype row when
+    the contribution adds a subtype. The other temporary-card-type shapes,
+    Spacecraft thresholds, perpetual and type-replacement branches remain absent.
+  - Owner: `VehicleAttachContributor`, `EarthbendEmitter`, `SourcedContinuousEffects`
 - **`diverges`** — [Variants](annotations/ModifiedType.md#variants), reconfigure on the plain branch
   - Contract: an attached reconfigure Equipment's row is a plain row, with
     `effect_id` only.

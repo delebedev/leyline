@@ -100,6 +100,14 @@ power/toughness change; it does not introduce an effect identity.
   ability's persistent row `MUST` carry that identity as `effect_id`, and that
   GSM `MUST NOT` carry a `LayeredEffectCreated` or a `PowerToughnessModCreated`
   for it.
+- <a id="LayeredEffectCreated.artifact-animation-stack-source"></a>**LayeredEffectCreated.artifact-animation-stack-source.**
+  *(provisional)* When a resolving spell or ability turns an artifact into an
+  artifact creature until end of turn, the type and base-stat layers'
+  `LayeredEffectCreated` rows `MUST` name the resolving stack instance.
+- <a id="LayeredEffectCreated.artifact-animation-retirement-source"></a>**LayeredEffectCreated.artifact-animation-retirement-source.**
+  *(provisional)* When a resolution's end-of-turn artifact animation expires
+  on the battlefield, `LayeredEffectDestroyed` for its type and base-stat
+  layers `MUST` name the stack instance that introduced those layers.
 
 ## Open points
 

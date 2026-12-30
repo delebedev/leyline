@@ -904,17 +904,6 @@ class BundleBuilder(
             gsm
         }
 
-    private fun EffectProjectionFacts.withoutPendingEarthbendResolutions(): EffectProjectionFacts =
-        EffectProjectionFacts(
-            boostEntries = boostEntries,
-            keywordEntries = keywordEntries,
-            crewStates = crewStates,
-            saddleStates = saddleStates,
-            reconfigureStates = reconfigureStates,
-            battlefieldEarthbendSignatures = battlefieldEarthbendSignatures,
-            ptStatics = ptStatics,
-        )
-
     private fun ProjectionAcknowledgements.merge(next: ProjectionAcknowledgements): ProjectionAcknowledgements =
         ProjectionAcknowledgements(
             consumedEarthbendResolutionVersions =

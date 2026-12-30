@@ -659,6 +659,7 @@ class GameBridge(
         val collector = GameEventCollector(this)
         eventCollector = collector
         game.subscribeToEvents(collector)
+        registerContinuousEffectCapture(game)
         val playback = registerPlayback(game, seatId, captureLocalActions)
         game.phaseHandler.setMainGameLoopStartedHook(playback::onMainGameLoopStarted)
         game.phaseHandler.setMainLoopStepCompletionHook {
@@ -674,6 +675,14 @@ class GameBridge(
     /** Event collector — captures Forge engine events for annotation building. Null before start(). */
     var eventCollector: GameEventCollector? = null
         private set
+
+    private var continuousEffectCapture: ContinuousEffectCapture? = null
+
+    private fun registerContinuousEffectCapture(game: Game) {
+        val capture = ContinuousEffectCapture(this, game)
+        continuousEffectCapture = capture
+        game.continuousEffectObserver.setListener(capture::record)
+    }
 
     /**
      * Look up a Forge [Card] by [ForgeCardId]. Used by snapshot-based pipeline stages
@@ -1144,6 +1153,7 @@ class GameBridge(
         val collector = GameEventCollector(this)
         eventCollector = collector
         g.subscribeToEvents(collector)
+        registerContinuousEffectCapture(g)
     }
 
     private fun applyAiTimeout(g: Game) {
@@ -1966,10 +1976,12 @@ class GameBridge(
             }
         }
         loop?.shutdown()
+        if (loop?.getEngineThread()?.isAlive != true) g?.continuousEffectObserver?.setListener(null)
         loopController = null
         playbackRegistry.clear()
         cutCoordinator.unregisterViewers()
         eventCollector = null
+        continuousEffectCapture = null
     }
 
     private fun unsubscribeFromEventsIfPresent(
@@ -2369,6 +2381,7 @@ class GameBridge(
             pendingEarthbendResolutions = pendingEarthbendResolutions.toList(),
             battlefieldEarthbendSignatures = earthbendSignatures,
             ptStatics = ptStatics(battlefieldCards),
+            sourcedLayers = continuousEffectCapture?.activeLayers(battlefieldCards).orEmpty(),
         )
     }
 
