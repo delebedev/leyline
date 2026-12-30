@@ -186,6 +186,34 @@ class PriorityPolicyRuntimeTest :
             }
         }
 
+        test("a smart stop protects a mana-only play until disabled without changing normal stops") {
+            val policy = runtime()
+            val window = observation(own = false, phase = PhaseType.COMBAT_DECLARE_BLOCKERS).copy(smartStop = SmartStop.SACRIFICE_BLOCKER)
+            assertSoftly {
+                policy.visible(window) shouldBe true
+                policy.submit(settingsMessage { smartStopsSetting = SmartStopsSetting.Disable_a188 })
+                policy.visible(window) shouldBe false
+                policy.visible(window.copy(hasMeaningfulAction = true)) shouldBe true
+                policy.submit(settingsMessage { autoPassOption = AutoPassOption.FullControl })
+                policy.visible(window) shouldBe true
+            }
+        }
+
+        test("smart stops leave explicit yields in force and resume after the yield expires") {
+            val policy = runtime()
+            val window = observation(own = false, phase = PhaseType.COMBAT_DECLARE_BLOCKERS).copy(smartStop = SmartStop.SACRIFICE_BLOCKER)
+            assertSoftly {
+                policy.requestTurnYield(1)
+                policy.visible(window) shouldBe false
+                policy.visible(window.copy(turn = 2)) shouldBe true
+                val stack = window.copy(turn = 2, stackEmpty = false, stack = listOf(PriorityStackObject(1, 1)))
+                policy.visible(stack) shouldBe true
+                policy.submit(settingsMessage { stackAutoPassOption = AutoPassOption.ResolveAll })
+                policy.visible(stack) shouldBe false
+                policy.visible(window.copy(turn = 2)) shouldBe true
+            }
+        }
+
         test("manual mana retains its window without creating later empty stops") {
             assertSoftly {
                 val policy = runtime()
