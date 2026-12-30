@@ -175,8 +175,7 @@ internal class MatchManaSourcePaymentRuntime(
     /** The spell or ability the open payment pays for. */
     internal fun payingAbility(): SpellAbility? = synchronized(owner.feedLock) { window?.payingAbility }
 
-    /** The Forge ids of the permanents already chosen for the open payment. */
-    internal fun chosenPermanents(): Set<Int> =
+    override fun chosenPermanents(): Set<Int> =
         synchronized(owner.feedLock) {
             window
                 ?.value

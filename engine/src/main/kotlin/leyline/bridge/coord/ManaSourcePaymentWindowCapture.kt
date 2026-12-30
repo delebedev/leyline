@@ -177,9 +177,10 @@ internal class ManaSourcePaymentWindowCapture(
         val paymentSourceIds = candidates.mapTo(selectedIds.toMutableSet()) { it.forgeCardId }
         // A permanent can make mana for its own optional payment; a spell being cast cannot.
         val spell = source.takeIf { kind != ManaSourcePaymentKind.OptionalPayment && kind != ManaSourcePaymentKind.AttackTax }
+        val chosen = chosenCards(payer, selectedIds)
         val plan =
             manaPayment?.takeIf { !cost.isNoCost }?.let { (ability, player) ->
-                autoTapSolution(ability, player, costBeforePool, chosenCards(player, selectedIds))
+                autoTapSolution(ability, player, costBeforePool, chosen)
             }
         val planned =
             plan
@@ -190,7 +191,7 @@ internal class ManaSourcePaymentWindowCapture(
         val offered =
             manaPayment
                 ?.let { (ability, player) ->
-                    val abilities = manaAbilities(player, paymentSourceIds + listOfNotNull(spell))
+                    val abilities = manaAbilities(player, paymentSourceIds + listOfNotNull(spell), chosen)
                     if (kind == ManaSourcePaymentKind.AttackTax) {
                         val pays = canHelpPay(cost, ability, player)
                         // Going back to the declaration must undo every tap, and a nested mana cost could tap a
@@ -199,7 +200,7 @@ internal class ManaSourcePaymentWindowCapture(
                             it.payCosts.totalMana.isZero && canReverseMana(it, player) && pays(it)
                         }
                     }
-                    if (cost.isNoCost) return@let abilities
+                    if (cost.isNoCost) return@let abilities.filterValues { !it.payCosts.hasSpecificCostType(CostSacrifice::class.java) }
                     // Forge's plan can also tap a land to pay for another source's mana ability.
                     val pays = canHelpPay(cost, ability, player)
                     abilities.filter { (offer, mana) ->
@@ -244,7 +245,7 @@ internal class ManaSourcePaymentWindowCapture(
                             kind != ManaSourcePaymentKind.AttackTax &&
                                 payingAbility != null &&
                                 payer != null &&
-                                AutomaticPayer.manaPays(costBeforePool, payingAbility, payer, chosenCards(payer, selectedIds))
+                                AutomaticPayer.manaPays(costBeforePool, payingAbility, payer, chosen)
                         ),
             )
         return Built(value, offered)
@@ -270,6 +271,8 @@ internal class ManaSourcePaymentWindowCapture(
                 emptyMap()
             }
         return handlesByOption.mapNotNull { (option, card) ->
+            // Paying for another source's mana ability can have tapped it since the payment began.
+            if (card.isTapped) return@mapNotNull null
             val shard =
                 if (convoke) {
                     convokeShards[card]
@@ -298,10 +301,20 @@ internal class ManaSourcePaymentWindowCapture(
         }
     }
 
+    /** Whether [player] can still pay the mana [mana] costs, now that the [chosen] cards are used. */
+    private fun payableWithout(
+        chosen: List<Card>,
+        mana: SpellAbility,
+        player: Player,
+    ): Boolean {
+        val fee = mana.payCosts?.totalMana ?: return true
+        return chosen.isEmpty() || fee.isZero || AutomaticPayer.manaPays(fee, mana, player, chosen + mana.hostCard)
+    }
+
     private fun chosenCards(
-        payer: Player,
+        payer: Player?,
         chosen: Set<ForgeCardId>,
-    ): List<Card> = payer.getCardsIn(ZoneType.Battlefield).filter { ForgeCardId(it.id) in chosen }
+    ): List<Card> = payer?.getCardsIn(ZoneType.Battlefield).orEmpty().filter { ForgeCardId(it.id) in chosen }
 
     /** What is left of [cost] after the floating mana Forge would spend on it. */
     private fun afterFloatingMana(
@@ -344,11 +357,12 @@ internal class ManaSourcePaymentWindowCapture(
      * The player's untapped mana sources that are not payment candidates, as `Activate_Mana` actions
      * with their Forge abilities. Only abilities that cost the source's tap, its own sacrifice or mana: any
      * other cost part (another permanent, exile, discard, counters) asks a question the open payment cannot
-     * answer, or spends a card the payment may count.
+     * answer, or spends a card the payment may count. The [chosen] cards cannot pay an ability's mana cost.
      */
     private fun manaAbilities(
         player: Player,
         excluded: Set<ForgeCardId>,
+        chosen: List<Card>,
     ): Map<ManaSourcePaymentManaAbilityValue, SpellAbility> {
         val bridge = owner.bridge
         val identities = bridge.projectionStateSnapshot().identities.keyToInstanceId
@@ -370,7 +384,8 @@ internal class ManaSourcePaymentWindowCapture(
                             ?.costParts
                             .orEmpty()
                             .all { it.isOwnSourceOrMana() }
-                    }.map { ManaSourcePaymentManaAbilityValue(ForgeCardId(card.id), it.action) to it.ability }
+                    }.filter { payableWithout(chosen, it.ability, player) }
+                    .map { ManaSourcePaymentManaAbilityValue(ForgeCardId(card.id), it.action) to it.ability }
             }.toMap()
     }
 

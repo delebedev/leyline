@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
@@ -294,6 +295,43 @@ class ConvokeCancelTest :
                     human.getZone(ZoneType.Hand).cards.map { it.name } shouldContainExactly listOf("Venerated Loxodon")
                 }
             }
+        }
+
+        for ((spell, cast) in listOf<Pair<String, MatchFlowHarness.() -> Unit>>(
+            "Siege Wurm" to { castSpellByName("Siege Wurm").shouldBeTrue() },
+            "Giant Koi" to { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() },
+        )) {
+            val field = "Llanowar Elves;Skycloud Expanse"
+            val puzzle = if (spell == "Giant Koi") board("Plains", "Giant Koi;$field") else board(spell, "$field;$bears")
+
+            session("$spell: a helper already chosen does not also pay for Skycloud Expanse", puzzle = puzzle) {
+                val expanse = human.battlefield.iid("Skycloud Expanse")
+                val first = after { cast() }.expectOnePayCostsReq()
+                first.paymentActions.actionsList.map { it.instanceId } shouldContain expanse
+                val rest = after { respondToMakePayment(human.battlefield.iid("Llanowar Elves")) }.expectOnePayCostsReq()
+                rest.paymentActions.actionsList.count { it.instanceId == expanse } shouldBe 0
+            }
+
+            session("$spell: a helper tapped for Skycloud Expanse is no longer offered", puzzle = puzzle) {
+                val first = after { cast() }.expectOnePayCostsReq()
+                val expanse = first.paymentActions.actionsList.first { it.instanceId == human.battlefield.iid("Skycloud Expanse") }
+                val rest = after { respondToActivateMana(expanse) }.expectOnePayCostsReq()
+                assertSoftly {
+                    tapped() shouldContainExactlyInAnyOrder listOf("Llanowar Elves", "Skycloud Expanse")
+                    rest.paymentActions.actionsList.map { it.instanceId } shouldNotContain human.battlefield.iid("Llanowar Elves")
+                }
+            }
+        }
+
+        session(
+            "Skycloud Expanse is paid with a land, not with a helper already chosen",
+            puzzle = board("Siege Wurm", "Llanowar Elves;Skycloud Expanse;Mana Confluence;$bears"),
+        ) {
+            after { castSpellByName("Siege Wurm").shouldBeTrue() }.expectOnePayCostsReq()
+            val rest = after { respondToMakePayment(human.battlefield.iid("Llanowar Elves")) }.expectOnePayCostsReq()
+            val expanse = rest.paymentActions.actionsList.first { it.instanceId == human.battlefield.iid("Skycloud Expanse") }
+            after { respondToActivateMana(expanse) }.expectOnePayCostsReq()
+            tapped() shouldContainExactlyInAnyOrder listOf("Mana Confluence", "Skycloud Expanse")
         }
 
         val koi = "Giant Koi;Coral Merfolk"

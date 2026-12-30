@@ -74,6 +74,20 @@ class OptionalTriggerPaymentTest :
 
         val extort = board("Syndic of Tithes;Mountain;Plains;Swamp", "Raging Goblin")
 
+        session(
+            "an optional payment floating mana covers does not offer to sacrifice a Treasure",
+            puzzle = board("Syndic of Tithes;Mountain;T:c_a_treasure_sac", "Memnite") + "\nhumanmanapool=W W",
+        ) {
+            val offer = castForPayment("Memnite")
+            val treasure = human.battlefield.iid("Treasure Token")
+            assertSoftly {
+                offer.payCostsReq.manaCostList.shouldBeEmpty()
+                offer.payCostsReq.paymentActions.actionsList
+                    .none { it.instanceId == treasure }
+                    .shouldBeTrue()
+            }
+        }
+
         session("extort is paid with the land the player chooses", puzzle = extort) {
             val offer = castForPayment("Raging Goblin")
             // protocol: PayCostsReq.resolving-optional, PayCostsReq.resolving-no-yes-no

@@ -20,6 +20,7 @@ import forge.game.player.Player
 import forge.game.spellability.OptionalCostValue
 import forge.game.spellability.SpellAbility
 import forge.game.staticability.StaticAbility
+import forge.game.zone.ZoneType
 import leyline.bridge.AutomaticPayer
 import leyline.bridge.handoff.FinalManaSourcePaymentEntryValue
 import leyline.bridge.handoff.FinalManaSourcePaymentValue
@@ -343,6 +344,14 @@ class CostPaymentCoordinator(
         if (cancelledManaPayment) return false
         log.debug("applyManaToCost [AI]: {} for {}", toPay, ability.hostCard?.name)
         if (ability === manaOnlyPayment) toPay.isPayWithManaOnly = true
+        // A mana ability activated during a payment cannot tap a permanent already chosen for that payment.
+        val chosen =
+            bridge.runtimeBindings.manaSourcePayment
+                ?.chosenPermanents()
+                .orEmpty()
+        if (chosen.isNotEmpty()) {
+            player.getCardsIn(ZoneType.Battlefield).filter { it.id in chosen }.forEach(toPay::addTappedToReduce)
+        }
         return payAutomaticMana(toPay, ability, matrix, effect)
     }
 

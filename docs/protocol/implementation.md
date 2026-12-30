@@ -1664,7 +1664,8 @@ An unanswered confirmation declines the cost.
     source's own tap, its own sacrifice or mana, and only those whose mana can
     pay part of what is left or that Forge's plan uses; a source that
     sacrifices itself, such as a Treasure, is offered only when the plan uses
-    it. Forge activates the chosen ability with the colour the player picked,
+    it. A helper already chosen does not pay an offered ability's own mana cost, and a
+    source tapped for one is no longer a helper. Forge activates the chosen ability with the colour the player picked,
     and its mana floats; the next request asks for what the floating mana leaves, and floating mana that pays the rest ends the
     payment, as the helper that pays the last symbol does. A convoke, improvise
     or waterbend payment that floating mana already covers
@@ -1678,8 +1679,8 @@ An unanswered confirmation declines the cost.
     Cancelling convoke, improvise or waterbend takes the spell or ability
     back with no candidate tapped, whatever is left to pay. Forge untaps a
     source activated during the payment when it can undo the activation; a
-    source it cannot undo (a sacrificed Treasure, a tap that triggers
-    something) stays used and its mana floats. A request that would offer no
+    source it cannot undo (a sacrificed Treasure, a pain land, a tap that
+    triggers something) stays used and its mana floats. A request that would offer no
     action while mana pays the rest is not sent, as the client could only
     cancel it: Forge pays with the source the request cannot offer (one that
     costs life, or a chosen Eldrazi Spawn that is then sacrificed).
