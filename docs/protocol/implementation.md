@@ -1493,8 +1493,11 @@ An unanswered confirmation declines the cost.
   - Contract: the outer prompt carries exactly one parameter, the `CardId`.
   - Leyline: every `NumericInputType_ChooseAnyAmount` request adds a second
     parameter, `instruction` (`NonLocalizedString`), with Forge's question,
-    for clients that show it. The X announcement has none. How the Arena
-    client presents this request is unconfirmed.
+    for clients that show it. An announced mana X remains `ChooseX`.
+    The Forge-text presentation also uses `instruction` for a positive
+    reduction, in generic mana of the X cost. Native presentation of X
+    retains just `CardId`, as the contract requires. Both use Forge's
+    payable maximum when it is known, otherwise keeping the previous range.
   - Owner: `PlayerController`, `LifeBidding`, `BlockingInteractionMaterializer.numeric`
 
 #### OptionalActionMessage

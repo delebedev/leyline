@@ -447,6 +447,7 @@ internal class BlockingInteractionMaterializer(
         prior: ProjectionState,
         counter: LogicalSequencePlanner,
         interaction: BlockingInteraction.Numeric,
+        instruction: String?,
     ): Prepared =
         editProjection(prior) { editor ->
             val cardId =
@@ -465,7 +466,7 @@ internal class BlockingInteractionMaterializer(
                     },
                     makeGRE(GREMessageType.NumericInputReq_695e, gameStateId, counter.nextMsgId()) {
                         it.numericInputReq = numericInputReq(interaction, sourceId)
-                        it.prompt = numericInputPrompt(interaction, cardId)
+                        it.prompt = numericInputPrompt(cardId, instruction)
                         it.allowCancel = AllowCancel.No_a526
                     },
                 ),

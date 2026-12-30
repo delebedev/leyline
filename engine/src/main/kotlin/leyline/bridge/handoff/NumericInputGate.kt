@@ -39,6 +39,7 @@ class NumericInputGate(
         logContext: String,
         instruction: String? = null,
         sourceAbilityIds: List<Int> = emptyList(),
+        genericXReduction: Int? = null,
         question: ForgeAmountQuestion? = null,
     ): Int {
         if (sourceCard == null) return min
@@ -52,6 +53,7 @@ class NumericInputGate(
                     defaultValue = defaultOnTimeout,
                     instruction = instruction,
                     sourceAbilityIds = sourceAbilityIds,
+                    genericXReduction = genericXReduction,
                 ),
                 timeoutMs = blockingPromptTimeout(promptDeadlines, actionBridge?.getTimeoutMs(), BLOCKING_PROMPT_FALLBACK_TIMEOUT_MS),
             )

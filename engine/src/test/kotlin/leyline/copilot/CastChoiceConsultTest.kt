@@ -45,7 +45,7 @@ class CastChoiceConsultTest :
         fun MatchFlowHarness.snapshotX(prompt: GREToClientMessage): PromptDecisionResult.Chosen =
             SnapshotProposalSource(this).decide(prompt).result.shouldBeInstanceOf<PromptDecisionResult.Chosen>()
 
-        for ((mana, x) in listOf(1 to 0, 7 to 6)) {
+        for ((mana, x) in listOf(2 to 1, 7 to 6)) {
             session("with $mana mana a Blaze is consulted for X = $x", puzzle = board("Blaze", lands(mana)), fullControl = true) {
                 holdNextNumericInput()
                 castSpellByName("Blaze") shouldBe true

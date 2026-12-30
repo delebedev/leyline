@@ -57,7 +57,8 @@ sealed interface BlockingInteraction {
 
     /**
      * [instruction] says what the number is for, and the request then goes out as `ChooseAnyAmount`.
-     * The card's X has none and goes out as `ChooseX`.
+     * The card's X has no named-amount instruction and goes out as `ChooseX`.
+     * [genericXReduction] is supplementary presentation for X, in units of generic mana.
      *
      * [sourceAbilityIds] are the Forge IDs the non-spell ability making the choice may be
      * projected under. The first one projected (on the stack, or reserved there) is the
@@ -70,6 +71,7 @@ sealed interface BlockingInteraction {
         val defaultValue: Int,
         val instruction: String? = null,
         val sourceAbilityIds: List<Int> = emptyList(),
+        val genericXReduction: Int? = null,
     ) : BlockingInteraction
 
     /**

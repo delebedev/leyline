@@ -4,6 +4,7 @@ import com.google.common.collect.ListMultimap
 import forge.LobbyPlayer
 import forge.ai.ComputerUtilAbility
 import forge.ai.ComputerUtilMana
+import forge.ai.ManaXQuote
 import forge.card.ColorSet
 import forge.card.ICardFace
 import forge.card.MagicColor
@@ -2171,6 +2172,7 @@ class PlayerController(
         min: Int,
         max: Int,
         instruction: String?,
+        genericXReduction: Int? = null,
         question: ForgeAmountQuestion,
     ): Int =
         when {
@@ -2188,6 +2190,7 @@ class PlayerController(
                     logContext = "chooseNumber",
                     instruction = instruction,
                     sourceAbilityIds = numericSourceAbilityIds(sa),
+                    genericXReduction = genericXReduction,
                     question = question,
                 )
         }.also { bridge.recordChosenNumber(player, sa, it, seating) }
@@ -2244,6 +2247,7 @@ class PlayerController(
     ): Int? {
         val cost: Cost? = ability.payCosts
         var effectiveMax = max
+        val manaX = if (announce == "X" && ability.isSpell && ability.costHasManaX()) ManaXQuote.forCast(ability, player) else null
 
         if ("X" == announce && cost != null) {
             val costX = cost.getMaxForNonManaX(ability, player, false)
@@ -2251,11 +2255,12 @@ class PlayerController(
             if (costX != null && !player.controller.isFullControl(flag)) {
                 effectiveMax = minOf(effectiveMax, costX)
             }
+            manaX?.maximum()?.let { effectiveMax = minOf(effectiveMax, it) }
         }
 
         if (min > effectiveMax) return null
 
-        return chooseNumericInput(ability, min, effectiveMax, announceInstruction(ability, announce)) {
+        return chooseNumericInput(ability, min, effectiveMax, announceInstruction(ability, announce), manaX?.genericReduction()) {
             if (announce == "NumTimes") {
                 timesPayable(ability, effectiveMax)
             } else {
