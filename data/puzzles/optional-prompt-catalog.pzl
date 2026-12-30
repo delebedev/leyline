@@ -1,0 +1,17 @@
+[metadata]
+Name:Three optional triggers
+Goal:Survive
+Turns:3
+Difficulty:Easy
+Description:Cast Llanowar Elves, then cast Wear Away on Ornithopter. Choose whether to gain life, sacrifice Dreamcatcher and gain life again.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=12
+AILife=20
+humanhand=Llanowar Elves;Wear Away
+humanbattlefield=Suture Priest;Dreamcatcher;Fangren Marauder;Forest;Forest;Forest
+humanlibrary=Island;Mountain;Forest;Forest;Forest
+aibattlefield=Ornithopter
+ailibrary=Forest;Forest;Forest;Forest;Forest

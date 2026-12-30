@@ -19,22 +19,22 @@ class PromptIdsTest :
         // protocol: PayCostsReq.exile-count
         test("graveyard exile wording distinguishes the count and source restriction") {
             assertSoftly {
-                PromptIds.graveyardExile(1, 1, GraveyardExileFilter.Creature) shouldBe 1083
-                PromptIds.graveyardExile(3, 3, GraveyardExileFilter.Creature) shouldBe 3895
-                PromptIds.graveyardExile(1, 1, GraveyardExileFilter.OtherCreature) shouldBe 1567
-                PromptIds.graveyardExile(2, 2, GraveyardExileFilter.Creature) shouldBe 23
-                PromptIds.graveyardExile(1, 1, null) shouldBe 23
-                (1..3).map { PromptIds.graveyardExile(it, it, GraveyardExileFilter.Card) } shouldBe listOf(1117, 1045, 3700)
-                (2..8).map { PromptIds.graveyardExile(it, it, GraveyardExileFilter.OtherCard) } shouldBe
+                PromptChoices.graveyardExile(1, 1, GraveyardExileFilter.Creature) shouldBe 1083
+                PromptChoices.graveyardExile(3, 3, GraveyardExileFilter.Creature) shouldBe 3895
+                PromptChoices.graveyardExile(1, 1, GraveyardExileFilter.OtherCreature) shouldBe 1567
+                PromptChoices.graveyardExile(2, 2, GraveyardExileFilter.Creature) shouldBe 23
+                PromptChoices.graveyardExile(1, 1, null) shouldBe 23
+                (1..3).map { PromptChoices.graveyardExile(it, it, GraveyardExileFilter.Card) } shouldBe listOf(1117, 1045, 3700)
+                (2..8).map { PromptChoices.graveyardExile(it, it, GraveyardExileFilter.OtherCard) } shouldBe
                     listOf(5499, 5501, 5498, 5500, 5503, 1926, 5502)
             }
         }
 
         test("a range or unknown graveyard exile count never borrows a fixed instruction") {
             assertSoftly {
-                PromptIds.graveyardExile(0, 2, GraveyardExileFilter.Card) shouldBe 23
-                PromptIds.graveyardExile(5, 5, GraveyardExileFilter.Card) shouldBe 23
-                PromptIds.graveyardExile(9, 9, GraveyardExileFilter.OtherCard) shouldBe 23
+                PromptChoices.graveyardExile(0, 2, GraveyardExileFilter.Card) shouldBe 23
+                PromptChoices.graveyardExile(5, 5, GraveyardExileFilter.Card) shouldBe 23
+                PromptChoices.graveyardExile(9, 9, GraveyardExileFilter.OtherCard) shouldBe 23
             }
         }
 

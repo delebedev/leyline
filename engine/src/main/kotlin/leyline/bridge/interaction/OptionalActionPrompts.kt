@@ -29,13 +29,16 @@ object OptionalActionPrompts {
     fun forEffect(sa: SpellAbility): OptionalActionPrompt? =
         when (sa.api) {
             ApiType.ChangeZone -> zoneChange(sa)
-            ApiType.Mill -> if (asksYou(sa)) mill(amount(sa, "NumCards")) else null
-            ApiType.Draw -> if (asksYou(sa)) draw(amount(sa, "NumCards")) else null
-            ApiType.GainLife -> if (asksYou(sa)) gainLife(amount(sa, "LifeAmount")) else null
-            ApiType.Discard -> prompt(PromptIds.OPTIONAL_DISCARD_HAND).takeIf { asksYou(sa) && sa.getParam("Mode") == "Hand" }
+            ApiType.Mill -> if (asksYou(sa)) OptionalPromptCatalog.mill(amount(sa, "NumCards")) else null
+            ApiType.Draw -> if (asksYou(sa)) OptionalPromptCatalog.draw(amount(sa, "NumCards")) else null
+            ApiType.GainLife -> if (asksYou(sa)) OptionalPromptCatalog.gainLife(amount(sa, "LifeAmount")) else null
+            ApiType.Discard -> OptionalPromptCatalog.discardHand().takeIf { asksYou(sa) && sa.getParam("Mode") == "Hand" }
             ApiType.PutCounter -> plusOneCountersOnSelf(sa)
             ApiType.Sacrifice ->
-                sacrifice(sa.hostCard).takeIf { sa.getParamOrDefault("SacValid", "Self") == "Self" && !sa.hasParam("Defined") }
+                OptionalPromptCatalog.sacrifice(sa.hostCard).takeIf {
+                    sa.getParamOrDefault("SacValid", "Self") == "Self" &&
+                        !sa.hasParam("Defined")
+                }
             ApiType.CopySpellAbility -> copy(sa)
             ApiType.SetState -> transformItself(sa)
             ApiType.Dig -> prompt(PromptIds.OPTIONAL_EXILE_TOP_CARD).takeIf { isExileTopCard(sa) }
@@ -99,13 +102,13 @@ object OptionalActionPrompts {
         val n = cost.getAbilityAmount(sa)
         return when (cost) {
             // "Draw a card?" only while the payer is the one who draws.
-            is CostDraw -> draw(n).takeIf { cost.getPotentialPlayers(payer, sa).toList() == listOf(payer) }
-            is CostMill -> mill(n)
-            is CostDiscard -> prompt(PromptIds.OPTIONAL_DISCARD_HAND).takeIf { cost.type == "Hand" }
+            is CostDraw -> OptionalPromptCatalog.draw(n).takeIf { cost.getPotentialPlayers(payer, sa).toList() == listOf(payer) }
+            is CostMill -> OptionalPromptCatalog.mill(n)
+            is CostDiscard -> OptionalPromptCatalog.discardHand().takeIf { cost.type == "Hand" }
             is CostPartMana -> prompt(PromptIds.OPTIONAL_PAY_MANA).takeUnless { cost.mana.isZero }
-            is CostPayLife -> counted(n, LIFE_PAYMENTS, PromptIds.OPTIONAL_PAY_N_LIFE)
-            is CostPayEnergy -> ENERGY_PAYMENTS[n]?.let(::prompt)
-            is CostSacrifice -> sacrifice(sa.hostCard).takeIf { cost.payCostFromSource() }
+            is CostPayLife -> OptionalPromptCatalog.payLife(n)
+            is CostPayEnergy -> OptionalPromptCatalog.payEnergy(n)
+            is CostSacrifice -> OptionalPromptCatalog.sacrifice(sa.hostCard).takeIf { cost.payCostFromSource() }
             else -> null
         }
     }
@@ -174,7 +177,7 @@ object OptionalActionPrompts {
                 ApiType.TapOrUntap -> target.isTapped
                 else -> false
             }
-        return OptionalActionPrompt(if (untaps) PromptIds.OPTIONAL_UNTAP_IT else PromptIds.OPTIONAL_TAP_IT, card = target)
+        return if (untaps) OptionalPromptCatalog.untap(target) else OptionalPromptCatalog.tap(target)
     }
 
     private fun transformItself(sa: SpellAbility): OptionalActionPrompt? =
@@ -214,8 +217,6 @@ object OptionalActionPrompts {
     /** The one card [sa] targets, chosen before the question is asked. */
     private fun oneTarget(sa: SpellAbility): Card? = sa.takeIf { it.usesTargeting() && it.maxTargets == 1 }?.targetCard
 
-    private fun sacrifice(card: Card) = OptionalActionPrompt(PromptIds.OPTIONAL_SACRIFICE_IT, card = card)
-
     /** The effect acts on the deciding player: no target and no other defined player. */
     private fun asksYou(sa: SpellAbility): Boolean = !sa.usesTargeting() && sa.getParamOrDefault("Defined", "You") == "You"
 
@@ -224,38 +225,7 @@ object OptionalActionPrompts {
         param: String,
     ): Int = AbilityUtils.calculateAmount(sa.hostCard, sa.getParamOrDefault(param, "1"), sa)
 
-    private fun mill(n: Int) = counted(n, MILLS, PromptIds.OPTIONAL_MILL_N)
-
-    private fun draw(n: Int) = counted(n, DRAWS, PromptIds.OPTIONAL_DRAW_N)
-
-    private fun gainLife(n: Int) = counted(n, LIFE_GAINS, PromptIds.OPTIONAL_GAIN_N_LIFE)
-
-    /** The prompt whose text names [n] itself, else [plural] with [n] filled in. */
-    private fun counted(
-        n: Int,
-        fixed: Map<Int, Int>,
-        plural: Int,
-    ): OptionalActionPrompt? =
-        when {
-            n < 1 -> null
-            else -> fixed[n]?.let(::prompt) ?: OptionalActionPrompt(plural, n)
-        }
-
     private fun prompt(id: Int) = OptionalActionPrompt(id)
-
-    private val MILLS =
-        mapOf(
-            1 to PromptIds.OPTIONAL_MILL_1,
-            2 to PromptIds.OPTIONAL_MILL_2,
-            3 to PromptIds.OPTIONAL_MILL_3,
-            4 to PromptIds.OPTIONAL_MILL_4,
-        )
-    private val DRAWS = mapOf(1 to PromptIds.OPTIONAL_DRAW_1, 2 to PromptIds.OPTIONAL_DRAW_2)
-    private val LIFE_GAINS =
-        mapOf(1 to PromptIds.OPTIONAL_GAIN_1_LIFE, 2 to PromptIds.OPTIONAL_GAIN_2_LIFE, 3 to PromptIds.OPTIONAL_GAIN_3_LIFE)
-    private val LIFE_PAYMENTS =
-        mapOf(1 to PromptIds.OPTIONAL_PAY_1_LIFE, 2 to PromptIds.OPTIONAL_PAY_2_LIFE, 3 to PromptIds.OPTIONAL_PAY_3_LIFE)
-    private val ENERGY_PAYMENTS = mapOf(1 to PromptIds.OPTIONAL_PAY_1_ENERGY, 2 to PromptIds.OPTIONAL_PAY_2_ENERGY)
 
     /** "Return target <kind> card from your graveyard to your hand?" by the target's card type. */
     private val RETURN_TO_HAND =

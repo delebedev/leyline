@@ -17,6 +17,7 @@ import leyline.game.data.KeywordAbilityIds
 import leyline.game.mapping.ActionMapper
 import leyline.game.mapping.ObjectMapper
 import leyline.game.mapping.PlayerMapper
+import leyline.game.mapping.PromptChoices
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.game.snapshot.GsmSnapshot
@@ -231,7 +232,7 @@ internal class BlockingInteractionMaterializer(
             val prompt =
                 Prompt
                     .newBuilder()
-                    .setPromptId(PromptIds.freeCastOffer(freeCast.abilityGrpId))
+                    .setPromptId(PromptChoices.freeCastOffer(freeCast.abilityGrpId))
                     .addParameters(cardIdPromptParameter(alternativeSourceZcid))
             return Prepared(
                 BundleBuilder.BundleResult(

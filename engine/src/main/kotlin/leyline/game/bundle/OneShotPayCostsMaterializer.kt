@@ -5,6 +5,7 @@ import leyline.bridge.handoff.PayCostsPromptSourceValue
 import leyline.bridge.handoff.PayCostsRouteKind
 import leyline.bridge.handoff.TapPaymentKind
 import leyline.bridge.types.StackAbilityKey
+import leyline.game.mapping.PromptChoices
 import leyline.game.mapping.PromptIds
 import wotc.mtgo.gre.external.messaging.Messages.*
 
@@ -93,7 +94,7 @@ internal class OneShotPayCostsMaterializer {
         when (window.kind) {
             PayCostsRouteKind.Sacrifice -> PromptIds.CHOOSE_OR_COST_PAY_SACRIFICE
             PayCostsRouteKind.SelectCostExileFromGrave ->
-                PromptIds.graveyardExile(window.minSelections, window.maxSelections, window.graveyardExileFilter)
+                PromptChoices.graveyardExile(window.minSelections, window.maxSelections, window.graveyardExileFilter)
             PayCostsRouteKind.SelectCostReturnAttacker -> PromptIds.NINJUTSU_RETURN_UNBLOCKED_ATTACKER_COST
             PayCostsRouteKind.SelectCostReturnCreature -> PromptIds.RETURN_CREATURE_YOU_CONTROL_COST
             PayCostsRouteKind.CollectEvidence -> PromptIds.COLLECT_EVIDENCE_COST

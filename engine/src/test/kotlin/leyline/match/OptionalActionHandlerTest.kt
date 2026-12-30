@@ -12,6 +12,47 @@ import leyline.tooling.headless.HeadlessResponseMode
 
 class OptionalActionHandlerTest :
     SessionTest({
+        // protocol: OptionalActionMessage.count-no-recipient
+        session(
+            "Suture Priest names one life in the ID alone",
+            puzzleFile = "data/puzzles/optional-prompt-catalog.pzl",
+            responseMode = HeadlessResponseMode.PolicyVisible,
+        ) {
+            holdNextOptionalAction()
+            castSpellByName("Llanowar Elves").shouldBeTrue()
+            passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            val request = allMessages.last { it.hasOptionalActionMessage() }
+            assertSoftly {
+                request.prompt.promptId shouldBe 1056
+                request.prompt.parametersCount shouldBe 1
+                request.optionalActionMessage.recipientIdsCount shouldBe 0
+            }
+            respondToOptionalAction(accept = true)
+        }
+
+        session(
+            "Moonveil Regent asks for the hand before Deathcap Marionette offers to mill two",
+            puzzleFile = "data/puzzles/optional-discard-and-mill.pzl",
+            responseMode = HeadlessResponseMode.PolicyVisible,
+        ) {
+            holdNextOptionalAction()
+            castSpellByName("Deathcap Marionette").shouldBeTrue()
+            passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            val discard = allMessages.last { it.hasOptionalActionMessage() }
+            discard.prompt.promptId shouldBe 8606
+            discard.prompt.parametersCount shouldBe 1
+            respondToOptionalAction(accept = true)
+            human.getZone(ZoneType.Hand).cards.map { it.name } shouldBe listOf("Island")
+
+            holdNextOptionalAction()
+            passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() && it != discard } }.shouldBeTrue()
+            val mill = allMessages.last { it.hasOptionalActionMessage() }
+            mill.prompt.promptId shouldBe 6030
+            mill.prompt.parametersCount shouldBe 1
+            respondToOptionalAction(accept = true)
+            human.getZone(ZoneType.Graveyard).size() shouldBe 3
+        }
+
         session(
             "accepted optional action publishes a chained search without waiting for action priority",
             puzzle = """
@@ -91,7 +132,7 @@ class OptionalActionHandlerTest :
 
             val request = allMessages.last { it.hasOptionalActionMessage() }
             assertSoftly {
-                request.prompt.promptId shouldBe PromptIds.OPTIONAL_SACRIFICE_IT
+                request.prompt.promptId shouldBe 12211
                 request.prompt.parametersList.map { it.parameterName } shouldBe listOf("CardId", "CardId")
             }
             respondToOptionalAction(accept = false)

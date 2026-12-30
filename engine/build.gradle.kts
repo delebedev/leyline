@@ -1,3 +1,4 @@
+import leyline.build.GeneratePromptCatalog
 import leyline.build.configureTestDefaults
 import org.gradle.api.tasks.JavaExec
 
@@ -12,6 +13,13 @@ plugins {
 repositories {
     mavenCentral()
 }
+
+val generatePromptCatalog =
+    tasks.register<GeneratePromptCatalog>("generatePromptCatalog") {
+        catalog.set(layout.projectDirectory.file("prompts.json"))
+        output.set(layout.buildDirectory.dir("generated/prompt-catalog"))
+    }
+kotlin.sourceSets.main { kotlin.srcDir(generatePromptCatalog) }
 
 // Test-support code (headless match harness, simclient tooling) that must not
 // ship in the engine jar but needs main's classes and dependencies to compile.
