@@ -23,6 +23,7 @@ import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
+import java.util.Random
 
 /** What the snapshot-shadow probe keeps as a repeatable difference, and what it calls noise. */
 class SnapshotShadowProbeDifferenceTest :
@@ -230,6 +231,32 @@ class SnapshotShadowProbeDifferenceTest :
         }
 
         session(
+            "attack advice includes newly created creatures with haste",
+            puzzle = playableLand.replace("humanbattlefield=Forest;Forest", "humanbattlefield=Chandra, Flamecaller|Counters:LOYALTY=4"),
+            fullControl = true,
+            publishForgeCounters = true,
+        ) {
+            activateAbility("Chandra, Flamecaller") shouldBe true
+            passUntilResolved()
+            val prompt = attackPrompt()
+            val offered =
+                prompt.declareAttackersReq.attackersList
+                    .map { it.attackerInstanceId }
+                    .toSet()
+            val live = CopilotProposalService(bridge, SeatId(1)).decide(prompt)
+            assertSoftly {
+                offered.size shouldBe 2
+                offered.map {
+                    val row = accumulator.objects.getValue(it)
+                    row.forgeFirstTurnControlled to row.hasSummoningSickness
+                } shouldBe listOf(true to false, true to false)
+                ((live as PromptDecisionResult.Chosen).decision as SimDecision.DeclareAttackers).attackerInstanceIds.toSet() shouldBe
+                    offered
+            }
+            SnapshotProposalSource(this).decide(prompt).result shouldBe live
+        }
+
+        session(
             "priority after no attacks keeps Forge's combat timing for an activation",
             puzzle =
                 twoAttackers
@@ -240,8 +267,15 @@ class SnapshotShadowProbeDifferenceTest :
             passUntil { game().phaseHandler.phase == PhaseType.COMBAT_DECLARE_ATTACKERS } shouldBe true
             val prompt = priorityPrompt()
             val foundry = human.battlefield.iid("Retrofitter Foundry")
-            val live = CopilotProposalService(bridge, SeatId(1)).decide(prompt)
-            val rebuilt = SnapshotProposalSource(this).decide(prompt)
+            val stream = MyRandom.getRandom()
+            val (live, rebuilt) =
+                try {
+                    MyRandom.setRandom(Random(42))
+                    CopilotProposalService(bridge, SeatId(1)).decide(prompt) to
+                        SnapshotProposalSource(this).decide(prompt) { MyRandom.setRandom(Random(42)) }
+                } finally {
+                    MyRandom.setRandom(stream)
+                }
             assertSoftly {
                 game().phaseHandler.phase shouldBe PhaseType.COMBAT_DECLARE_ATTACKERS
                 game().combat.attackers.size shouldBe 0

@@ -206,7 +206,10 @@ object SnapshotHydration {
             val source = sources[sourceIid] ?: continue
             if (!card.isInPlay) continue
             if (card.isTapped != source.isTapped) card.isTapped = source.isTapped
-            if (source.forgeFirstTurnControlled) card.setSickness(true)
+            // Keep the effective creature flag from the source if a rebuilt creature lost its haste.
+            if (source.forgeFirstTurnControlled && (!card.isCreature || card.hasKeyword(Keyword.HASTE))) {
+                card.setSickness(true)
+            }
         }
     }
 
