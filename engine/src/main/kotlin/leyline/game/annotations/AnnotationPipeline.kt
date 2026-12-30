@@ -1334,7 +1334,7 @@ object AnnotationPipeline {
                         grantedAbilityDiff.destroyed.map { it.syntheticId } +
                         removalDiff.destroyed.map { it.syntheticId } + handLimits.destroyed + permanentCopies.destroyed +
                         sourcedEffects.destroyed,
-                sourcedTypeEffectIds = sourcedEffects.typeEffectIds,
+                sourcedEffectIds = sourcedEffects.activeEffectIds,
                 targetSpecOwners = sourcedEffects.targetSpecOwners,
                 transferPersistent = transferPersistent,
                 mechanicResult = enrichedMechanicResult,
