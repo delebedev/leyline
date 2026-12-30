@@ -1,0 +1,17 @@
+[metadata]
+Name:Borrow the Goat
+Goal:Gain Control of Specified Permanents
+Targets:Creature.OppCtrl
+Turns:2
+Difficulty:Easy
+Description:Activate the opponent's Oft-Nabbed Goat using your Forest.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Forest
+humanlibrary=Grizzly Bears;Forest
+aibattlefield=Oft-Nabbed Goat;Swamp
+ailibrary=Swamp;Swamp

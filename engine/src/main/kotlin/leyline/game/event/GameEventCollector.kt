@@ -282,7 +282,12 @@ class GameEventCollector(
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     override fun visit(ev: GameEventSpellAbilityCast) {
         val card = ev.sa().hostCard ?: return
-        val seat = bridge.seatOf(card.controller) ?: return
+        // StackItemView distinguishes triggered and activated abilities from spells.
+        val stackItem = ev.si()
+        val isTrigger = stackItem?.isTrigger == true
+        val isAbility = stackItem?.isAbility == true
+        val activator = stackItem?.takeIf { isAbility && !isTrigger }?.activatingPlayer
+        val seat = bridge.seatOf(activator ?: card.controller) ?: return
         val eventSa =
             bridge
                 .getGame()
@@ -337,11 +342,6 @@ class GameEventCollector(
             } else {
                 null
             }
-        // Trigger / ability detection: StackItemView distinguishes spells from
-        // Ability gameObjects (triggered or activated). SpellAbilityView does
-        // not expose either flag.
-        val isTrigger = ev.si()?.isTrigger ?: false
-        val isAbility = ev.si()?.isAbility ?: false
         val choices =
             if (!isTrigger && !isAbility) {
                 bridge.allSeatIds().firstNotNullOfOrNull {
