@@ -242,15 +242,6 @@ object PersistentAnnotationStore {
             if (kind === CounterKind) continue // Counter handled above with mechanicResult.persistent.
             if (kind === QualificationKind) continue // Qualification handled before Attachment above.
             val firstNewId = nextId
-            val existingIds =
-                when {
-                    kind === ImprintDisplayKind -> imprintDisplayIds
-                    kind === ModifiedTypeForCrewKind && sourcedTypeEffectIds.isNotEmpty() ->
-                        active.values
-                            .filterNot { it.detailInt(DetailKeys.EFFECT_ID) in sourcedTypeEffectIds }
-                            .mapTo(mutableSetOf()) { it.id }
-                    else -> null
-                }
             nextId =
                 upsertByKind(
                     active,
@@ -258,7 +249,7 @@ object PersistentAnnotationStore {
                     nextId,
                     kind,
                     mechanicResult.perKindPersistent[kind].orEmpty(),
-                    existingIds = existingIds,
+                    existingIds = existingUpsertIds(kind, active.values, imprintDisplayIds, sourcedTypeEffectIds),
                 )
             if (kind === ImprintDisplayKind) {
                 imprintDisplayIds.addAll(firstNewId until nextId)
@@ -300,6 +291,22 @@ object PersistentAnnotationStore {
             imprintDisplayIds = imprintDisplayIds.intersect(active.keys),
         )
     }
+
+    /** The crew feed owns its own type rows. Resolved animations retire through their effect identity. */
+    private fun existingUpsertIds(
+        kind: PersistentAnnotationKind,
+        active: Collection<AnnotationInfo>,
+        imprintDisplayIds: Set<Int>,
+        sourcedTypeEffectIds: Set<Int>,
+    ): Set<Int>? =
+        when {
+            kind === ImprintDisplayKind -> imprintDisplayIds
+            kind === ModifiedTypeForCrewKind && sourcedTypeEffectIds.isNotEmpty() ->
+                active
+                    .filterNot { it.detailInt(DetailKeys.EFFECT_ID) in sourcedTypeEffectIds }
+                    .mapTo(mutableSetOf()) { it.id }
+            else -> null
+        }
 
     /** Settled imprint membership supersedes an exile-event display for the same pair. */
     private fun normalizeImprintDisplays(

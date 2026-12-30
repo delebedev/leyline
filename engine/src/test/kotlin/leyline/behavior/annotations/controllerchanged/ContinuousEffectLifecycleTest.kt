@@ -3,6 +3,7 @@ package leyline.behavior.annotations.controllerchanged
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ZoneIds
@@ -280,7 +281,7 @@ private fun GameStateMessage.assertBorn(
         val create = annotationsList.single { AnnotationType.LayeredEffectCreated in it.typeList && row.effectId() in it.affectedIdsList }
         assertSoftly {
             create.affectorId shouldBe sourceStackId
-            (annotationsList.indexOf(create) < complete) shouldBe true
+            annotationsList.indexOf(create) shouldBeLessThan complete
         }
     }
 }
