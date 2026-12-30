@@ -1665,7 +1665,7 @@ An unanswered confirmation declines the cost.
     pay part of what is left or that Forge's plan uses; a source that
     sacrifices itself, such as a Treasure, is offered only when the plan uses
     it. A helper already chosen does not pay an offered ability's own mana cost, and a
-    source tapped for one is no longer a helper. Forge activates the chosen ability with the colour the player picked,
+    source used for one is no longer a helper. Forge activates the chosen ability with the colour the player picked,
     and its mana floats; the next request asks for what the floating mana leaves, and floating mana that pays the rest ends the
     payment, as the helper that pays the last symbol does. A convoke, improvise
     or waterbend payment that floating mana already covers

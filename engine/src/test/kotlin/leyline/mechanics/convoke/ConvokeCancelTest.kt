@@ -323,6 +323,26 @@ class ConvokeCancelTest :
             }
         }
 
+        val spawnBoard = board("Plains", "Giant Koi;T:c_0_1_eldrazi_spawn_sac;Skycloud Expanse")
+
+        session("An Eldrazi Spawn already chosen does not also pay for Skycloud Expanse", puzzle = spawnBoard) {
+            val expanse = human.battlefield.iid("Skycloud Expanse")
+            val first = after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+            first.paymentActions.actionsList.count { it.instanceId == expanse } shouldBe 1
+            val rest = after { respondToMakePayment(iidsOf("Eldrazi Spawn Token").single()) }.expectOnePayCostsReq()
+            rest.paymentActions.actionsList.count { it.instanceId == expanse } shouldBe 0
+        }
+
+        session("An Eldrazi Spawn sacrificed for Skycloud Expanse is no longer offered", puzzle = spawnBoard) {
+            val first = after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+            val expanse = first.paymentActions.actionsList.first { it.instanceId == human.battlefield.iid("Skycloud Expanse") }
+            val rest = after { respondToActivateMana(expanse) }.expectOnePayCostsReq()
+            assertSoftly {
+                iidsOf("Eldrazi Spawn Token").shouldBeEmpty()
+                rest.paymentActions.actionsList.map { it.instanceId } shouldContainExactly listOf(human.battlefield.iid("Giant Koi"))
+            }
+        }
+
         session(
             "Skycloud Expanse is paid with a land, not with a helper already chosen",
             puzzle = board("Siege Wurm", "Llanowar Elves;Skycloud Expanse;Mana Confluence;$bears"),

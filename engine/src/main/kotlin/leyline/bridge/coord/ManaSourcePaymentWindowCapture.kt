@@ -271,8 +271,8 @@ internal class ManaSourcePaymentWindowCapture(
                 emptyMap()
             }
         return handlesByOption.mapNotNull { (option, card) ->
-            // Paying for another source's mana ability can have tapped it since the payment began.
-            if (card.isTapped) return@mapNotNull null
+            // Paying for another source's mana ability can have tapped or sacrificed it since the payment began.
+            if (card.isTapped || card !in card.game.getCardsIn(ZoneType.Battlefield)) return@mapNotNull null
             val shard =
                 if (convoke) {
                     convokeShards[card]
@@ -301,14 +301,20 @@ internal class ManaSourcePaymentWindowCapture(
         }
     }
 
-    /** Whether [player] can still pay the mana [mana] costs, now that the [chosen] cards are used. */
+    /**
+     * Whether [player] can still pay the mana [mana] costs, now that the [chosen] cards are used. Forge can only
+     * be told to leave their {T} abilities alone, so none is payable beside a chosen card that makes mana
+     * without {T}, such as an Eldrazi Spawn.
+     */
     private fun payableWithout(
         chosen: List<Card>,
         mana: SpellAbility,
         player: Player,
     ): Boolean {
         val fee = mana.payCosts?.totalMana ?: return true
-        return chosen.isEmpty() || fee.isZero || AutomaticPayer.manaPays(fee, mana, player, chosen + mana.hostCard)
+        if (chosen.isEmpty() || fee.isZero) return true
+        return chosen.all { card -> card.manaAbilities.all { it.payCosts.hasTapCost() } } &&
+            AutomaticPayer.manaPays(fee, mana, player, chosen + mana.hostCard)
     }
 
     private fun chosenCards(
