@@ -445,6 +445,7 @@ object ZoneMapper {
                 sourceCardGrpId = sourceCardGrpId,
                 instanceId = abilityId,
                 ownerSeatId = entry.owner.value,
+                controllerSeatId = if (entry.isActivatedAbility) entry.controller.value else entry.owner.value,
                 parentInstanceId = parentInstanceId,
                 zoneId = zoneId,
             )

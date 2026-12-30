@@ -123,6 +123,7 @@ class ObjectMapperTest :
                     sourceCardGrpId = sourceCardGrpId,
                     instanceId = abilityIid,
                     ownerSeatId = 1,
+                    controllerSeatId = 2,
                 )
 
             io.kotest.assertions.assertSoftly {
@@ -132,7 +133,7 @@ class ObjectMapperTest :
                 obj.objectSourceGrpId shouldBe sourceCardGrpId
                 obj.instanceId shouldBe abilityIid
                 obj.ownerSeatId shouldBe 1
-                obj.controllerSeatId shouldBe 1
+                obj.controllerSeatId shouldBe 2
                 // protocol: Ability.identity-only
                 obj.cardTypesCount shouldBe 0
                 obj.hasPower() shouldBe false

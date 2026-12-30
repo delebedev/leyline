@@ -20,6 +20,7 @@ import leyline.testkit.performAction
 import leyline.tooling.headless.card
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.Phase
 
 class OpponentPermanentActivationTest :
@@ -132,9 +133,18 @@ class OpponentPermanentActivationTest :
                         match.greHistory(1).annotationsOfType(AnnotationType.UserActionTaken).single {
                             it.detailInt(DetailKeys.ACTION_TYPE) == ActionType.Activate_add3.number
                         }
+                    val stackAbility =
+                        match.greHistory(1).firstNotNullOf { gre ->
+                            gre.gameStateMessage.gameObjectsList.firstOrNull {
+                                it.type == GameObjectType.Ability && it.instanceId == activation.affectedIdsList.single()
+                            }
+                        }
                     assertSoftly {
                         activation.affectorId shouldBe 1
                         activation.detailInt(DetailKeys.ABILITY_GRP_ID) shouldBe offer.abilityGrpId
+                        stackAbility.parentId shouldBe goatIid
+                        stackAbility.ownerSeatId shouldBe owner
+                        stackAbility.controllerSeatId shouldBe 1
                     }
                 }
             }

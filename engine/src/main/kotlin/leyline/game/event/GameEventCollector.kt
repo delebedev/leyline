@@ -1255,7 +1255,6 @@ class GameEventCollector(
 
     override fun visit(ev: GameEventManaAbilityActivated) {
         val card = ev.source()
-        val seat = bridge.seatOf(card.controller) ?: return
         val cardId = ForgeCardId(card.id)
         // Forge holds a cost-payment entry while any cost is paid, a spell's mana cost included, so
         // a player's activation with none open floats its mana for later. A resolving spell or
@@ -1263,6 +1262,15 @@ class GameEventCollector(
         val game = bridge.getGame()
         val outsidePayment = game != null && game.costPaymentStack.peek() == null
         val floated = outsidePayment && !game.stack.isResolving
+        val activeAbility =
+            if (floated) {
+                game.players.firstNotNullOfOrNull { player ->
+                    (player.controller as? PlayerController)?.activeManaAbility?.takeIf { it.hostCard.id == card.id }
+                }
+            } else {
+                null
+            }
+        val seat = bridge.seatOf(activeAbility?.activatingPlayer) ?: bridge.seatOf(card.controller) ?: return
         if (outsidePayment) floatedSources.add(cardId) else floatedSources.remove(cardId)
         val payingFor =
             game
@@ -1276,7 +1284,8 @@ class GameEventCollector(
             when {
                 sacrificeProducer != null ->
                     bridge.resolveAbilityIdentity(sacrificeProducer.hostCard, sacrificeProducer)?.abilityGrpId ?: 0
-                floated -> producingAbilityGrpId(cardId, ev.produced())
+                activeAbility != null -> bridge.resolveAbilityIdentity(activeAbility.hostCard, activeAbility)?.abilityGrpId ?: 0
+                floated && ev.produced() != "0" -> producingAbilityGrpId(cardId)
                 else -> 0
             }
         frame.add(
@@ -1366,22 +1375,9 @@ class GameEventCollector(
 
     private fun SpellAbility?.paidByTappingSource(): Boolean = this?.rootAbility?.payCosts?.hasTapCost() == true
 
-    /**
-     * Identify the ability by the mana units Forge placed in the pool. A manual activation that
-     * produced zero mana has no such units, so use its controller's activation context instead.
-     */
-    private fun producingAbilityGrpId(
-        cardId: ForgeCardId,
-        produced: String,
-    ): Int {
+    /** Identify a producer without a manual activation context by the units Forge put in the pool. */
+    private fun producingAbilityGrpId(cardId: ForgeCardId): Int {
         val card = bridge.findCard(cardId) ?: return 0
-        if (produced == "0") {
-            val activeAbility = (card.controller.controller as? PlayerController)?.activeManaAbility
-            return activeAbility
-                ?.takeIf { it.hostCard.id == card.id }
-                ?.let { bridge.resolveAbilityIdentity(card, it)?.abilityGrpId }
-                ?: 0
-        }
         val pool = card.controller.manaPool.toList()
         val ability =
             card.manaAbilities.singleOrNull { sa ->
