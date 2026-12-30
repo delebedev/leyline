@@ -1203,6 +1203,11 @@ An unanswered confirmation declines the cost.
     resolving effect goes on as for an uncast card (cascade puts it on the
     bottom of the library).
   - Owner: `MatchResolutionCastCostRuntime.admitLocked`, `CostPaymentCoordinator.chooseOptionalCosts`
+- **`diverges`** — [Lifecycle](prompts/CastingTimeOptionsReq.md#lifecycle), paid additional cost without an identified ability
+  - Contract: a paid optional cost appears as a persistent `CastingTimeOption`.
+  - Leyline: when an `AdditionalCost` offer has no matching row (`grpId` zero),
+    payment produces no `AdditionalCost` marker on the stack.
+  - Owner: `TransferAnnotations`
 - **`diverges`** — [CastingTimeOptionsReq.cost-type](prompts/CastingTimeOptionsReq.md#CastingTimeOptionsReq.cost-type)
   - Contract: bargain and casualty rows use the `Bargain` and `Casualty`
     types.

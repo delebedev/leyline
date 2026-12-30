@@ -103,6 +103,8 @@ class DeferredCastCostPlanMaterializerTest :
         checkRows("Burst Lightning", listOf(2852, 94999), listOf(2852))
         checkRows("Burst Lightning", listOf(9002, 94999), listOf(0))
         checkRows("Capsize", listOf(9001, 9002), listOf(9001))
+        checkRows("Asinine Antics", listOf(184787, 9002), listOf(184787))
+        checkRows("Molten Exhale", listOf(9002, 188814), listOf(188814))
         checkRows("Gleeful Sabotage", listOf(9002, 79), listOf(79))
         checkRows("Stronghold Arena", listOf(10685, 2747, 152803, 152804), listOf(10685, 2747))
         checkRows("Stronghold Arena", listOf(10685, 152803, 152804), listOf(10685, 0))
