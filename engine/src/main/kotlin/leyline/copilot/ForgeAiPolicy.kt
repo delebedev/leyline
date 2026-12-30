@@ -1690,15 +1690,21 @@ class ForgeAiPolicy(
                 .single()
         val modal = option.modalReq
         val modalGrpIds = modal.modalOptionsList.map { it.grpId }
-        val context = promptRuntimes.modalChoices.aiContext() ?: return null
-        if (context.possibleFullIndices.size != modalGrpIds.size) return null
-        val sa = context.sourceAbility
+        val context = promptRuntimes.modalChoices.aiContext()
+        val (sa, indices) =
+            if (context != null) {
+                context.sourceAbility to context.possibleFullIndices
+            } else {
+                rebuiltModalSpell(option.affectedId, modal.abilityGrpId, modalGrpIds) ?: return null
+            }
         val possible =
             modalPossibleAbilities(
                 sa,
-                context.possibleFullIndices,
+                indices,
                 modalGrpIds.size,
             ) ?: return null
+        // Forge's fallback asks Charm AI, which reads the ability's Choices, not the callback list.
+        if (context == null) sa.setAdditionalAbilityList("Choices", possible)
         modalChoiceGrpIds(sa.chosenList, possible, modalGrpIds)?.let {
             return SimDecision.ModalChoice(option.ctoId, it)
         }
@@ -1718,6 +1724,26 @@ class ForgeAiPolicy(
         return modalChoiceGrpIds(chosen, possible, modalGrpIds)?.let {
             SimDecision.ModalChoice(option.ctoId, it)
         }
+    }
+
+    /** Match the supplied modes to the source spell's printed choices on a disposable ability. */
+    private fun rebuiltModalSpell(
+        sourceId: Int,
+        parentGrpId: Int,
+        offeredGrpIds: List<Int>,
+    ): Pair<SpellAbility, List<Int>>? {
+        val card = cardForInstance(sourceId) ?: return null
+        val modes = bridge.cardGrpId(card)?.let(bridge.cardRepository::lookupModalOptions) ?: return null
+        if (parentGrpId != modes.parentGrpId) return null
+        val indices = offeredGrpIds.map { modes.childGrpIds.indexOf(it).takeIf { index -> index >= 0 } ?: return null }
+        if (indices.distinct().size != indices.size) return null
+        val printed =
+            card.spellAbilities.singleOrNull {
+                it.isSpell &&
+                    it.api == ApiType.Charm &&
+                    it.getAdditionalAbilityList("Choices")?.size == modes.childGrpIds.size
+            } ?: return null
+        return printed.copy(card, seatPlayer, false, true) to indices
     }
 
     private fun chooseOptionalCastingTimeOptions(msg: GREToClientMessage): SimDecision.OptionalCost? {
@@ -1813,17 +1839,12 @@ class ForgeAiPolicy(
 
     private fun modalPossibleAbilities(
         sa: SpellAbility,
-        possibleFullIndices: List<Int>?,
+        possibleFullIndices: List<Int>,
         modalOptionCount: Int,
     ): MutableList<AbilitySub>? {
-        val fullList = sa.getAdditionalAbilityList("Choices")
-        if (possibleFullIndices != null) {
-            if (fullList == null) return null
-            val possible = possibleFullIndices.map { idx -> fullList.getOrNull(idx) ?: return null }
-            return possible.toMutableList().takeIf { it.size == modalOptionCount }
-        }
-        val possible = CharmEffect.makePossibleOptions(sa) ?: return null
-        return possible.toMutableList().takeIf { it.size == modalOptionCount }
+        if (possibleFullIndices.size != modalOptionCount) return null
+        val fullList = sa.getAdditionalAbilityList("Choices") ?: return null
+        return possibleFullIndices.map { idx -> fullList.getOrNull(idx) ?: return null }.toMutableList()
     }
 
     private fun selectNCount(req: SelectNReq): Int {
