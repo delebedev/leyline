@@ -1010,10 +1010,25 @@ class BundleBuilder(
         }
         if (interaction.customPromptId == PromptIds.OPTIONAL_UNTAP_FOR_TURN) {
             val frame = prepareViewerPromptProjection(game, counter, routes)
-            val turnInfo = GsmFrame.from(frame.playerInput.snapshot).turnInfo()
+            // Each choice has untap-step context, including when several permanents ask in the same step.
+            val turnInfo =
+                GsmFrame
+                    .from(frame.playerInput.snapshot)
+                    .turnInfo()
+                    .toBuilder()
+                    .clearPriorityPlayer()
+                    .setDecisionPlayer(seatId)
             return finishViewerPrompt(
                 frame,
-                { gsm, _, transition -> blockingInteractions.optionalUntapForTurn(gsm, turnInfo, counter, interaction, transition) },
+                { gsm, _, transition ->
+                    val pending =
+                        gsm
+                            .toBuilder()
+                            .setTurnInfo(turnInfo)
+                            .setPendingMessageCount(1)
+                            .build()
+                    blockingInteractions.snapshotOptional(emptyList(), counter, interaction, transition, untapState = pending)
+                },
                 { it.bundle.messages },
             )
         }

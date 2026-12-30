@@ -57,12 +57,19 @@ internal class BlockingInteractionMaterializer(
     private fun optionalMessage(
         sourceId: Int,
         promptCardId: Int?,
+        untapForTurn: Boolean = false,
     ): OptionalActionMessage =
         OptionalActionMessage
             .newBuilder()
             .setSourceId(sourceId)
-            .apply { promptCardId?.let { addRecipientIds(it) } }
-            .build()
+            .apply {
+                if (untapForTurn) {
+                    addRecipientIds(sourceId)
+                    addOptionalActionTypes(CardMechanicType.UntapPermanent)
+                } else {
+                    promptCardId?.let { addRecipientIds(it) }
+                }
+            }.build()
 
     fun generalOptional(
         prior: ProjectionState,
@@ -183,55 +190,12 @@ internal class BlockingInteractionMaterializer(
             )
         }
 
-    fun optionalUntapForTurn(
-        state: GameStateMessage,
-        turnInfo: TurnInfo,
-        counter: LogicalSequencePlanner,
-        interaction: BlockingInteraction.Optional,
-        transition: ProjectionTransition,
-    ): Prepared {
-        val sourceId =
-            transition.nextState.identities.keyToInstanceId[checkNotNull(interaction.sourceId)]
-                ?.value
-                ?: error("The optional untap permanent has no projected identity")
-        val gameStateId = state.gameStateId
-        // Each optional untap uses the untap step as its request context, even when the step has not changed.
-        val pending =
-            state
-                .toBuilder()
-                .setTurnInfo(turnInfo.toBuilder().clearPriorityPlayer().setDecisionPlayer(seatId))
-                .setPendingMessageCount(1)
-                .build()
-        return Prepared(
-            BundleBuilder.BundleResult(
-                listOf(
-                    makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) {
-                        it.gameStateMessage = pending
-                    },
-                    makeGRE(GREMessageType.OptionalActionMessage_695e, gameStateId, counter.nextMsgId()) {
-                        it.optionalActionMessage =
-                            OptionalActionMessage
-                                .newBuilder()
-                                .setSourceId(sourceId)
-                                .addRecipientIds(sourceId)
-                                .addOptionalActionTypes(CardMechanicType.UntapPermanent)
-                                .build()
-                        it.prompt = checkNotNull(optionalPrompt(interaction, sourceId, promptCardId = null))
-                        it.allowCancel = AllowCancel.No_a526
-                    },
-                ),
-                actionGameStateId = gameStateId,
-            ),
-            transition,
-            closesPlaybackFrame = true,
-        )
-    }
-
     fun snapshotOptional(
         stateMessages: List<GREToClientMessage>,
         counter: LogicalSequencePlanner,
         interaction: BlockingInteraction.Optional,
         transition: ProjectionTransition,
+        untapState: GameStateMessage? = null,
     ): Prepared {
         val sourceId =
             interaction.sourceId?.let {
@@ -239,7 +203,7 @@ internal class BlockingInteractionMaterializer(
                     ?.value
             }
                 ?: error("Optional interaction requires a source")
-        val gameStateId = counter.nextGsId()
+        val gameStateId = untapState?.gameStateId ?: counter.nextGsId()
         interaction.freeCast?.let { freeCast ->
             val alternativeSourceZcid =
                 transition.nextState.identities.keyToInstanceId[freeCast.alternativeSourceForgeCardId]
@@ -311,14 +275,14 @@ internal class BlockingInteractionMaterializer(
                     ?.value
                     ?: error("Optional prompt card has no projected identity")
             }
-        val optional = optionalMessage(abilityId ?: sourceId, promptCardId)
+        val optional = optionalMessage(abilityId ?: sourceId, promptCardId, untapForTurn = untapState != null)
         val prompt = optionalPrompt(interaction, sourceId, promptCardId)
         return Prepared(
             BundleBuilder.BundleResult(
                 stateMessages +
                     listOf(
                         makeGRE(GREMessageType.GameStateMessage_695e, gameStateId, counter.nextMsgId()) {
-                            it.gameStateMessage = pendingRequestState(gameStateId)
+                            it.gameStateMessage = untapState ?: pendingRequestState(gameStateId)
                         },
                         makeGRE(GREMessageType.OptionalActionMessage_695e, gameStateId, counter.nextMsgId()) {
                             it.optionalActionMessage = optional
