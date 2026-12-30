@@ -1,9 +1,12 @@
 package leyline.mechanics.waterbend
 
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
@@ -14,11 +17,16 @@ import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.ClientAccumulator
 import leyline.testkit.FixturePinned
+import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import leyline.testkit.cancelActionReq
 import leyline.testkit.detailInt
+import leyline.testkit.effectCostResp
 import leyline.testkit.gameStateMessages
+import leyline.testkit.performAction
 import leyline.testkit.persistentAnnotationsOfType
+import leyline.tooling.headless.autoTapActionsResp
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
@@ -255,7 +263,142 @@ class WaterbendLifecycleTest :
 
             tappedIds shouldContainExactlyInAnyOrder setOf(koiIid, merfolkIid, solRingIid)
         }
+
+        fun board(
+            hand: String,
+            battlefield: String,
+        ) = """
+            ActivePlayer=Human
+            ActivePhase=Main1
+            HumanLife=20
+            AILife=20
+            humanhand=$hand
+            humanbattlefield=$battlefield
+            humanlibrary=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+            ailibrary=Mountain;Mountain;Mountain
+            """.trimIndent()
+
+        fun MatchFlowHarness.castWithWaterbend(spell: String): PayCostsReq {
+            val offer = after { castSpellByName(spell).shouldBeTrue() }.expectOneCastingTimeOptionsReq()
+            val waterbend = offer.castingTimeOptionReqList.single { it.castingTimeOptionType == CastingTimeOptionType.AdditionalCost }
+            return after { respondToOptionalCost(waterbend.ctoId) }.expectOnePayCostsReq()
+        }
+
+        fun MatchFlowHarness.tapped() =
+            human
+                .getZone(ZoneType.Battlefield)
+                .cards
+                .filter { it.isTapped }
+                .map { it.name }
+
+        listOf(
+            WaterbendSpell(
+                "Ruinous Waterbending",
+                lands = listOf("Swamp", "Swamp", "Swamp"),
+                helpers = listOf("Coral Merfolk", "Grizzly Bears", "Sol Ring", "Manalith"),
+                extra = "Savannah Lions",
+                rest = 3,
+            ),
+            WaterbendSpell(
+                "Spirit Water Revival",
+                lands = listOf("Island", "Island", "Island"),
+                helpers = listOf("Coral Merfolk", "Grizzly Bears", "Sol Ring", "Manalith", "Ornithopter", "Memnite"),
+                extra = "Savannah Lions",
+                rest = 3,
+            ),
+        ).forEach { spell ->
+            session(
+                "${spell.name} offers no helper past its waterbend amount, and mana pays the rest",
+                puzzle = board(spell.name, (spell.lands + spell.helpers + spell.extra).joinToString(";")),
+            ) {
+                var payment = castWithWaterbend(spell.name)
+                spell.helpers.forEach { helper ->
+                    payment.paymentActions.actionsCount shouldBeGreaterThan 0
+                    payment = after { respondToMakePayment(human.battlefield.iid(helper)) }.expectOnePayCostsReq()
+                }
+                assertSoftly {
+                    payment.paymentActions.actionsList.shouldBeEmpty()
+                    payment.manaCostList.sumOf { it.count } shouldBe spell.rest
+                }
+
+                val again = after { respondToMakePayment(human.battlefield.iid(spell.extra)) }
+                assertSoftly {
+                    again.messages.count { it.hasIllegalRequestMessage() } shouldBe 1
+                    again.expectOnePayCostsReq() shouldBe payment
+                }
+
+                respondToPaymentDone()
+                passUntilResolved(maxPasses = 8)
+                assertSoftly {
+                    human.getZone(ZoneType.Hand).cards.none { it.name == spell.name } shouldBe true
+                    // Ruinous Waterbending kills its own small helpers, so compare what is left untapped.
+                    tapped() shouldContainAll spell.lands
+                    human
+                        .getZone(ZoneType.Battlefield)
+                        .cards
+                        .filterNot { it.isTapped }
+                        .map { it.name }
+                        .minus(spell.extra)
+                        .shouldBeEmpty()
+                }
+            }
+        }
+
+        session(
+            "a refused payment reply is answered with the same payment and pays nothing",
+            puzzle = board("Plains", "Giant Koi;Coral Merfolk;Sol Ring;Island;Island"),
+        ) {
+            after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+            val payment = after { respondToMakePayment(human.battlefield.iid("Sol Ring")) }.expectOnePayCostsReq()
+            val merfolk = human.battlefield.iid("Coral Merfolk")
+            val island = human.battlefield.iid("Island")
+
+            fun pay(instanceId: Int) =
+                performAction {
+                    actionType = ActionType.MakePayment
+                    this.instanceId = instanceId
+                }
+
+            listOf(
+                "a card that cannot help" to pay(island),
+                "a card already chosen" to pay(human.battlefield.iid("Sol Ring")),
+                "no card" to pay(0),
+                "a card named twice" to effectCostResp(listOf(merfolk, merfolk)),
+                "a mana ability the payment does not offer" to
+                    performAction {
+                        actionType = ActionType.ActivateMana
+                        instanceId = island
+                    },
+                "an action that is no payment" to performAction { actionType = ActionType.Cast },
+                "a tap for an older state" to pay(merfolk).toBuilder().setGameStateId(1).build(),
+                "Done for an older state" to performAction { actionType = ActionType.Pass }.toBuilder().setGameStateId(1).build(),
+                "auto-pay for an older state" to autoTapActionsResp().toBuilder().setGameStateId(1).build(),
+                "Cancel for an older state" to cancelActionReq().toBuilder().setGameStateId(1).build(),
+            ).forEach { (what, reply) ->
+                withClue(what) {
+                    val before = messageSnapshot()
+                    send(submitWithGsId(reply))
+                    drainSink()
+                    val answer = messagesSince(before)
+                    answer.count { it.hasIllegalRequestMessage() } shouldBe 1
+                    answer.single { it.hasPayCostsReq() }.payCostsReq shouldBe payment
+                }
+            }
+            tapped().shouldBeEmpty()
+
+            respondToMakePayment(merfolk)
+            respondToPaymentDone()
+            tapped() shouldContainExactlyInAnyOrder listOf("Coral Merfolk", "Sol Ring", "Island")
+        }
     })
+
+private data class WaterbendSpell(
+    val name: String,
+    val lands: List<String>,
+    val helpers: List<String>,
+    val extra: String,
+    val rest: Int,
+)
 
 private fun assertWaterbendPaymentActions(
     payCosts: PayCostsReq,

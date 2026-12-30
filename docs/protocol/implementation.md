@@ -1645,6 +1645,12 @@ An unanswered confirmation declines the cost.
     floating mana leaves, and floating mana that pays the rest ends the
     payment. A convoke or improvise payment that floating mana already covers
     is not asked for; an optional payment still is.
+    A waterbend request offers no further `Make_Payment` once as many
+    permanents are chosen as Forge lets help pay; mana pays the rest.
+    A reply that the open payment cannot take (a card it does not offer, one
+    already chosen, or an older `gameStateId`) pays nothing: Leyline sends
+    `IllegalRequest` and then the same payment again. A reply whose `respId`
+    names an earlier request gets `IllegalRequest` alone.
     Cancelling convoke, improvise or waterbend takes the spell or ability
     back with no candidate tapped, whether or not mana could pay the rest.
     It completes the payment when nothing is left to pay, or when the
@@ -1656,7 +1662,7 @@ An unanswered confirmation declines the cost.
     families, Leyline rolls the action back, sends `IllegalRequest` reason
     `UnpayableCost` echoing the `PerformActionResp` that chose the action to
     the acting seat, and publishes the same action window again.
-  - Owner: `ManaSourcePaymentMaterializer`, `ActionMapper`, `ActionManaCosts`, `MatchCutCoordinator.publishUnpayableCost`
+  - Owner: `ManaSourcePaymentMaterializer`, `ManaSourcePaymentHandler`, `ActionMapper`, `ActionManaCosts`, `MatchCutCoordinator.publishUnpayableCost`
 - **`partial`** — [PayCostsReq.auto-tap-index](prompts/PayCostsReq.md#PayCostsReq.auto-tap-index)
   - Contract: a mana payment can propose `autoTapActionsReq` solutions that
     the client accepts with `PerformAutoTapActionsResp`.

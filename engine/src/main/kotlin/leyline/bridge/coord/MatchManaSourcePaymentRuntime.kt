@@ -203,6 +203,10 @@ internal class MatchManaSourcePaymentRuntime(
         gameStateId: Int,
     ): ManaSourcePaymentCommandReceipt? = submit(Command.Cancel(interactionId, gameStateId))
 
+    /** Send the open payment again after a refused reply, with nothing more paid. Null when it is over. */
+    fun askAgain(asked: PublishedManaSourcePaymentInteraction): ManaSourcePaymentCommandReceipt? =
+        submit(Command.Select(asked.interactionId, asked.gameStateId, emptyList()))
+
     /**
      * The player activated one of the window's offered mana abilities. True when the command was admitted.
      * Activation can ask the player something, and the session thread that delivers the question must not
