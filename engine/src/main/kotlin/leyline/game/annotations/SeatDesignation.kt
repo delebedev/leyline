@@ -1,5 +1,7 @@
 package leyline.game.annotations
 
+import leyline.game.mapping.PromptIds
+
 /**
  * A designation a player gets from a seat-owned count and keeps for the rest of the game,
  * as the plain values the projection publishes.
@@ -21,7 +23,7 @@ enum class SeatDesignation(
         abilityWordName = "Ascend",
         threshold = 10,
         designationType = AnnotationConstants.DESIGNATION_TYPE_CITYS_BLESSING,
-        promptMessage = 126,
+        promptMessage = PromptIds.CITYS_BLESSING,
         countDetail = "City's Blessing",
     ),
 
@@ -30,7 +32,7 @@ enum class SeatDesignation(
         abilityWordName = "Storied",
         threshold = 3,
         designationType = AnnotationConstants.DESIGNATION_TYPE_ENDURING_STORY,
-        promptMessage = 186,
+        promptMessage = PromptIds.ENDURING_STORY,
         countDetail = "Enduring Story",
     ),
     ;

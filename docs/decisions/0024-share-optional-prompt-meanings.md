@@ -20,35 +20,45 @@ position as a numeric `CardId`.
 
 ## Decision
 
-Keep one small, typed [catalog](../../engine/src/main/kotlin/leyline/bridge/interaction/OptionalPromptCatalog.kt)
-per request family that needs it. Start with life gain and sacrifice in
-`OptionalActionMessage`. The property name is the decision key. The constructor
-states how to interpret the arguments.
+Publish [the catalog](../../engine/prompts.json) with the engine source.
+Gradle generates Kotlin when compiling the engine. A client can generate
+its own lookup from the same file at its pinned revision. No runtime
+download, database or parser is required.
 
-- `Counted` maps fixed amounts to IDs. The variable ID takes a positive
-  amount in parameter two and has no recipient.
-- `Recipient` names the card in parameter two. The request identifies the
-  same card as its recipient. Resolve its name from the viewer's projection.
+- `ids` names wire values. Several requests can use the same number, for
+  example 23. Some names refer to nested prompt parameters. A name alone
+  says nothing about how to display a question.
+- `optionalAction` maps decision names to entries in `ids`. Only this
+  request's lookup must be reversible. Each participating ID has one meaning
+  within the family.
 
-The encoder reads those declarations directly. A consumer can generate the
-inverse at its pinned revision, as it does for granted keywords. Scope the
-lookup to the request family. Other requests can use the same ID for
-different purposes. Keep translations, button labels and layout in the client.
+A counted decision maps `fixed` amounts to names. An optional `variable`
+entry takes a positive amount in parameter two. Drawing three cards uses
+that parameter. Paying three energy has no matching entry, so the bridge
+leaves the specific question absent. A `recipient` entry takes a card
+in parameter two, also identified by the request. A `plain` entry, such
+as discarding your hand, needs no second argument.
+
+`OptionalActionPrompts` determines which question applies to Forge's
+decision. `PromptChoices` keeps conditional selection by ability and
+graveyard filter in Kotlin. The client resolves names from the viewer's
+projection and owns wording, button labels and layout.
 
 ## Alternatives
 
-An independent client table can drift when the encoder changes. Adding a
-second description to each message would leave consumers to reconcile two
-answers. Both examples can be decoded from the existing request. A fact the
-request cannot express would need its own design.
+An independent client table can drift when the encoder changes. Parsing
+Kotlin declarations makes a client release depend on source formatting.
+A second description on each message would leave consumers to reconcile
+two answers. These examples can all use the existing wire format.
 
 ## Consequences
 
-The declarations are a build input. Keep one property per decision and
-coordinate changes to the two constructor shapes with consumers. Generation
-should reject unrecognized declarations and duplicate IDs. A client that
-encounters an unknown ID or inconsistent arguments can still present the
-original optional action and its ordinary responses.
+Both generators reject unknown references, unsupported shapes and ambiguous
+optional IDs. Coordinate new shapes across generators before updating a pin.
+Clients can adopt decision names gradually and retain the ordinary optional
+action and responses for unknown IDs or inconsistent arguments.
 
 [Three optional triggers](../../data/puzzles/optional-prompt-catalog.pzl)
 exercises a fixed amount, a recipient and a variable amount in one turn.
+[Discard and mill](../../data/puzzles/optional-discard-and-mill.pzl)
+pairs a plain cost on cast with a fixed amount when the creature enters.

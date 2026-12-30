@@ -31,6 +31,29 @@ class OptionalActionHandlerTest :
         }
 
         session(
+            "Moonveil Regent asks for the hand before Deathcap Marionette offers to mill two",
+            puzzleFile = "data/puzzles/optional-discard-and-mill.pzl",
+            responseMode = HeadlessResponseMode.PolicyVisible,
+        ) {
+            holdNextOptionalAction()
+            castSpellByName("Deathcap Marionette").shouldBeTrue()
+            passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
+            val discard = allMessages.last { it.hasOptionalActionMessage() }
+            discard.prompt.promptId shouldBe 8606
+            discard.prompt.parametersCount shouldBe 1
+            respondToOptionalAction(accept = true)
+            human.getZone(ZoneType.Hand).cards.map { it.name } shouldBe listOf("Island")
+
+            holdNextOptionalAction()
+            passUntil(maxPasses = 8) { allMessages.any { it.hasOptionalActionMessage() && it != discard } }.shouldBeTrue()
+            val mill = allMessages.last { it.hasOptionalActionMessage() }
+            mill.prompt.promptId shouldBe 6030
+            mill.prompt.parametersCount shouldBe 1
+            respondToOptionalAction(accept = true)
+            human.getZone(ZoneType.Graveyard).size() shouldBe 3
+        }
+
+        session(
             "accepted optional action publishes a chained search without waiting for action priority",
             puzzle = """
                 ActivePlayer=Human

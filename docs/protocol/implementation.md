@@ -1504,8 +1504,10 @@ An unanswered confirmation declines the cost.
 
 #### OptionalActionMessage
 
-[OptionalPromptCatalog](../../engine/src/main/kotlin/leyline/bridge/interaction/OptionalPromptCatalog.kt)
-owns the fixed and variable life gain IDs and the sacrifice recipient ID.
+[The prompt catalog](../../engine/prompts.json) generates `PromptIds` and
+`OptionalPromptCatalog`. It binds counts for life gain, life and energy
+payments, drawing and milling, recipients for sacrifice, tap and untap,
+and a plain question for discarding a hand.
 `OptionalActionPrompts` selects the question. `BlockingInteractionMaterializer`
 writes its parameters and recipients ([ADR 0024](../decisions/0024-share-optional-prompt-meanings.md)).
 
@@ -1628,7 +1630,7 @@ writes its parameters and recipients ([ADR 0024](../decisions/0024-share-optiona
     `Card`, `Card.Other`, `Creature` and `Creature.Other`. Other selectors,
     ranges and unmapped counts get neutral prompt `23`. Forge supplies the
     selection bounds and candidates.
-  - Owner: `PlayerController`, `TargetingCoordinator`, `OneShotPayCostsWindowCapture`, `OneShotPayCostsMaterializer`, `PromptIds`
+  - Owner: `PlayerController`, `TargetingCoordinator`, `OneShotPayCostsWindowCapture`, `OneShotPayCostsMaterializer`, `PromptChoices.graveyardExile`
 
 - **`compat`** — [PayCostsReq.attack-cost](prompts/PayCostsReq.md#PayCostsReq.attack-cost): the shared
   mana window asks for a plain attack tax after submission, then returns to

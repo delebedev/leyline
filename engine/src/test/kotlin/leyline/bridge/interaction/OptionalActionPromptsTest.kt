@@ -38,6 +38,16 @@ class OptionalActionPromptsTest :
             number: Int? = null,
         ) = OptionalActionPrompt(id, number)
 
+        test("a fixed-only offer does not invent a variable payment") {
+            assertSoftly {
+                OptionalPromptCatalog.payEnergy(1) shouldBe prompt(1151)
+                OptionalPromptCatalog.payEnergy(2) shouldBe prompt(1150)
+                OptionalPromptCatalog.payEnergy(3) shouldBe null
+                OptionalPromptCatalog.payLife(0) shouldBe null
+                OptionalPromptCatalog.payLife(4) shouldBe prompt(8167, 4)
+            }
+        }
+
         test("an optional effect's prompt is its own question") {
             val cases =
                 listOf(

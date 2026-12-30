@@ -13,6 +13,7 @@ import leyline.bridge.types.InstanceId
 import leyline.bridge.types.SeatId
 import leyline.copilot.DefaultDecisions
 import leyline.game.bundle.InvariantSelection
+import leyline.game.mapping.PromptChoices
 import leyline.game.mapping.PromptIds
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.checkNoIndistinguishableOffers
@@ -476,7 +477,7 @@ private class ScenarioRun(
             }
         }
         if (step.zone == AcceptanceZone.Sideboard) {
-            require(prompt.prompt.promptId in PromptIds.LEARN) {
+            require(prompt.prompt.promptId in PromptChoices.LEARN) {
                 "$context sideboard selection expected Learn prompt, got promptId=${prompt.prompt.promptId}"
             }
         }

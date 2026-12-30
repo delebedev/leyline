@@ -1,0 +1,21 @@
+# Mechanic: a plain optional cost followed by a fixed-count optional effect.
+# Forcing: Deathcap Marionette is the only spell in hand.
+# AI behavior: no responses available.
+# Failure modes: the hand stays unchanged after accepting, or milling moves the wrong number of cards.
+# Card roles: Moonveil Regent offers a discard on cast. Deathcap Marionette offers a mill on entry.
+[metadata]
+Name:Discard and mill
+Goal:Survive
+Turns:3
+Difficulty:Easy
+Description:Cast Deathcap Marionette. Choose whether to discard your hand and draw a card, then whether to mill two cards.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanhand=Deathcap Marionette;Forest
+humanbattlefield=Moonveil Regent;Swamp;Swamp
+humanlibrary=Island;Mountain;Plains;Swamp;Swamp;Swamp
+ailibrary=Forest;Forest;Forest;Forest;Forest

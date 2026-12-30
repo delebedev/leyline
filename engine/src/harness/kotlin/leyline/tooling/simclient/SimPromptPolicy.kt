@@ -9,6 +9,7 @@ import leyline.copilot.PromptDecisionContext
 import leyline.copilot.PromptDecisionResult
 import leyline.copilot.SimDecision
 import leyline.copilot.isCopilotCastOffer
+import leyline.game.mapping.PromptChoices
 import leyline.game.mapping.PromptIds
 import leyline.game.mapping.ZoneIds
 import leyline.tooling.headless.MatchFlowHarness
@@ -244,7 +245,7 @@ internal open class GreedyPromptPolicy(
         DefaultDecisions.staticListFallback(msg)?.let { return SimDecision.SelectN(it) }
         val req = msg.selectNReq
         if (DefaultDecisions.isTriggerOrder(req)) return DefaultDecisions.selectN(msg)
-        if (msg.prompt.promptId in PromptIds.LEARN) {
+        if (msg.prompt.promptId in PromptChoices.LEARN) {
             return SimDecision.SelectN(learnLessonIds(req).take(1))
         }
         if (msg.prompt.promptId == PromptIds.SUSPECT_ONE_OF_THOSE_CREATURES) {
