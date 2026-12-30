@@ -1,0 +1,15 @@
+[metadata]
+Name:Necron Overlord mana X
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Activate Necron Overlord for two with two mana and nine eligible artifacts.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=3
+AILife=29
+humanbattlefield=Necron Overlord;Swamp;Swamp|Tapped;Swamp|Tapped;Swamp|Tapped;Vault of Whispers;Sol Ring|Tapped;Skorpekh Lord;Royal Warden;Biotransference;Disciple of the Vault|SummonSick;T:b_2_2_a_necron_warrior;T:b_2_2_a_necron_warrior;T:b_2_2_a_necron_warrior;T:b_2_2_a_necron_warrior;T:b_2_2_a_necron_warrior|SummonSick
+humanlibrary=Forest;Forest;Forest
+ailibrary=Island;Island;Island

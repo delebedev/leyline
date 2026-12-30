@@ -1992,3 +1992,47 @@ scenarios:
             - zone_contains: { side: ours, zone: exile, card: Soul Warden }
             - zone_contains: { side: ours, zone: exile, card: Elvish Visionary }
             - stack_empty: true
+  - id: necron-overlord-mana-x
+    puzzle: necron-overlord-mana-x
+    native:
+      skip: Necron Overlord has no native client card row.
+    run: activate Necron Overlord for X=2, target the opponent and tap two other artifacts
+    expect: the opponent loses two life
+    steps:
+      - activate: Necron Overlord
+      - numeric_input: 2
+      - target: opponent
+      - select_cost: { zone: battlefield, cards: [Skorpekh Lord, Royal Warden] }
+      - resolve_stack: {}
+      - expect:
+          all:
+            - opponent_life: 27
+            - stack_empty: true
+  - id: necron-overlord-mana-x-zero
+    puzzle: necron-overlord-mana-x-zero
+    native:
+      skip: Necron Overlord has no native client card row.
+    run: activate Necron Overlord for the only payable value, X=0
+    expect: the opponent loses no life and the ability resolves
+    steps:
+      - activate: Necron Overlord
+      - numeric_input: 0
+      - target: opponent
+      - resolve_stack: {}
+      - expect:
+          all:
+            - opponent_life: 20
+            - stack_empty: true
+  - id: treasure-vault-mana-x
+    puzzle: treasure-vault-mana-x
+    run: activate Treasure Vault for X=1
+    expect: the Vault is sacrificed and makes a Treasure token
+    steps:
+      - activate: Treasure Vault
+      - numeric_input: 1
+      - resolve_stack: {}
+      - expect:
+          all:
+            - zone_contains: { side: ours, zone: graveyard, card: Treasure Vault }
+            - zone_contains: { side: ours, zone: battlefield, card: Treasure Token }
+            - stack_empty: true

@@ -1514,10 +1514,11 @@ An unanswered confirmation declines the cost.
     for clients that show it. An announced mana X remains `ChooseX`.
     The Forge-text presentation also uses `instruction` for a positive
     reduction, in generic mana of the X cost. Native presentation of X
-    retains just `CardId`, as the contract requires. Both use Forge's
-    payable maximum when it is known and above the minimum. Otherwise the
-    previous range remains, so a mana quote cannot turn the choice into an
-    automatic minimum.
+    retains just `CardId`, as the contract requires. Casts use Forge's
+    payable maximum when it is known and above the minimum. Activated
+    abilities use a known payable maximum. If the mana bound narrows an
+    existing choice to one value, that value remains explicit in the
+    prompt. An unknown quote preserves the existing range.
   - Owner: `PlayerController`, `LifeBidding`, `BlockingInteractionMaterializer.numeric`
 
 #### OptionalActionMessage

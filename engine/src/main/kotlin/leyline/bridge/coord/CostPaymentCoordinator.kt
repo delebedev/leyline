@@ -175,7 +175,7 @@ class CostPaymentCoordinator(
         return try {
             val choices = bridge.journal.consumeHybridManaStash()
             val paid = if (choices == null) pay(manaCost) else payChosenMana(manaCost, part, ability, choices, pay)
-            if (!paid && !cancelledManaPayment) manaPaymentFailed = true
+            if (!paid && !cancelledManaPayment) recordManaPaymentFailure()
             paid
         } finally {
             cancelledManaPayment = previous
@@ -209,6 +209,11 @@ class CostPaymentCoordinator(
         }
         repeat(life.phyrexianCount) { ability.setSpendPhyrexianMana(true) }
         return true
+    }
+
+    /** The announced cost or an attempted mana payment could not be paid. */
+    fun recordManaPaymentFailure() {
+        manaPaymentFailed = true
     }
 
     /** Whether a mana payment failed since the last call. */

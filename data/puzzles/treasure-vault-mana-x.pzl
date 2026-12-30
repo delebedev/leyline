@@ -1,0 +1,15 @@
+[metadata]
+Name:Treasure Vault double mana X
+Goal:Win
+Turns:3
+Difficulty:Easy
+Description:Pay two mana to make one Treasure. Treasure Vault cannot also tap for mana.
+
+[state]
+ActivePlayer=Human
+ActivePhase=Main1
+HumanLife=20
+AILife=20
+humanbattlefield=Treasure Vault;Swamp;Swamp;Swamp
+humanlibrary=Swamp;Swamp
+ailibrary=Island;Island
