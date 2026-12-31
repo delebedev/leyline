@@ -192,8 +192,9 @@ The response rule shared by every request applies here:
   offered zones; an empty response declines the search. The server `MUST NOT`
   ask a separate yes/no question for each zone.
 - <a id="SelectNReq.library-pick-to-hand"></a>**SelectNReq.library-pick-to-hand.**
-  For a fixed pick of one or two cards from the chooser's own library into
-  their hand (Confounding Riddle, Stock Up), the request `MUST` use the
+  *(provisional)* When a resolving effect looks at the top cards of the
+  chooser's own library and asks them to put exactly one or two into their
+  hand (Confounding Riddle, Stock Up), the request `MUST` use the
   `Resolution` contexts and equal selection bounds. The outer prompt
   `MUST` carry `1975` for one card or `2490` for two, with two numeric
   `CardId` parameters naming the source instance and the count in that order.
