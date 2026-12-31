@@ -379,26 +379,8 @@ object MechanicAnnotations {
                             ev.newControllerSeatId,
                         )
                     } else {
-                        // New steal: emit transient + persistent + track effect.
-                        // Control-change events can land before the ability's SpellResolved in the same frame.
-                        // Prefer prior resolutions for multi-spell frames, then fall forward to ability metadata.
-                        val evIndex = events.indexOf(ev)
-                        val priorResolved =
-                            events
-                                .subList(0, evIndex)
-                                .filterIsInstance<GameEvent.SpellResolved>()
-                        val followingAbilityResolved =
-                            events
-                                .subList(evIndex + 1, events.size)
-                                .filterIsInstance<GameEvent.SpellResolved>()
-                                .firstOrNull { it.abilityGrpId != 0 }
-                        val spellResolved = priorResolved.lastOrNull() ?: followingAbilityResolved
-                        val affectorIid =
-                            if (spellResolved != null) {
-                                idResolver(spellResolved.cardId)
-                            } else {
-                                InstanceId(0)
-                            }
+                        val spellResolved = legacyControlResolution(events, ev)
+                        val affectorIid = spellResolved?.let { idResolver(it.cardId) } ?: InstanceId(0)
                         val sourceAbilityGrpId = spellResolved?.abilityGrpId?.takeIf { it != 0 }?.let(::GrpId)
                         val effectId = effectIdAllocator()
                         annotations.add(AnnotationBuilder.layeredEffectCreated(effectId, affectorIid))
@@ -748,6 +730,16 @@ object MechanicAnnotations {
             )
         }
     }
+}
+
+/** A control change can precede its resolving ability's event within the same frame. */
+private fun legacyControlResolution(
+    events: List<GameEvent>,
+    change: GameEvent.ControllerChanged,
+): GameEvent.SpellResolved? {
+    val index = events.indexOf(change)
+    val prior = events.subList(0, index).filterIsInstance<GameEvent.SpellResolved>().lastOrNull()
+    return prior ?: events.subList(index + 1, events.size).filterIsInstance<GameEvent.SpellResolved>().firstOrNull { it.abilityGrpId != 0 }
 }
 
 /**
