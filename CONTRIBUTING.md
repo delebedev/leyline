@@ -1,44 +1,57 @@
-# Contributing
+# Contributing to Leyline
 
-## Ways to help
+**Know Magic well?** Tell us about a decision the game got wrong. Maybe
+a spell resolves correctly, but you never get to choose which creature
+to sacrifice. That missing choice is worth a report.
 
-**Play and report bugs.** Most valuable. Play a game, hit something weird,
-[open an issue](https://github.com/delebedev/leyline/issues).
+## Show us the position
 
-**Fix an issue.** Browse [open issues](https://github.com/delebedev/leyline/issues),
-pick one. Bug fixes with a test get merged fastest.
+Open a bug report under **Issues**. Tell us where you played, whose turn
+it was, which cards were in play and what you did. Walk us through the
+choices you expected and the first one that went wrong. Leave technical
+details you don’t know to us.
 
-**Add a mechanic.** Bug fixes, focused mechanic support, and tests all help.
+**Enjoy puzzles?** A small position that reproduces a problem is a useful
+contribution on its own. See how the [Lightning Bolt puzzle](data/puzzles/core-bolt-lethal.pzl)
+sets up the board and the [lethal-spell scenario](data/puzzles/sets/core-turns.yaml)
+plays it out. The [puzzle guide](docs/puzzle-harness.md) explains when
+you need to play through the setup too.
 
-Focused fixes that fit Leyline's scope and content rules are especially welcome.
+## Send a change
 
-## Setup
+AI agents write code, run tests and review changes here. The maintainer
+sets priorities and decides what lands. You’re welcome to contribute
+with or without AI.
 
-Follow the [README quickstart](README.md#-play-out-a-turn) to build Leyline
-and run a scripted turn.
+Focused fixes, tests and new mechanics are welcome. Before starting a larger
+change, check for an existing issue and tell us what you plan to tackle so
+we can avoid duplicating work.
 
-## Testing
+Forge decides which moves are legal. Leyline presents those choices and
+carries the answers back. If you’re unsure where a fix belongs, bring the
+position and we’ll help trace it.
 
-Run one engine test class by name, then run the repository checks before
-opening a pull request.
+Follow the [quickstart](README.md#-play-out-a-turn) to build Leyline and
+play a scripted turn. Run the relevant test class, then the repository
+checks before opening a pull request.
 
 ```bash
 just test-one ShouldStopEvaluatorTest engine
 just test-gate
 ```
 
-## Content rules
+In your pull request, describe what the player can do now. Point to the
+test or puzzle that shows it, and tell us what you haven’t checked.
 
-This project reimplements a protocol for interoperability. Keep it clean:
+## What you can share
 
-- **No third-party proprietary data.** No external service responses, vendor databases, or user data. Test fixtures must be synthetic or project-generated.
-- **Client log snippets in bug reports** should come from local leyline sessions (`just serve`).
-- **Interop identifiers are fine.** grpIds, set codes, type numbers, loc keys.
-- **Tone:** "protocol implementation" or "local client-compatible server", not "private server".
+Use fixtures you wrote or generated with Leyline. Interoperability
+identifiers such as grpIds, set codes and type numbers are fine.
+Keep proprietary data, external service responses and player data out
+of issues and patches. Share log excerpts only from your own local
+Leyline session (`just serve`) and remove personal details first.
 
-## AI contributors
-
-Built with AI agents. [AGENTS.md](AGENTS.md) is the deep guide; `CLAUDE.md` is a compatibility link.
+[Report security issues privately](SECURITY.md).
 
 ## License
 
