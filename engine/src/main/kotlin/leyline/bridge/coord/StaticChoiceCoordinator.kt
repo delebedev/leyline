@@ -504,7 +504,6 @@ class StaticChoiceCoordinator(
             BinaryChoiceType.HeadsOrTails -> listOf("Heads", "Tails")
             BinaryChoiceType.TapOrUntap -> listOf("Tap", "Untap")
             BinaryChoiceType.OddsOrEvens -> listOf("Odds", "Evens")
-            BinaryChoiceType.UntapOrLeaveTapped -> listOf("Untap", "Leave Tapped")
             BinaryChoiceType.PlayOrDraw -> listOf("Play", "Draw")
             BinaryChoiceType.LeftOrRight -> listOf("Left", "Right")
             BinaryChoiceType.AddOrRemove -> listOf("Add Counter", "Remove Counter")

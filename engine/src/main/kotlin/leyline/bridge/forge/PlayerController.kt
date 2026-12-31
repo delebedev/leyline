@@ -1313,10 +1313,9 @@ class PlayerController(
         kindOfChoice: BinaryChoiceType?,
         defaultVal: Boolean?,
     ): Boolean {
-        val permanent = sa?.hostCard
-        if (kindOfChoice == BinaryChoiceType.UntapOrLeaveTapped && permanent != null) {
+        if (kindOfChoice == BinaryChoiceType.UntapOrLeaveTapped) {
             return optionalActionGate.await(
-                permanent,
+                checkNotNull(sa?.hostCard) { "The untap choice requires a permanent" },
                 forceSnapshotBeforePrompt = true,
                 defaultOnTimeout = defaultVal != false,
                 logContext = "untapForTurn",

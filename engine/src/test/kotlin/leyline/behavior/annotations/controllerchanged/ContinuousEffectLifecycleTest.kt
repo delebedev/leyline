@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
@@ -18,6 +19,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardMechanicType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateType
 import wotc.mtgo.gre.external.messaging.Messages.ParameterType
@@ -97,7 +99,7 @@ class ContinuousEffectLifecycleTest :
                 changed.gameObjectsList.single { it.instanceId == food }.cardTypesList shouldBe listOf(CardType.Artifact_a80b)
                 changed.diffDeletedPersistentAnnotationIdsList.intersect(cookieRows.map { it.id }.toSet()) shouldBe emptySet()
             }
-            awaitOptionalUntap(blackstaff)
+            awaitOptionalUntap(blackstaff, reconnect = true)
             assertSoftly {
                 accumulator.objects
                     .getValue(cookie)
@@ -287,7 +289,10 @@ class ContinuousEffectLifecycleTest :
         }
     })
 
-private fun MatchFlowHarness.awaitOptionalUntap(permanent: Int) {
+private fun MatchFlowHarness.awaitOptionalUntap(
+    permanent: Int,
+    reconnect: Boolean = false,
+) {
     val before = messageSnapshot()
     holdNextOptionalAction()
     passUntil(maxPasses = 35) {
@@ -295,8 +300,29 @@ private fun MatchFlowHarness.awaitOptionalUntap(permanent: Int) {
     }.shouldBeTrue()
     val messages = messagesSince(before)
     val request = messages.single { it.hasOptionalActionMessage() || it.hasSelectNReq() }
-    request.type shouldBe GREMessageType.OptionalActionMessage_695e
     val precedingState = messages[messages.indexOf(request) - 1].gameStateMessage
+    assertOptionalUntap(precedingState, request, permanent)
+
+    if (reconnect) {
+        val beforeReconnect = messageSnapshot()
+        reconnectLocalSeat()
+        val replay = messagesSince(beforeReconnect)
+        val reissued = replay.single { it.hasOptionalActionMessage() }
+        val full = replay[replay.indexOf(reissued) - 1].gameStateMessage
+        assertSoftly {
+            full.type shouldBe GameStateType.Full
+            reissued.msgId shouldNotBe request.msgId
+            assertOptionalUntap(full, reissued, permanent)
+        }
+    }
+}
+
+private fun assertOptionalUntap(
+    precedingState: GameStateMessage,
+    request: GREToClientMessage,
+    permanent: Int,
+) {
+    request.type shouldBe GREMessageType.OptionalActionMessage_695e
     // protocol: OptionalActionMessage.untap-for-turn-prompt, OptionalActionMessage.untap-for-turn-payload
     // protocol: OptionalActionMessage.untap-for-turn-window
     assertSoftly {
