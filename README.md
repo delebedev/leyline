@@ -24,7 +24,7 @@ flowchart LR
     class rules engine
 ```
 
-## Play out a turn
+## ⚡ Play out a turn
 
 Your opponent has **3 life**. You have an untapped Mountain and Lightning
 Bolt in hand. Run the turn locally with no client or server setup.
@@ -48,7 +48,7 @@ Compare the [starting position](data/puzzles/core-bolt-lethal.pzl) with
 the three steps in `lethal-spell`. The [puzzle guide](docs/puzzle-harness.md)
 explains how to set up your own position.
 
-## Explore Leyline
+## 🧭 Explore Leyline
 
 - [Architecture](docs/architecture.md) - follow a player decision through the runtime and back.
 - [Developer guides](docs/index.md) - explore testing, optional client setup and diagnostics.

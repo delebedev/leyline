@@ -7,7 +7,7 @@ read_when:
 ---
 # Optional native client setup
 
-For scripted playtesting, start with the [headless example](../README.md#play-out-a-turn).
+For scripted playtesting, start with the [headless example](../README.md#-play-out-a-turn).
 The steps below connect a separately installed client to a local Leyline server.
 
 Review the [legal notice](../LEGAL.md) and the client's terms before changing
