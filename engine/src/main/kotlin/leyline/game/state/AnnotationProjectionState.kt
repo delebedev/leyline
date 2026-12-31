@@ -16,7 +16,7 @@ data class AbilityWireIdentity(
 
 data class LegacyControlLayer(
     val effectId: Int,
-    val controller: SeatId,
+    val aura: EffectProjectionFacts.ControlAura? = null,
 )
 
 /**
@@ -35,6 +35,7 @@ data class AnnotationProjectionState(
     val paradigmSourceStackIids: Map<ForgeCardId, Int> = emptyMap(),
     val decayedCleanupSources: Set<ForgeCardId> = emptySet(),
     val legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
+    val overlappingControlAuras: Set<EffectProjectionFacts.ControlAura> = emptySet(),
 ) {
     class Planner(
         initial: AnnotationProjectionState,
@@ -47,6 +48,7 @@ data class AnnotationProjectionState(
         private val paradigmSourceStackIids = initial.paradigmSourceStackIids.toMutableMap()
         private val decayedCleanupSources = initial.decayedCleanupSources.toMutableSet()
         private var legacyControlLayers = initial.legacyControlLayers
+        private var overlappingControlAuras = initial.overlappingControlAuras
 
         fun startResolution(instanceId: Int): Boolean = openResolutions.add(instanceId)
 
@@ -144,6 +146,12 @@ data class AnnotationProjectionState(
             legacyControlLayers = next.toMap()
         }
 
+        fun overlappingControlAuras(): Set<EffectProjectionFacts.ControlAura> = overlappingControlAuras
+
+        fun replaceOverlappingControlAuras(next: Set<EffectProjectionFacts.ControlAura>) {
+            overlappingControlAuras = next.toSet()
+        }
+
         fun freeze(): AnnotationProjectionState =
             AnnotationProjectionState(
                 openResolutions = openResolutions.toSet(),
@@ -154,6 +162,7 @@ data class AnnotationProjectionState(
                 paradigmSourceStackIids = paradigmSourceStackIids.toMap(),
                 decayedCleanupSources = decayedCleanupSources.toSet(),
                 legacyControlLayers = legacyControlLayers,
+                overlappingControlAuras = overlappingControlAuras,
             )
     }
 }

@@ -1197,7 +1197,7 @@ object AnnotationPipeline {
                 ptRowCardIids = ptRowCardIids,
                 ptModCardIids = boostCreatedIids + sourcedEffects.statTargets,
                 sourcedControlCards = sourcedEffects.controlledCards,
-                releasedSourcedControlCards = sourcedEffects.releasedControlCards,
+                auraControl = AuraControlContinuity.observe(ctx, annotationJournal),
             )
         annotations.addAll(earthbend.destroyed)
         annotations.addAll(earthbend.created)

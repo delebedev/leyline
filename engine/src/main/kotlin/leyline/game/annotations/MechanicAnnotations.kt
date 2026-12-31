@@ -5,12 +5,12 @@ import leyline.bridge.types.EffectId
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
-import leyline.bridge.types.SeatId
 import leyline.game.codes.CounterTypes
 import leyline.game.codes.KeywordQualifications
 import leyline.game.event.AttachmentTarget
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
+import leyline.game.state.EffectProjectionFacts.ControlAura
 import leyline.game.state.EffectTracker
 import leyline.game.state.LegacyControlLayer
 import leyline.game.state.PersistentAnnotationKind
@@ -62,7 +62,7 @@ data class MechanicAnnotationResult(
         val effectId: Int,
         val affectorInstanceId: Int,
         val stolenInstanceId: Int,
-        val controller: SeatId,
+        val aura: ControlAura? = null,
     )
 }
 
@@ -97,7 +97,7 @@ object MechanicAnnotations {
         effectIdAllocator: () -> EffectId = { EffectId(0) },
         legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
         sourcedControlCards: Set<ForgeCardId> = emptySet(),
-        releasedSourcedControlCards: Set<ForgeCardId> = emptySet(),
+        auraControl: AuraControlContinuity = AuraControlContinuity(),
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
         counterIdsResolver: (Int, GameEvent.CountersChanged) -> Pair<InstanceId, InstanceId?> = { _, ev -> idResolver(ev.cardId) to null },
         damageCounterLossEvents: Set<Int> = emptySet(),
@@ -123,7 +123,7 @@ object MechanicAnnotations {
         val detachedForgeCardIds = mutableListOf<ForgeCardId>()
         val exileSourceLeftPlayForgeCardIds = mutableListOf<ForgeCardId>()
         val controllerChangedEffects = mutableListOf<MechanicAnnotationResult.ControllerChangedEffect>()
-        val controllerRevertedForgeCardIds = mutableListOf<ForgeCardId>()
+        val controllerRevertedForgeCardIds = auraControl.retiredLegacyTargets.toMutableSet()
         for ((eventIndex, ev) in events.withIndex()) {
             when (ev) {
                 is GameEvent.CountersChanged -> {
@@ -359,14 +359,8 @@ object MechanicAnnotations {
                     exileSourceLeftPlayForgeCardIds.add(ev.cardId)
                 }
                 is GameEvent.ControllerChanged -> {
-                    val legacy = legacyControlLayers[ev.cardId]
-                    val handledBySource = ev.cardId in sourcedControlCards
-                    // A legacy layer can lose its source while a temporary layer
-                    // still gives control to the same player.
-                    val isRevert =
-                        legacy != null &&
-                            (!handledBySource || ev.cardId in releasedSourcedControlCards && ev.newControllerSeatId != legacy.controller)
-                    if (handledBySource && !isRevert) continue
+                    if (ev.cardId in sourcedControlCards || ev.cardId in auraControl.quietReturns) continue
+                    val isRevert = ev.cardId in legacyControlLayers
                     val cardIid = idResolver(ev.cardId)
 
                     if (isRevert) {
@@ -399,7 +393,7 @@ object MechanicAnnotations {
                                 effectId.value,
                                 affectorIid.value,
                                 cardIid.value,
-                                ev.newControllerSeatId,
+                                auraControl.sourceOf(ev.cardId, events, spellResolved?.cardId),
                             ),
                         )
                         log.debug(
@@ -431,7 +425,7 @@ object MechanicAnnotations {
             detachedForgeCardIds = detachedForgeCardIds,
             exileSourceLeftPlayForgeCardIds = exileSourceLeftPlayForgeCardIds,
             controllerChangedEffects = controllerChangedEffects,
-            controllerRevertedForgeCardIds = controllerRevertedForgeCardIds,
+            controllerRevertedForgeCardIds = controllerRevertedForgeCardIds.toList(),
         )
     }
 

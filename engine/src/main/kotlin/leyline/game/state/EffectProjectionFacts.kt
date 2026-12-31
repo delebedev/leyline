@@ -24,6 +24,7 @@ data class EffectProjectionFacts private constructor(
     val battlefieldEarthbendSignatures: List<BattlefieldEarthbendSignature>,
     val ptStatics: List<EffectTracker.PtStatic>,
     val sourcedLayers: List<SourcedContinuousLayer>,
+    val controlAuras: List<ControlAura>,
 ) {
     internal fun withoutPendingEarthbendResolutions(): EffectProjectionFacts =
         copy(grantedAbilityEntries = emptyList(), pendingEarthbendResolutions = emptyList())
@@ -43,6 +44,7 @@ data class EffectProjectionFacts private constructor(
             battlefieldEarthbendSignatures: List<BattlefieldEarthbendSignature> = emptyList(),
             ptStatics: List<EffectTracker.PtStatic> = emptyList(),
             sourcedLayers: List<SourcedContinuousLayer> = emptyList(),
+            controlAuras: List<ControlAura> = emptyList(),
         ): EffectProjectionFacts =
             EffectProjectionFacts(
                 unmodifiable(boostEntries),
@@ -55,10 +57,18 @@ data class EffectProjectionFacts private constructor(
                 unmodifiable(battlefieldEarthbendSignatures),
                 unmodifiable(ptStatics),
                 unmodifiable(sourcedLayers),
+                unmodifiable(controlAuras),
             )
 
         private fun <T> unmodifiable(values: List<T>): List<T> = java.util.Collections.unmodifiableList(values.toList())
     }
+
+    data class ControlAura(
+        val source: ForgeCardId,
+        val target: ForgeCardId,
+        val timestamp: Long,
+        val targetIncarnation: Long,
+    )
 
     data class BoostEntry(
         val forgeCardId: ForgeCardId,

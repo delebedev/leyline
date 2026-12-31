@@ -2382,6 +2382,7 @@ class GameBridge(
             battlefieldEarthbendSignatures = earthbendSignatures,
             ptStatics = ptStatics(battlefieldCards),
             sourcedLayers = continuousEffectCapture?.activeLayers().orEmpty(),
+            controlAuras = continuousEffectCapture?.activeControlAuras().orEmpty(),
         )
     }
 

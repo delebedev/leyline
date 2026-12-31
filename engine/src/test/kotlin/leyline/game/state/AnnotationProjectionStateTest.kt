@@ -32,7 +32,7 @@ class AnnotationProjectionStateTest :
             discarded.recordSpellResolution(GameEvent.SpellResolved(ForgeCardId(1), hasFizzled = false, spellGrpId = 95537), 95537)
             discarded.recordParadigmSourceStackIid(ForgeCardId(2), 134)
             discarded.recordDecayedCleanupSource(ForgeCardId(3))
-            val controlLayer = LegacyControlLayer(7005, SeatId(1))
+            val controlLayer = LegacyControlLayer(7005)
             discarded.replaceLegacyControlLayers(mapOf(ForgeCardId(4) to controlLayer))
 
             assertSoftly {
@@ -121,7 +121,7 @@ class AnnotationProjectionStateTest :
             planner.recordParadigmSourceStackIidIfAbsent(cardId, 135)
             planner.recordDecayedCleanupSource(cardId)
             planner.clearDecayedCleanupSource(cardId)
-            planner.replaceLegacyControlLayers(mapOf(cardId to LegacyControlLayer(7005, SeatId(1))))
+            planner.replaceLegacyControlLayers(mapOf(cardId to LegacyControlLayer(7005)))
             planner.replaceLegacyControlLayers(emptyMap())
 
             val next = planner.freeze()

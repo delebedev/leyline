@@ -80,6 +80,15 @@ internal class ContinuousEffectCapture(
         return applications.values.toList()
     }
 
+    fun activeControlAuras(): List<EffectProjectionFacts.ControlAura> =
+        game.staticEffects.effects.mapNotNull { effect ->
+            val aura = effect.source
+            if (!aura.isAura || !effect.hasParam("GainControl")) return@mapNotNull null
+            val target = aura.attachedTo ?: return@mapNotNull null
+            if (target !in effect.affectedCards || !target.hasTemporaryController(effect.timestamp)) return@mapNotNull null
+            EffectProjectionFacts.ControlAura(ForgeCardId(aura.id), ForgeCardId(target.id), effect.timestamp, target.gameTimestamp)
+        }
+
     private fun isActive(
         key: SourcedContinuousLayer.Key,
         target: Card?,

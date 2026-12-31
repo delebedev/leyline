@@ -404,7 +404,7 @@ class PersistentAnnotationPipelineTest :
                             persistent = emptyList(),
                             controllerRevertedForgeCardIds = listOf(creature),
                         ),
-                    legacyControlLayers = mapOf(creature to LegacyControlLayer(7006, SeatId(1))),
+                    legacyControlLayers = mapOf(creature to LegacyControlLayer(7006)),
                     resolveInstanceId = ::testResolver,
                 )
 
