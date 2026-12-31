@@ -173,6 +173,25 @@ class ControllerChangedPipelineTest :
             }
         }
 
+        test("a quiet return retires a legacy row whose earlier controller lost the permanent") {
+            val target = ForgeCardId(42)
+            val layer = LegacyControlLayer(7005, SeatId(1))
+            val result =
+                MechanicAnnotations.mechanicAnnotations(
+                    listOf(GameEvent.ControllerChanged(target, SeatId(1), SeatId(2))),
+                    idResolver = ::testResolver,
+                    effectIdAllocator = ::testEffectAllocator,
+                    legacyControlLayers = mapOf(target to layer),
+                    legacyControl = LegacyControlContinuity(quietReturns = setOf(target)),
+                )
+
+            assertSoftly {
+                result.controllerRevertedForgeCardIds shouldBe listOf(target)
+                result.transient.shouldBeEmpty()
+                result.persistent.shouldBeEmpty()
+            }
+        }
+
         test("steal without SpellResolved uses affectorId=0") {
             val events =
                 listOf(

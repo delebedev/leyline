@@ -362,10 +362,17 @@ object MechanicAnnotations {
                     exileSourceLeftPlayForgeCardIds.add(ev.cardId)
                 }
                 is GameEvent.ControllerChanged -> {
-                    if (ev.cardId in legacyControl.quietReturns) continue
-                    val handledBySource = ev.cardId in sourcedControlCards
+                    val quietReturn = ev.cardId in legacyControl.quietReturns
+                    val handledBySource = quietReturn || ev.cardId in sourcedControlCards
                     val legacy = legacyControlLayers[ev.cardId]
-                    val isRevert = legacy != null && (!handledBySource || legacy.endsWithTemporaryLayer(ev, releasedSourcedControlCards))
+                    val isRevert =
+                        legacy != null &&
+                            (
+                                !handledBySource ||
+                                    quietReturn &&
+                                    legacy.controller != ev.newControllerSeatId ||
+                                    legacy.endsWithTemporaryLayer(ev, releasedSourcedControlCards)
+                            )
                     if (handledBySource && !isRevert) continue
                     val cardIid = idResolver(ev.cardId)
 
