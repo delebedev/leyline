@@ -98,8 +98,9 @@ Lightning Bolt targeting the opponent produces one row with `index` `1`,
   An allocation made after target submission `MUST` republish the existing
   row under the same `id`, not create a new row.
 - <a id="TargetSpec.tapped-source-rehome"></a>**TargetSpec.tapped-source-rehome.**
-  *(provisional)* When an activated ability animates one nonland artifact for as long
-  as its source remains tapped, the resolution GSM `MUST` republish the
+  *(provisional)* When an activated ability animates one permanent with Artifact
+  and Creature as its only card types for as long as its source remains tapped,
+  the resolution GSM `MUST` republish the
   submitted row under its existing ID with the battlefield source as
   `affectorId` and its original target and details.
 - <a id="TargetSpec.tapped-source-retirement"></a>**TargetSpec.tapped-source-retirement.**

@@ -32,7 +32,8 @@ class AnnotationProjectionStateTest :
             discarded.recordSpellResolution(GameEvent.SpellResolved(ForgeCardId(1), hasFizzled = false, spellGrpId = 95537), 95537)
             discarded.recordParadigmSourceStackIid(ForgeCardId(2), 134)
             discarded.recordDecayedCleanupSource(ForgeCardId(3))
-            discarded.replaceActiveSteals(setOf(ForgeCardId(4)))
+            val controlLayer = LegacyControlLayer(7005, SeatId(1))
+            discarded.replaceLegacyControlLayers(mapOf(ForgeCardId(4) to controlLayer))
 
             assertSoftly {
                 before shouldBe AnnotationProjectionState()
@@ -53,7 +54,7 @@ class AnnotationProjectionStateTest :
                     ?.spellGrpId shouldBe 95537
                 discarded.freeze().paradigmSourceStackIids[ForgeCardId(2)] shouldBe 134
                 discarded.freeze().decayedCleanupSources shouldBe setOf(ForgeCardId(3))
-                discarded.freeze().activeStealForgeCardIds shouldBe setOf(ForgeCardId(4))
+                discarded.freeze().legacyControlLayers shouldBe mapOf(ForgeCardId(4) to controlLayer)
             }
         }
 
@@ -120,8 +121,8 @@ class AnnotationProjectionStateTest :
             planner.recordParadigmSourceStackIidIfAbsent(cardId, 135)
             planner.recordDecayedCleanupSource(cardId)
             planner.clearDecayedCleanupSource(cardId)
-            planner.replaceActiveSteals(setOf(cardId))
-            planner.replaceActiveSteals(emptySet())
+            planner.replaceLegacyControlLayers(mapOf(cardId to LegacyControlLayer(7005, SeatId(1))))
+            planner.replaceLegacyControlLayers(emptyMap())
 
             val next = planner.freeze()
             assertSoftly {
@@ -130,7 +131,7 @@ class AnnotationProjectionStateTest :
                 next.pendingSpellResolutions.find(cardId, 95537).shouldBeNull()
                 next.paradigmSourceStackIids[cardId] shouldBe 134
                 next.decayedCleanupSources shouldBe emptySet()
-                next.activeStealForgeCardIds shouldBe emptySet()
+                next.legacyControlLayers shouldBe emptyMap()
             }
         }
     })

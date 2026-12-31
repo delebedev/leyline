@@ -54,10 +54,11 @@ branch sequences.
   When the ability resolves, its `ResolutionComplete` `MUST` precede the
   `AbilityInstanceDeleted` for the same instance.
 - <a id="AbilityInstanceDeleted.temporary-artifact-animation"></a>**AbilityInstanceDeleted.temporary-artifact-animation.**
-  *(provisional)* When an activated ability's temporary animation of a
-  nonland artifact expires at end of turn or when the source untaps, while the source and
-  target stay on the battlefield, the layer retirement GSM `MUST`
-  repeat `AbilityInstanceDeleted` for the original activation.
+  *(provisional)* When an activated ability's animation expires at end of turn
+  or when its source untaps, the retirement GSM `MUST` repeat
+  `AbilityInstanceDeleted` for the original activation if the source and target
+  stay on the battlefield and the animation gave the target only the card
+  types Artifact and Creature.
 
 ## Open points
 

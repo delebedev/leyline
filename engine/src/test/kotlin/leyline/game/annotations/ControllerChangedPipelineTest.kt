@@ -19,6 +19,7 @@ import leyline.game.eid
 import leyline.game.event.GameEvent
 import leyline.game.iid
 import leyline.game.state.EffectTracker
+import leyline.game.state.LegacyControlLayer
 import leyline.game.state.PersistentAnnotationStore
 import leyline.testkit.detailInt
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -129,7 +130,7 @@ class ControllerChangedPipelineTest :
             }
         }
 
-        test("revert detected when forgeCardId is in activeStealForgeCardIds") {
+        test("a controller change reverts the recorded legacy control layer") {
             val events =
                 listOf(
                     GameEvent.ControllerChanged(cardId = ForgeCardId(42), oldControllerSeatId = SeatId(1), newControllerSeatId = SeatId(2)),
@@ -139,7 +140,7 @@ class ControllerChangedPipelineTest :
                     events,
                     idResolver = ::testResolver,
                     effectIdAllocator = ::testEffectAllocator,
-                    activeStealForgeCardIds = setOf(ForgeCardId(42)),
+                    legacyControlLayers = mapOf(ForgeCardId(42) to LegacyControlLayer(7005, SeatId(1))),
                 )
 
             assertSoftly {
@@ -150,6 +151,24 @@ class ControllerChangedPipelineTest :
                 // Revert tracked
                 result.controllerRevertedForgeCardIds shouldContain ForgeCardId(42)
                 // No new steal effects
+                result.controllerChangedEffects.shouldBeEmpty()
+            }
+        }
+
+        test("a sourced control layer can return the permanent to the legacy layer's controller") {
+            val target = ForgeCardId(42)
+            val result =
+                MechanicAnnotations.mechanicAnnotations(
+                    listOf(GameEvent.ControllerChanged(target, SeatId(2), SeatId(1))),
+                    idResolver = ::testResolver,
+                    effectIdAllocator = ::testEffectAllocator,
+                    legacyControlLayers = mapOf(target to LegacyControlLayer(7005, SeatId(1))),
+                    sourcedControlCards = setOf(target),
+                    releasedSourcedControlCards = setOf(target),
+                )
+
+            assertSoftly {
+                result.controllerRevertedForgeCardIds.shouldBeEmpty()
                 result.controllerChangedEffects.shouldBeEmpty()
             }
         }
@@ -250,6 +269,7 @@ class ControllerChangedPipelineTest :
                     effectDiff = EffectTracker.DiffResult(emptyList(), emptyList()),
                     transferPersistent = emptyList(),
                     mechanicResult = mechanicResult,
+                    legacyControlLayers = mapOf(ForgeCardId(42) to LegacyControlLayer(effectId.value, SeatId(1))),
                     resolveInstanceId = ::testResolver,
                 )
 

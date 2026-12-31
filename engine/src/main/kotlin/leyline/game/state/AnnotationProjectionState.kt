@@ -14,6 +14,11 @@ data class AbilityWireIdentity(
     val abilityGrpId: Int,
 )
 
+data class LegacyControlLayer(
+    val effectId: Int,
+    val controller: SeatId,
+)
+
 /**
  * Cross-frame annotation correlation owned by projection commits.
  *
@@ -29,7 +34,7 @@ data class AnnotationProjectionState(
     val pendingSpellResolutions: PendingSpellEventRegistry<GameEvent.SpellResolved> = PendingSpellEventRegistry(),
     val paradigmSourceStackIids: Map<ForgeCardId, Int> = emptyMap(),
     val decayedCleanupSources: Set<ForgeCardId> = emptySet(),
-    val activeStealForgeCardIds: Set<ForgeCardId> = emptySet(),
+    val legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
 ) {
     class Planner(
         initial: AnnotationProjectionState,
@@ -41,7 +46,7 @@ data class AnnotationProjectionState(
         private var pendingSpellResolutions = initial.pendingSpellResolutions
         private val paradigmSourceStackIids = initial.paradigmSourceStackIids.toMutableMap()
         private val decayedCleanupSources = initial.decayedCleanupSources.toMutableSet()
-        private var activeStealForgeCardIds = initial.activeStealForgeCardIds
+        private var legacyControlLayers = initial.legacyControlLayers
 
         fun startResolution(instanceId: Int): Boolean = openResolutions.add(instanceId)
 
@@ -133,10 +138,10 @@ data class AnnotationProjectionState(
             decayedCleanupSources.remove(cardId)
         }
 
-        fun activeStealForgeCardIds(): Set<ForgeCardId> = activeStealForgeCardIds
+        fun legacyControlLayers(): Map<ForgeCardId, LegacyControlLayer> = legacyControlLayers
 
-        fun replaceActiveSteals(next: Set<ForgeCardId>) {
-            activeStealForgeCardIds = next.toSet()
+        fun replaceLegacyControlLayers(next: Map<ForgeCardId, LegacyControlLayer>) {
+            legacyControlLayers = next.toMap()
         }
 
         fun freeze(): AnnotationProjectionState =
@@ -148,7 +153,7 @@ data class AnnotationProjectionState(
                 pendingSpellResolutions = pendingSpellResolutions,
                 paradigmSourceStackIids = paradigmSourceStackIids.toMap(),
                 decayedCleanupSources = decayedCleanupSources.toSet(),
-                activeStealForgeCardIds = activeStealForgeCardIds,
+                legacyControlLayers = legacyControlLayers,
             )
     }
 }

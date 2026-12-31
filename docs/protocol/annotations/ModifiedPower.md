@@ -74,8 +74,8 @@ starts. `ModifiedPower` describes the standing state.
   A row typed `ModifiedPower` or `ModifiedToughness` `MUST` also be typed
   `Counter` or `LayeredEffect`.
 - <a id="ModifiedPower.artifact-animation-split"></a>**ModifiedPower.artifact-animation-split.**
-  *(provisional)* When a resolution turns a nonland artifact into an artifact creature until
-  end of turn or while its source remains tapped and sets both its base
+  *(provisional)* When a resolution animates a permanent with only Artifact and
+  Creature on its type line until end of turn or while its source remains tapped and sets both its base
   power and toughness, the persistent power and toughness rows `MUST`
   have distinct `effect_id` values.
 
