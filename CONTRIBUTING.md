@@ -14,11 +14,17 @@ Focused fixes that fit Leyline's scope and content rules are especially welcome.
 
 ## Setup
 
+Follow the [README quickstart](README.md#-play-out-a-turn) to build Leyline
+and run a scripted turn.
+
+## Testing
+
+Run one engine test class by name, then run the repository checks before
+opening a pull request.
+
 ```bash
-git clone --recursive https://github.com/delebedev/leyline.git
-cd leyline
-just bootstrap   # submodules, forge, build, hooks
-just serve        # verify it runs
+just test-one ShouldStopEvaluatorTest engine
+just test-gate
 ```
 
 ## Content rules

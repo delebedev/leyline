@@ -29,7 +29,7 @@ flowchart LR
 Your opponent has **3 life**. You have an untapped Mountain and Lightning
 Bolt in hand. Run the turn locally with no client or server setup.
 
-On macOS or Linux, install Git, JDK 21, Maven and
+On macOS or Linux, install Git, JDK 21, Maven, Python 3 and
 [just](https://github.com/casey/just). Bootstrap checks out the submodules,
 builds Forge and Leyline, and sets up Git hooks.
 
