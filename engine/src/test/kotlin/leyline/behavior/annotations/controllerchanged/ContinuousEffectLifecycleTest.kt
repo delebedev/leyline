@@ -314,10 +314,12 @@ class ContinuousEffectLifecycleTest :
             val aura = human.battlefield.iid("In Bolas's Clutches")
             val beforeExpiry = messageSnapshot()
             passUntilTurn(nextTurn)
-            turn() shouldBe nextTurn
             val expiry = messagesSince(beforeExpiry).gameStateMessages().single { it.retires(listOf(claim)) }
-            expiry.assertDestroyed(listOf(claim), claim.affectorId)
-            accumulator.objects.getValue(initiate).controllerSeatId shouldBe 1
+            assertSoftly {
+                turn() shouldBe nextTurn
+                expiry.assertDestroyed(listOf(claim), claim.affectorId)
+                accumulator.objects.getValue(initiate).controllerSeatId shouldBe 1
+            }
 
             castSpellByName("Naturalize").shouldBeTrue()
             selectTargets(listOf(aura))

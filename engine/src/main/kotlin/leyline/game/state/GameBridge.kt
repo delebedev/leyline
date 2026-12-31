@@ -2382,8 +2382,7 @@ class GameBridge(
             battlefieldEarthbendSignatures = earthbendSignatures,
             ptStatics = ptStatics(battlefieldCards),
             sourcedLayers = continuousEffectCapture?.activeLayers().orEmpty(),
-            controlAuras = continuousEffectCapture?.activeControlAuras().orEmpty(),
-        )
+        ).withControlAuras(continuousEffectCapture?.activeControlAuras().orEmpty())
     }
 
     /** A Case's solved P/T statics on the battlefield and whether each applies (`protocol: LayeredEffectCreated.dormant-static`). */

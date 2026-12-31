@@ -32,6 +32,9 @@ data class EffectProjectionFacts private constructor(
     internal fun withGrantedAbilityEntries(entries: List<GrantedAbilityEntry>): EffectProjectionFacts =
         copy(grantedAbilityEntries = java.util.Collections.unmodifiableList(entries.toList()))
 
+    internal fun withControlAuras(entries: List<ControlAura>): EffectProjectionFacts =
+        if (entries.isEmpty()) this else copy(controlAuras = java.util.Collections.unmodifiableList(entries.toList()))
+
     companion object {
         operator fun invoke(
             boostEntries: List<BoostEntry> = emptyList(),
@@ -44,7 +47,6 @@ data class EffectProjectionFacts private constructor(
             battlefieldEarthbendSignatures: List<BattlefieldEarthbendSignature> = emptyList(),
             ptStatics: List<EffectTracker.PtStatic> = emptyList(),
             sourcedLayers: List<SourcedContinuousLayer> = emptyList(),
-            controlAuras: List<ControlAura> = emptyList(),
         ): EffectProjectionFacts =
             EffectProjectionFacts(
                 unmodifiable(boostEntries),
@@ -57,7 +59,7 @@ data class EffectProjectionFacts private constructor(
                 unmodifiable(battlefieldEarthbendSignatures),
                 unmodifiable(ptStatics),
                 unmodifiable(sourcedLayers),
-                unmodifiable(controlAuras),
+                emptyList(),
             )
 
         private fun <T> unmodifiable(values: List<T>): List<T> = java.util.Collections.unmodifiableList(values.toList())
