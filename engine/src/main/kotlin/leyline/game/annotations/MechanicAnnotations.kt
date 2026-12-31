@@ -11,6 +11,7 @@ import leyline.game.codes.KeywordQualifications
 import leyline.game.event.AttachmentTarget
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
+import leyline.game.state.EffectProjectionFacts.LegacyControlObservation
 import leyline.game.state.EffectTracker
 import leyline.game.state.LegacyControlLayer
 import leyline.game.state.PersistentAnnotationKind
@@ -63,6 +64,7 @@ data class MechanicAnnotationResult(
         val affectorInstanceId: Int,
         val stolenInstanceId: Int,
         val controller: SeatId,
+        val observation: LegacyControlObservation? = null,
     )
 }
 
@@ -98,6 +100,7 @@ object MechanicAnnotations {
         legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
         sourcedControlCards: Set<ForgeCardId> = emptySet(),
         releasedSourcedControlCards: Set<ForgeCardId> = emptySet(),
+        legacyControl: LegacyControlContinuity = LegacyControlContinuity(),
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
         counterIdsResolver: (Int, GameEvent.CountersChanged) -> Pair<InstanceId, InstanceId?> = { _, ev -> idResolver(ev.cardId) to null },
         damageCounterLossEvents: Set<Int> = emptySet(),
@@ -123,7 +126,7 @@ object MechanicAnnotations {
         val detachedForgeCardIds = mutableListOf<ForgeCardId>()
         val exileSourceLeftPlayForgeCardIds = mutableListOf<ForgeCardId>()
         val controllerChangedEffects = mutableListOf<MechanicAnnotationResult.ControllerChangedEffect>()
-        val controllerRevertedForgeCardIds = mutableListOf<ForgeCardId>()
+        val controllerRevertedForgeCardIds = legacyControl.retiredLegacyTargets.toMutableSet()
         for ((eventIndex, ev) in events.withIndex()) {
             when (ev) {
                 is GameEvent.CountersChanged -> {
@@ -359,13 +362,17 @@ object MechanicAnnotations {
                     exileSourceLeftPlayForgeCardIds.add(ev.cardId)
                 }
                 is GameEvent.ControllerChanged -> {
+                    val quietReturn = ev.cardId in legacyControl.quietReturns
+                    val handledBySource = quietReturn || ev.cardId in sourcedControlCards
                     val legacy = legacyControlLayers[ev.cardId]
-                    val handledBySource = ev.cardId in sourcedControlCards
-                    // A legacy layer can lose its source while a temporary layer
-                    // still gives control to the same player.
                     val isRevert =
                         legacy != null &&
-                            (!handledBySource || ev.cardId in releasedSourcedControlCards && ev.newControllerSeatId != legacy.controller)
+                            (
+                                !handledBySource ||
+                                    quietReturn &&
+                                    legacy.controller != ev.newControllerSeatId ||
+                                    legacy.endsWithTemporaryLayer(ev, releasedSourcedControlCards)
+                            )
                     if (handledBySource && !isRevert) continue
                     val cardIid = idResolver(ev.cardId)
 
@@ -400,6 +407,7 @@ object MechanicAnnotations {
                                 affectorIid.value,
                                 cardIid.value,
                                 ev.newControllerSeatId,
+                                legacyControl.sourceOf(ev, events, spellResolved?.cardId),
                             ),
                         )
                         log.debug(
@@ -431,7 +439,7 @@ object MechanicAnnotations {
             detachedForgeCardIds = detachedForgeCardIds,
             exileSourceLeftPlayForgeCardIds = exileSourceLeftPlayForgeCardIds,
             controllerChangedEffects = controllerChangedEffects,
-            controllerRevertedForgeCardIds = controllerRevertedForgeCardIds,
+            controllerRevertedForgeCardIds = controllerRevertedForgeCardIds.toList(),
         )
     }
 
@@ -731,6 +739,12 @@ object MechanicAnnotations {
         }
     }
 }
+
+/** A controller change at the end of the last temporary layer can reveal an earlier source's expiry. */
+private fun LegacyControlLayer.endsWithTemporaryLayer(
+    change: GameEvent.ControllerChanged,
+    released: Set<ForgeCardId>,
+): Boolean = observation == null && change.cardId in released && change.newControllerSeatId != controller
 
 /** A control change can precede its resolving ability's event within the same frame. */
 private fun legacyControlResolution(

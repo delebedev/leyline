@@ -13,6 +13,7 @@ import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
+import leyline.tooling.headless.ScriptedAction
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -276,19 +277,261 @@ class ContinuousEffectLifecycleTest :
             val rows = coldState().controlRows(initiate)
             rows shouldHaveSize 2
 
+            val beforeRemoval = messageSnapshot()
             castSpellByName("Naturalize").shouldBeTrue()
             selectTargets(listOf(aura))
             passUntilResolved()
             accumulator.objects.getValue(initiate).controllerSeatId shouldBe 1
+            messagesSince(beforeRemoval).gameStateMessages().single { it.retires(listOf(auraRow)) }
+            val spellRow = rows.single { it.id != auraRow.id }
 
             val beforeReturn = messageSnapshot()
             passUntilTurn(nextTurn)
             turn() shouldBe nextTurn
-            val returned = messagesSince(beforeReturn).gameStateMessages().single { it.retires(listOf(auraRow)) }
+            val returned = messagesSince(beforeReturn).gameStateMessages().single { it.retires(listOf(spellRow)) }
             assertSoftly {
-                returned.retires(rows) shouldBe true
+                returned.assertDestroyed(listOf(spellRow), spellRow.affectorId)
                 returned.gameObjectsList.single { it.instanceId == initiate }.controllerSeatId shouldBe 2
                 coldState().controlRows(initiate) shouldBe emptyList()
+            }
+        }
+
+        session(
+            "an Aura added during temporary control does not report a new steal when it later releases the creature",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island;Island;Island;Island;Island;Island;Mountain;Forest;Forest
+                humanhand=$CLAIM;In Bolas's Clutches;Naturalize
+                humanlibrary=Forest;Forest;Forest
+                aibattlefield=$INITIATE|Tapped
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+            fullControl = true,
+            turns = 3,
+        ) {
+            val initiate = ai.battlefield.iid(INITIATE)
+            val nextTurn = turn() + 1
+            castSpellByName(CLAIM).shouldBeTrue()
+            selectTargets(listOf(initiate))
+            passUntilResolved()
+            val claim = coldState().controlRows(initiate).single()
+
+            castSpellByName("In Bolas's Clutches").shouldBeTrue()
+            selectTargets(listOf(initiate))
+            passUntilResolved()
+            val aura = human.battlefield.iid("In Bolas's Clutches")
+            val beforeExpiry = messageSnapshot()
+            passUntilTurn(nextTurn)
+            val expiry = messagesSince(beforeExpiry).gameStateMessages().single { it.retires(listOf(claim)) }
+            assertSoftly {
+                turn() shouldBe nextTurn
+                expiry.assertDestroyed(listOf(claim), claim.affectorId)
+                accumulator.objects.getValue(initiate).controllerSeatId shouldBe 1
+            }
+
+            castSpellByName("Naturalize").shouldBeTrue()
+            selectTargets(listOf(aura))
+            passUntilResolved()
+            assertSoftly {
+                accumulator.objects.getValue(initiate).controllerSeatId shouldBe 2
+                coldState().controlRows(initiate) shouldBe emptyList()
+            }
+        }
+
+        session(
+            "a control Aura retires when removed even if temporary control already returned the creature to its owner",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island;Island;Island;Island;Island;Island;Forest;Forest
+                humanhand=In Bolas's Clutches;Naturalize
+                humanlibrary=Forest;Forest;Forest
+                aihand=Act of Treason
+                aibattlefield=$INITIATE|Tapped;Mountain;Mountain;Mountain
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+            aiScript = listOf(ScriptedAction.CastSpell("Act of Treason")),
+            fullControl = true,
+            turns = 3,
+        ) {
+            val initiate = ai.battlefield.iid(INITIATE)
+            val nextHumanTurn = turn() + 2
+            castSpellByName("In Bolas's Clutches").shouldBeTrue()
+            selectTargets(listOf(initiate))
+            passUntilResolved()
+            val aura = human.battlefield.iid("In Bolas's Clutches")
+            val auraLayer = coldState().controlRows(initiate).single()
+            passUntil { accumulator.objects.getValue(initiate).controllerSeatId == 2 }.shouldBeTrue()
+            coldState().controlRows(initiate) shouldHaveSize 2
+
+            val beforeRemoval = messageSnapshot()
+            castSpellByName("Naturalize").shouldBeTrue()
+            selectTargets(listOf(aura))
+            passUntilResolved()
+            val removal = messagesSince(beforeRemoval).gameStateMessages().single { it.retires(listOf(auraLayer)) }
+            removal.annotationsList.single { AnnotationType.LayeredEffectDestroyed in it.typeList }.affectedIdsList shouldBe
+                listOf(auraLayer.effectId())
+            passUntilTurn(nextHumanTurn)
+            turn() shouldBe nextHumanTurn
+            assertSoftly {
+                accumulator.objects.getValue(initiate).controllerSeatId shouldBe 2
+                coldState().controlRows(initiate) shouldBe emptyList()
+            }
+        }
+
+        session(
+            "Sower's control row retires when it leaves during temporary control",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island;Island;Island;Island;Mountain;Swamp;Swamp;Swamp
+                humanhand=Sower of Temptation;$CLAIM;Murder
+                humanlibrary=Forest;Forest;Forest
+                aibattlefield=$INITIATE|Tapped
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+            fullControl = true,
+            turns = 2,
+        ) {
+            val initiate = ai.battlefield.iid(INITIATE)
+            val nextTurn = turn() + 1
+            castSpellByName("Sower of Temptation").shouldBeTrue()
+            passUntilResolved()
+            selectTargets(listOf(initiate))
+            passUntil { accumulator.objects.getValue(initiate).controllerSeatId == 1 }.shouldBeTrue()
+            val sower = human.battlefield.iid("Sower of Temptation")
+            val sowerLayer = coldState().controlRows(initiate).single()
+
+            castSpellByName(CLAIM).shouldBeTrue()
+            selectTargets(listOf(initiate))
+            passUntilResolved()
+            val layers = coldState().controlRows(initiate)
+            layers shouldHaveSize 2
+
+            val beforeRemoval = messageSnapshot()
+            castSpellByName("Murder").shouldBeTrue()
+            selectTargets(listOf(sower))
+            passUntilResolved()
+            accumulator.objects.getValue(initiate).controllerSeatId shouldBe 1
+            val removal = messagesSince(beforeRemoval).gameStateMessages().single { it.retires(listOf(sowerLayer)) }
+            removal.annotationsList.single { AnnotationType.LayeredEffectDestroyed in it.typeList }.affectedIdsList shouldBe
+                listOf(sowerLayer.effectId())
+
+            val spellLayer = layers.single { it.id != sowerLayer.id }
+            val beforeReturn = messageSnapshot()
+            passUntilTurn(nextTurn)
+            val returned = messagesSince(beforeReturn).gameStateMessages().single { it.retires(listOf(spellLayer)) }
+            assertSoftly {
+                turn() shouldBe nextTurn
+                returned.assertDestroyed(listOf(spellLayer), spellLayer.affectorId)
+                returned.gameObjectsList.single { it.instanceId == initiate }.controllerSeatId shouldBe 2
+                coldState().controlRows(initiate) shouldBe emptyList()
+            }
+        }
+
+        session(
+            "Sower taking an already borrowed creature does not report a steal when it later leaves",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island;Island;Island;Island;Mountain;Swamp;Swamp;Swamp
+                humanhand=$CLAIM;Sower of Temptation;Murder
+                humanlibrary=Forest;Forest;Forest
+                aibattlefield=$INITIATE|Tapped
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+            fullControl = true,
+            turns = 3,
+        ) {
+            val initiate = ai.battlefield.iid(INITIATE)
+            val nextTurn = turn() + 1
+            castSpellByName(CLAIM).shouldBeTrue()
+            selectTargets(listOf(initiate))
+            passUntilResolved()
+            val claim = coldState().controlRows(initiate).single()
+
+            castSpellByName("Sower of Temptation").shouldBeTrue()
+            passUntilResolved()
+            selectTargets(listOf(initiate))
+            passUntil { game().stack.isEmpty }.shouldBeTrue()
+            val sower = human.battlefield.iid("Sower of Temptation")
+            val beforeExpiry = messageSnapshot()
+            passUntilTurn(nextTurn)
+            val expiry = messagesSince(beforeExpiry).gameStateMessages().single { it.retires(listOf(claim)) }
+            assertSoftly {
+                turn() shouldBe nextTurn
+                expiry.assertDestroyed(listOf(claim), claim.affectorId)
+                accumulator.objects.getValue(initiate).controllerSeatId shouldBe 1
+            }
+
+            val beforeReturn = messageSnapshot()
+            castSpellByName("Murder").shouldBeTrue()
+            selectTargets(listOf(sower))
+            passUntilResolved()
+            val returnFrames = messagesSince(beforeReturn).gameStateMessages()
+            assertSoftly {
+                accumulator.objects.getValue(initiate).controllerSeatId shouldBe 2
+                coldState().controlRows(initiate) shouldBe emptyList()
+                returnFrames.flatMap { it.annotationsList }.filter { AnnotationType.LayeredEffectCreated in it.typeList } shouldBe
+                    emptyList()
+            }
+        }
+
+        session(
+            "Sower's row retires when it leaves even if a temporary spell returned the creature to its owner",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island;Island;Island;Island;Swamp;Swamp;Swamp
+                humanhand=Sower of Temptation;Murder
+                humanlibrary=Forest;Forest;Forest
+                aihand=Act of Treason
+                aibattlefield=Gigantosaurus|Tapped;Mountain;Mountain;Mountain
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+            aiScript = listOf(ScriptedAction.CastSpell("Act of Treason")),
+            fullControl = true,
+            turns = 3,
+        ) {
+            val giant = ai.battlefield.iid("Gigantosaurus")
+            val nextHumanTurn = turn() + 2
+            castSpellByName("Sower of Temptation").shouldBeTrue()
+            passUntilResolved()
+            selectTargets(listOf(giant))
+            passUntil { accumulator.objects.getValue(giant).controllerSeatId == 1 }.shouldBeTrue()
+            val sower = human.battlefield.iid("Sower of Temptation")
+            val sowerLayer = coldState().controlRows(giant).single()
+            passUntil { accumulator.objects.getValue(giant).controllerSeatId == 2 }.shouldBeTrue()
+            coldState().controlRows(giant) shouldHaveSize 2
+
+            val beforeRemoval = messageSnapshot()
+            castSpellByName("Murder").shouldBeTrue()
+            selectTargets(listOf(sower))
+            passUntilResolved()
+            val removal = messagesSince(beforeRemoval).gameStateMessages().single { it.retires(listOf(sowerLayer)) }
+            removal.annotationsList.single { AnnotationType.LayeredEffectDestroyed in it.typeList }.affectedIdsList shouldBe
+                listOf(sowerLayer.effectId())
+            passUntilTurn(nextHumanTurn)
+            assertSoftly {
+                turn() shouldBe nextHumanTurn
+                accumulator.objects.getValue(giant).controllerSeatId shouldBe 2
+                coldState().controlRows(giant) shouldBe emptyList()
             }
         }
 

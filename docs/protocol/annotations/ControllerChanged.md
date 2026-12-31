@@ -62,3 +62,6 @@ control-changing effect from a spell or an ability follows CR 611.2.
 - What selects the `controller` detail branch?
 - What does the temporary control row publish when another control effect
   applies to the same permanent before it ends?
+- When a control Aura or triggered ability begins applying while a temporary
+  effect already gives its controller the same permanent, does a new standing
+  row appear? Its creation, source identity and resolution placement remain open.

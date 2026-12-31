@@ -11,6 +11,7 @@ import forge.game.card.Card
 import forge.game.zone.ZoneType
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
+import leyline.game.state.EffectProjectionFacts.LegacyControlObservation
 import leyline.game.state.SourcedContinuousLayer.Layer
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 
@@ -20,10 +21,23 @@ internal class ContinuousEffectCapture(
     private val game: Game,
 ) {
     private val applications = linkedMapOf<SourcedContinuousLayer.Key, SourcedContinuousLayer>()
+    private val legacyControlObservations = linkedSetOf<LegacyControlObservation>()
 
     fun record(application: Application) {
-        if (!isSupported(application)) return
         val target = application.target()
+        if (!isSupported(application)) {
+            if (application.kind() == Kind.CONTROL && target.hasTemporaryController(application.timestamp())) {
+                legacyControlObservations +=
+                    LegacyControlObservation(
+                        ForgeCardId(application.cause().hostCard.id),
+                        ForgeCardId(target.id),
+                        application.timestamp(),
+                        target.gameTimestamp,
+                        bridge.seatOf(target.controller),
+                    )
+            }
+            return
+        }
         val resolving = game.stack.resolvingAbility ?: return
         val source = resolving.hostCard
         val sourceId = ForgeCardId(source.id)
@@ -74,11 +88,36 @@ internal class ContinuousEffectCapture(
 
     fun activeLayers(): List<SourcedContinuousLayer> {
         if (applications.isEmpty()) return emptyList()
-        // Phased-out cards retain their battlefield incarnation and can still hold an applied layer.
-        val current = game.players.flatMap { it.getZone(ZoneType.Battlefield).getCards(false) }.associateBy { it.id }
+        val current = battlefieldById()
         applications.keys.removeIf { !isActive(it, current[it.target.value]) }
         return applications.values.toList()
     }
+
+    fun activeLegacyControlLayers(): List<LegacyControlObservation> {
+        if (legacyControlObservations.isNotEmpty()) {
+            val current = battlefieldById()
+            legacyControlObservations.removeIf { observation ->
+                val target = current[observation.target.value]
+                target == null ||
+                    target.gameTimestamp != observation.targetIncarnation ||
+                    !target.hasTemporaryController(observation.timestamp)
+            }
+        }
+        return activeControlAuras() + legacyControlObservations
+    }
+
+    // Phased-out cards retain their battlefield incarnation and can still hold an applied layer.
+    private fun battlefieldById(): Map<Int, Card> =
+        game.players.flatMap { it.getZone(ZoneType.Battlefield).getCards(false) }.associateBy { it.id }
+
+    private fun activeControlAuras(): List<LegacyControlObservation> =
+        game.staticEffects.effects.mapNotNull { effect ->
+            val aura = effect.source
+            if (!aura.isAura || !effect.hasParam("GainControl")) return@mapNotNull null
+            val target = aura.attachedTo ?: return@mapNotNull null
+            if (target !in effect.affectedCards || !target.hasTemporaryController(effect.timestamp)) return@mapNotNull null
+            LegacyControlObservation(ForgeCardId(aura.id), ForgeCardId(target.id), effect.timestamp, target.gameTimestamp)
+        }
 
     private fun isActive(
         key: SourcedContinuousLayer.Key,

@@ -17,6 +17,7 @@ data class AbilityWireIdentity(
 data class LegacyControlLayer(
     val effectId: Int,
     val controller: SeatId,
+    val observation: EffectProjectionFacts.LegacyControlObservation? = null,
 )
 
 /**
@@ -35,6 +36,8 @@ data class AnnotationProjectionState(
     val paradigmSourceStackIids: Map<ForgeCardId, Int> = emptyMap(),
     val decayedCleanupSources: Set<ForgeCardId> = emptySet(),
     val legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
+    /** Active legacy control applications and whether each overlapped a sourced layer. */
+    val legacyControlObservations: Map<EffectProjectionFacts.LegacyControlObservation, Boolean> = emptyMap(),
 ) {
     class Planner(
         initial: AnnotationProjectionState,
@@ -47,6 +50,7 @@ data class AnnotationProjectionState(
         private val paradigmSourceStackIids = initial.paradigmSourceStackIids.toMutableMap()
         private val decayedCleanupSources = initial.decayedCleanupSources.toMutableSet()
         private var legacyControlLayers = initial.legacyControlLayers
+        private var legacyControlObservations = initial.legacyControlObservations
 
         fun startResolution(instanceId: Int): Boolean = openResolutions.add(instanceId)
 
@@ -144,6 +148,12 @@ data class AnnotationProjectionState(
             legacyControlLayers = next.toMap()
         }
 
+        fun legacyControlObservations(): Map<EffectProjectionFacts.LegacyControlObservation, Boolean> = legacyControlObservations
+
+        fun replaceLegacyControlObservations(next: Map<EffectProjectionFacts.LegacyControlObservation, Boolean>) {
+            legacyControlObservations = next.toMap()
+        }
+
         fun freeze(): AnnotationProjectionState =
             AnnotationProjectionState(
                 openResolutions = openResolutions.toSet(),
@@ -154,6 +164,7 @@ data class AnnotationProjectionState(
                 paradigmSourceStackIids = paradigmSourceStackIids.toMap(),
                 decayedCleanupSources = decayedCleanupSources.toSet(),
                 legacyControlLayers = legacyControlLayers,
+                legacyControlObservations = legacyControlObservations,
             )
     }
 }
