@@ -17,7 +17,7 @@ data class AbilityWireIdentity(
 data class LegacyControlLayer(
     val effectId: Int,
     val controller: SeatId,
-    val aura: EffectProjectionFacts.ControlAura? = null,
+    val observation: EffectProjectionFacts.LegacyControlObservation? = null,
 )
 
 /**
@@ -36,7 +36,8 @@ data class AnnotationProjectionState(
     val paradigmSourceStackIids: Map<ForgeCardId, Int> = emptyMap(),
     val decayedCleanupSources: Set<ForgeCardId> = emptySet(),
     val legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
-    val overlappingControlAuras: Set<EffectProjectionFacts.ControlAura> = emptySet(),
+    /** Active legacy control applications and whether each overlapped a sourced layer. */
+    val legacyControlObservations: Map<EffectProjectionFacts.LegacyControlObservation, Boolean> = emptyMap(),
 ) {
     class Planner(
         initial: AnnotationProjectionState,
@@ -49,7 +50,7 @@ data class AnnotationProjectionState(
         private val paradigmSourceStackIids = initial.paradigmSourceStackIids.toMutableMap()
         private val decayedCleanupSources = initial.decayedCleanupSources.toMutableSet()
         private var legacyControlLayers = initial.legacyControlLayers
-        private var overlappingControlAuras = initial.overlappingControlAuras
+        private var legacyControlObservations = initial.legacyControlObservations
 
         fun startResolution(instanceId: Int): Boolean = openResolutions.add(instanceId)
 
@@ -147,10 +148,10 @@ data class AnnotationProjectionState(
             legacyControlLayers = next.toMap()
         }
 
-        fun overlappingControlAuras(): Set<EffectProjectionFacts.ControlAura> = overlappingControlAuras
+        fun legacyControlObservations(): Map<EffectProjectionFacts.LegacyControlObservation, Boolean> = legacyControlObservations
 
-        fun replaceOverlappingControlAuras(next: Set<EffectProjectionFacts.ControlAura>) {
-            overlappingControlAuras = next.toSet()
+        fun replaceLegacyControlObservations(next: Map<EffectProjectionFacts.LegacyControlObservation, Boolean>) {
+            legacyControlObservations = next.toMap()
         }
 
         fun freeze(): AnnotationProjectionState =
@@ -163,7 +164,7 @@ data class AnnotationProjectionState(
                 paradigmSourceStackIids = paradigmSourceStackIids.toMap(),
                 decayedCleanupSources = decayedCleanupSources.toSet(),
                 legacyControlLayers = legacyControlLayers,
-                overlappingControlAuras = overlappingControlAuras,
+                legacyControlObservations = legacyControlObservations,
             )
     }
 }

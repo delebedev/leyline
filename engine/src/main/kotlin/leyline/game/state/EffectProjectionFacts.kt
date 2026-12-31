@@ -1,6 +1,7 @@
 package leyline.game.state
 
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.SeatId
 import kotlin.ConsistentCopyVisibility
 
 /**
@@ -24,7 +25,7 @@ data class EffectProjectionFacts private constructor(
     val battlefieldEarthbendSignatures: List<BattlefieldEarthbendSignature>,
     val ptStatics: List<EffectTracker.PtStatic>,
     val sourcedLayers: List<SourcedContinuousLayer>,
-    val controlAuras: List<ControlAura>,
+    val legacyControlObservations: List<LegacyControlObservation>,
 ) {
     internal fun withoutPendingEarthbendResolutions(): EffectProjectionFacts =
         copy(grantedAbilityEntries = emptyList(), pendingEarthbendResolutions = emptyList())
@@ -32,8 +33,8 @@ data class EffectProjectionFacts private constructor(
     internal fun withGrantedAbilityEntries(entries: List<GrantedAbilityEntry>): EffectProjectionFacts =
         copy(grantedAbilityEntries = java.util.Collections.unmodifiableList(entries.toList()))
 
-    internal fun withControlAuras(entries: List<ControlAura>): EffectProjectionFacts =
-        if (entries.isEmpty()) this else copy(controlAuras = java.util.Collections.unmodifiableList(entries.toList()))
+    internal fun withLegacyControlObservations(entries: List<LegacyControlObservation>): EffectProjectionFacts =
+        if (entries.isEmpty()) this else copy(legacyControlObservations = java.util.Collections.unmodifiableList(entries.toList()))
 
     companion object {
         operator fun invoke(
@@ -65,11 +66,12 @@ data class EffectProjectionFacts private constructor(
         private fun <T> unmodifiable(values: List<T>): List<T> = java.util.Collections.unmodifiableList(values.toList())
     }
 
-    data class ControlAura(
+    data class LegacyControlObservation(
         val source: ForgeCardId,
         val target: ForgeCardId,
         val timestamp: Long,
         val targetIncarnation: Long,
+        val initialController: SeatId? = null,
     )
 
     data class BoostEntry(
