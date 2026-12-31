@@ -691,6 +691,18 @@ class GameBridge(
      */
     fun findCard(fid: ForgeCardId): Card? = game?.findById(fid.value)
 
+    /** Resolve a batch on the engine thread without running any ability or registry code during the walk. */
+    internal fun findCardsForRegistryPrewarm(ids: Set<ForgeCardId>): Map<ForgeCardId, Card> {
+        if (ids.isEmpty()) return emptyMap()
+        val firstById = HashMap<ForgeCardId, Card>()
+        game?.forEachCardInGame { card ->
+            val id = ForgeCardId(card.id)
+            if (id in ids) firstById.putIfAbsent(id, card)
+            firstById.size < ids.size
+        }
+        return firstById
+    }
+
     /**
      * Resolve a Forge [Card] to its client grpId — single entry point for runtime
      * callers that hold a live Forge card without a [leyline.game.snapshot.CardSnapshot]
@@ -1574,9 +1586,12 @@ class GameBridge(
             (listOf(ZoneIds.BATTLEFIELD) + ZoneIds.hands)
                 .flatMap { snapshot.zones[it]?.contents.orEmpty() }
                 .toSet()
+        // Snapshot and exhaustion may probe Forge abilities. Do not share this
+        // batch with those stages; registry construction reads definitions only.
+        val cards = findCardsForRegistryPrewarm(immediateActionSources)
         for (forgeCardId in immediateActionSources) {
             val bound = snapshot.boundCards[forgeCardId] ?: continue
-            val card = findCard(forgeCardId) ?: continue
+            val card = cards[forgeCardId] ?: continue
             abilityRegistryFor(card, bound.data)
         }
     }
