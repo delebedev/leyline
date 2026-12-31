@@ -130,7 +130,7 @@ activation and the emblem's own abilities.
 | [SearchReq](prompts/SearchReq.md) | `SearchWindowMaterializer`, `RequestBuilder.buildSearchRequest`, `MatchSearchInteractionRuntime` | `partial` |
 | [SelectCountersReq](prompts/SelectCountersReq.md) | — | `absent` |
 | [SelectFromGroupsReq](prompts/SelectFromGroupsReq.md) | — | `absent` |
-| [SelectNReq](prompts/SelectNReq.md) | `CardSelectWindowMaterializer`, `StaticChoiceWindowMaterializer`, `RevealChoiceWindowMaterializer`, `SelectNEnvelope`, `SettledPromptOwner` | `partial` |
+| [SelectNReq](prompts/SelectNReq.md) | `TargetingCoordinator`, `CardSelectWindowMaterializer`, `StaticChoiceWindowMaterializer`, `RevealChoiceWindowMaterializer`, `SelectNEnvelope`, `SettledPromptOwner` | `partial` |
 | [SelectNgroupReq](prompts/SelectNgroupReq.md) | — | `absent` |
 | [SelectReplacementReq](prompts/SelectReplacementReq.md) | `ReplacementWindowMaterializer`, `MatchReplacementInteractionRuntime` | `partial` |
 | [SelectTargetsReq](prompts/SelectTargetsReq.md) | `BundleBuilder.targetingSupplements`, `TargetingWindowMaterializer`, `TargetingWindowCapture`, `TargetingCoordinator`, `TargetingHandler` | `partial` |
@@ -1886,6 +1886,12 @@ selections and the choices in tap-or-untap effects keep their existing routes.
     a time.
 
 #### SelectNReq
+
+`TargetingCoordinator` determines whether a Dig effect sends the selected
+cards from the chooser's library into their hand. `SelectNEnvelope` uses that
+fact and the fixed selection bounds to choose the
+[one- or two-card prompt](prompts/SelectNReq.md#SelectNReq.library-pick-to-hand).
+Other Dig choices use the general choose-a-card prompt.
 
 - **`compat`** — [Open points](prompts/SelectNReq.md#open-points), a dungeon or room the card catalog has no row for
   - Leyline: asks for the dungeon or room by name, with

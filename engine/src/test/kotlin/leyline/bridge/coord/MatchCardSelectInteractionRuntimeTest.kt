@@ -244,7 +244,7 @@ class MatchCardSelectInteractionRuntimeTest :
                     OptionContext.Resolution_a9d7,
                     innerPromptId = 0,
                     innerParameterId = PromptIds.SELECT_N_INNER_PARAMETER,
-                    outerPromptId = PromptIds.SELECT_N_STOCK_UP,
+                    outerPromptId = PromptIds.CHOOSE_CARD,
                     allowCancel = AllowCancel.No_a526,
                 ),
                 Case(
@@ -385,12 +385,7 @@ class MatchCardSelectInteractionRuntimeTest :
                         message.prompt.parametersList.map { it.numberValue } shouldContainExactly
                             listOf(req.sourceId, req.maxSel)
                     }
-                    if (case.kind == CardSelectKind.Resolution) {
-                        req.unfilteredIdsList shouldContainExactly req.idsList
-                        message.prompt.parametersList.map { it.numberValue } shouldContainExactly
-                            listOf(req.sourceId, req.maxSel)
-                    }
-                    if (case.kind == CardSelectKind.LibraryChoice) {
+                    if (case.kind == CardSelectKind.Resolution || case.kind == CardSelectKind.LibraryChoice) {
                         req.unfilteredIdsList shouldContainExactly req.idsList
                         message.prompt.parametersList shouldBe emptyList()
                     }
