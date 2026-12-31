@@ -5,6 +5,7 @@ import leyline.bridge.types.EffectId
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.SeatId
 import leyline.game.codes.CounterTypes
 import leyline.game.codes.KeywordQualifications
 import leyline.game.event.AttachmentTarget
@@ -62,6 +63,7 @@ data class MechanicAnnotationResult(
         val effectId: Int,
         val affectorInstanceId: Int,
         val stolenInstanceId: Int,
+        val controller: SeatId,
         val aura: ControlAura? = null,
     )
 }
@@ -97,6 +99,7 @@ object MechanicAnnotations {
         effectIdAllocator: () -> EffectId = { EffectId(0) },
         legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
         sourcedControlCards: Set<ForgeCardId> = emptySet(),
+        releasedSourcedControlCards: Set<ForgeCardId> = emptySet(),
         auraControl: AuraControlContinuity = AuraControlContinuity(),
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
         counterIdsResolver: (Int, GameEvent.CountersChanged) -> Pair<InstanceId, InstanceId?> = { _, ev -> idResolver(ev.cardId) to null },
@@ -359,8 +362,11 @@ object MechanicAnnotations {
                     exileSourceLeftPlayForgeCardIds.add(ev.cardId)
                 }
                 is GameEvent.ControllerChanged -> {
-                    if (ev.cardId in sourcedControlCards || ev.cardId in auraControl.quietReturns) continue
-                    val isRevert = ev.cardId in legacyControlLayers
+                    if (ev.cardId in auraControl.quietReturns) continue
+                    val handledBySource = ev.cardId in sourcedControlCards
+                    val legacy = legacyControlLayers[ev.cardId]
+                    val isRevert = legacy != null && (!handledBySource || legacy.endsWithTemporaryLayer(ev, releasedSourcedControlCards))
+                    if (handledBySource && !isRevert) continue
                     val cardIid = idResolver(ev.cardId)
 
                     if (isRevert) {
@@ -393,6 +399,7 @@ object MechanicAnnotations {
                                 effectId.value,
                                 affectorIid.value,
                                 cardIid.value,
+                                ev.newControllerSeatId,
                                 auraControl.sourceOf(ev.cardId, events, spellResolved?.cardId),
                             ),
                         )
@@ -725,6 +732,12 @@ object MechanicAnnotations {
         }
     }
 }
+
+/** A controller change at the end of the last temporary layer can reveal an earlier source's expiry. */
+private fun LegacyControlLayer.endsWithTemporaryLayer(
+    change: GameEvent.ControllerChanged,
+    released: Set<ForgeCardId>,
+): Boolean = aura == null && change.cardId in released && change.newControllerSeatId != controller
 
 /** A control change can precede its resolving ability's event within the same frame. */
 private fun legacyControlResolution(

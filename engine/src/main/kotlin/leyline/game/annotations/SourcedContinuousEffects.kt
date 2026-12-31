@@ -20,6 +20,7 @@ internal object SourcedContinuousEffects {
         val statTargets: Set<Int>,
         val controlledCards: Set<ForgeCardId>,
         val activeEffectIds: Set<Int>,
+        val releasedControlCards: Set<ForgeCardId> = emptySet(),
         val targetSpecOwners: Map<Pair<Int, Int>, Int> = emptyMap(),
     )
 
@@ -37,6 +38,8 @@ internal object SourcedContinuousEffects {
         val controlledCards = mutableSetOf<ForgeCardId>()
         val activeEffectIds = mutableSetOf<Int>()
         val transient = retire(ctx, previous.filterValues { it in destroyed }, previousRows, statTargets, controlledCards)
+        val activeControllers = active.mapNotNullTo(mutableSetOf()) { (key) -> key.target.takeIf { key.layer == Layer.Controller } }
+        val releasedControlCards = controlledCards - activeControllers
         val persistent = mutableListOf<AnnotationInfo>()
         val controlChanges =
             ctx.events
@@ -76,6 +79,7 @@ internal object SourcedContinuousEffects {
             statTargets,
             controlledCards,
             activeEffectIds,
+            releasedControlCards,
             targetSpecOwners(ctx, active),
         )
     }

@@ -16,6 +16,7 @@ data class AbilityWireIdentity(
 
 data class LegacyControlLayer(
     val effectId: Int,
+    val controller: SeatId,
     val aura: EffectProjectionFacts.ControlAura? = null,
 )
 

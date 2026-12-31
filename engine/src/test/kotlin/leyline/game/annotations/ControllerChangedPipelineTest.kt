@@ -140,7 +140,7 @@ class ControllerChangedPipelineTest :
                     events,
                     idResolver = ::testResolver,
                     effectIdAllocator = ::testEffectAllocator,
-                    legacyControlLayers = mapOf(ForgeCardId(42) to LegacyControlLayer(7005)),
+                    legacyControlLayers = mapOf(ForgeCardId(42) to LegacyControlLayer(7005, SeatId(1))),
                 )
 
             assertSoftly {
@@ -162,8 +162,9 @@ class ControllerChangedPipelineTest :
                     listOf(GameEvent.ControllerChanged(target, SeatId(2), SeatId(1))),
                     idResolver = ::testResolver,
                     effectIdAllocator = ::testEffectAllocator,
-                    legacyControlLayers = mapOf(target to LegacyControlLayer(7005)),
+                    legacyControlLayers = mapOf(target to LegacyControlLayer(7005, SeatId(1))),
                     sourcedControlCards = setOf(target),
+                    releasedSourcedControlCards = setOf(target),
                 )
 
             assertSoftly {
@@ -268,7 +269,7 @@ class ControllerChangedPipelineTest :
                     effectDiff = EffectTracker.DiffResult(emptyList(), emptyList()),
                     transferPersistent = emptyList(),
                     mechanicResult = mechanicResult,
-                    legacyControlLayers = mapOf(ForgeCardId(42) to LegacyControlLayer(effectId.value)),
+                    legacyControlLayers = mapOf(ForgeCardId(42) to LegacyControlLayer(effectId.value, SeatId(1))),
                     resolveInstanceId = ::testResolver,
                 )
 

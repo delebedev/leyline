@@ -270,7 +270,7 @@ object PersistentAnnotationStore {
         val newControlLayers =
             mechanicResult.controllerChangedEffects.associate {
                 it.forgeCardId to
-                    LegacyControlLayer(it.effectId, it.aura)
+                    LegacyControlLayer(it.effectId, it.controller, it.aura)
             }
         val nextControlLayers =
             (legacyControlLayers + newControlLayers) -

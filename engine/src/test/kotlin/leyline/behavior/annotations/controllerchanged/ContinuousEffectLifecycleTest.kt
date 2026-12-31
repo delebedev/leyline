@@ -375,6 +375,54 @@ class ContinuousEffectLifecycleTest :
         }
 
         session(
+            "a legacy control effect without an Aura retires when a temporary layer returns its target",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island;Island;Island;Island;Mountain;Swamp;Swamp;Swamp
+                humanhand=Sower of Temptation;$CLAIM;Murder
+                humanlibrary=Forest;Forest;Forest
+                aibattlefield=$INITIATE|Tapped
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+            fullControl = true,
+            turns = 2,
+        ) {
+            val initiate = ai.battlefield.iid(INITIATE)
+            val nextTurn = turn() + 1
+            castSpellByName("Sower of Temptation").shouldBeTrue()
+            passUntilResolved()
+            selectTargets(listOf(initiate))
+            passUntil { accumulator.objects.getValue(initiate).controllerSeatId == 1 }.shouldBeTrue()
+            val sower = human.battlefield.iid("Sower of Temptation")
+            val sowerLayer = coldState().controlRows(initiate).single()
+
+            castSpellByName(CLAIM).shouldBeTrue()
+            selectTargets(listOf(initiate))
+            passUntilResolved()
+            val layers = coldState().controlRows(initiate)
+            layers shouldHaveSize 2
+
+            castSpellByName("Murder").shouldBeTrue()
+            selectTargets(listOf(sower))
+            passUntilResolved()
+            accumulator.objects.getValue(initiate).controllerSeatId shouldBe 1
+
+            val beforeReturn = messageSnapshot()
+            passUntilTurn(nextTurn)
+            val returned = messagesSince(beforeReturn).gameStateMessages().single { it.retires(listOf(sowerLayer)) }
+            assertSoftly {
+                turn() shouldBe nextTurn
+                returned.retires(layers) shouldBe true
+                returned.gameObjectsList.single { it.instanceId == initiate }.controllerSeatId shouldBe 2
+                coldState().controlRows(initiate) shouldBe emptyList()
+            }
+        }
+
+        session(
             "a creature that dies while borrowed loses the control layer in its departure frame",
             puzzle =
                 """
