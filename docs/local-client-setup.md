@@ -1,24 +1,30 @@
 ---
-summary: "Minimal local setup for end-to-end playtesting."
+summary: "Optional native client setup for local playtesting."
 read_when:
   - "running end-to-end local client playtests"
   - "configuring the local client to connect to leyline"
   - "setting up localhost TLS for client-compatible runs"
 ---
-# Local Setup
+# Optional native client setup
 
-Needed for end-to-end local playtesting only.
+For scripted playtesting, start with the [headless example](../README.md#play-out-a-turn).
+The steps below connect a separately installed client to a local Leyline server.
+
+Review the [legal notice](../LEGAL.md) and the client's terms before changing
+its configuration. Only proceed if you have permission to use the client this way.
 
 ## Requirements
 
 - Compatible client installed separately
-- Local connection config installed in the client
 - Trusted localhost TLS cert
 - Leyline started with the matching cert/key
 
 ## Steps
 
-1. Install the local connection config.
+1. Save the original connection settings.
+
+   Close the client and back up its `StreamingAssets/services.conf` outside
+   the installation directory before replacing it.
 
    Install `app/main/resources/services.conf` as the client `StreamingAssets/services.conf`.
 
@@ -31,12 +37,18 @@ Needed for end-to-end local playtesting only.
 
 3. Start Leyline.
 
-   Run `just serve`.
+   Run `just serve` from the repository root after `just bootstrap`.
+   Once the server is ready, open the client.
 
    Pass `--cert` / `--key` or set `LEYLINE_CERT_PATH` / `LEYLINE_KEY_PATH` to
    override the default pair.
 
-## Notes
+4. Restore the original settings.
+
+   Close the client, stop Leyline and restore the original file before
+   reconnecting to the normal service.
+
+## Diagnostics
 
 Scripted local acceptance can inspect `GET :8090/api/response-acceptance`.
 The read-only diagnostic returns the offered prompt identity, recent accepted
@@ -47,7 +59,3 @@ ordinal before and after the action and match the original prompt's `msgId`
 and `gameStateId`. A timeout leaves this receipt unchanged. Check the expected
 state transition separately.
 Build source digests are unavailable when the build has untracked files.
-
-- Local-only.
-- No client binaries are distributed by this repo.
-- Restore the client's stock config when finished.
