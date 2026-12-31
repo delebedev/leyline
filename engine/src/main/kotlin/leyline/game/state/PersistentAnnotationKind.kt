@@ -314,7 +314,29 @@ data object TargetSpecKind : PersistentAnnotationKind {
 
     override fun matches(ann: AnnotationInfo): Boolean = AnnotationType.TargetSpec in ann.typeList
 
-    override fun identityKey(ann: AnnotationInfo): Any = ann.affectorId to (int32Detail(ann, DetailKeys.INDEX) ?: 0)
+    override fun identityKey(ann: AnnotationInfo): Any {
+        val index = int32Detail(ann, DetailKeys.INDEX) ?: 0
+        val originalStack = int32Detail(ann, DetailKeys.PROMPT_PARAMETERS)
+        return if (originalStack == null || originalStack == ann.affectorId) {
+            ann.affectorId to index
+        } else {
+            Triple(ann.affectorId, index, originalStack)
+        }
+    }
+
+    fun animationTargetSpec(
+        ann: AnnotationInfo,
+        owners: Map<Pair<Int, Int>, Int>,
+    ): AnnotationInfo? {
+        val stack = int32Detail(ann, DetailKeys.PROMPT_PARAMETERS) ?: return null
+        val target = ann.affectedIdsList.singleOrNull() ?: return null
+        val owner = owners[stack to target] ?: return null
+        return when (ann.affectorId) {
+            owner -> ann
+            stack -> ann.toBuilder().setAffectorId(owner).build()
+            else -> null
+        }
+    }
 
     override fun preserveIdOnChange(ann: AnnotationInfo): Boolean = true
 

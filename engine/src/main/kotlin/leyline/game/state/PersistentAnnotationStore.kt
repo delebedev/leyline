@@ -5,6 +5,7 @@ import leyline.bridge.types.InstanceId
 import leyline.game.annotations.AnnotationBuilder
 import leyline.game.annotations.CombatAnnotationResult
 import leyline.game.annotations.MechanicAnnotationResult
+import leyline.game.annotations.detailInt
 import leyline.game.codes.DetailKeys
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -45,7 +46,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
  *   - Counter count reached zero or its object identity retired
  *   - Aura detached (Attachment pAnn matched by affectorId)
  *   - Exile source left play (DisplayCardUnderCard matched by reverse forgeCardId lookup)
- *   - Controller reverted (ControllerChanged+LayeredEffect matched by affectedIds)
+ *   - Controller reverted (ControllerChanged+LayeredEffect matched by effect_id)
  *
  * **Drain:** [BatchResult.deletedIds] is the canonical source for the GSM's
  * `diffDeletedPersistentAnnotationIds` field — read directly at build time in
@@ -81,7 +82,7 @@ object PersistentAnnotationStore {
         /** Effect IDs from controller-change reverts — caller emits LayeredEffectDestroyed for each. */
         val revertedEffectIds: List<Int> = emptyList(),
         /** Controller-steal membership after this same persistent lifecycle batch. */
-        val activeStealForgeCardIds: Set<ForgeCardId> = emptySet(),
+        val legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
         /** Active display rows sourced from settled imprint membership. */
         val imprintDisplayIds: Set<Int> = emptySet(),
     )
@@ -147,10 +148,12 @@ object PersistentAnnotationStore {
         transferPersistent: List<AnnotationInfo>,
         mechanicResult: MechanicAnnotationResult,
         combatResult: CombatAnnotationResult = CombatAnnotationResult(emptyList()),
-        activeStealForgeCardIds: Set<ForgeCardId> = emptySet(),
+        legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
         resolveInstanceId: (ForgeCardId) -> InstanceId,
         resolveForgeCardId: (InstanceId) -> ForgeCardId? = { null },
         destroyedEffectIds: List<Int> = emptyList(),
+        sourcedEffectIds: Set<Int> = emptySet(),
+        targetSpecOwners: Map<Pair<Int, Int>, Int> = emptyMap(),
         previousImprintDisplayIds: Set<Int> = emptySet(),
         startCounterIdentity: Int = INITIAL_COUNTER_IDENTITY,
     ): BatchResult {
@@ -164,20 +167,7 @@ object PersistentAnnotationStore {
         val delayedTriggerAffectorsAtFrameStart =
             active.values.filter(DelayedTriggerAffecteesKind::matches).mapTo(mutableSetOf()) { it.affectorId }
 
-        // 0. Lifecycle expiry — drop rows whose shouldExpire fires this frame.
-        //    EZTT clears at the controller's Upkeep; ColorProduction clears
-        //    when its source iid leaves the battlefield. See per-kind
-        //    [PersistentAnnotationKind.shouldExpire] for the rule.
-        for (kind in PersistentAnnotationKinds.all) {
-            val expiredIds =
-                active.entries
-                    .filter { (_, ann) -> kind.matches(ann) && kind.shouldExpire(ann, frame) }
-                    .map { it.key }
-            for (id in expiredIds) {
-                active.remove(id)
-                deletions.add(id)
-            }
-        }
+        expireRows(active, deletions, frame, targetSpecOwners)
 
         // 1. Effect lifecycle. Keyword counter grants wait for their Counter row (3b).
         val counterRows = CounterRows(active, deletions, startCounterIdentity)
@@ -247,7 +237,7 @@ object PersistentAnnotationStore {
                     nextId,
                     kind,
                     mechanicResult.perKindPersistent[kind].orEmpty(),
-                    existingIds = imprintDisplayIds.takeIf { kind === ImprintDisplayKind },
+                    existingIds = existingUpsertIds(kind, active.values, imprintDisplayIds, sourcedEffectIds),
                 )
             if (kind === ImprintDisplayKind) {
                 imprintDisplayIds.addAll(firstNewId until nextId)
@@ -274,10 +264,16 @@ object PersistentAnnotationStore {
                 mechanicResult,
                 resolveInstanceId,
                 resolveForgeCardId,
+                legacyControlLayers,
             )
 
-        val nextActiveSteals =
-            (activeStealForgeCardIds + mechanicResult.controllerChangedEffects.map { it.forgeCardId }) -
+        val newControlLayers =
+            mechanicResult.controllerChangedEffects.associate {
+                it.forgeCardId to
+                    LegacyControlLayer(it.effectId, it.controller, it.observation)
+            }
+        val nextControlLayers =
+            (legacyControlLayers + newControlLayers) -
                 mechanicResult.controllerRevertedForgeCardIds.toSet()
         return BatchResult(
             allAnnotations = active.values.toList(),
@@ -285,10 +281,48 @@ object PersistentAnnotationStore {
             nextPersistentId = nextId,
             nextCounterIdentity = counterRows.nextIdentity,
             revertedEffectIds = cleanupReverts,
-            activeStealForgeCardIds = nextActiveSteals,
+            legacyControlLayers = nextControlLayers,
             imprintDisplayIds = imprintDisplayIds.intersect(active.keys),
         )
     }
+
+    private fun expireRows(
+        active: MutableMap<Int, AnnotationInfo>,
+        deletions: MutableList<Int>,
+        frame: FrameContext,
+        targetSpecOwners: Map<Pair<Int, Int>, Int>,
+    ) {
+        for (kind in PersistentAnnotationKinds.all) {
+            val rows = active.entries.iterator()
+            for (row in rows) {
+                val ann = row.value
+                if (!kind.matches(ann)) continue
+                val animation = if (kind === TargetSpecKind) TargetSpecKind.animationTargetSpec(ann, targetSpecOwners) else null
+                if (animation != null) {
+                    row.setValue(animation)
+                } else if (kind.shouldExpire(ann, frame)) {
+                    deletions.add(row.key)
+                    rows.remove()
+                }
+            }
+        }
+    }
+
+    /** The crew feed owns its own type rows. Resolved animations retire through their effect identity. */
+    private fun existingUpsertIds(
+        kind: PersistentAnnotationKind,
+        active: Collection<AnnotationInfo>,
+        imprintDisplayIds: Set<Int>,
+        sourcedEffectIds: Set<Int>,
+    ): Set<Int>? =
+        when {
+            kind === ImprintDisplayKind -> imprintDisplayIds
+            kind === ModifiedTypeForCrewKind && sourcedEffectIds.isNotEmpty() ->
+                active
+                    .filterNot { it.detailInt(DetailKeys.EFFECT_ID) in sourcedEffectIds }
+                    .mapTo(mutableSetOf()) { it.id }
+            else -> null
+        }
 
     /** Settled imprint membership supersedes an exile-event display for the same pair. */
     private fun normalizeImprintDisplays(
@@ -429,6 +463,7 @@ object PersistentAnnotationStore {
         mechanicResult: MechanicAnnotationResult,
         resolveInstanceId: (ForgeCardId) -> InstanceId,
         resolveForgeCardId: (InstanceId) -> ForgeCardId?,
+        legacyControlLayers: Map<ForgeCardId, LegacyControlLayer>,
     ): List<Int> {
         val revertedEffectIds = mutableListOf<Int>()
 
@@ -456,20 +491,15 @@ object PersistentAnnotationStore {
             }
         }
 
-        // 6. Controller-change revert
+        // 6. The legacy revert only retires its own row. Observed control layers
+        //    have independent ids and retire when Forge drops their layer.
         for (forgeCardId in mechanicResult.controllerRevertedForgeCardIds) {
-            val cardIid = resolveInstanceId(forgeCardId).value
-            val annId = findControllerChanged(active, cardIid)
+            val effectId = legacyControlLayers[forgeCardId]?.effectId ?: continue
+            val annId = findByEffectId(active, effectId)
             if (annId != null) {
-                val ann = active[annId]
                 active.remove(annId)
                 deletions.add(annId)
-                val effectId =
-                    ann
-                        ?.detailsList
-                        ?.firstOrNull { it.key == DetailKeys.EFFECT_ID && it.valueInt32Count > 0 }
-                        ?.getValueInt32(0)
-                if (effectId != null) revertedEffectIds.add(effectId)
+                revertedEffectIds.add(effectId)
             }
         }
 
@@ -544,17 +574,6 @@ object PersistentAnnotationStore {
                     ann.detailsList.any {
                         it.key == DetailKeys.EFFECT_ID && it.valueInt32Count > 0 && it.getValueInt32(0) == effectId
                     }
-            }?.key
-
-    private fun findControllerChanged(
-        active: Map<Int, AnnotationInfo>,
-        cardIid: Int,
-    ): Int? =
-        active.entries
-            .firstOrNull { (_, ann) ->
-                ann.typeList.any { it == AnnotationType.ControllerChanged } &&
-                    ann.typeList.any { it == AnnotationType.LayeredEffect } &&
-                    ann.affectedIdsList.contains(cardIid)
             }?.key
 
     private fun findByAura(

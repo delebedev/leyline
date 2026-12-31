@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
+import leyline.bridge.types.EffectId
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
@@ -373,6 +374,46 @@ class PersistentAnnotationPipelineTest :
 
             result.allAnnotations shouldBe listOf(attachment)
             result.deletedIds.shouldBeEmpty()
+        }
+
+        test("a legacy control revert leaves an independent active control layer alone") {
+            val creature = ForgeCardId(8)
+            val target = testResolver(creature)
+            val temporary =
+                AnnotationBuilder
+                    .controllerChangedEffect(110.iid, target, EffectId(7004), null)
+                    .toBuilder()
+                    .setId(11)
+                    .build()
+            val legacy =
+                AnnotationBuilder
+                    .controllerChangedEffect(112.iid, target, EffectId(7006), null)
+                    .toBuilder()
+                    .setId(12)
+                    .build()
+            val result =
+                PersistentAnnotationStore.computeBatch(
+                    currentActive = linkedMapOf(temporary.id to temporary, legacy.id to legacy),
+                    startPersistentId = 13,
+                    effectPersistent = emptyList(),
+                    effectDiff = EffectTracker.DiffResult(emptyList(), emptyList()),
+                    transferPersistent = emptyList(),
+                    mechanicResult =
+                        MechanicAnnotationResult(
+                            transient = emptyList(),
+                            persistent = emptyList(),
+                            controllerRevertedForgeCardIds = listOf(creature),
+                        ),
+                    legacyControlLayers = mapOf(creature to LegacyControlLayer(7006, SeatId(1))),
+                    resolveInstanceId = ::testResolver,
+                )
+
+            assertSoftly {
+                result.allAnnotations shouldBe listOf(temporary)
+                result.deletedIds shouldBe listOf(legacy.id)
+                result.revertedEffectIds shouldBe listOf(7006)
+                result.legacyControlLayers shouldBe emptyMap()
+            }
         }
 
         test("computeBatchRemovesStackEnteredZoneThisTurnOnResolve") {

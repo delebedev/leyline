@@ -1,6 +1,7 @@
 package leyline.game.state
 
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.InstanceId
 
 /**
  * Complete synthetic-effect lifecycle state for one projection transition.
@@ -18,6 +19,8 @@ data class SyntheticEffectProjection(
     val mutate: SyntheticEffectLifecycle.State<Pair<Int, Int>>,
     val earthbend: EarthbendTracker.State,
     val permanentCopies: SyntheticEffectLifecycle.State<Pair<Int, Long>> = SyntheticEffectLifecycle.State(emptyMap()),
+    val sourcedLayers: SyntheticEffectLifecycle.State<SourcedContinuousLayer.Key> = SyntheticEffectLifecycle.State(emptyMap()),
+    val sourcedLayerStackInstances: Map<Int, InstanceId> = emptyMap(),
 ) {
     companion object {
         fun initial(): SyntheticEffectProjection {
@@ -40,6 +43,10 @@ data class SyntheticEffectProjection(
         val permanentCopies =
             SyntheticEffectLifecycle<Pair<Int, Long>> { effects.nextEffectId() }
                 .also { it.load(state.permanentCopies) }
+        val sourcedLayers =
+            SyntheticEffectLifecycle<SourcedContinuousLayer.Key> { effects.nextEffectId() }
+                .also { it.load(state.sourcedLayers) }
+        val sourcedLayerStackInstances = state.sourcedLayerStackInstances.toMutableMap()
 
         fun freeze(): SyntheticEffectProjection =
             SyntheticEffectProjection(
@@ -49,6 +56,8 @@ data class SyntheticEffectProjection(
                 mutate = mutate.freeze(),
                 earthbend = earthbend.freeze(),
                 permanentCopies = permanentCopies.freeze(),
+                sourcedLayers = sourcedLayers.freeze(),
+                sourcedLayerStackInstances = sourcedLayerStackInstances.toMap(),
             )
     }
 }

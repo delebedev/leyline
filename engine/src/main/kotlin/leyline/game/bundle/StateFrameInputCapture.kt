@@ -151,19 +151,4 @@ internal class StateFrameInputCapture(
             closesPlaybackFrame = events is Events.CloseBundleFrame,
         )
     }
-
-    private fun EffectProjectionFacts.withGrantedAbilityEntries(
-        entries: List<EffectProjectionFacts.GrantedAbilityEntry>,
-    ): EffectProjectionFacts =
-        EffectProjectionFacts(
-            boostEntries = boostEntries,
-            keywordEntries = keywordEntries,
-            grantedAbilityEntries = entries,
-            crewStates = crewStates,
-            saddleStates = saddleStates,
-            reconfigureStates = reconfigureStates,
-            pendingEarthbendResolutions = pendingEarthbendResolutions,
-            battlefieldEarthbendSignatures = battlefieldEarthbendSignatures,
-            ptStatics = ptStatics,
-        )
 }

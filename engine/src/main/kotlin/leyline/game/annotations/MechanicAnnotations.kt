@@ -5,12 +5,15 @@ import leyline.bridge.types.EffectId
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.SeatId
 import leyline.game.codes.CounterTypes
 import leyline.game.codes.KeywordQualifications
 import leyline.game.event.AttachmentTarget
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
+import leyline.game.state.EffectProjectionFacts.LegacyControlObservation
 import leyline.game.state.EffectTracker
+import leyline.game.state.LegacyControlLayer
 import leyline.game.state.PersistentAnnotationKind
 import leyline.game.state.QualificationKind
 import org.slf4j.LoggerFactory
@@ -60,6 +63,8 @@ data class MechanicAnnotationResult(
         val effectId: Int,
         val affectorInstanceId: Int,
         val stolenInstanceId: Int,
+        val controller: SeatId,
+        val observation: LegacyControlObservation? = null,
     )
 }
 
@@ -92,7 +97,10 @@ object MechanicAnnotations {
         preEmittedTapEventIndices: Set<Int> = emptySet(),
         idResolver: (ForgeCardId) -> InstanceId,
         effectIdAllocator: () -> EffectId = { EffectId(0) },
-        activeStealForgeCardIds: Set<ForgeCardId> = emptySet(),
+        legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
+        sourcedControlCards: Set<ForgeCardId> = emptySet(),
+        releasedSourcedControlCards: Set<ForgeCardId> = emptySet(),
+        legacyControl: LegacyControlContinuity = LegacyControlContinuity(),
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
         counterIdsResolver: (Int, GameEvent.CountersChanged) -> Pair<InstanceId, InstanceId?> = { _, ev -> idResolver(ev.cardId) to null },
         damageCounterLossEvents: Set<Int> = emptySet(),
@@ -118,7 +126,7 @@ object MechanicAnnotations {
         val detachedForgeCardIds = mutableListOf<ForgeCardId>()
         val exileSourceLeftPlayForgeCardIds = mutableListOf<ForgeCardId>()
         val controllerChangedEffects = mutableListOf<MechanicAnnotationResult.ControllerChangedEffect>()
-        val controllerRevertedForgeCardIds = mutableListOf<ForgeCardId>()
+        val controllerRevertedForgeCardIds = legacyControl.retiredLegacyTargets.toMutableSet()
         for ((eventIndex, ev) in events.withIndex()) {
             when (ev) {
                 is GameEvent.CountersChanged -> {
@@ -354,8 +362,19 @@ object MechanicAnnotations {
                     exileSourceLeftPlayForgeCardIds.add(ev.cardId)
                 }
                 is GameEvent.ControllerChanged -> {
+                    val quietReturn = ev.cardId in legacyControl.quietReturns
+                    val handledBySource = quietReturn || ev.cardId in sourcedControlCards
+                    val legacy = legacyControlLayers[ev.cardId]
+                    val isRevert =
+                        legacy != null &&
+                            (
+                                !handledBySource ||
+                                    quietReturn &&
+                                    legacy.controller != ev.newControllerSeatId ||
+                                    legacy.endsWithTemporaryLayer(ev, releasedSourcedControlCards)
+                            )
+                    if (handledBySource && !isRevert) continue
                     val cardIid = idResolver(ev.cardId)
-                    val isRevert = ev.cardId in activeStealForgeCardIds
 
                     if (isRevert) {
                         // Control reverted — signal cleanup of existing CC persistent annotation
@@ -367,26 +386,8 @@ object MechanicAnnotations {
                             ev.newControllerSeatId,
                         )
                     } else {
-                        // New steal: emit transient + persistent + track effect.
-                        // Control-change events can land before the ability's SpellResolved in the same frame.
-                        // Prefer prior resolutions for multi-spell frames, then fall forward to ability metadata.
-                        val evIndex = events.indexOf(ev)
-                        val priorResolved =
-                            events
-                                .subList(0, evIndex)
-                                .filterIsInstance<GameEvent.SpellResolved>()
-                        val followingAbilityResolved =
-                            events
-                                .subList(evIndex + 1, events.size)
-                                .filterIsInstance<GameEvent.SpellResolved>()
-                                .firstOrNull { it.abilityGrpId != 0 }
-                        val spellResolved = priorResolved.lastOrNull() ?: followingAbilityResolved
-                        val affectorIid =
-                            if (spellResolved != null) {
-                                idResolver(spellResolved.cardId)
-                            } else {
-                                InstanceId(0)
-                            }
+                        val spellResolved = legacyControlResolution(events, ev)
+                        val affectorIid = spellResolved?.let { idResolver(it.cardId) } ?: InstanceId(0)
                         val sourceAbilityGrpId = spellResolved?.abilityGrpId?.takeIf { it != 0 }?.let(::GrpId)
                         val effectId = effectIdAllocator()
                         annotations.add(AnnotationBuilder.layeredEffectCreated(effectId, affectorIid))
@@ -405,6 +406,8 @@ object MechanicAnnotations {
                                 effectId.value,
                                 affectorIid.value,
                                 cardIid.value,
+                                ev.newControllerSeatId,
+                                legacyControl.sourceOf(ev, events, spellResolved?.cardId),
                             ),
                         )
                         log.debug(
@@ -436,7 +439,7 @@ object MechanicAnnotations {
             detachedForgeCardIds = detachedForgeCardIds,
             exileSourceLeftPlayForgeCardIds = exileSourceLeftPlayForgeCardIds,
             controllerChangedEffects = controllerChangedEffects,
-            controllerRevertedForgeCardIds = controllerRevertedForgeCardIds,
+            controllerRevertedForgeCardIds = controllerRevertedForgeCardIds.toList(),
         )
     }
 
@@ -735,6 +738,22 @@ object MechanicAnnotations {
             )
         }
     }
+}
+
+/** A controller change at the end of the last temporary layer can reveal an earlier source's expiry. */
+private fun LegacyControlLayer.endsWithTemporaryLayer(
+    change: GameEvent.ControllerChanged,
+    released: Set<ForgeCardId>,
+): Boolean = observation == null && change.cardId in released && change.newControllerSeatId != controller
+
+/** A control change can precede its resolving ability's event within the same frame. */
+private fun legacyControlResolution(
+    events: List<GameEvent>,
+    change: GameEvent.ControllerChanged,
+): GameEvent.SpellResolved? {
+    val index = events.indexOf(change)
+    val prior = events.subList(0, index).filterIsInstance<GameEvent.SpellResolved>().lastOrNull()
+    return prior ?: events.subList(index + 1, events.size).filterIsInstance<GameEvent.SpellResolved>().firstOrNull { it.abilityGrpId != 0 }
 }
 
 /**

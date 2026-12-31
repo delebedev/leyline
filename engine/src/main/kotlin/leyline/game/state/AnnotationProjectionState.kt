@@ -14,6 +14,12 @@ data class AbilityWireIdentity(
     val abilityGrpId: Int,
 )
 
+data class LegacyControlLayer(
+    val effectId: Int,
+    val controller: SeatId,
+    val observation: EffectProjectionFacts.LegacyControlObservation? = null,
+)
+
 /**
  * Cross-frame annotation correlation owned by projection commits.
  *
@@ -29,7 +35,9 @@ data class AnnotationProjectionState(
     val pendingSpellResolutions: PendingSpellEventRegistry<GameEvent.SpellResolved> = PendingSpellEventRegistry(),
     val paradigmSourceStackIids: Map<ForgeCardId, Int> = emptyMap(),
     val decayedCleanupSources: Set<ForgeCardId> = emptySet(),
-    val activeStealForgeCardIds: Set<ForgeCardId> = emptySet(),
+    val legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
+    /** Active legacy control applications and whether each overlapped a sourced layer. */
+    val legacyControlObservations: Map<EffectProjectionFacts.LegacyControlObservation, Boolean> = emptyMap(),
 ) {
     class Planner(
         initial: AnnotationProjectionState,
@@ -41,7 +49,8 @@ data class AnnotationProjectionState(
         private var pendingSpellResolutions = initial.pendingSpellResolutions
         private val paradigmSourceStackIids = initial.paradigmSourceStackIids.toMutableMap()
         private val decayedCleanupSources = initial.decayedCleanupSources.toMutableSet()
-        private var activeStealForgeCardIds = initial.activeStealForgeCardIds
+        private var legacyControlLayers = initial.legacyControlLayers
+        private var legacyControlObservations = initial.legacyControlObservations
 
         fun startResolution(instanceId: Int): Boolean = openResolutions.add(instanceId)
 
@@ -133,10 +142,16 @@ data class AnnotationProjectionState(
             decayedCleanupSources.remove(cardId)
         }
 
-        fun activeStealForgeCardIds(): Set<ForgeCardId> = activeStealForgeCardIds
+        fun legacyControlLayers(): Map<ForgeCardId, LegacyControlLayer> = legacyControlLayers
 
-        fun replaceActiveSteals(next: Set<ForgeCardId>) {
-            activeStealForgeCardIds = next.toSet()
+        fun replaceLegacyControlLayers(next: Map<ForgeCardId, LegacyControlLayer>) {
+            legacyControlLayers = next.toMap()
+        }
+
+        fun legacyControlObservations(): Map<EffectProjectionFacts.LegacyControlObservation, Boolean> = legacyControlObservations
+
+        fun replaceLegacyControlObservations(next: Map<EffectProjectionFacts.LegacyControlObservation, Boolean>) {
+            legacyControlObservations = next.toMap()
         }
 
         fun freeze(): AnnotationProjectionState =
@@ -148,7 +163,8 @@ data class AnnotationProjectionState(
                 pendingSpellResolutions = pendingSpellResolutions,
                 paradigmSourceStackIids = paradigmSourceStackIids.toMap(),
                 decayedCleanupSources = decayedCleanupSources.toSet(),
-                activeStealForgeCardIds = activeStealForgeCardIds,
+                legacyControlLayers = legacyControlLayers,
+                legacyControlObservations = legacyControlObservations,
             )
     }
 }

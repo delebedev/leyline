@@ -9,6 +9,8 @@ entity: annotation/TargetSpec
 A spell or ability with targets has its targets chosen as it is put on the
 stack (CR 601.2c, CR 602.2b). `TargetSpec` publishes one chosen target group of
 a stack object and keeps it as state while the object is on the stack.
+An artifact animation tied to its source staying tapped can keep the submitted
+row as a standing relationship after resolution.
 
 One row represents one target group, not one target. Independent target
 clauses use separate rows. A clause that allows several targets uses one row
@@ -32,12 +34,12 @@ Persistent only. Branches by the identity domain of the targets:
 
 | Field | Role |
 |---|---|
-| `affectorId` | The stack object that owns the group: a spell's stack ID or an ability instance. |
+| `affectorId` | The stack object that owns the group, or the battlefield source after a source-tapped animation takes effect. |
 | `affectedIds` | The chosen targets of the group, in order. |
 | `abilityGrpId` | The targeting ability. For a modal spell, the chosen mode's ability rather than the card. For an Adventure or a split half, that face's spell ability. For an Aura spell, its Enchant ability. For a spell with several effect abilities, the one that names the target. |
 | `index` | The group's position for this stack object, starting at `1`. |
 | `promptId` | The wording of the target clause, shared with the request group. |
-| `promptParameters` | Prompt context for the source. It equals `affectorId` except in the cases under Open points. |
+| `promptParameters` | Prompt context for the source. A standing animation row retains the original ability instance here. |
 | `distributions` | Present on the allocated branch: one amount per entry of `affectedIds`, in the same order. |
 
 ## Identity model
@@ -61,8 +63,10 @@ and an instance ID are both integers and are not interchangeable.
    `distributions` added.
 5. A resolving object's rows are normally deleted through
    `diffDeletedPersistentAnnotationIds` in the GSM that carries its
-   `ResolutionComplete`; a few outlive it. A countered spell's rows stay
-   after it leaves the stack, usually until the next turn starts.
+   `ResolutionComplete`. A source-tapped animation can republish the row
+   with its battlefield source as affector, leaving its row ID, target and
+   details intact. It deletes the row when the animation ends. A countered
+   spell's rows stay after it leaves the stack, usually until the next turn starts.
 
 Lightning Bolt targeting the opponent produces one row with `index` `1`,
 `affectedIds` naming the opponent's seat and `affectorId` the Bolt's stack ID.
@@ -93,6 +97,16 @@ Lightning Bolt targeting the opponent produces one row with `index` `1`,
 - <a id="TargetSpec.distribution-same-row"></a>**TargetSpec.distribution-same-row.**
   An allocation made after target submission `MUST` republish the existing
   row under the same `id`, not create a new row.
+- <a id="TargetSpec.tapped-source-rehome"></a>**TargetSpec.tapped-source-rehome.**
+  *(provisional)* When an activated ability animates one permanent with Artifact
+  and Creature as its only card types for as long as its source remains tapped,
+  the resolution GSM `MUST` republish the
+  submitted row under its existing ID with the battlefield source as
+  `affectorId` and its original target and details.
+- <a id="TargetSpec.tapped-source-retirement"></a>**TargetSpec.tapped-source-retirement.**
+  *(provisional)* When that animation ends because the source untaps,
+  its standing `TargetSpec` `MUST` be deleted in the GSM that retires
+  the animation's layers.
 
 ## Open points
 

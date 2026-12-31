@@ -16,7 +16,8 @@ One transient row per retired instance, on the same two branches as
 `AbilityInstanceCreated`:
 
 - **Stack branch.** The row appears in the GSM where the ability leaves the
-  stack, normally after its `ResolutionComplete`.
+  stack, normally after its `ResolutionComplete`. A temporary artifact
+  animation can repeat it when the animation ends.
 - **Mana-ability branch.** The row normally appears in the same GSM as the
   `AbilityInstanceCreated`, after the `ManaPaid` it funded. An instance
   published in the Pending zone is deleted in a later GSM.
@@ -52,6 +53,12 @@ branch sequences.
 - <a id="AbilityInstanceDeleted.after-resolution"></a>**AbilityInstanceDeleted.after-resolution.**
   When the ability resolves, its `ResolutionComplete` `MUST` precede the
   `AbilityInstanceDeleted` for the same instance.
+- <a id="AbilityInstanceDeleted.temporary-artifact-animation"></a>**AbilityInstanceDeleted.temporary-artifact-animation.**
+  *(provisional)* When an activated ability's animation expires at end of turn
+  or when its source untaps, the retirement GSM `MUST` repeat
+  `AbilityInstanceDeleted` for the original activation if the source and target
+  stay on the battlefield and the animation gave the target only the card
+  types Artifact and Creature.
 
 ## Open points
 

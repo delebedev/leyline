@@ -1,6 +1,7 @@
 package leyline.game.state
 
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.SeatId
 import kotlin.ConsistentCopyVisibility
 
 /**
@@ -23,7 +24,18 @@ data class EffectProjectionFacts private constructor(
     val pendingEarthbendResolutions: List<PendingEarthbendResolution>,
     val battlefieldEarthbendSignatures: List<BattlefieldEarthbendSignature>,
     val ptStatics: List<EffectTracker.PtStatic>,
+    val sourcedLayers: List<SourcedContinuousLayer>,
+    val legacyControlObservations: List<LegacyControlObservation>,
 ) {
+    internal fun withoutPendingEarthbendResolutions(): EffectProjectionFacts =
+        copy(grantedAbilityEntries = emptyList(), pendingEarthbendResolutions = emptyList())
+
+    internal fun withGrantedAbilityEntries(entries: List<GrantedAbilityEntry>): EffectProjectionFacts =
+        copy(grantedAbilityEntries = java.util.Collections.unmodifiableList(entries.toList()))
+
+    internal fun withLegacyControlObservations(entries: List<LegacyControlObservation>): EffectProjectionFacts =
+        if (entries.isEmpty()) this else copy(legacyControlObservations = java.util.Collections.unmodifiableList(entries.toList()))
+
     companion object {
         operator fun invoke(
             boostEntries: List<BoostEntry> = emptyList(),
@@ -35,6 +47,7 @@ data class EffectProjectionFacts private constructor(
             pendingEarthbendResolutions: List<PendingEarthbendResolution> = emptyList(),
             battlefieldEarthbendSignatures: List<BattlefieldEarthbendSignature> = emptyList(),
             ptStatics: List<EffectTracker.PtStatic> = emptyList(),
+            sourcedLayers: List<SourcedContinuousLayer> = emptyList(),
         ): EffectProjectionFacts =
             EffectProjectionFacts(
                 unmodifiable(boostEntries),
@@ -46,10 +59,20 @@ data class EffectProjectionFacts private constructor(
                 unmodifiable(pendingEarthbendResolutions),
                 unmodifiable(battlefieldEarthbendSignatures),
                 unmodifiable(ptStatics),
+                unmodifiable(sourcedLayers),
+                emptyList(),
             )
 
         private fun <T> unmodifiable(values: List<T>): List<T> = java.util.Collections.unmodifiableList(values.toList())
     }
+
+    data class LegacyControlObservation(
+        val source: ForgeCardId,
+        val target: ForgeCardId,
+        val timestamp: Long,
+        val targetIncarnation: Long,
+        val initialController: SeatId? = null,
+    )
 
     data class BoostEntry(
         val forgeCardId: ForgeCardId,
