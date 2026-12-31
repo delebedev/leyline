@@ -236,7 +236,12 @@ class TargetingCoordinator(
             defaultIndex = 0,
             candidateRefs = plan.candidateRefsPolicy.candidateRefs(candidateRefs),
             unfilteredRefs = shown?.let(::buildCandidateRefs) ?: plan.candidateRefsPolicy.unfilteredRefs(candidateRefs, plan.semantic),
-            route = PromptRouteResolver.resolve(semantic, hasCandidateRefs = true, resolutionInput = plan.resolutionRouteInput),
+            route =
+                PromptRouteResolver.resolve(
+                    semantic,
+                    hasCandidateRefs = true,
+                    resolutionInput = plan.resolutionRouteInput.withLibraryPickDestination(sa, options),
+                ),
             sourceEntityId = plan.sourceIdPolicy.sourceEntityId(sa),
             searchSource = searchSource(semantic, sa),
             searchedSeatId = searchedSeatId,
@@ -368,7 +373,7 @@ class TargetingCoordinator(
                     PromptRouteResolver.resolve(
                         semantic,
                         hasCandidateRefs = true,
-                        resolutionInput = plan.resolutionRouteInput,
+                        resolutionInput = plan.resolutionRouteInput.withLibraryPickDestination(sa, optionList),
                     ),
                 unfilteredRefs = plan.candidateRefsPolicy.unfilteredRefs(candidateRefs, plan.semantic),
                 sourceEntityId = plan.sourceIdPolicy.sourceEntityId(sa),
@@ -391,6 +396,17 @@ class TargetingCoordinator(
         }
         val indices = residual ?: bridge.requestChoice(request)
         return indices.filter { it in optionList.indices }.map { optionList.get(it) }
+    }
+
+    private fun ResolutionRouteInput?.withLibraryPickDestination(
+        ability: SpellAbility?,
+        options: Iterable<GameEntity>,
+    ): ResolutionRouteInput? {
+        if (this == null || !isCompleteLibraryCardChoice || ability?.api != ApiType.Dig) return this
+        // Forge's Dig puts selected cards in hand when DestinationZone is omitted.
+        val destination = ZoneType.smartValueOf(ability.getParamOrDefault("DestinationZone", ZoneType.Hand.name))
+        val ownLibrary = options.all { it is Card && it.zone?.player == it.controller && it.controller.ownerSeat() == viewerSeatId }
+        return copy(picksGoToChoosersHand = ownLibrary && destination == ZoneType.Hand)
     }
 
     /** True when every option is a card the active reveal already shows the chooser. */

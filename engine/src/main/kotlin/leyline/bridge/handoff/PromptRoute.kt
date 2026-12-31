@@ -154,6 +154,7 @@ data class ResolutionRouteInput(
     val abilityShape: ResolutionAbilityShape,
     val allCandidatesProjectable: Boolean,
     val handCandidatesAreChoosers: Boolean = false,
+    val picksGoToChoosersHand: Boolean = false,
 ) {
     val isCompleteCardChoice: Boolean
         get() = candidateCount == optionCount && candidateKinds == setOf(PromptCandidateKind.Card)
@@ -204,6 +205,7 @@ data class CardSelectPromptRoute(
     val semantic: PromptSemantic,
     val kind: CardSelectKind,
     val choiceResultSentiment: Int? = null,
+    val picksGoToChoosersHand: Boolean = false,
 )
 
 data class SelectNShape(
@@ -365,7 +367,11 @@ object PromptRouteResolver {
                             ResolutionAbilityShape.LibraryChoice -> cardSelect(semantic, CardSelectKind.LibraryChoice)
                             ResolutionAbilityShape.LibrarySplit -> cardSelect(semantic, CardSelectKind.LibrarySplit)
                             ResolutionAbilityShape.Dig, ResolutionAbilityShape.Other ->
-                                cardSelect(semantic, CardSelectKind.Resolution)
+                                cardSelect(
+                                    semantic,
+                                    CardSelectKind.Resolution,
+                                    picksGoToChoosersHand = resolutionInput.picksGoToChoosersHand,
+                                )
                         }
                     resolutionInput?.isMappedCardChoice == true ->
                         cardSelect(semantic, CardSelectKind.ResolutionMapped)
@@ -442,8 +448,9 @@ object PromptRouteResolver {
         semantic: PromptSemantic,
         kind: CardSelectKind,
         choiceResultSentiment: Int? = null,
+        picksGoToChoosersHand: Boolean = false,
     ): ResolvedPromptRoute.CardSelect =
-        ResolvedPromptRoute.CardSelect(CardSelectPromptRoute(semantic, kind, choiceResultSentiment = choiceResultSentiment))
+        ResolvedPromptRoute.CardSelect(CardSelectPromptRoute(semantic, kind, choiceResultSentiment, picksGoToChoosersHand))
 
     private fun staticChoice(
         semantic: PromptSemantic,

@@ -41,8 +41,8 @@ class SelectNEnvelopeTest :
             }
         }
 
-        test("resolution envelope uses look-and-pick prompt and augmentation") {
-            val envelope = SelectNEnvelope.resolution(req)
+        test("a fixed two-card hand pick uses the look-and-pick prompt and augmentation") {
+            val envelope = SelectNEnvelope.resolution(req.toBuilder().setMinSel(2).build(), picksGoToChoosersHand = true)
 
             assertSoftly {
                 envelope.prompt.promptId shouldBe PromptIds.SELECT_N_STOCK_UP

@@ -27,6 +27,7 @@ data class CardSelectWindowValue(
     val forgeAbilityId: Int = 0,
     /** Every card shown for the choice, for `unfilteredIds`; empty means the candidates. */
     val shownForgeCardIds: List<ForgeCardId> = emptyList(),
+    val picksGoToChoosersHand: Boolean = false,
 )
 
 data class PublishedCardSelectInteraction(

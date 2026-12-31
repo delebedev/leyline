@@ -46,6 +46,7 @@ internal object CardSelectWindowCapture {
                     choiceResultSentiment = route.descriptor.choiceResultSentiment,
                     forgeAbilityId = request.forgeAbilityId,
                     shownForgeCardIds = request.unfilteredRefs.map { ForgeCardId(it.entityId) },
+                    picksGoToChoosersHand = route.descriptor.picksGoToChoosersHand,
                 ),
             handlesByOption = candidateHandles.mapIndexed { index, card -> index to card }.toMap(),
         )

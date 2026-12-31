@@ -70,13 +70,31 @@ data class SelectNEnvelope(
                 allowCancel = AllowCancel.No_a526,
             )
 
-        fun resolution(req: SelectNReq): SelectNEnvelope =
-            SelectNEnvelope(
-                req = req,
-                prompt = stockUpPrompt(req),
+        // protocol: SelectNReq.library-pick-to-hand
+        fun resolution(
+            req: SelectNReq,
+            picksGoToChoosersHand: Boolean,
+        ): SelectNEnvelope {
+            val handPickCount = req.maxSel.takeIf { picksGoToChoosersHand && req.minSel == it }
+            val promptId =
+                when (handPickCount) {
+                    1 -> PromptIds.SELECT_N_PUT_ONE_IN_HAND
+                    2 -> PromptIds.SELECT_N_STOCK_UP
+                    else -> return libraryChoice(req)
+                }
+            val selection =
+                if (handPickCount == 1) {
+                    req.toBuilder().apply { setSelectNInnerPrompt(PromptIds.SELECT_N_PUT_ONE_IN_HAND_INNER_PARAMETER) }.build()
+                } else {
+                    req
+                }
+            return SelectNEnvelope(
+                req = selection,
+                prompt = promptWithSourceAndCount(promptId, req),
                 allowCancel = AllowCancel.No_a526,
                 gameStateAugmentation = GameStateAugmentation.LookAndPick,
             )
+        }
 
         fun mappedResolution(req: SelectNReq): SelectNEnvelope =
             SelectNEnvelope(
@@ -149,8 +167,6 @@ data class SelectNEnvelope(
                 prompt = promptWithSourceAndCount(promptId, req),
                 allowCancel = AllowCancel.Continue,
             )
-
-        private fun stockUpPrompt(req: SelectNReq): Prompt = promptWithSourceAndCount(PromptIds.SELECT_N_STOCK_UP, req)
 
         private fun promptWithSourceAndCount(
             promptId: Int,
