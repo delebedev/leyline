@@ -5,12 +5,14 @@ import leyline.bridge.types.EffectId
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
+import leyline.bridge.types.SeatId
 import leyline.game.codes.CounterTypes
 import leyline.game.codes.KeywordQualifications
 import leyline.game.event.AttachmentTarget
 import leyline.game.event.GameEvent
 import leyline.game.event.Zone
 import leyline.game.state.EffectTracker
+import leyline.game.state.LegacyControlLayer
 import leyline.game.state.PersistentAnnotationKind
 import leyline.game.state.QualificationKind
 import org.slf4j.LoggerFactory
@@ -60,6 +62,7 @@ data class MechanicAnnotationResult(
         val effectId: Int,
         val affectorInstanceId: Int,
         val stolenInstanceId: Int,
+        val controller: SeatId,
     )
 }
 
@@ -92,8 +95,9 @@ object MechanicAnnotations {
         preEmittedTapEventIndices: Set<Int> = emptySet(),
         idResolver: (ForgeCardId) -> InstanceId,
         effectIdAllocator: () -> EffectId = { EffectId(0) },
-        activeStealForgeCardIds: Set<ForgeCardId> = emptySet(),
+        legacyControlLayers: Map<ForgeCardId, LegacyControlLayer> = emptyMap(),
         sourcedControlCards: Set<ForgeCardId> = emptySet(),
+        releasedSourcedControlCards: Set<ForgeCardId> = emptySet(),
         manaAbilityGrpIdResolver: (ForgeCardId) -> GrpId = { GrpId(0) },
         counterIdsResolver: (Int, GameEvent.CountersChanged) -> Pair<InstanceId, InstanceId?> = { _, ev -> idResolver(ev.cardId) to null },
         damageCounterLossEvents: Set<Int> = emptySet(),
@@ -355,9 +359,15 @@ object MechanicAnnotations {
                     exileSourceLeftPlayForgeCardIds.add(ev.cardId)
                 }
                 is GameEvent.ControllerChanged -> {
-                    if (ev.cardId in sourcedControlCards) continue
+                    val legacy = legacyControlLayers[ev.cardId]
+                    val handledBySource = ev.cardId in sourcedControlCards
+                    // A legacy layer can lose its source while a temporary layer
+                    // still gives control to the same player.
+                    val isRevert =
+                        legacy != null &&
+                            (!handledBySource || ev.cardId in releasedSourcedControlCards && ev.newControllerSeatId != legacy.controller)
+                    if (handledBySource && !isRevert) continue
                     val cardIid = idResolver(ev.cardId)
-                    val isRevert = ev.cardId in activeStealForgeCardIds
 
                     if (isRevert) {
                         // Control reverted — signal cleanup of existing CC persistent annotation
@@ -407,6 +417,7 @@ object MechanicAnnotations {
                                 effectId.value,
                                 affectorIid.value,
                                 cardIid.value,
+                                ev.newControllerSeatId,
                             ),
                         )
                         log.debug(

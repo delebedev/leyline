@@ -1151,7 +1151,7 @@ object AnnotationPipeline {
                 preEmittedTapEventIndices = naturalUntaps,
                 idResolver = { fid -> frameIds.cardIid(fid) },
                 effectIdAllocator = { leyline.bridge.types.EffectId(ctx.effects.effects.nextEffectId()) },
-                activeStealForgeCardIds = annotationJournal.activeStealForgeCardIds(),
+                legacyControlLayers = annotationJournal.legacyControlLayers(),
                 manaAbilityGrpIdResolver = { fid -> MechanicSourceProjection.manaAbilityGrpId(snap, fid) },
                 counterIdsResolver = { eventIndex, event ->
                     val affector = if (event.newCount > event.oldCount) ctx.counterAffectorFor(eventIndex, event) else null
@@ -1197,6 +1197,7 @@ object AnnotationPipeline {
                 ptRowCardIids = ptRowCardIids,
                 ptModCardIids = boostCreatedIids + sourcedEffects.statTargets,
                 sourcedControlCards = sourcedEffects.controlledCards,
+                releasedSourcedControlCards = sourcedEffects.releasedControlCards,
             )
         annotations.addAll(earthbend.destroyed)
         annotations.addAll(earthbend.created)
@@ -1339,7 +1340,7 @@ object AnnotationPipeline {
                 transferPersistent = transferPersistent,
                 mechanicResult = enrichedMechanicResult,
                 combatResult = combatResult,
-                activeStealForgeCardIds = annotationJournal.activeStealForgeCardIds(),
+                legacyControlLayers = annotationJournal.legacyControlLayers(),
                 resolveInstanceId = ctx.editor.identities::getOrAlloc,
                 resolveForgeCardId = ctx.editor.identities::getForgeCardId,
                 previousImprintDisplayIds = ctx.editor.persistentAnnotations.imprintDisplayIds,
@@ -1351,7 +1352,7 @@ object AnnotationPipeline {
             annotations.add(AnnotationBuilder.layeredEffectDestroyed(EffectId(effectId)))
         }
 
-        annotationJournal.replaceActiveSteals(batch.activeStealForgeCardIds)
+        annotationJournal.replaceLegacyControlLayers(batch.legacyControlLayers)
 
         return RemainingAnnotationsResult(
             transient = annotations.toList(),

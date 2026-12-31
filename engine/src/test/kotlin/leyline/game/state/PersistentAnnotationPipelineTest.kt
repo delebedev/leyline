@@ -404,16 +404,15 @@ class PersistentAnnotationPipelineTest :
                             persistent = emptyList(),
                             controllerRevertedForgeCardIds = listOf(creature),
                         ),
-                    activeStealForgeCardIds = setOf(creature),
+                    legacyControlLayers = mapOf(creature to LegacyControlLayer(7006, SeatId(1))),
                     resolveInstanceId = ::testResolver,
-                    sourcedEffectIds = setOf(7004),
                 )
 
             assertSoftly {
                 result.allAnnotations shouldBe listOf(temporary)
                 result.deletedIds shouldBe listOf(legacy.id)
                 result.revertedEffectIds shouldBe listOf(7006)
-                result.activeStealForgeCardIds.shouldBeEmpty()
+                result.legacyControlLayers shouldBe emptyMap()
             }
         }
 

@@ -246,6 +246,53 @@ class ContinuousEffectLifecycleTest :
         }
 
         session(
+            "a control aura and a temporary spell both retire after the aura leaves and its target returns",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Island;Island;Island;Island;Island;Island;Mountain;Forest;Forest
+                humanhand=In Bolas's Clutches;$CLAIM;Naturalize
+                humanlibrary=Forest;Forest;Forest
+                aibattlefield=$INITIATE|Tapped
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+            fullControl = true,
+            turns = 2,
+        ) {
+            val initiate = ai.battlefield.iid(INITIATE)
+            val nextTurn = turn() + 1
+            castSpellByName("In Bolas's Clutches").shouldBeTrue()
+            selectTargets(listOf(initiate))
+            passUntilResolved()
+            val auraRow = coldState().controlRows(initiate).single()
+            val aura = human.battlefield.iid("In Bolas's Clutches")
+
+            castSpellByName(CLAIM).shouldBeTrue()
+            selectTargets(listOf(initiate))
+            passUntilResolved()
+            val rows = coldState().controlRows(initiate)
+            rows shouldHaveSize 2
+
+            castSpellByName("Naturalize").shouldBeTrue()
+            selectTargets(listOf(aura))
+            passUntilResolved()
+            accumulator.objects.getValue(initiate).controllerSeatId shouldBe 1
+
+            val beforeReturn = messageSnapshot()
+            passUntilTurn(nextTurn)
+            turn() shouldBe nextTurn
+            val returned = messagesSince(beforeReturn).gameStateMessages().single { it.retires(listOf(auraRow)) }
+            assertSoftly {
+                returned.retires(rows) shouldBe true
+                returned.gameObjectsList.single { it.instanceId == initiate }.controllerSeatId shouldBe 2
+                coldState().controlRows(initiate) shouldBe emptyList()
+            }
+        }
+
+        session(
             "a creature that dies while borrowed loses the control layer in its departure frame",
             puzzle =
                 """

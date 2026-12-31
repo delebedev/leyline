@@ -2534,7 +2534,7 @@ is an open point.
   - Contract: `ModifiedPower` and `ModifiedToughness` appear only as
     persistent co-types of a `Counter` or `LayeredEffect` row.
   - Leyline: carries them that way for tracked boosts, temporary base stats set by
-    `Animate` on nonland artifact creatures, `+1/+1` and `-1/-1` counters,
+    `Animate` on permanents with exactly the Artifact and Creature card types, `+1/+1` and `-1/-1` counters,
     and earthbend. Other sources,
     including characteristic-defining abilities, P/T switches and other
     counter types, can produce bare transient `ModifiedPower` and
@@ -2547,11 +2547,12 @@ is an open point.
   - Contract: every continuous effect that changes a type line publishes a
     row, including animated lands and artifacts, Spacecraft thresholds and
     perpetual and type-replacement effects.
-  - Leyline: emits `ModifiedType` for temporary nonland artifact `Animate`,
-    crew, reconfigure and earthbend. A single Forge type contribution for an artifact creature that
+  - Leyline: emits `ModifiedType` for temporary `Animate` with exactly Artifact
+    and Creature as the resulting card types, crew, reconfigure and earthbend. A single Forge type contribution that
     lasts until end of turn or depends on a tapped source includes each
     `temporaryCardType` value once and emits a subtype row when the
-    contribution adds a subtype. Animated lands, other temporary-card-type shapes,
+    contribution adds a subtype. Other `Animate` type lines, including
+    animated lands and artifact enchantments, other temporary-card-type shapes,
     Spacecraft thresholds, perpetual and type-replacement branches remain absent.
   - Owner: `VehicleAttachContributor`, `EarthbendEmitter`, `SourcedContinuousEffects`
 - **`diverges`** — [Variants](annotations/ModifiedType.md#variants), reconfigure on the plain branch
