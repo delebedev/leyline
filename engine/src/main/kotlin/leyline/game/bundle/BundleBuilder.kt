@@ -1008,6 +1008,9 @@ class BundleBuilder(
                 player.bundle.actionGameStateId,
             )
         }
+        if (interaction.customPromptId == PromptIds.OPTIONAL_UNTAP_FOR_TURN) {
+            return optionalUntapForTurnBundle(prepareViewerPromptProjection(game, counter, routes), counter, interaction)
+        }
         val projectedSourceCard = sourceCard ?: interaction.sourceId?.let(bridge::findCard)
         val transientSourceCard =
             projectedSourceCard?.let { card ->
@@ -1046,6 +1049,39 @@ class BundleBuilder(
             player.closesPlaybackFrame,
             player.bundle.actionGameStateId,
         )
+    }
+
+    private fun optionalUntapForTurnBundle(
+        frame: ViewerPromptProjection,
+        counter: LogicalSequencePlanner,
+        interaction: BlockingInteraction.Optional,
+    ): PreparedViewerCut<BlockingInteractionMaterializer.Prepared> {
+        // Each choice uses the untap step, including when several permanents ask in the same step.
+        val turnInfo =
+            GsmFrame
+                .from(frame.playerInput.snapshot)
+                .turnInfo()
+                .toBuilder()
+                .clearPriorityPlayer()
+                .setDecisionPlayer(seatId)
+                .build()
+        val pending =
+            frame.fold.viewers[frame.playerIndex]
+                .result.gsm
+                .toBuilder()
+                .setTurnInfo(turnInfo)
+                .setPendingMessageCount(1)
+                .build()
+        val next = frame.fold.transition.nextState
+        val decider = SeatId(seatId)
+        val cursor = next.viewerCursors.getValue(decider)
+        val full = checkNotNull(cursor.fullState).toBuilder().setTurnInfo(turnInfo).build()
+        val transition =
+            frame.fold.transition.copy(
+                nextState = next.copy(viewerCursors = next.viewerCursors + (decider to cursor.copy(fullState = full))),
+            )
+        val player = blockingInteractions.snapshotOptional(emptyList(), counter, interaction, transition, untapState = pending)
+        return PreparedViewerCut(player, frame.outputs(player.bundle.messages), transition, frame.closesPlaybackFrame, frame.gameStateId)
     }
 
     internal fun generalOptionalInteractionBundle(

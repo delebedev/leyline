@@ -288,7 +288,6 @@ Offspring.trigger-ability
 OpeningHand.no-resolution-complete
 OptionalActionMessage.card-parameters
 OptionalActionMessage.no-cancel
-OptionalActionMessage.resp-binary
 OrderReq.resp-permutation
 Overload.accepted
 Overload.no-targets

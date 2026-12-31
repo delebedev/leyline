@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.MatchFlowHarness
@@ -13,11 +14,18 @@ import leyline.testkit.SessionTest
 import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
 import leyline.tooling.headless.ScriptedAction
+import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
+import wotc.mtgo.gre.external.messaging.Messages.CardMechanicType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
+import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateMessage
 import wotc.mtgo.gre.external.messaging.Messages.GameStateType
+import wotc.mtgo.gre.external.messaging.Messages.ParameterType
+import wotc.mtgo.gre.external.messaging.Messages.Phase
+import wotc.mtgo.gre.external.messaging.Messages.Step
 
 private const val BLACKSTAFF = "The Blackstaff of Waterdeep"
 private const val COOKIE = "Tough Cookie"
@@ -37,11 +45,11 @@ class ContinuousEffectLifecycleTest :
                 HumanLife=20
                 AILife=20
                 humanbattlefield=$BLACKSTAFF;$COOKIE;T:c_a_food_sac;$IDOL;Island;Island;Forest;Forest;Forest;Island;Island
-                humanlibrary=Forest;Forest;Forest
-                ailibrary=Mountain;Mountain;Mountain
+                humanlibrary=Forest;Forest;Forest;Forest
+                ailibrary=Mountain;Mountain;Mountain;Mountain
                 """.trimIndent(),
             fullControl = true,
-            turns = 6,
+            turns = 8,
         ) {
             val blackstaff = human.battlefield.iid(BLACKSTAFF)
             val cookie = human.battlefield.iid(COOKIE)
@@ -92,11 +100,8 @@ class ContinuousEffectLifecycleTest :
                 changed.gameObjectsList.single { it.instanceId == food }.cardTypesList shouldBe listOf(CardType.Artifact_a80b)
                 changed.diffDeletedPersistentAnnotationIdsList.intersect(cookieRows.map { it.id }.toSet()) shouldBe emptySet()
             }
-            val beforeUntap = messageSnapshot()
-            passUntil(maxPasses = 35) { messagesSince(beforeUntap).any { it.hasSelectNReq() } }.shouldBeTrue()
-            val untap = messagesSince(beforeUntap).last { it.hasSelectNReq() }
+            awaitOptionalUntap(blackstaff, reconnect = true)
             assertSoftly {
-                untap.selectNReq.idsList shouldBe listOf(1, 2)
                 accumulator.objects
                     .getValue(cookie)
                     .power.value shouldBe 4
@@ -104,7 +109,8 @@ class ContinuousEffectLifecycleTest :
                 bridge.viewerProjectionCursor().fullState!!.targetRows(blackstaff, cookie) shouldBe listOf(standing)
             }
             val beforeKeep = messageSnapshot()
-            respondToSelectN(listOf(untap.selectNReq.idsList.last()))
+            // protocol: OptionalActionMessage.resp-binary
+            respondToOptionalAction(accept = false)
             assertSoftly {
                 accumulator.objects.getValue(blackstaff).isTapped shouldBe true
                 accumulator.objects
@@ -112,15 +118,13 @@ class ContinuousEffectLifecycleTest :
                     .power.value shouldBe 4
                 messagesSince(beforeKeep).gameStateMessages().any { it.retires(cookieRows) } shouldBe false
             }
-            val beforeNextUntap = messageSnapshot()
-            passUntil(maxPasses = 35) { messagesSince(beforeNextUntap).any { it.hasSelectNReq() } }.shouldBeTrue()
-            val nextUntap = messagesSince(beforeNextUntap).last { it.hasSelectNReq() }
+            awaitOptionalUntap(blackstaff)
             assertSoftly {
                 bridge.viewerProjectionCursor().fullState!!.effectRows(cookie) shouldBe cookieRows
                 bridge.viewerProjectionCursor().fullState!!.targetRows(blackstaff, cookie) shouldBe listOf(standing)
             }
             val beforeAnswer = messageSnapshot()
-            respondToSelectN(listOf(nextUntap.selectNReq.idsList.first()))
+            respondToOptionalAction(accept = true)
             passUntil {
                 accumulator.objects
                     .getValue(cookie)
@@ -131,10 +135,18 @@ class ContinuousEffectLifecycleTest :
             assertSoftly {
                 reverted.assertRetiredAnimation(cookieRows, cookieStack, blackstaff)
                 reverted.diffDeletedPersistentAnnotationIdsList shouldContain standing.id
+                accumulator.objects.getValue(blackstaff).isTapped shouldBe false
                 reverted.gameObjectsList
                     .single { it.instanceId == cookie }
                     .power.value shouldBe 2
                 coldState().effectRows(cookie) shouldBe emptyList()
+            }
+
+            val beforeAlreadyUntapped = messageSnapshot()
+            passUntilTurn(firstTurn + 6, maxPasses = 35)
+            assertSoftly {
+                turn() shouldBe firstTurn + 6
+                messagesSince(beforeAlreadyUntapped).none { it.hasOptionalActionMessage() } shouldBe true
             }
         }
 
@@ -566,6 +578,64 @@ class ContinuousEffectLifecycleTest :
             }
         }
     })
+
+private fun MatchFlowHarness.awaitOptionalUntap(
+    permanent: Int,
+    reconnect: Boolean = false,
+) {
+    val before = messageSnapshot()
+    holdNextOptionalAction()
+    passUntil(maxPasses = 35) {
+        messagesSince(before).any { it.hasOptionalActionMessage() || it.hasSelectNReq() }
+    }.shouldBeTrue()
+    val messages = messagesSince(before)
+    val request = messages.single { it.hasOptionalActionMessage() || it.hasSelectNReq() }
+    val precedingState = messages[messages.indexOf(request) - 1].gameStateMessage
+    assertOptionalUntap(precedingState, request, permanent)
+
+    if (reconnect) {
+        val beforeReconnect = messageSnapshot()
+        reconnectLocalSeat()
+        val replay = messagesSince(beforeReconnect)
+        val reissued = replay.single { it.hasOptionalActionMessage() }
+        val full = replay[replay.indexOf(reissued) - 1].gameStateMessage
+        assertSoftly {
+            full.type shouldBe GameStateType.Full
+            reissued.msgId shouldNotBe request.msgId
+            assertOptionalUntap(full, reissued, permanent)
+        }
+    }
+}
+
+private fun assertOptionalUntap(
+    precedingState: GameStateMessage,
+    request: GREToClientMessage,
+    permanent: Int,
+) {
+    request.type shouldBe GREMessageType.OptionalActionMessage_695e
+    // protocol: OptionalActionMessage.untap-for-turn-prompt, OptionalActionMessage.untap-for-turn-payload
+    // protocol: OptionalActionMessage.untap-for-turn-window
+    assertSoftly {
+        request.systemSeatIdsList shouldBe listOf(1)
+        request.allowCancel shouldBe AllowCancel.No_a526
+        request.allowUndo shouldBe false
+        request.prompt.promptId shouldBe 137
+        request.prompt.parametersList.single().let {
+            it.parameterName shouldBe "CardId"
+            it.type shouldBe ParameterType.Number
+            it.numberValue shouldBe permanent
+        }
+        request.optionalActionMessage.sourceId shouldBe permanent
+        request.optionalActionMessage.recipientIdsList shouldBe listOf(permanent)
+        request.optionalActionMessage.optionalActionTypesList shouldBe listOf(CardMechanicType.UntapPermanent)
+        precedingState.gameStateId shouldBe request.gameStateId
+        precedingState.pendingMessageCount shouldBe 1
+        precedingState.turnInfo.phase shouldBe Phase.Beginning_a549
+        precedingState.turnInfo.step shouldBe Step.Untap
+        precedingState.turnInfo.decisionPlayer shouldBe 1
+        precedingState.turnInfo.priorityPlayer shouldBe 0
+    }
+}
 
 private fun MatchFlowHarness.animate(
     source: String,

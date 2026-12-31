@@ -119,6 +119,7 @@
     "OPTIONAL_SHUFFLE": 7221,
     "OPTIONAL_TAP_IT": 13947,
     "OPTIONAL_TRANSFORM_IT": 12344,
+    "OPTIONAL_UNTAP_FOR_TURN": 137,
     "OPTIONAL_UNTAP_IT": 11874,
     "ORDER_BLOCKERS": 7,
     "ORDER_LIBRARY_BOTTOM": 42,
@@ -209,6 +210,9 @@
     },
     "untap": {
       "recipient": "OPTIONAL_UNTAP_IT"
+    },
+    "untapForTurn": {
+      "plain": "OPTIONAL_UNTAP_FOR_TURN"
     },
     "payMana": {
       "plain": "OPTIONAL_PAY_MANA"

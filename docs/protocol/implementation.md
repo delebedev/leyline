@@ -123,7 +123,7 @@ activation and the emblem's own abilities.
 | [GroupReq](prompts/GroupReq.md) | `GroupingWindowMaterializer`, `MatchGroupingInteractionRuntime`, `GsmBuilder.buildGroupReq`, `MulliganHandler.onGroupResp`, `MatchLifecycleRuntime.publishHumanMulliganPrompt` | `partial` |
 | [IntermissionReq](prompts/IntermissionReq.md) | `BundleBuilder.prepareGameOverBundle`, `MatchGameOverRuntime` | `partial` |
 | [NumericInputReq](prompts/NumericInputReq.md) | `BlockingInteractionMaterializer.numeric`, `NumericInputHandler` | `partial` |
-| [OptionalActionMessage](prompts/OptionalActionMessage.md) | `BlockingInteractionMaterializer`, `OptionalActionGate`, `MatchCutCoordinator.submitOptionalAnswer` | `partial` |
+| [OptionalActionMessage](prompts/OptionalActionMessage.md) | `BlockingInteractionMaterializer`, `OptionalActionGate`, `MatchCutCoordinator.submitOptionalAnswer`, `PlayerController.chooseBinary` for voluntary untap | `partial` |
 | [OrderReq](prompts/OrderReq.md) | `OrderWindowMaterializer`, `MatchOrderInteractionRuntime` | `partial` |
 | [PayCostsReq](prompts/PayCostsReq.md) | `OneShotPayCostsMaterializer`, `OneShotPayCostsWindowCapture`, `ManaSourcePaymentMaterializer`, `GatherCountersWindowMaterializer`, `MatchOneShotPayCostsRuntime` | `partial` |
 | [SearchFromGroupsReq](prompts/SearchFromGroupsReq.md) | `SearchWindowMaterializer`, `MatchSearchInteractionRuntime` | `partial` |
@@ -1536,6 +1536,13 @@ recipient or a question without a second argument. For example, a
 blocked creature names the recipient, and a search needs no extra argument.
 `OptionalActionPrompts` selects the question. `BlockingInteractionMaterializer`
 writes its parameters and recipients ([ADR 0024](../decisions/0024-share-optional-prompt-meanings.md)).
+
+For [optional normal untap](prompts/OptionalActionMessage.md#optional-normal-untap),
+`PlayerController.chooseBinary` routes Forge's `UntapOrLeaveTapped` decision
+through `OptionalActionGate`. Forge untaps on acceptance and leaves the
+permanent tapped on decline. When the seat has a failsafe, a timeout uses
+Forge's supplied default. Ordinary untaps need no answer. Restricted untap
+selections and the choices in tap-or-untap effects keep their existing routes.
 
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), optional life payment
   - Leyline: asks only if Forge allows the player to pay. Declining or a

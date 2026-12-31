@@ -119,6 +119,7 @@ import leyline.bridge.interaction.ConfirmActionPlan
 import leyline.bridge.interaction.ConfirmActionPlanner
 import leyline.bridge.interaction.ForgeMessages
 import leyline.bridge.interaction.OptionalActionPrompts
+import leyline.bridge.interaction.OptionalPromptCatalog
 import leyline.bridge.interaction.OptionalReplacementRun
 import leyline.bridge.interaction.RevealKnowledge
 import leyline.bridge.interaction.SearchZoneRun
@@ -1311,7 +1312,19 @@ class PlayerController(
         question: String?,
         kindOfChoice: BinaryChoiceType?,
         defaultVal: Boolean?,
-    ): Boolean = staticChoiceCoordinator.chooseBinary(sa, question, kindOfChoice, defaultVal)
+    ): Boolean {
+        if (kindOfChoice == BinaryChoiceType.UntapOrLeaveTapped) {
+            return optionalActionGate.await(
+                checkNotNull(sa?.hostCard) { "The untap choice requires a permanent" },
+                forceSnapshotBeforePrompt = true,
+                defaultOnTimeout = defaultVal != false,
+                logContext = "untapForTurn",
+                prompt = OptionalPromptCatalog.untapForTurn(),
+                question = { it.chooseBinary(sa, question, kindOfChoice, defaultVal) },
+            )
+        }
+        return staticChoiceCoordinator.chooseBinary(sa, question, kindOfChoice, defaultVal)
+    }
 
     override fun chooseColor(
         message: String,

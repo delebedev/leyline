@@ -227,6 +227,7 @@ class GenericEffectChoiceTest :
             }
             val consent = allMessages.single { it.hasOptionalActionMessage() }
             consent.optionalActionMessage.sourceId shouldBe human.battlefield.iid("Abundance")
+            // protocol: OptionalActionMessage.resp-binary
             respondToOptionalAction(accept = false)
             passUntilResolved()
             assertSoftly {
