@@ -74,7 +74,7 @@ object AbilityExhaustionFactsCapture {
                 ability.activatingPlayer?.takeIf { it !== player }?.let { ability to it }
             }
         try {
-            return (baseAbilities + card.manaAbilities.orEmpty() + getNonManaActivatedAbilities(card, player))
+            return (baseAbilities + card.manaAbilities.orEmpty() + getNonManaActivatedAbilities(card, player, baseAbilities))
                 .distinctBy { it.id }
                 .mapNotNull { ability ->
                     val used =

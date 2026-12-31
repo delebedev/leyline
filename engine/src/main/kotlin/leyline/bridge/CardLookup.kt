@@ -398,21 +398,29 @@ fun chooseCastAbility(
 fun getNonManaActivatedAbilities(
     card: Card,
     player: Player,
+): List<SpellAbility> = getNonManaActivatedAbilities(card, player, preProbeAbilities = null)
+
+/** [preProbeAbilities] must come from this card in the current call, before any ability probe. */
+internal fun getNonManaActivatedAbilities(
+    card: Card,
+    player: Player,
+    preProbeAbilities: Collection<SpellAbility>?,
 ): List<SpellAbility> =
     FaultContainment.contain("activated abilities", { listedName(card) }, { emptyList() }) {
-        nonManaActivatedAbilities(card, player)
+        nonManaActivatedAbilities(card, player, preProbeAbilities)
     }
 
 private fun nonManaActivatedAbilities(
     card: Card,
     player: Player,
+    preProbeAbilities: Collection<SpellAbility>?,
 ): List<SpellAbility> {
     val abilities = mutableListOf<SpellAbility>()
     val sourceAbilities =
         if (card.isInPlay && card.controller != player) {
             card.spellAbilities.filter(SpellAbility::hasNonControllerActivator)
         } else {
-            activationSources(card, player)
+            activationSources(card, player, preProbeAbilities)
         }
     for (ability in sourceAbilities) {
         ability.setActivatingPlayer(player)
@@ -430,10 +438,11 @@ private fun nonManaActivatedAbilities(
 private fun activationSources(
     card: Card,
     player: Player,
+    preProbeAbilities: Collection<SpellAbility>?,
 ): List<SpellAbility> {
     val sources = card.spellAbilities.toMutableList()
     val sourceIds = sources.map { it.id }.toMutableSet()
-    for (ability in card.allSpellAbilities.orEmpty()) {
+    for (ability in (preProbeAbilities ?: card.allSpellAbilities.orEmpty())) {
         if ((isReconfigureUnattach(ability) || CompanionAction.matches(ability)) && sourceIds.add(ability.id)) {
             sources.add(ability)
         }

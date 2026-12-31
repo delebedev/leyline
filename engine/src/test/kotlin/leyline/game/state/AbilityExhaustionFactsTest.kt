@@ -1,7 +1,11 @@
 package leyline.game.state
 
+import forge.card.CardStateName
 import forge.game.ability.ApiType
+import forge.game.card.Card
+import forge.game.card.CardFactory
 import forge.game.cost.Cost
+import forge.game.player.Player
 import forge.game.spellability.AbilityActivated
 import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
@@ -18,6 +22,105 @@ import leyline.testkit.BoardTest
 
 class AbilityExhaustionFactsTest :
     BoardTest({
+        test("a later listing probes the inactive face of a same-ID replacement card") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Tangled Florahedron", human, ZoneType.Battlefield)
+                }
+            val zone = board.human.getZone(ZoneType.Battlefield)
+            val original = zone.cards.single()
+            val snapshot = GsmSnapshot.capture(board.game, board.bridge, "test-match", 21)
+            val probed = mutableListOf<Card>()
+
+            fun observe(card: Card) {
+                val ability =
+                    object : AbilityActivated(card, Cost("0", true), null) {
+                        override fun setActivatingPlayer(player: Player?) {
+                            super.setActivatingPlayer(player)
+                            if (player === board.human) probed += card
+                        }
+
+                        override fun resolve() = Unit
+                    }
+                card.setEntityAttachedTo(board.human)
+                ability.api = ApiType.Unattach
+                ability.putParam("PrecostDesc", "Reconfigure")
+                check(card.getState(CardStateName.Backside).addSpellAbility(ability))
+            }
+
+            observe(original)
+            AbilityExhaustionFactsCapture.capture(snapshot, board.bridge)
+            (probed.singleOrNull() === original) shouldBe true
+
+            val replacement = CardFactory.getCard(original.paperCard, board.human, original.id, board.game)
+            observe(replacement)
+            zone.remove(original)
+            zone.add(replacement)
+            probed.clear()
+
+            AbilityExhaustionFactsCapture.capture(snapshot, board.bridge)
+            assertSoftly {
+                (original == replacement && original !== replacement) shouldBe true
+                (probed.singleOrNull() === replacement) shouldBe true
+            }
+        }
+
+        test("the next listing sees an inactive-face ability installed during the previous probe") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Tangled Florahedron", human, ZoneType.Battlefield)
+                }
+            val card =
+                board.human
+                    .getZone(ZoneType.Battlefield)
+                    .cards
+                    .single()
+            val snapshot = GsmSnapshot.capture(board.game, board.bridge, "test-match", 21)
+            card.setEntityAttachedTo(board.human)
+            val probes = mutableListOf<String>()
+            val unattach =
+                object : AbilityActivated(card, Cost("0", true), null) {
+                    override fun setActivatingPlayer(player: Player?) {
+                        super.setActivatingPlayer(player)
+                        if (player === board.human) probes += "off-state"
+                    }
+
+                    override fun resolve() = Unit
+                }.apply {
+                    api = ApiType.Unattach
+                    putParam("PrecostDesc", "Reconfigure")
+                    activatingPlayer = board.ai
+                }
+            var installed = false
+            val first =
+                object : AbilityActivated(card, Cost("0", true), null) {
+                    override fun setActivatingPlayer(player: Player?) {
+                        super.setActivatingPlayer(player)
+                        if (player !== board.human) return
+                        probes += "current"
+                        if (!installed) {
+                            installed = card.getState(CardStateName.Backside).addSpellAbility(unattach)
+                        }
+                    }
+
+                    override fun resolve() = Unit
+                }
+            card.addSpellAbility(first)
+
+            AbilityExhaustionFactsCapture.capture(snapshot, board.bridge)
+            assertSoftly {
+                installed shouldBe true
+                card.spellAbilities.none { it === unattach } shouldBe true
+                probes shouldBe listOf("current")
+            }
+            probes.clear()
+            AbilityExhaustionFactsCapture.capture(snapshot, board.bridge)
+            assertSoftly {
+                probes shouldBe listOf("current", "off-state")
+                (unattach.activatingPlayer === board.ai) shouldBe true
+            }
+        }
+
         test("facts defensively freeze final display rows") {
             val sourceId = ForgeCardId(11)
             val rows = mutableListOf(AbilityExhaustionFacts.Row(sourceId, 22, 3, 44))
