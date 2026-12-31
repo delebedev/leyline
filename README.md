@@ -1,85 +1,68 @@
 # Leyline
 
-Open-source local playtesting server built around a client protocol bridge and
-the [Forge](https://github.com/Card-Forge/forge) rules engine.
+An embeddable Kotlin runtime for local playtesting, powered by
+[Forge](https://github.com/Card-Forge/forge).
 
-Leyline exposes a native-client-compatible head and a transport-neutral match
-runtime for in-process embedding.
+Start a match from a puzzle, script a turn, or connect your own frontend.
+Forge decides what each player can do and resolves their choices. Leyline
+turns those decisions into prompts and sends each player their view of the game.
 
 ```mermaid
 flowchart LR
-    NC["Native client"] --> N["Native head"]
-    N --> E["Leyline engine"]
-    H["Embedding host"] --> E
-    E --> F["Forge rules engine"]
+    host([Embedded application]) <--> runtime
+    test([Scripted scenario]) <--> runtime
+    client([Native client]) <--> adapter[Local server] <--> runtime
+    runtime("Leyline<br/>Match runtime") <--> rules("Forge<br/>Game rules")
+
+    classDef entry fill:#eef2ff,stroke:#818cf8,color:#312e81
+    classDef bridge fill:#f1f5f9,stroke:#94a3b8,color:#334155
+    classDef core fill:#4338ca,stroke:#a5b4fc,stroke-width:2px,color:#ffffff
+    classDef engine fill:#115e59,stroke:#5eead4,stroke-width:2px,color:#ffffff
+    class host,test,client entry
+    class adapter bridge
+    class runtime core
+    class rules engine
 ```
 
-Forge owns game rules and legality. Leyline translates between synchronous
-engine decisions and asynchronous protocol interactions, then projects engine
-state into client-facing updates.
+## ⚡ Play out a turn
 
-[Architecture deep dive →](docs/architecture.md)
+Your opponent has **3 life**. You have an untapped Mountain and Lightning
+Bolt in hand. Run the turn locally with no client or server setup.
 
-## Repository shape
-
-```text
-app/         Composition root, local control, and management
-domain/      Shared domain model, services, and repository ports
-engine/      Forge adapter, match runtime, and state projection
-proto/       Generated GRE schema (submodule + rename map → protoc)
-native/      Native account, lobby, and match transports
-forge/       Forge submodule
-```
-
-## Build and run
+On macOS or Linux, install Git, JDK 21, Maven, Python 3 and
+[just](https://github.com/casey/just). Bootstrap checks out the submodules,
+builds Forge and Leyline, and sets up Git hooks.
 
 ```bash
 git clone --recursive https://github.com/delebedev/leyline.git
 cd leyline
 just bootstrap
-just serve
+./gradlew :engine:testAcceptance -PacceptanceSuites=core-turns -PacceptanceScenarios=lethal-spell
 ```
 
-Requires JDK 21+, [just](https://github.com/casey/just), and macOS or Linux.
-End-to-end native-client play needs a compatible client installed separately
-and the local setup described in
-[`docs/local-client-setup.md`](docs/local-client-setup.md).
+The [script](data/puzzles/sets/core-turns.yaml) casts Lightning Bolt, targets
+the opponent and passes priority until the match ends. A successful run
+prints `BUILD SUCCESSFUL` after checking the winner and loser.
 
-## Test
+Compare the [starting position](data/puzzles/core-bolt-lethal.pzl) with
+the three steps in `lethal-spell`. The [puzzle guide](docs/puzzle-harness.md)
+explains how to set up your own position.
 
-```bash
-just test-gate                 # formatting and repository test gate
-just test-one MyTest engine   # one focused test class
-just puzzle-check file.pzl    # validate a puzzle fixture
-```
+## 🧭 Explore Leyline
 
-Puzzle-backed scripted suites exercise complete gameplay paths. See
-[`docs/puzzle-harness.md`](docs/puzzle-harness.md) for fixture boundaries.
-
-## Design stance
-
-- **Playable behavior first.** A change is complete when its user-facing path
-  works, not merely when a lower layer compiles.
-- **Forge owns rules.** Leyline adds narrow integration seams instead of
-  duplicating game logic.
-- **Explicit boundaries.** Live Forge handles stay in the imperative shell;
-  projection consumes immutable values.
-- **Local interoperability.** The project implements client-compatible
-  protocols without distributing client assets.
+- [Architecture](docs/architecture.md) - follow a player decision through the runtime and back.
+- [Developer guides](docs/index.md) - explore testing, optional client setup and diagnostics.
+- [Contributing](CONTRIBUTING.md) - run focused tests and the repository checks.
 
 ## Scope
 
-Leyline is a local server for personal playtesting and protocol/runtime
-experimentation. It is not a public or hosted game service and does not
-distribute card art, sounds, or other game assets.
+Leyline supports local playtesting and protocol experimentation. It does
+not host public games or distribute card art, sounds, or other game assets.
 
 ## License
 
 GPL-3.0, inherited from Forge. See [LICENSE](LICENSE), [LEGAL](LEGAL.md), and
-[NOTICE](NOTICE).
-
-[Architecture](docs/architecture.md) · [Security](SECURITY.md) ·
-[Contributing](CONTRIBUTING.md)
+[NOTICE](NOTICE). See [Security](SECURITY.md) to report a vulnerability.
 
 ---
 
