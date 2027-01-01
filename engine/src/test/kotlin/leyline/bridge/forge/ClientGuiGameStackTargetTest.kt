@@ -168,4 +168,21 @@ class ClientGuiGameStackTargetTest :
             request.min shouldBe 1
             request.targetingFinishOptionIndex shouldBe null
         }
+
+        test("a required singleton label stays automatic") {
+            val bridge = InteractivePromptBridge(timeoutMs = 0)
+            val gui = ClientGuiGame(bridge)
+
+            gui.one("Choose one", listOf("Only choice")) shouldBe "Only choice"
+            bridge.history shouldBe emptyList()
+        }
+
+        test("finishing without any stack target is not recorded as a defaulted choice") {
+            val bridge = InteractivePromptBridge(timeoutMs = 0)
+            val gui = ClientGuiGame(bridge, stackTargetingActive = { true })
+            val finish = "[FINISH TARGETING]"
+
+            gui.oneOrNone("Choose a stack target", listOf(finish)) shouldBe finish
+            bridge.defaultHistory shouldBe emptyList()
+        }
     })

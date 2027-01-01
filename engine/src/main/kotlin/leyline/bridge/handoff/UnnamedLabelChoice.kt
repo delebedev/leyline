@@ -45,7 +45,7 @@ internal object UnnamedLabelChoice {
             )
         return Plan.Ask(labels, shown)
     }
-
-    /** Forge's "--CARDS IN ...:--" captions group options and cannot be chosen. */
-    private fun String.isSectionHeaderLabel(): Boolean = startsWith("--") && endsWith("--")
 }
+
+/** Forge's "--CARDS IN ...:--" captions group options and cannot be chosen. */
+internal fun String.isSectionHeaderLabel(): Boolean = startsWith("--") && endsWith("--")

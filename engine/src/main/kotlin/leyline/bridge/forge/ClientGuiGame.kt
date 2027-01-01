@@ -42,6 +42,7 @@ import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
 import leyline.bridge.handoff.TargetingCandidateValue
 import leyline.bridge.handoff.askingAbility
+import leyline.bridge.handoff.isSectionHeaderLabel
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.SeatId
 import org.slf4j.LoggerFactory
@@ -227,14 +228,24 @@ class ClientGuiGame(
         if (choices.isEmpty()) return null
         val labels = choices.map { it?.toString() ?: "(none)" }
         val stackTargetOptions = stackTargetOptions(choices)
+        // Finishing without a candidate is the only possible result, not a choice.
+        if (choices.size == 1 && stackTargetOptions.finishOptionIndex == 0) return choices[0]
         val targetingCandidates = stackTargetOptions.candidates
-        if (choices.size == 1 && targetingCandidates.isEmpty()) return choices[0]
+        // Named selections show the option label. A newly visible singleton also needs the
+        // question itself there so the player can tell what choosing that label will do.
+        val options =
+            if (targetingCandidates.isEmpty() && labels.size == 1 && !labels.single().isSectionHeaderLabel()) {
+                listOf("$message: ${labels.single()}")
+            } else {
+                labels
+            }
         val request =
             PromptRequest(
                 promptType = if (targetingCandidates.isNotEmpty()) "choose_cards" else "choose_one",
                 message = message,
-                options = labels,
-                min = if (stackTargetOptions.finishOptionIndex != null) 0 else 1,
+                options = options,
+                // Cancelling a required stack target cancels its action, not the target group.
+                min = if (targetingCandidates.isEmpty() || stackTargetOptions.finishOptionIndex != null) 0 else 1,
                 max = 1,
                 defaultIndex = firstSelectableIndex(labels),
                 targetingCandidates = targetingCandidates,

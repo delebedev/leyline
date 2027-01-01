@@ -6,6 +6,7 @@ import leyline.bridge.handoff.PromptOptionGapRecord
 import leyline.bridge.handoff.PromptRecord
 import leyline.bridge.handoff.PromptSemantic
 import leyline.bridge.handoff.ResolvedPromptRoute
+import leyline.bridge.handoff.isSectionHeaderLabel
 import leyline.bridge.handoff.isUnnamedDefault
 import leyline.tooling.simclient.PromptRouteFinding
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
@@ -163,14 +164,17 @@ object PromptRouteAuditor {
         }
 
     /**
-     * Decisions with two or more options that no player was asked about and no
+     * Decisions with two or more outcomes (including decline) that no player was asked about and no
      * [AutomaticAnswerRule] covers, grouped by the Forge code that asked. Any entry
      * fails a strict run.
      */
     fun unnamedDefaultAnswers(defaults: List<PromptRecord>): List<UnnamedDefaultAnswer> =
         defaults
-            .filter { it.outcome == PromptCallStatus.DEFAULTED_POLICY && it.options.size >= 2 && it.isUnnamedDefault() }
-            .groupBy { Triple(askedBy(it.callerFrames), it.promptType, it.semantic.name) }
+            .filter { it.outcome == PromptCallStatus.DEFAULTED_POLICY && it.isUnnamedDefault() }
+            .filter {
+                val selectable = it.options.count { option -> !option.isSectionHeaderLabel() }
+                it.max > 0 && selectable + (if (it.min == 0) 1 else 0) >= 2
+            }.groupBy { Triple(askedBy(it.callerFrames), it.promptType, it.semantic.name) }
             .map { (key, records) ->
                 UnnamedDefaultAnswer(
                     askedBy = key.first,
