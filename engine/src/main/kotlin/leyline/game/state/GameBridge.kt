@@ -448,14 +448,20 @@ class GameBridge(
      * The die roll that decides who chooses the starting player, drawn once per
      * match. A seeded match draws it from its own generator seeded by the match
      * seed, never from Forge's process-wide one, so earlier games in the process
-     * and the order viewers connect in leave it unchanged. The configured winner
-     * fixes the winner when this match has that seat; the values are still drawn.
+     * and the order viewers connect in leave it unchanged. The Archenemy takes
+     * the first turn. Other matches can fix the winner to a configured seat.
      */
     val dieRoll: DieRoll by lazy {
         val seats = seatIds.size.coerceAtLeast(2)
-        val winner = engineSettings.dieRollWinner?.takeIf { it <= seats }
-        if (winner != engineSettings.dieRollWinner) {
-            log.warn("GameBridge: die-roll winner {} has no seat at a table of {}; drawing one", engineSettings.dieRollWinner, seats)
+        val boss =
+            game
+                ?.takeIf { isArchenemyCommander }
+                ?.registeredPlayers
+                ?.firstOrNull { it.registeredPlayer.schemes.any() }
+        val fixedWinner = seatOf(boss)?.value ?: engineSettings.dieRollWinner
+        val winner = fixedWinner?.takeIf { it <= seats }
+        if (winner != fixedWinner) {
+            log.warn("GameBridge: die-roll winner {} has no seat at a table of {}; drawing one", fixedWinner, seats)
         }
         DieRoll.draw(matchSeed?.let(::Random) ?: Random(), winner, seats)
     }

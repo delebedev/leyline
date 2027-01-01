@@ -17,6 +17,7 @@ import leyline.game.annotations.AnnotationConstants
 import leyline.game.codes.DetailKeys
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.TestCardRegistry
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.GameVariant
@@ -64,7 +65,7 @@ class ArchenemyCommanderTest :
             }
         }
 
-        test("the boss goes first and each hero sees the scheme and allied hands") {
+        test("the boss goes first and each hero sees the scheme and plays on the shared turn") {
             table(heroes).use { match ->
                 match.keepAll() shouldBe heroes
                 val schemeGrpIds = PreviewSchemes.names.map { checkNotNull(TestCardRegistry.repo.findGrpIdByName(it)) }.toSet()
@@ -81,9 +82,15 @@ class ArchenemyCommanderTest :
                 }
 
                 for (hero in heroes) {
-                    val states = match.greHistory(hero).filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
+                    val gre = match.greHistory(hero)
+                    val states = gre.filter { it.hasGameStateMessage() }.map { it.gameStateMessage }
                     val initial = states.first { it.playersCount == 4 }
+                    val firstMulligan = gre.indexOfFirst { it.hasMulliganReq() }
+                    val mulligan = gre.take(firstMulligan).last { it.hasGameStateMessage() }.gameStateMessage
+                    val rolls = gre.single { it.hasDieRollResultsResp() }.dieRollResultsResp.playerDieRollsList
                     assertSoftly {
+                        rolls.maxBy { it.rollValue }.systemSeatId shouldBe 4
+                        mulligan.turnInfo.activePlayer shouldBe 4
                         initial.playersList.sortedBy { it.systemSeatNumber }.map { it.lifeTotal } shouldBe listOf(60, 60, 60, 60)
                         initial.teamsList.map { it.playerIdsList } shouldBe listOf(listOf(1, 2, 3), listOf(4))
                         initial.gameInfo.variant shouldBe GameVariant.Archenemy
@@ -131,6 +138,26 @@ class ArchenemyCommanderTest :
                     .map { it.name }
                     .toSet()
                     .size shouldBe 19
+
+                val played = mutableSetOf<Int>()
+                match.playUntil(
+                    play = { seat, actions ->
+                        actions
+                            .firstOrNull { it.actionType == ActionType.Play_add3 && match.turn() == 2 && seat !in played }
+                            ?.also { played.add(seat) }
+                    },
+                    stop = { _, _ -> played == heroes },
+                )
+                val view = match.view(1)
+                val landOwners =
+                    view.zones
+                        .getValue(ZoneIds.BATTLEFIELD)
+                        .objectInstanceIdsList
+                        .mapNotNull(view.objects::get)
+                        .filter { CardType.Land_a80b in it.cardTypesList && it.ownerSeatId in heroes }
+                        .map { it.ownerSeatId }
+                        .sorted()
+                landOwners shouldBe heroes.sorted()
             }
         }
 
