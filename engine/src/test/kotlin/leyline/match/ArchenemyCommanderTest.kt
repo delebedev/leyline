@@ -140,15 +140,16 @@ class ArchenemyCommanderTest :
                     .size shouldBe 19
 
                 val played = mutableSetOf<Int>()
-                match.playUntil(
-                    play = { seat, actions ->
-                        actions
-                            .firstOrNull { it.actionType == ActionType.Play_add3 && match.turn() == 2 && seat !in played }
-                            ?.also { played.add(seat) }
-                    },
-                    stop = { _, _ -> played == heroes },
-                )
-                val view = match.view(1)
+                val (viewer, _) =
+                    match.playUntil(
+                        play = { seat, actions ->
+                            actions
+                                .firstOrNull { it.actionType == ActionType.Play_add3 && match.turn() == 2 && seat !in played }
+                                ?.also { played.add(seat) }
+                        },
+                        stop = { _, _ -> played == heroes },
+                    )
+                val view = match.view(viewer)
                 val landOwners =
                     view.zones
                         .getValue(ZoneIds.BATTLEFIELD)
