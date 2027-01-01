@@ -171,8 +171,7 @@ class ClientGuiGame(
                 sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackTargetingAbility()?.hostCard?.id else null,
             )
         val result = bridge.requestChoice(request, currentStackTargetingAbility().takeIf { targetingCandidates.isNotEmpty() })
-        val idx = result.firstOrNull() ?: 0
-        return choices.getOrElse(idx) { choices[0] }
+        return pickedByOne(choices, result, targeting = targetingCandidates.isNotEmpty())
     }
 
     override fun <T : Any?> one(
@@ -210,9 +209,16 @@ class ClientGuiGame(
                 sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackTargetingAbility()?.hostCard?.id else null,
             )
         val result = bridge.requestChoice(request, currentStackTargetingAbility().takeIf { targetingCandidates.isNotEmpty() })
-        val idx = result.firstOrNull() ?: 0
-        return choices.getOrElse(idx) { choices[0] }
+        return pickedByOne(choices, result, targeting = targetingCandidates.isNotEmpty())
     }
+
+    /** Forge's target lists read null from `one` as "not chosen", so a cancelled target is not replaced by the first option. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any?> pickedByOne(
+        choices: List<T>,
+        result: List<Int>,
+        targeting: Boolean,
+    ): T = if (targeting && result.isEmpty()) null as T else choices.getOrElse(result.firstOrNull() ?: 0) { choices[0] }
 
     override fun <T : Any?> oneOrNone(
         message: String,

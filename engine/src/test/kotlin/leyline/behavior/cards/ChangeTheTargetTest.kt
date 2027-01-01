@@ -194,4 +194,42 @@ class ChangeTheTargetTest :
             passUntil(maxPasses = 10) { game().stack.isEmpty }.shouldBeTrue()
             human.hand.card("Shock")
         }
+
+        session(
+            "the stack target of a discovered spell can still be cancelled, and the card goes to hand",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Lightning Bolt;Murder
+                humanbattlefield=Primordial Gnawer;Mountain;Swamp;Swamp;Swamp
+                humanlibrary=Counterspell;Plains;Plains;Plains
+                ailibrary=Forest
+                """,
+            fullControl = true,
+        ) {
+            castAt("Lightning Bolt", OPPONENT_SEAT)
+            castAt("Murder", human.battlefield.iid("Primordial Gnawer"))
+            val start = messageSnapshot()
+
+            fun discoveredCast() =
+                messagesSince(start)
+                    .lastOrNull { it.hasActionsAvailableReq() }
+                    ?.actionsAvailableReq
+                    ?.actionsList
+                    ?.singleOrNull { it.actionType == ActionType.Cast }
+            passUntil(maxPasses = 6) { discoveredCast() != null }.shouldBeTrue()
+            submitAction(discoveredCast()!!)
+            allMessages.last { it.hasSelectTargetsReq() }.allowCancel shouldBe AllowCancel.Abort
+
+            cancelAction()
+            passUntil(maxPasses = 10) { game().stack.isEmpty }.shouldBeTrue()
+            assertSoftly {
+                human.hand.card("Counterspell")
+                ai.life shouldBe 17
+            }
+        }
     })
