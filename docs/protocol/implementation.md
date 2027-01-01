@@ -2031,6 +2031,11 @@ selected targets than the request's `minTargets` is answered with
 `IllegalRequest` (`InvalidOptionSelection`) and the request stays open. Cancellation uses the choosing
 seat and state without a response ID.
 
+When Forge requires the choice, as for "change the target of target spell" (CR 115.7a), the request
+carries `allowCancel=No` without `allowUndo` and a cancel is refused. Players, creatures and stack
+objects that Forge's filter rules out, such as the old target, are not offered. No client shape
+for this request is known; the cancellation policy is Forge's rule.
+
 - **`diverges`** — [SelectTargetsReq.groups-together](prompts/SelectTargetsReq.md#SelectTargetsReq.groups-together)
   - Contract: a targeting ability with several target requirements presents
     every requirement's group in each request.
