@@ -4,6 +4,7 @@ import forge.game.spellability.LandAbility
 import forge.game.spellability.SpellAbility
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
+import leyline.bridge.types.SeatId
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
@@ -128,8 +129,14 @@ sealed class PlayerAction {
     data class DeclareBlockers(
         /** Each blocker and the attackers it blocks. */
         val blockAssignments: Map<ForgeCardId, List<ForgeCardId>>,
-        val submission: ClientToGREMessage? = null,
-    ) : PlayerAction()
+        val submission: Submission? = null,
+    ) : PlayerAction() {
+        /** The authoritative submitting seat, independent of the optional seat in the envelope. */
+        data class Submission(
+            val seatId: SeatId,
+            val message: ClientToGREMessage,
+        )
+    }
 
     /** Auto-pass all remaining priority in this turn (matches desktop "End Turn" button). */
     data object EndTurn : PlayerAction()

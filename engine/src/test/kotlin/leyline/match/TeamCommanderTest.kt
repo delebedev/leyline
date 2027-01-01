@@ -92,8 +92,8 @@ class TeamCommanderTest :
             }
         }
 
-        for (combinedBlock in listOf(false, true)) {
-            test("teammates declare jointly and can retry a rejected block (combined=$combinedBlock)") {
+        for (partnerMoves in listOf(false, true)) {
+            test("teammates declare jointly and can retry a rejected block (partner moves=$partnerMoves)") {
                 HumanMatchFixture(
                     landDeck("Reno and Rude", "Swamp"),
                     landDeck("Isamaru, Hound of Konda", "Plains"),
@@ -143,7 +143,6 @@ class TeamCommanderTest :
 
                     val (defender, block) = match.playUntil({ _, _ -> null }) { _, req -> req.hasDeclareBlockersReq() }
                     defender shouldBe 3
-                    val attackerForPartner = if (combinedBlock) menace else ordinary
 
                     fun chooseBlock(
                         seat: Int,
@@ -161,40 +160,40 @@ class TeamCommanderTest :
                     }
 
                     val submit = clientMessage(ClientMessageType.SubmitBlockersReq)
-                    val echo = chooseBlock(defender, block, menace)
-                    match.reply(defender, echo, submit)
+                    var rejectedSubmit = chooseBlock(defender, block, menace)
+                    match.reply(defender, rejectedSubmit, submit, includeSeat = false)
                     val (otherDefender, partnerBlock) = match.playUntil({ _, _ -> null }) { _, req -> req.hasDeclareBlockersReq() }
                     otherDefender shouldBe 4
-                    match.reply(otherDefender, chooseBlock(otherDefender, partnerBlock, attackerForPartner), submit)
+                    match.reply(otherDefender, chooseBlock(otherDefender, partnerBlock, ordinary), submit)
 
-                    if (!combinedBlock) {
-                        var rejectedSubmit = echo
-                        repeat(2) { attempt ->
-                            val (asked, retry) = match.awaitGre { it.hasDeclareBlockersReq() }
-                            val refusal = match.greHistory(defender).last { it.hasIllegalRequestMessage() }.illegalRequestMessage
-                            assertSoftly {
-                                asked shouldBe defender
-                                retry.declareBlockersReq.blockersList
-                                    .single()
-                                    .selectedAttackerInstanceIdsList shouldBe emptyList()
-                                refusal.reason shouldBe FailureReason.InvalidOptionSelection
-                                refusal.invalidMessage.type shouldBe ClientMessageType.SubmitBlockersReq
-                                refusal.invalidMessage.respId shouldBe rejectedSubmit.msgId
-                                refusal.invalidMessage.gameStateId shouldBe rejectedSubmit.gameStateId
-                            }
-                            rejectedSubmit = if (attempt == 0) chooseBlock(defender, retry, menace) else retry
-                            match.reply(defender, rejectedSubmit, submit)
-                            val (askedPartner, retryPartner) = match.awaitGre { it.hasDeclareBlockersReq() }
-                            assertSoftly {
-                                askedPartner shouldBe otherDefender
-                                retryPartner.declareBlockersReq.blockersList
-                                    .single()
-                                    .selectedAttackerInstanceIdsList shouldBe
-                                    listOf(ordinary)
-                                match.greHistory(otherDefender).none { it.hasIllegalRequestMessage() } shouldBe true
-                            }
-                            match.reply(otherDefender, retryPartner, submit)
+                    repeat(if (partnerMoves) 1 else 2) { attempt ->
+                        val (asked, retry) = match.awaitGre { it.hasDeclareBlockersReq() }
+                        val refusal = match.greHistory(defender).last { it.hasIllegalRequestMessage() }
+                        val invalid = refusal.illegalRequestMessage.invalidMessage
+                        assertSoftly {
+                            asked shouldBe defender
+                            retry.declareBlockersReq.blockersList
+                                .single()
+                                .selectedAttackerInstanceIdsList shouldBe emptyList()
+                            refusal.systemSeatIdsList shouldBe listOf(defender)
+                            refusal.illegalRequestMessage.reason shouldBe FailureReason.InvalidOptionSelection
+                            invalid.type shouldBe ClientMessageType.SubmitBlockersReq
+                            invalid.respId shouldBe rejectedSubmit.msgId
+                            invalid.gameStateId shouldBe rejectedSubmit.gameStateId
+                            invalid.systemSeatId shouldBe if (attempt == 0) 0 else defender
                         }
+                        rejectedSubmit = if (attempt == 0) chooseBlock(defender, retry, menace) else retry
+                        match.reply(defender, rejectedSubmit, submit)
+                        val (askedPartner, retryPartner) = match.awaitGre { it.hasDeclareBlockersReq() }
+                        assertSoftly {
+                            askedPartner shouldBe otherDefender
+                            retryPartner.declareBlockersReq.blockersList
+                                .single()
+                                .selectedAttackerInstanceIdsList shouldBe listOf(ordinary)
+                            match.greHistory(otherDefender).none { it.hasIllegalRequestMessage() } shouldBe true
+                        }
+                        val partnerSubmit = if (partnerMoves) chooseBlock(otherDefender, retryPartner, menace) else retryPartner
+                        match.reply(otherDefender, partnerSubmit, submit)
                     }
 
                     fun nextCombatQuestion(): Pair<Int, GREToClientMessage> {
@@ -208,7 +207,7 @@ class TeamCommanderTest :
                     }
 
                     val (seat, question) = nextCombatQuestion()
-                    if (combinedBlock) {
+                    if (partnerMoves) {
                         val assigner = question.assignDamageReq.damageAssignersList.single()
                         assertSoftly {
                             seat shouldBe 1

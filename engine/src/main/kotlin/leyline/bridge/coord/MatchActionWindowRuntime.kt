@@ -478,7 +478,13 @@ internal class MatchActionWindowRuntime(
             ) {
                 return false
             }
-            val action = window.combat?.resolveDeclaration(pending.state.kind, blockSubmission) ?: return false
+            val declaration = window.combat?.resolveDeclaration(pending.state.kind) ?: return false
+            val action =
+                if (declaration is PlayerAction.DeclareBlockers && blockSubmission != null) {
+                    declaration.copy(submission = PlayerAction.DeclareBlockers.Submission(window.seatId, blockSubmission))
+                } else {
+                    declaration
+                }
             val token = nextActionToken++
             val prior = owner.bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
@@ -566,8 +572,8 @@ internal class MatchActionWindowRuntime(
             val planner = LogicalSequencePlanner(prior.sequence)
             // Another seat may now control the defender. Only the submitter gets their refusal.
             val refusal =
-                pending.state.retryBlock?.submission?.takeIf { it.systemSeatId == seatId.value }?.let {
-                    owner.illegalRequest(it, FailureReason.InvalidOptionSelection, planner)
+                pending.state.retryBlock?.submission?.takeIf { it.seatId == seatId }?.let {
+                    owner.illegalRequest(it.message, FailureReason.InvalidOptionSelection, planner, seatId.value)
                 }
             val intent = initialActionIntent(pending.state.kind, prior, playerSeatId)
             val prepared =

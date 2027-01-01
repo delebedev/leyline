@@ -392,8 +392,7 @@ object RequestBuilder {
             builder.addBlockers(blocker)
         }
         if (restrictions.present(creatures.values.toList())) builder.setHasRestrictions(true)
-        // In shared turns this is one teammate's draft, not the complete block.
-        for ((card, type) in requirements.warnings() + if (joint) emptyList() else restrictions.warnings()) {
+        for ((card, type) in requirements.warnings() + restrictions.warnings()) {
             builder.addBlockWarnings(blockWarning(bridge.instanceId(card), type))
         }
         val assignedCounts =

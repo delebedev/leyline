@@ -272,6 +272,7 @@ internal class HumanMatchFixture(
         seat: Int,
         prompt: GREToClientMessage,
         message: ClientToGREMessage,
+        includeSeat: Boolean = true,
     ) {
         open = null
         sendGre(
@@ -281,19 +282,21 @@ internal class HumanMatchFixture(
                 .setRespId(prompt.msgId)
                 .setGameStateId(prompt.gameStateId)
                 .build(),
+            includeSeat,
         )
     }
 
     fun sendGre(
         seat: Int,
         message: ClientToGREMessage,
+        includeSeat: Boolean = true,
     ) = handle.receive(
         seat,
         service(
             ClientToMatchServiceMessageType.ClientToGremessage,
             message
                 .toBuilder()
-                .setSystemSeatId(seat)
+                .setSystemSeatId(if (includeSeat) seat else 0)
                 .build()
                 .toByteString(),
         ).toByteArray(),

@@ -187,13 +187,14 @@ internal class MatchCutCoordinator(
         invalid: ClientToGREMessage,
         reason: FailureReason,
         planner: LogicalSequencePlanner,
+        recipient: Int = invalid.systemSeatId,
     ): GREToClientMessage =
         GREToClientMessage
             .newBuilder()
             .setType(GREMessageType.IllegalRequest)
             .setMsgId(planner.nextMsgId())
             .setGameStateId(planner.currentGsId())
-            .addSystemSeatIds(invalid.systemSeatId)
+            .addSystemSeatIds(recipient)
             .setPrompt(
                 Prompt
                     .newBuilder()
