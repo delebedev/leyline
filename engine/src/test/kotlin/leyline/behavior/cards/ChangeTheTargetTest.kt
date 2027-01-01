@@ -70,8 +70,10 @@ class ChangeTheTargetTest :
             val bears = ai.battlefield.iid("Grizzly Bears")
             val request = newTargetRequest("Deflection", castAt("Shock", OPPONENT_SEAT))
 
-            request.offered() shouldContainExactlyInAnyOrder listOf(HUMAN_SEAT, bears)
-            request.allowCancel shouldBe AllowCancel.No_a526
+            assertSoftly {
+                request.offered() shouldContainExactlyInAnyOrder listOf(HUMAN_SEAT, bears)
+                request.allowCancel shouldBe AllowCancel.No_a526
+            }
 
             refusedCancel()
             selectTargets(listOf(bears))
@@ -92,9 +94,11 @@ class ChangeTheTargetTest :
             val bolt = castAt("Lightning Bolt", OPPONENT_SEAT)
             val request = newTargetRequest("Deflection", castAt("Counterspell", shock))
 
-            request.offered() shouldContain bolt
-            request.offered() shouldNotContain shock
-            request.allowCancel shouldBe AllowCancel.No_a526
+            assertSoftly {
+                request.offered() shouldContain bolt
+                request.offered() shouldNotContain shock
+                request.allowCancel shouldBe AllowCancel.No_a526
+            }
 
             refusedCancel()
             selectTargets(listOf(bolt))
@@ -105,8 +109,10 @@ class ChangeTheTargetTest :
         session("optional new targets can be backed out of", puzzle = puzzle("Shock;Deflecting Swat"), fullControl = true) {
             val request = newTargetRequest("Deflecting Swat", castAt("Shock", OPPONENT_SEAT))
 
-            request.offered() shouldContain OPPONENT_SEAT
-            request.allowCancel shouldBe AllowCancel.Abort
+            assertSoftly {
+                request.offered() shouldContain OPPONENT_SEAT
+                request.allowCancel shouldBe AllowCancel.Abort
+            }
 
             cancelAction()
             passUntil(maxPasses = 10) { game().stack.isEmpty }.shouldBeTrue()
