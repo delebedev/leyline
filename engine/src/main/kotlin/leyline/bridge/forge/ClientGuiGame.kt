@@ -57,7 +57,6 @@ import java.util.concurrent.CountDownLatch
 @Suppress("LargeClass") // IGuiGame adapter: override surface tracks Forge's GUI contract.
 class ClientGuiGame(
     private val bridge: InteractivePromptBridge,
-    private val currentStackSourceId: () -> Int? = { null },
     private val stackTargetingActive: () -> Boolean = { false },
     private val currentStackTargetingAbility: () -> SpellAbility? = { null },
     private val changingTargets: () -> Boolean = { false },
@@ -169,7 +168,7 @@ class ClientGuiGame(
                     } else {
                         PromptRouteResolver.resolve(PromptSemantic.Generic)
                     },
-                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackSourceId() else null,
+                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackTargetingAbility()?.hostCard?.id else null,
             )
         val result = bridge.requestChoice(request, currentStackTargetingAbility().takeIf { targetingCandidates.isNotEmpty() })
         val idx = result.firstOrNull() ?: 0
@@ -208,7 +207,7 @@ class ClientGuiGame(
                     } else {
                         PromptRouteResolver.resolve(PromptSemantic.Generic)
                     },
-                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackSourceId() else null,
+                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackTargetingAbility()?.hostCard?.id else null,
             )
         val result = bridge.requestChoice(request, currentStackTargetingAbility().takeIf { targetingCandidates.isNotEmpty() })
         val idx = result.firstOrNull() ?: 0
@@ -245,7 +244,7 @@ class ClientGuiGame(
                     } else {
                         PromptRouteResolver.resolve(PromptSemantic.Generic)
                     },
-                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackSourceId() else null,
+                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackTargetingAbility()?.hostCard?.id else null,
             )
         val result = bridge.requestChoice(request, currentStackTargetingAbility().takeIf { targetingCandidates.isNotEmpty() })
         val idx = result.firstOrNull() ?: return null
@@ -484,7 +483,7 @@ class ClientGuiGame(
                     } else {
                         PromptRouteResolver.resolve(PromptSemantic.Generic)
                     },
-                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackSourceId() else null,
+                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackTargetingAbility()?.hostCard?.id else null,
             )
         val indices = bridge.requestChoice(request, currentStackTargetingAbility().takeIf { targetingCandidates.isNotEmpty() })
         val idx = indices.firstOrNull()

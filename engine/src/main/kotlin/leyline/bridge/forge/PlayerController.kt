@@ -367,7 +367,6 @@ class PlayerController(
         setGui(
             ClientGuiGame(
                 bridge,
-                currentStackSourceId = { targeting?.stackAbility?.hostCard?.id },
                 stackTargetingActive = { targeting?.stackAbility != null },
                 currentStackTargetingAbility = { targeting?.stackAbility },
                 changingTargets = { targeting?.changesTargets == true },
