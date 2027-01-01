@@ -175,7 +175,6 @@ internal class ManaSourcePaymentWindowCapture(
         // Forge's limit on how many permanents may help, such as a waterbend amount below the spell's generic cost.
         val candidates = if (selected.size < maxSelection) candidates(kind, handlesByOption, cost) else emptyList()
         val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
-        val paymentSourceIds = candidates.mapTo(selectedIds.toMutableSet()) { it.forgeCardId }
         // A permanent can make mana for its own optional payment; a spell being cast cannot.
         val spell = source.takeIf { kind != ManaSourcePaymentKind.OptionalPayment && kind != ManaSourcePaymentKind.AttackTax }
         val chosen = chosenCards(payer, selectedIds)
@@ -192,7 +191,7 @@ internal class ManaSourcePaymentWindowCapture(
         val offered =
             manaPayment
                 ?.let { (ability, player) ->
-                    val abilities = manaAbilities(player, paymentSourceIds + listOfNotNull(spell), chosen)
+                    val abilities = manaAbilities(player, selectedIds + listOfNotNull(spell), chosen)
                     if (kind == ManaSourcePaymentKind.AttackTax) {
                         val pays = canHelpPay(cost, ability, player)
                         // Going back to the declaration must undo every tap, and a nested mana cost could tap a
@@ -368,7 +367,7 @@ internal class ManaSourcePaymentWindowCapture(
         ManaColorMapping.paymentShardCounts(cost).map { (shard, count) -> ManaColorMapping.requirementColors(shard) to count }
 
     /**
-     * The player's untapped mana sources that are not payment candidates, as `Activate_Mana` actions
+     * The player's untapped mana sources that have not been chosen as helpers, as `Activate_Mana` actions
      * with their Forge abilities. Only abilities that cost the source's tap, its own sacrifice or mana: any
      * other cost part (another permanent, exile, discard, counters) asks a question the open payment cannot
      * answer, or spends a card the payment may count. The [chosen] cards cannot pay an ability's mana cost.

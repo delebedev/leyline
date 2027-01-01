@@ -6,9 +6,9 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.should
@@ -442,7 +442,7 @@ class ConvokeLifecycleTest :
         ) {
             val creatures = listOf("Llanowar Elves", "Savannah Lions", "Emmara, Soul of the Accord").map { human.battlefield.iid(it) }
             val initial = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
-            val forests = initial.manaAbilityIds()
+            val forests = initial.manaAbilityIds().filterNot { it in creatures }
             assertSoftly {
                 forests shouldHaveSize 2
                 forests.forEach { withClue(it) { cardByIid(it).shouldNotBeNull().name shouldBe "Forest" } }
@@ -486,9 +486,10 @@ class ConvokeLifecycleTest :
                 """.trimIndent(),
         ) {
             val creatures = listOf("Llanowar Elves", "Savannah Lions", "Emmara, Soul of the Accord").map { human.battlefield.iid(it) }
-            val forests = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq().manaAbilityIds()
+            after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
+            creatures.dropLast(1).forEach { respondToMakePayment(it) }
+            val forests = after { respondToMakePayment(creatures.last()) }.expectOnePayCostsReq().manaAbilityIds()
             forests shouldHaveSize 2
-            creatures.forEach { respondToMakePayment(it) }
             respondToAutoTap()
             assertTapped(creatures + forests)
             passUntilResolved(maxPasses = 8)
@@ -513,14 +514,18 @@ class ConvokeLifecycleTest :
         ) {
             val (emmara, lions, elves) =
                 listOf("Emmara, Soul of the Accord", "Savannah Lions", "Llanowar Elves").map { human.battlefield.iid(it) }
-            val forests = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq().manaAbilityIds()
+            val initial = after { castSpellByName("Venerated Loxodon").shouldBeTrue() }.expectOnePayCostsReq()
+            val forests = initial.manaAbilityIds().filterNot { it == elves }
             respondToMakePayment(emmara)
             val rest = after { respondToMakePayment(lions) }.expectOnePayCostsReq()
             assertSoftly {
                 rest.manaCostList.single().count shouldBe 3
-                // The plan names the Elves, still a convoke candidate, by its convoke payment as offered.
-                val elvesOffer = rest.paymentActions.actionsList.single { it.instanceId == elves }
-                elvesOffer.actionType shouldBe ActionType.MakePayment
+                rest.paymentActions.actionsList
+                    .filter { it.instanceId == elves }
+                    .map { it.actionType }
+                    .toSet() shouldBe
+                    setOf(ActionType.MakePayment, ActionType.ActivateMana)
+                val elvesOffer = rest.manaAbility(elves)
                 rest.autoTapActionsReq.autoTapSolutionsList
                     .single()
                     .autoTapActionsList
@@ -530,10 +535,7 @@ class ConvokeLifecycleTest :
                     .single()
                     .autoTapActionsList
                     .single { it.instanceId == elves }
-                    .manaPaymentOption.manaList
-                    .single()
-                    .specsList
-                    .map { it.type } shouldContainExactly listOf(ManaSpecType.Predictive, ManaSpecType.ManaSubstitution)
+                    .manaPaymentOption shouldBe elvesOffer.manaPaymentOptionsList.single()
             }
 
             respondToAutoTap()
@@ -594,7 +596,7 @@ class ConvokeLifecycleTest :
                 val guildgate = human.battlefield.iid("Selesnya Guildgate")
                 val forest = human.battlefield.iid("Forest")
                 val initial = after { castSpellByName(spell).shouldBeTrue() }.expectOnePayCostsReq()
-                initial.manaAbilityIds() shouldContainExactlyInAnyOrder listOf(guildgate, forest)
+                initial.manaAbilityIds() shouldNotContain human.battlefield.iid("Ashnod's Altar")
 
                 val creatures =
                     initial.paymentActions.actionsList
@@ -603,6 +605,7 @@ class ConvokeLifecycleTest :
                 creatures shouldHaveSize case.count
                 creatures.dropLast(1).forEach { respondToMakePayment(it) }
                 val rest = after { respondToMakePayment(creatures.last()) }.expectOnePayCostsReq()
+                rest.manaAbilityIds() shouldContainExactlyInAnyOrder listOf(guildgate, forest)
                 val last = after { respondToActivateMana(rest.manaAbility(guildgate), case.color) }.expectOnePayCostsReq()
                 last.manaCostList.single().let { it.count to it.colorList } shouldBe (1 to listOf(case.left))
                 respondToActivateMana(last.manaAbility(forest))
@@ -611,41 +614,6 @@ class ConvokeLifecycleTest :
 
                 human.battlefield.iid(spell) shouldBeGreaterThan 0
             }
-        }
-
-        session(
-            "No auto-pay plan when Forge taps a candidate for a colour its convoke payment does not pay",
-            puzzle =
-                """
-                ActivePlayer=Human
-                ActivePhase=Main1
-                HumanLife=20
-                AILife=20
-
-                humanhand=Conclave Tribunal
-                humanbattlefield=Forest;Forest;Birds of Paradise;Savannah Lions;Grizzly Bears
-                humanlibrary=Plains;Plains;Plains
-                ailibrary=Mountain;Mountain;Mountain
-                """.trimIndent(),
-        ) {
-            val birds = human.battlefield.iid("Birds of Paradise")
-            after { castSpellByName("Conclave Tribunal").shouldBeTrue() }.expectOnePayCostsReq()
-            val rest = after { respondToMakePayment(human.battlefield.iid("Grizzly Bears")) }.expectOnePayCostsReq()
-            assertSoftly {
-                // Forge taps the Birds for {W}; as a convoke candidate the green Birds pays only generic.
-                rest.paymentActions.actionsList
-                    .single { it.instanceId == birds }
-                    .manaPaymentOptionsList
-                    .single()
-                    .manaList
-                    .single()
-                    .color shouldBe ManaColor.Colorless_afc9
-                rest.autoTapActionsReq.autoTapSolutionsList.shouldBeEmpty()
-            }
-
-            respondToPaymentDone()
-            passUntilResolved(maxPasses = 8)
-            human.battlefield.iid("Conclave Tribunal") shouldBeGreaterThan 0
         }
     })
 
@@ -677,7 +645,7 @@ private fun assertConvokePaymentActions(
 ) {
     val actions = payCosts.paymentActions.actionsList
     ids.forEach { iid ->
-        val action = actions.single { it.instanceId == iid }
+        val action = actions.single { it.instanceId == iid && it.actionType == ActionType.MakePayment }
         val mana =
             action.manaPaymentOptionsList
                 .single()

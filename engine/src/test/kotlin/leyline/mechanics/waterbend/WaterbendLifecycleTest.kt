@@ -277,6 +277,40 @@ class WaterbendLifecycleTest :
             ailibrary=Mountain;Mountain;Mountain
             """.trimIndent()
 
+        session(
+            "Giant Koi can use Sol Ring as mana and cannot also tap it for Waterbend",
+            puzzle = board("Plains", "Giant Koi;Coral Merfolk;Sol Ring"),
+        ) {
+            val ring = human.battlefield.iid("Sol Ring")
+
+            fun useRingForMana(): PayCostsReq {
+                val initial = after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+                val roles = initial.paymentActions.actionsList.filter { it.instanceId == ring }
+                roles.map { it.actionType }.toSet() shouldBe setOf(ActionType.MakePayment, ActionType.ActivateMana)
+                return after { respondToActivateMana(roles.single { it.actionType == ActionType.ActivateMana }) }.expectOnePayCostsReq()
+            }
+            val rest = useRingForMana()
+            assertSoftly {
+                rest.manaCostList.sumOf { it.count } shouldBe 1
+                rest.paymentActions.actionsList.none { it.instanceId == ring } shouldBe true
+                human.battlefield.card("Sol Ring").isTapped shouldBe true
+            }
+            val refused = after { respondToMakePayment(ring) }
+            refused.expectOnePayCostsReq() shouldBe rest
+            refused.messages.count { it.hasIllegalRequestMessage() } shouldBe 1
+            cancelAction()
+            human.battlefield.card("Sol Ring").isTapped shouldBe false
+
+            useRingForMana()
+            respondToMakePayment(human.battlefield.iid("Coral Merfolk"))
+            passUntilResolved(maxPasses = 8)
+            assertSoftly {
+                human.battlefield.card("Sol Ring").isTapped shouldBe true
+                human.battlefield.card("Coral Merfolk").isTapped shouldBe true
+                human.battlefield.card("Giant Koi").isTapped shouldBe false
+            }
+        }
+
         fun MatchFlowHarness.castWithWaterbend(spell: String): PayCostsReq {
             val offer = after { castSpellByName(spell).shouldBeTrue() }.expectOneCastingTimeOptionsReq()
             val waterbend = offer.castingTimeOptionReqList.single { it.castingTimeOptionType == CastingTimeOptionType.AdditionalCost }
@@ -424,7 +458,7 @@ private fun assertWaterbendPaymentActions(
 ) {
     val actions = payCosts.paymentActions.actionsList
     ids.forEach { iid ->
-        val action = actions.single { it.instanceId == iid }
+        val action = actions.single { it.instanceId == iid && it.actionType == ActionType.MakePayment }
         val mana =
             action.manaPaymentOptionsList
                 .single()
