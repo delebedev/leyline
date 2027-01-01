@@ -1,15 +1,24 @@
 package leyline.match
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
+import leyline.bridge.types.SeatId
 import leyline.config.TEAM_COMMANDER
 import leyline.game.mapping.ZoneIds
 import leyline.testkit.TestCardRegistry
+import leyline.testkit.clientMessage
+import leyline.testkit.declareAttackersResp
+import leyline.testkit.declareBlockersResp
 import leyline.testkit.performAction
+import leyline.testkit.playerDamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.ClientMessageType
+import wotc.mtgo.gre.external.messaging.Messages.FailureReason
+import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import wotc.mtgo.gre.external.messaging.Messages.MatchGameRoomStateType
 
 class TeamCommanderTest :
@@ -77,6 +86,156 @@ class TeamCommanderTest :
                         for (state in listOf(MatchGameRoomStateType.Playing, MatchGameRoomStateType.MatchCompleted)) {
                             val roster = rooms.last { it.stateType == state }.gameRoomConfig.reservedPlayersList
                             roster.map { it.systemSeatId to it.teamId } shouldBe listOf(1 to 1, 2 to 1, 3 to 2, 4 to 2)
+                        }
+                    }
+                }
+            }
+        }
+
+        for (combinedBlock in listOf(false, true)) {
+            test("teammates declare jointly and can retry a rejected block (combined=$combinedBlock)") {
+                HumanMatchFixture(
+                    landDeck("Reno and Rude", "Swamp"),
+                    landDeck("Isamaru, Hound of Konda", "Plains"),
+                    variant = TEAM_COMMANDER,
+                    moreDecks = List(2) { landDeck("Isamaru, Hound of Konda", "Plains") },
+                    people = setOf(1, 2, 3, 4),
+                ).use { match ->
+                    match.keepAll()
+                    val (first, attack) =
+                        match.playUntil(
+                            {
+                                _,
+                                actions,
+                                ->
+                                actions.firstOrNull { it.actionType == ActionType.Cast || it.actionType == ActionType.Play_add3 }
+                            },
+                        ) { seat, req -> seat == 1 && req.declareAttackersReq.attackersCount > 0 }
+
+                    fun declareAttacker(
+                        seat: Int,
+                        request: GREToClientMessage,
+                        target: Int,
+                    ): Int {
+                        val attacker =
+                            request.declareAttackersReq.attackersList
+                                .single()
+                                .attackerInstanceId
+                        match.reply(
+                            seat,
+                            request,
+                            declareAttackersResp(
+                                listOf(attacker),
+                                damageRecipients =
+                                    mapOf(
+                                        attacker to playerDamageRecipient(target),
+                                    ),
+                            ),
+                        )
+                        val (_, echo) = match.awaitGre { it.hasDeclareAttackersReq() }
+                        match.reply(seat, echo, clientMessage(ClientMessageType.SubmitAttackersReq))
+                        return attacker
+                    }
+                    val menace = declareAttacker(first, attack, 3)
+                    val (partner, partnerAttack) = match.playUntil({ _, _ -> null }) { _, req -> req.hasDeclareAttackersReq() }
+                    partner shouldBe 2
+                    val ordinary = declareAttacker(partner, partnerAttack, 4)
+
+                    val (defender, block) = match.playUntil({ _, _ -> null }) { _, req -> req.hasDeclareBlockersReq() }
+                    defender shouldBe 3
+                    val attackerForPartner = if (combinedBlock) menace else ordinary
+
+                    fun chooseBlock(
+                        seat: Int,
+                        request: GREToClientMessage,
+                        attacker: Int,
+                    ): GREToClientMessage {
+                        val blocker =
+                            request.declareBlockersReq.blockersList
+                                .single()
+                                .blockerInstanceId
+                        match.reply(seat, request, declareBlockersResp(mapOf(blocker to attacker)))
+                        val (_, echo) = match.awaitGre { it.hasDeclareBlockersReq() }
+                        echo.declareBlockersReq.blockWarningsCount shouldBe 0
+                        return echo
+                    }
+
+                    val submit = clientMessage(ClientMessageType.SubmitBlockersReq)
+                    val echo = chooseBlock(defender, block, menace)
+                    match.reply(defender, echo, submit)
+                    val (otherDefender, partnerBlock) = match.playUntil({ _, _ -> null }) { _, req -> req.hasDeclareBlockersReq() }
+                    otherDefender shouldBe 4
+                    match.reply(otherDefender, chooseBlock(otherDefender, partnerBlock, attackerForPartner), submit)
+
+                    if (!combinedBlock) {
+                        var rejectedSubmit = echo
+                        repeat(2) { attempt ->
+                            val (asked, retry) = match.awaitGre { it.hasDeclareBlockersReq() }
+                            val refusal = match.greHistory(defender).last { it.hasIllegalRequestMessage() }.illegalRequestMessage
+                            assertSoftly {
+                                asked shouldBe defender
+                                retry.declareBlockersReq.blockersList
+                                    .single()
+                                    .selectedAttackerInstanceIdsList shouldBe emptyList()
+                                refusal.reason shouldBe FailureReason.InvalidOptionSelection
+                                refusal.invalidMessage.type shouldBe ClientMessageType.SubmitBlockersReq
+                                refusal.invalidMessage.respId shouldBe rejectedSubmit.msgId
+                                refusal.invalidMessage.gameStateId shouldBe rejectedSubmit.gameStateId
+                            }
+                            rejectedSubmit = if (attempt == 0) chooseBlock(defender, retry, menace) else retry
+                            match.reply(defender, rejectedSubmit, submit)
+                            val (askedPartner, retryPartner) = match.awaitGre { it.hasDeclareBlockersReq() }
+                            assertSoftly {
+                                askedPartner shouldBe otherDefender
+                                retryPartner.declareBlockersReq.blockersList
+                                    .single()
+                                    .selectedAttackerInstanceIdsList shouldBe
+                                    listOf(ordinary)
+                                match.greHistory(otherDefender).none { it.hasIllegalRequestMessage() } shouldBe true
+                            }
+                            match.reply(otherDefender, retryPartner, submit)
+                        }
+                    }
+
+                    fun nextCombatQuestion(): Pair<Int, GREToClientMessage> {
+                        repeat(16) {
+                            val (seat, prompt) =
+                                match.awaitGre { it.hasActionsAvailableReq() || it.hasOptionalActionMessage() || it.hasAssignDamageReq() }
+                            if (!prompt.hasActionsAvailableReq()) return seat to prompt
+                            match.reply(seat, prompt, performAction { actionType = ActionType.Pass })
+                        }
+                        error("The block did not progress to combat damage")
+                    }
+
+                    val (seat, question) = nextCombatQuestion()
+                    if (combinedBlock) {
+                        val assigner = question.assignDamageReq.damageAssignersList.single()
+                        assertSoftly {
+                            seat shouldBe 1
+                            assigner.instanceId shouldBe menace
+                            assigner.assignmentsList.map { it.instanceId }.toSet() shouldBe
+                                setOf(
+                                    block.declareBlockersReq.blockersList
+                                        .single()
+                                        .blockerInstanceId,
+                                    partnerBlock.declareBlockersReq.blockersList
+                                        .single()
+                                        .blockerInstanceId,
+                                )
+                        }
+                    } else {
+                        assertSoftly {
+                            seat shouldBe 2
+                            question.hasOptionalActionMessage() shouldBe true
+                            match.bridge.getPlayer(SeatId(3))?.life shouldBe 58
+                            match.bridge
+                                .getPlayer(SeatId(1))
+                                ?.creaturesInPlay
+                                ?.size shouldBe 1
+                            match.bridge
+                                .getPlayer(SeatId(2))
+                                ?.creaturesInPlay
+                                ?.size shouldBe 0
                         }
                     }
                 }

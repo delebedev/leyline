@@ -6,6 +6,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 
 /** Stable protocol selectors; excludes client-populated payment and auto-tap detail. */
 data class ActionResponseKey(
@@ -55,6 +56,8 @@ data class PendingActionState(
     val stackSize: Int = 0,
     /** The editable declaration restored after an unpaid attack. */
     val retryAttack: PlayerAction.DeclareAttackers? = null,
+    /** The surviving editable draft and original submission after a combined block was rejected. */
+    val retryBlock: PlayerAction.DeclareBlockers? = null,
 )
 
 enum class SynchronizationContinuation { Reevaluate, RequireVisible, AllowSyncOnly }
@@ -125,6 +128,7 @@ sealed class PlayerAction {
     data class DeclareBlockers(
         /** Each blocker and the attackers it blocks. */
         val blockAssignments: Map<ForgeCardId, List<ForgeCardId>>,
+        val submission: ClientToGREMessage? = null,
     ) : PlayerAction()
 
     /** Auto-pass all remaining priority in this turn (matches desktop "End Turn" button). */

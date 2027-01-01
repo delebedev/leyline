@@ -362,6 +362,7 @@ object RequestBuilder {
             }
         val requirements = BlockRequirements(combat, defender, selection)
         val restrictions = BlockRestrictions(defender, selection.map { (_, blocker) -> blocker }.distinct())
+        val joint = defender.sharedTeam.size > 1
 
         for (card in defender.getZone(ForgeZoneType.Battlefield).cards) {
             if (!card.isCreature) continue
@@ -391,7 +392,8 @@ object RequestBuilder {
             builder.addBlockers(blocker)
         }
         if (restrictions.present(creatures.values.toList())) builder.setHasRestrictions(true)
-        for ((card, type) in requirements.warnings() + restrictions.warnings()) {
+        // In shared turns this is one teammate's draft, not the complete block.
+        for ((card, type) in requirements.warnings() + if (joint) emptyList() else restrictions.warnings()) {
             builder.addBlockWarnings(blockWarning(bridge.instanceId(card), type))
         }
         val assignedCounts =
@@ -405,7 +407,7 @@ object RequestBuilder {
             builder.setHasRestrictions(true)
             val instanceId = bridge.instanceId(attacker)
             val count = assignedCounts[instanceId] ?: 0
-            if (count in 1 until minimum) {
+            if (!joint && count in 1 until minimum) {
                 builder.addBlockWarnings(blockWarning(instanceId, BlockWarningType.InsufficientBlockers))
             }
         }

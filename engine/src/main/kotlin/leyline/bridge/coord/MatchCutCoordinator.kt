@@ -174,30 +174,7 @@ internal class MatchCutCoordinator(
             ensureOpen()
             val prior = bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
-            val message =
-                GREToClientMessage
-                    .newBuilder()
-                    .setType(GREMessageType.IllegalRequest)
-                    .setMsgId(planner.nextMsgId())
-                    .setGameStateId(planner.currentGsId())
-                    .addSystemSeatIds(invalid.systemSeatId)
-                    .setPrompt(
-                        Prompt
-                            .newBuilder()
-                            .setPromptId(PromptIds.ILLEGAL_REQUEST)
-                            .addParameters(
-                                PromptParameter
-                                    .newBuilder()
-                                    .setParameterName("FailureReason")
-                                    .setType(ParameterType.Number)
-                                    .setNumberValue(reason.number),
-                            ),
-                    ).setIllegalRequestMessage(
-                        IllegalRequestMessage
-                            .newBuilder()
-                            .setInvalidMessage(invalid)
-                            .setReason(reason),
-                    ).build()
+            val message = illegalRequest(invalid, reason, planner)
             cutInstaller.install(
                 feed(seatId),
                 PreparedCut.prepare(prior, planner, listOf(message), projection = null, closesPlaybackFrame = false),
@@ -205,6 +182,35 @@ internal class MatchCutCoordinator(
             )
         }
     }
+
+    internal fun illegalRequest(
+        invalid: ClientToGREMessage,
+        reason: FailureReason,
+        planner: LogicalSequencePlanner,
+    ): GREToClientMessage =
+        GREToClientMessage
+            .newBuilder()
+            .setType(GREMessageType.IllegalRequest)
+            .setMsgId(planner.nextMsgId())
+            .setGameStateId(planner.currentGsId())
+            .addSystemSeatIds(invalid.systemSeatId)
+            .setPrompt(
+                Prompt
+                    .newBuilder()
+                    .setPromptId(PromptIds.ILLEGAL_REQUEST)
+                    .addParameters(
+                        PromptParameter
+                            .newBuilder()
+                            .setParameterName("FailureReason")
+                            .setType(ParameterType.Number)
+                            .setNumberValue(reason.number),
+                    ),
+            ).setIllegalRequestMessage(
+                IllegalRequestMessage
+                    .newBuilder()
+                    .setInvalidMessage(invalid)
+                    .setReason(reason),
+            ).build()
 
     /**
      * Remember the `PerformActionResp` whose action the engine is about to run, so
@@ -270,7 +276,8 @@ internal class MatchCutCoordinator(
     fun submitDeclaredAction(
         actionId: String,
         responseGameStateId: Int,
-    ): Boolean = actions.submitDeclaration(actionId, responseGameStateId)
+        blockSubmission: ClientToGREMessage? = null,
+    ): Boolean = actions.submitDeclaration(actionId, responseGameStateId, blockSubmission)
 
     fun currentBlockingInteraction(): PublishedBlockingInteraction? = interactions.current()
 

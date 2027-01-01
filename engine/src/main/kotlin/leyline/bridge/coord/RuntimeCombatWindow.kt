@@ -8,6 +8,7 @@ import leyline.bridge.handoff.Target
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ForgePlayerId
 import leyline.bridge.types.InstanceId
+import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -149,7 +150,10 @@ internal class RuntimeCombatWindow(
                     }
         }
 
-    fun resolveDeclaration(kind: PendingActionKind): PlayerAction? =
+    fun resolveDeclaration(
+        kind: PendingActionKind,
+        blockSubmission: ClientToGREMessage? = null,
+    ): PlayerAction? =
         when (kind) {
             PendingActionKind.DECLARE_ATTACKERS -> {
                 val attackerIds = attackers.keys.mapNotNull(attackerByInstanceId::get)
@@ -188,6 +192,7 @@ internal class RuntimeCombatWindow(
                             val blockerId = blockerByInstanceId[blocker] ?: return@mapNotNull null
                             blockerId to attackers.mapNotNull(attackerByInstanceId::get)
                         }.toMap(),
+                    blockSubmission,
                 )
             PendingActionKind.PRIORITY,
             PendingActionKind.SYNC_ONLY,
@@ -282,6 +287,13 @@ internal class RuntimeCombatWindow(
                     .orEmpty()
                     .filter { it.hasSelectedDamageRecipient() }
                     .associate { it.attackerInstanceId to RuntimeAttackerSelection(it.alternativeGrpId, it.selectedDamageRecipient) },
+            )
+            window.replaceBlockers(
+                blockersReq
+                    ?.blockersList
+                    .orEmpty()
+                    .filter { it.selectedAttackerInstanceIdsCount > 0 }
+                    .associate { it.blockerInstanceId to it.selectedAttackerInstanceIdsList },
             )
             return window
         }
