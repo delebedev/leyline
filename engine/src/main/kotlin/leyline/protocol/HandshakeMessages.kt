@@ -8,6 +8,7 @@ object HandshakeMessages {
         val playerId: String,
         val displayName: String,
         val seatId: Int,
+        val teamId: Int = seatId,
     )
 
     /** A local table publishes the same ordered roster to its viewers. */
@@ -76,7 +77,7 @@ object HandshakeMessages {
         eventId: String,
         players: List<RoomPlayer>,
     ): MatchGameRoomConfig.Builder {
-        val roster = players.map { playerInfo(it.playerId, it.displayName, it.seatId, it.seatId).setEventId(eventId).build() }
+        val roster = players.map { playerInfo(it.playerId, it.displayName, it.seatId, it.teamId).setEventId(eventId).build() }
         return MatchGameRoomConfig
             .newBuilder()
             .setMatchId(matchId)

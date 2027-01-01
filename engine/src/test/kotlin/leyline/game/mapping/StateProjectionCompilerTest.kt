@@ -436,7 +436,9 @@ class StateProjectionCompilerTest :
                 ProjectionState
                     .initial()
                     .copy(viewerCursors = mapOf(SeatId(1) to ViewerProjectionCursor(pendingSubmittedTargets = pending)))
-            val input = compilerInput(orderSnapshot(cardId))
+            val seats = (1..4).map { SeatSnapshot(SeatId(it), 60, 60, 7, teamId = (it + 1) / 2) }
+            val snapshot = orderSnapshot(cardId, seats)
+            val input = compilerInput(snapshot)
             val intent =
                 ViewerProjectionIntent.of(
                     supplements =
@@ -461,7 +463,7 @@ class StateProjectionCompilerTest :
                     prior,
                     listOf(
                         StateProjectionCompiler.ViewerInput(input, intent),
-                        StateProjectionCompiler.ViewerInput(input.copy(viewingSeatId = 2), role = ProjectionViewerRole.Observer),
+                        StateProjectionCompiler.ViewerInput(input.copy(viewingSeatId = 3), role = ProjectionViewerRole.Observer),
                     ),
                 )
             val next = first.transition.nextState
@@ -511,6 +513,9 @@ class StateProjectionCompilerTest :
                 first.projectionSnapshot.zones
                     .getValue(ZoneIds.P1_HAND)
                     .contents shouldBe emptyList()
+                first.gsm.zonesList
+                    .single { it.zoneId == ZoneIds.P1_HAND }
+                    .viewersList shouldBe listOf(1, 2)
                 first.projectionSnapshot.zones
                     .getValue(ZoneIds.P1_LIBRARY)
                     .contents shouldContainExactly listOf(cardId)
@@ -707,10 +712,14 @@ internal fun stackAbilitySnapshot(
         stack = StackSnapshot(entries, pending = pending),
     )
 
-private fun orderSnapshot(cardId: ForgeCardId): GsmSnapshot =
+private fun orderSnapshot(
+    cardId: ForgeCardId,
+    seats: List<SeatSnapshot> = emptyList(),
+): GsmSnapshot =
     GsmSnapshot.forTest(
         matchId = "compiler",
         gameStateId = 1,
+        seats = seats,
         objects =
             mapOf(
                 cardId to CardSnapshot(cardId, "Ordered Card", 9001, SeatId(1), SeatId(1)),

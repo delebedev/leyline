@@ -408,7 +408,7 @@ object StateMapper {
         val gameInfo = StateZoneProjection.buildGameInfo(matchId, environment.matchConfig, snap.seats.size)
 
         val players = snap.seats.map { PlayerMapper.buildFromSnapshot(snap, it.seatId.value) }
-        val teams = snap.seats.map(PlayerMapper::buildTeam)
+        val teams = PlayerMapper.buildTeams(snap.seats)
 
         val zones = emptyZones(snap, editor)
         val gameObjects = mutableListOf<GameObjectInfo>()
@@ -1046,7 +1046,7 @@ object StateMapper {
             }
         return FrameContext(
             phase = snap.phase.phase,
-            activePlayerSeat = snap.phase.activePlayer,
+            activePlayerSeats = snap.phase.activePlayers,
             battlefieldIids = battlefieldIids,
             retiredInstanceIds =
                 buildList {

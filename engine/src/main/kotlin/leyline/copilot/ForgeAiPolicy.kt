@@ -388,7 +388,7 @@ class ForgeAiPolicy(
      */
     internal fun chooseMain2ProactivePermanent(promptActions: List<Action>): Choice? {
         val phase = game().phaseHandler
-        if (phase.phase != PhaseType.MAIN2 || phase.playerTurn != seatPlayer || phase.priorityPlayer != seatPlayer) return null
+        if (phase.phase != PhaseType.MAIN2 || !phase.isPlayerTurn(seatPlayer) || phase.priorityPlayer != seatPlayer) return null
 
         val payable = promptActions.mapNotNull(::main2ProactiveCandidate)
         // A card's printed cast wins over its alternative casts (face down, foretell, warp); an alternative cast

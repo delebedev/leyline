@@ -26,7 +26,7 @@ class PlayerSpeedProjectionTest :
                 PersistentAnnotationStore.computeBatch(
                     currentActive = emptyMap(),
                     startPersistentId = 1,
-                    frame = FrameContext(null, SeatId(1), emptySet(), emptyMap()),
+                    frame = FrameContext.INERT,
                     effectPersistent = emptyList(),
                     effectDiff = emptyEffectDiff(),
                     transferPersistent = emptyList(),
@@ -39,7 +39,7 @@ class PlayerSpeedProjectionTest :
                 PersistentAnnotationStore.computeBatch(
                     currentActive = mapOf(original.id to original),
                     startPersistentId = firstBatch.nextPersistentId,
-                    frame = FrameContext(null, SeatId(1), emptySet(), emptyMap()),
+                    frame = FrameContext.INERT,
                     effectPersistent = emptyList(),
                     effectDiff = emptyEffectDiff(),
                     transferPersistent = emptyList(),

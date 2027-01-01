@@ -30,7 +30,7 @@ internal class StepPriority {
         val game = player.game
         val handler = game.phaseHandler
         val active = handler.playerTurn ?: return null
-        val ownTurn = active == player
+        val ownTurn = handler.isPlayerTurn(player)
         val endStep = ownTurn && handler.phase == PhaseType.END_OF_TURN
         val since = endTimestamp.takeIf { endTurn == handler.turn }
         endTurn = if (endStep) handler.turn else -1
@@ -50,7 +50,7 @@ internal class StepPriority {
                     }
                 }
             handler.phase.isMain && player.isOpponentOf(active) ->
-                beforeTrigger(player, candidates, active)
+                beforeTrigger(player, candidates, handler.activePlayers)
             else -> null
         }
     }
@@ -58,14 +58,16 @@ internal class StepPriority {
     private fun beforeTrigger(
         player: Player,
         candidates: PriorityActionCandidates,
-        active: Player,
+        activePlayers: Iterable<Player>,
     ): SmartStop? {
         val combat = player.game.phaseHandler.phase == PhaseType.MAIN1
         val next = if (combat) PhaseType.COMBAT_BEGIN else PhaseType.END_OF_TURN
         val reason = if (combat) SmartStop.BEFORE_COMBAT_TRIGGER else SmartStop.BEFORE_END_TRIGGER
         return reason.takeIf {
-            active.getCardsIn(ZoneType.Battlefield).any { card ->
-                card.triggers.any { it.startsStep(active, next) } && candidates.canAffect(player, card)
+            activePlayers.any { active ->
+                active.getCardsIn(ZoneType.Battlefield).any { card ->
+                    card.triggers.any { it.startsStep(active, next) } && candidates.canAffect(player, card)
+                }
             }
         }
     }

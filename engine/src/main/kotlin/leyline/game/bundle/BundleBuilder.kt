@@ -2663,13 +2663,12 @@ class BundleBuilder(
                 .setUpdate(GameStateUpdate.SendAndRecord)
         // Teams with PendingLoss for losing team
         if (losingPlayerSeatId != 0) {
-            gs1.addTeams(
-                TeamInfo
-                    .newBuilder()
-                    .setId(losingPlayerSeatId)
-                    .addPlayerIds(losingPlayerSeatId)
-                    .setStatus(TeamStatus.PendingLoss_a458),
-            )
+            val losingTeam =
+                gameOverSnap
+                    ?.let { PlayerMapper.buildTeams(it.seats) }
+                    ?.firstOrNull { losingPlayerSeatId in it.playerIdsList }
+                    ?.toBuilder() ?: TeamInfo.newBuilder().setId(losingPlayerSeatId).addPlayerIds(losingPlayerSeatId)
+            gs1.addTeams(losingTeam.setStatus(TeamStatus.PendingLoss_a458))
         }
         // Players: loser with full state (lifeTotal, maxHandSize, etc.) + PendingLoss status
         if (gameOverSnap != null && losingPlayerSeatId != 0) {

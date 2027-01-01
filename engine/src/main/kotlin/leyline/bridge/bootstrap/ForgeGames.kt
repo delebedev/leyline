@@ -15,6 +15,7 @@ import forge.gui.interfaces.IGuiGame
 import forge.player.LobbyPlayerHuman
 import forge.player.PlayerControllerHuman
 import leyline.bridge.types.SeatId
+import leyline.config.TEAM_COMMANDER
 import leyline.bridge.forge.PlayerController as BridgedPlayerController
 
 /** True when game rules indicate a puzzle (either primary type or applied variant). */
@@ -28,7 +29,7 @@ val Game.isCommander: Boolean
 private val COMMANDER_GAME_TYPES = setOf(GameType.Commander, GameType.Brawl, GameType.Oathbreaker)
 
 /** Commander-family game type slugs (used for deck validation, game creation). */
-val COMMANDER_VARIANTS = setOf("commander", "brawl", "oathbreaker")
+val COMMANDER_VARIANTS = setOf("commander", TEAM_COMMANDER, "brawl", "oathbreaker")
 
 /** Arena Brawl starting life (vs 40 for Commander/EDH, 20 for Standard). */
 const val BRAWL_STARTING_LIFE = 25
@@ -144,12 +145,32 @@ object ForgeGames {
         val commander = commanderType != null
         val rules = GameRules(gameType)
         if (commander) rules.addAppliedVariant(gameType)
+        val paired = variant.equals(TEAM_COMMANDER, ignoreCase = true)
+        if (paired) {
+            require(decks.size == 4) { "Two-Headed Giant needs four decks" }
+            rules.addAppliedVariant(GameType.TwoHeadedGiant)
+        }
         // This local Commander flow grants a free first redraw; generic two-player Commander does not.
         if (gameType == GameType.Commander) rules.setFreeFirstMulligan(true)
         var aiCount = 0
         val players =
             decks.mapIndexed { index, deck ->
-                val registration = if (commander) RegisteredPlayer.forCommander(deck) else RegisteredPlayer(deck)
+                val registration =
+                    when {
+                        paired ->
+                            RegisteredPlayer
+                                .forVariants(
+                                    decks.size,
+                                    setOf(GameType.Commander, GameType.TwoHeadedGiant),
+                                    deck,
+                                    null,
+                                    false,
+                                    null,
+                                    null,
+                                ).apply { teamNumber = index / 2 + 1 }
+                        commander -> RegisteredPlayer.forCommander(deck)
+                        else -> RegisteredPlayer(deck)
+                    }
                 if (gameType == GameType.Brawl) registration.startingLife = BRAWL_STARTING_LIFE
                 registration.setPlayer(
                     when {
@@ -196,7 +217,7 @@ object ForgeGames {
     /** Map a lowercase variant string to the engine [GameType]. */
     private fun resolveCommanderVariant(variant: String): GameType =
         when (variant.lowercase()) {
-            "commander" -> GameType.Commander
+            "commander", TEAM_COMMANDER -> GameType.Commander
             "brawl" -> GameType.Brawl
             "oathbreaker" -> GameType.Oathbreaker
             else -> GameType.Commander

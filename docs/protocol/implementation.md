@@ -2384,7 +2384,7 @@ is an open point.
   - Contract: the rows of the ending turn are deleted when the next turn
     starts.
   - Leyline: deletes a row only in the upkeep of its object's controller's
-    turn. A creature that enters during its controller's turn stays listed
+    turn, including a shared team turn. A creature that enters during its controller's turn stays listed
     through the opponent's whole next turn.
   - Owner: `EnteredZoneThisTurnKind.shouldExpire`
 - **`diverges`** — [EnteredZoneThisTurn.zone-affector](annotations/EnteredZoneThisTurn.md#EnteredZoneThisTurn.zone-affector)
@@ -3237,9 +3237,13 @@ A person occupies seat 1, unless [only the AI plays](#tables-that-only-the-ai-pl
 | 3 | 20 | 39 | 40 | 41 | 42 |
 | 4 | 21 | 43 | 44 | 45 | 46 |
 
-Command (26), stack (27), battlefield (28) and exile (29) are shared. Objects retain their own owner and controller. The player, its one-player team and its inactivity timer use the seat ID. An eliminated player's player and team rows become `Removed`; surviving seats retain their IDs. With three or four seats and several people, a person who concedes is eliminated like one who lost, and the others play on. An eliminated person keeps receiving the game. The session ends when the game has a winner, when its last person is out, or when any person concedes in a game of two seats or with only one person. Every person then receives the same `IntermissionReq.result`. When the last person goes out while two or more AI seats could play on, it is `WinLoss` with `winningTeamId = 0`, and `reason` `Concede` if that person conceded. A concession in a game of two seats names the opponent as the winner. A concession by the only person names the one surviving seat, or 0 when more than one survives.
+Command (26), stack (27), battlefield (28) and exile (29) are shared. Objects retain their own owner and controller. By default the player, its one-player team and its inactivity timer use the seat ID. An eliminated player's player and team rows become `Removed`; surviving seats retain their IDs. With three or four seats and several people, a person who concedes is eliminated like one who lost, and the others play on. An eliminated person keeps receiving the game. The session ends when the game has a winner, when its last person is out, or when any person concedes in a game of two seats or with only one person. Every person then receives the same `IntermissionReq.result`. When the last person goes out while two or more AI seats could play on, it is `WinLoss` with `winningTeamId = 0`, and `reason` `Concede` if that person conceded. A concession in a game of two seats names the opponent as the winner. A concession by the only person names the one surviving seat, or 0 when more than one survives.
 
 The defender on each attack is its chosen player or permanent. Blocker offers follow Forge's defending-player and per-creature restrictions. In an ordinary trample division the overflow slot names the defending player's seat. The as-though-unblocked choice can instead name the attacked permanent. See [DeclareBlockersReq](prompts/DeclareBlockersReq.md) and [AssignDamageReq](prompts/AssignDamageReq.md).
+
+#### Two-Headed Giant Commander preview
+
+The explicit `commander-2hg` variant takes four Commander decks. Seats 1 and 2 form team 1, seats 3 and 4 form team 2. The room roster and the game state use those same team IDs. Each seat keeps its controller, prompts, timer, hand and battlefield objects. Forge runs shared turns and supplies the shared life total (initially 60), repeated on both player rows. Both partners can take main-phase actions and use their active-player clocks on their team’s turn. A partner may see the other hand, including Adventure and Omen companions. Its staged hand rows retain both viewers. Libraries and sideboards retain their ordinary visibility. Priority requests still address only the player making a decision. A concession loses the match for that team. The result names the winning team ID.
 
 #### Tables that only the AI plays
 

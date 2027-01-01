@@ -48,7 +48,7 @@ class GamePlayback(
     }
 
     override fun visit(ev: GameEventLandPlayed) {
-        if (!isRemoteActing()) return
+        if (!captureLocalActions && bridge.seatOf(ev.player())?.value == seatId) return
         requestCut(PlaybackCutReason.LandPlayed, LAND_DELAY)
     }
 

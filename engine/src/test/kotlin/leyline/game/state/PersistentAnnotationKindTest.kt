@@ -50,7 +50,7 @@ class PersistentAnnotationKindTest :
         ): FrameContext =
             FrameContext(
                 phase = phase,
-                activePlayerSeat = activeSeat,
+                activePlayerSeats = setOf(activeSeat),
                 battlefieldIids = battlefield,
                 controllerOf = controllerOf,
                 stackIids = stack,

@@ -1,5 +1,7 @@
 package leyline.game.timer
 
+import leyline.bridge.types.SeatId
+import leyline.bridge.types.Seating
 import leyline.game.annotations.detailInt
 import leyline.game.codes.DetailKeys
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -19,16 +21,16 @@ import wotc.mtgo.gre.external.messaging.Messages.ZoneType
 internal class TurnTime {
     private var lastState = 0
     private var turn = 0
-    private var active = 0
+    private var activeSeats = emptySet<Int>()
     private var step: Pair<Int, Int>? = null
     private val combatCounted = mutableSetOf<Int>()
     private val attackers = mutableSetOf<Int>()
 
     /** The clock that measures a request to [seat] now. */
     fun clockOf(seat: Int): TimerType =
-        when (active) {
-            0 -> TimerType.Prologue
-            seat -> TimerType.ActivePlayer
+        when {
+            activeSeats.isEmpty() -> TimerType.Prologue
+            seat in activeSeats -> TimerType.ActivePlayer
             else -> TimerType.NonActivePlayer
         }
 
@@ -37,6 +39,7 @@ internal class TurnTime {
         copies: List<GameStateMessage>,
         clocks: List<SeatClock>,
         nowMs: Long,
+        seating: Seating? = null,
     ): List<SeatClock> {
         val id = copies.first().gameStateId
         if (id <= lastState) return clocks
@@ -46,13 +49,21 @@ internal class TurnTime {
         var result = clocks
         if (info != null && info.turnNumber > turn) {
             turn = info.turnNumber
-            active = info.activePlayer
+            activeSeats =
+                if (info.activePlayer == 0) {
+                    emptySet()
+                } else {
+                    val activeTeam = seating?.teamIdOf(SeatId(info.activePlayer)) ?: info.activePlayer
+                    clocks.map { it.seat }.filterTo(mutableSetOf(info.activePlayer)) { seat ->
+                        (seating?.teamIdOf(SeatId(seat)) ?: seat) == activeTeam
+                    }
+                }
             step = null
             attackers.clear()
             combatCounted.clear()
             result = result.map { it.turnBegan() }
         }
-        if (active == 0) return result
+        if (activeSeats.isEmpty()) return result
         updateAttackers(copies)
         val damageStep = info?.step?.takeIf { annotations.any { AnnotationType.DamageDealt_af5a in it.typeList } }
         val steps =
@@ -76,7 +87,7 @@ internal class TurnTime {
                     result.map { clock ->
                         when {
                             clock.seat != action.affectorId -> clock
-                            clock.seat == active -> clock.extended(TimerType.ActivePlayer, ACTION_SEC)
+                            clock.seat in activeSeats -> clock.extended(TimerType.ActivePlayer, ACTION_SEC)
                             else -> clock.refilled(TimerType.NonActivePlayer, ACTION_SEC, nowMs)
                         }
                     }
@@ -117,7 +128,7 @@ internal class TurnTime {
         clock: SeatClock,
         nowMs: Long,
     ): SeatClock {
-        val ownTurn = clock.seat == active
+        val ownTurn = clock.seat in activeSeats
         return when (step) {
             BEGIN_COMBAT ->
                 if (ownTurn) clock else clock.refilled(TimerType.NonActivePlayer, 15, nowMs)
