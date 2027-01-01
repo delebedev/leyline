@@ -1,5 +1,7 @@
 package leyline.tooling.offerdiff
 
+import leyline.bridge.OfferDiffDiagnostics
+
 /**
  * The checked-in list of offer gaps a strict card-pool run accepts.
  *
@@ -74,11 +76,14 @@ internal object KnownGaps {
         val findings =
             (result.findings + result.baselineFindings)
                 .filter { it.key.rule == null }
-                .map { key(it.key.card, it.key.zone, it.key.bucket.name, it.key.apiType, it.key.ability) }
+                .map { offer(it.key) }
         val failures = result.failures.keys.map { key(result.card, result.zone.name, "Failure", it, "") }
         val error = result.error?.let { key(result.card, result.zone.name, "Error", it.substringBefore(':'), "") }
         return (findings + failures + listOfNotNull(error)).toSet()
     }
+
+    fun offer(finding: OfferDiffDiagnostics.Key): String =
+        key(finding.card, finding.zone, finding.bucket.name, finding.apiType, finding.ability)
 
     /**
      * Every disagreement of one card-and-zone state in the affordability mode, as

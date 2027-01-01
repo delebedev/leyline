@@ -90,7 +90,7 @@ jobs:
             echo "Revision $GITHUB_SHA. Replay with \`just install-forge && just ${{ matrix.sweep }}\`."
             echo 'See the step log for new and stale gaps. Observed keys (first 50):'
             echo '```'
-            head -50 engine/build/*/gaps.txt || echo 'Sweep stopped before writing gaps.'
+            head -50 engine/build/*/*gaps.txt || echo 'Sweep stopped before writing gaps.'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

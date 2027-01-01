@@ -398,7 +398,7 @@ offer-diff-pool *args:
 # the run found, in the known-gaps line format.
 [group('simclient')]
 offer-diff-gate cards='data/offer-diff-pool/cards.txt':
-    just offer-diff-pool --cards-file "{{cards}}" --card-catalog forge --known-gaps data/offer-diff-pool/known-gaps.txt
+    just offer-diff-pool --cards-file "{{cards}}" --card-catalog forge --known-gaps data/offer-diff-pool/known-gaps.txt --witness-gaps data/offer-diff-pool/witness-gaps.txt
 
 # Compare the mana payment estimate with the automatic payment for each play of each state of the
 # card pool, on mana bases made by tapping parts of the board. The pool is cards.txt plus

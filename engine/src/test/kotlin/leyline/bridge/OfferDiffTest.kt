@@ -376,6 +376,34 @@ class OfferDiffTest :
             }
         }
 
+        test("one mana offer cannot stand in for two equivalent Forge occurrences") {
+            val board =
+                startWithBoard { _, human, _ ->
+                    addCard("Forest", human, ZoneType.Battlefield)
+                }
+            val original = OfferDiff.forgeEnumeration(board.game, board.human).single { it.isManaAbility() }
+            val abilities = listOf(original, original.copy())
+            val offered =
+                abilities.map {
+                    ActionOffer(Action.getDefaultInstance(), PlayerAction.ActivateMana(ForgeCardId(it.hostCard.id), ability = it))
+                }
+
+            fun buckets(
+                candidateCount: Int,
+                offerCount: Int,
+            ) = OfferDiff.diff(abilities, abilities.take(candidateCount), offered.take(offerCount), emptyList(), { true }).map { it.bucket }
+
+            assertSoftly {
+                buckets(2, 2).shouldBeEmpty()
+                buckets(2, 1) shouldBe listOf(OfferDiffBucket.ProjectionDrop)
+                buckets(1, 1) shouldBe listOf(OfferDiffBucket.EnumerationGap)
+                OfferDiff.diff(abilities, abilities, List(2) { offered.first() }, emptyList(), { true }).map { it.bucket } shouldBe
+                    listOf(OfferDiffBucket.ProjectionDrop)
+                OfferDiff.diff(abilities.take(1), abilities, offered, emptyList(), { true }).map { it.bucket } shouldBe
+                    listOf(OfferDiffBucket.OfferedNotInForge)
+            }
+        }
+
         test("a dropped candidate under a named suppression is named, and one never accounted for is unaccounted") {
             val board =
                 startWithBoard { _, human, _ ->

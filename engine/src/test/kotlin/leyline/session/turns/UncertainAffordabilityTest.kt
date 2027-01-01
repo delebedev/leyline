@@ -15,6 +15,42 @@ import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
 class UncertainAffordabilityTest :
     SessionTest({
+        for ((relics, payable) in listOf(3 to true, 2 to false)) {
+            session(
+                "the second main phase stops for an artifact spell with $relics spare relics: $payable",
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+
+                    humanhand=Mystic Forge;Ornithopter
+                    humanbattlefield=Urza, Lord High Artificer|Tapped;${List(relics) { "Darksteel Relic" }.joinToString(";")}
+                    humanlibrary=Island;Island;Island;Island
+                    aibattlefield=Grizzly Bears
+                    ailibrary=Forest;Forest;Forest;Forest
+                    """.trimIndent(),
+                turns = 3,
+            ) {
+                val firstTurn = turn()
+                check(castSpellByName("Ornithopter"))
+                check(passUntil(maxPasses = 12) { phase() == "MAIN2" || turn() > firstTurn })
+                if (payable) {
+                    assertSoftly {
+                        turn() shouldBe firstTurn
+                        phase() shouldBe "MAIN2"
+                        offersCast("Mystic Forge") shouldBe true
+                    }
+                    check(resolveSpell("Mystic Forge"))
+                    "Mystic Forge" should beInZoneOf(ZoneType.Battlefield, human)
+                } else {
+                    turn() shouldBe firstTurn + 1
+                    "Mystic Forge" should beInZoneOf(ZoneType.Hand, human)
+                }
+            }
+        }
+
         session(
             "Vivi keeps Divination playable on the first main phase without full control",
             puzzleFile = "data/puzzles/vivi-ornitier-once-per-turn.pzl",
