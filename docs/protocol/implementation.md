@@ -2384,7 +2384,7 @@ is an open point.
   - Contract: the rows of the ending turn are deleted when the next turn
     starts.
   - Leyline: deletes a row only in the upkeep of its object's controller's
-    turn. A creature that enters during its controller's turn stays listed
+    turn, including a shared team turn. A creature that enters during its controller's turn stays listed
     through the opponent's whole next turn.
   - Owner: `EnteredZoneThisTurnKind.shouldExpire`
 - **`diverges`** — [EnteredZoneThisTurn.zone-affector](annotations/EnteredZoneThisTurn.md#EnteredZoneThisTurn.zone-affector)
@@ -3243,7 +3243,7 @@ The defender on each attack is its chosen player or permanent. Blocker offers fo
 
 #### Two-Headed Giant Commander preview
 
-The explicit `commander-2hg` variant takes four Commander decks. Seats 1 and 2 form team 1, seats 3 and 4 form team 2. Each seat keeps its controller, prompts, timer, hand and battlefield objects. Forge runs shared turns and supplies the shared life total (initially 60), repeated on both player rows. A partner may see the other hand. Libraries and sideboards retain their ordinary visibility. Priority requests still address only the player making a decision. Both partners can take main-phase actions on their team’s turn. A concession loses the match for that team. The result names the winning team ID, not the winning seat.
+The explicit `commander-2hg` variant takes four Commander decks. Seats 1 and 2 form team 1, seats 3 and 4 form team 2. The room roster and the game state use those same team IDs. Each seat keeps its controller, prompts, timer, hand and battlefield objects. Forge runs shared turns and supplies the shared life total (initially 60), repeated on both player rows. Both partners can take main-phase actions and use their active-player clocks on their team’s turn. A partner may see the other hand, including Adventure and Omen companions. Its staged hand rows retain both viewers. Libraries and sideboards retain their ordinary visibility. Priority requests still address only the player making a decision. A concession loses the match for that team. The result names the winning team ID.
 
 #### Tables that only the AI plays
 

@@ -57,7 +57,7 @@ internal class MatchClocks(
     private val beforeAnswer = mutableMapOf<SeatId, BeforeAnswer>()
 
     private var turnTime = TurnTime()
-    private var declaringAttackers: SeatId? = null
+    private val declaringAttackers = mutableSetOf<SeatId>()
 
     private var deadline: CompletableFuture<Unit>? = null
 
@@ -89,7 +89,7 @@ internal class MatchClocks(
             if (owner.bridge.isInteractiveSeat(seatId) && questions.isNotEmpty()) {
                 beforeAnswer -= seatId
                 if (turnClocks) {
-                    if (questions.any { it.hasDeclareAttackersReq() }) declaringAttackers = seatId
+                    if (questions.any { it.hasDeclareAttackersReq() }) declaringAttackers += seatId
                     questions.forEach { question -> update(seatId) { countCombat(question, it) } }
                     if (atStates.isEmpty() && seatId !in asked) restate += seatId
                 }
@@ -102,9 +102,8 @@ internal class MatchClocks(
 
     /** Forge can reject a submission and ask again before reaching its declaration completion hook. */
     fun attackersDeclared() {
-        val seat = declaringAttackers ?: return
-        declaringAttackers = null
-        update(seat) { it.extended(TimerType.ActivePlayer, TurnTime.ACTION_SEC) }
+        declaringAttackers.forEach { seat -> update(seat) { it.extended(TimerType.ActivePlayer, TurnTime.ACTION_SEC) } }
+        declaringAttackers.clear()
     }
 
     private fun followStates(outputs: List<PreparedViewerOutput>): Map<Int, List<SeatTimer>> =
@@ -115,7 +114,7 @@ internal class MatchClocks(
             .groupBy { it.gameStateId }
             .toSortedMap()
             .mapValues { (_, copies) ->
-                clocks = turnTime.after(copies, clocks.values.toList(), now()).associateBy { SeatId(it.seat) }
+                clocks = turnTime.after(copies, clocks.values.toList(), now(), owner.bridge.seating).associateBy { SeatId(it.seat) }
                 timers()
             }
 
@@ -123,7 +122,9 @@ internal class MatchClocks(
         question: GREToClientMessage,
         clock: SeatClock,
     ): SeatClock {
-        val opponents = owner.bridge.seatIds.filter { it.value != clock.seat }
+        val seating = owner.bridge.seating
+        val teamId = seating.teamIdOf(SeatId(clock.seat))
+        val opponents = owner.bridge.seatIds.filter { seating.teamIdOf(it) != teamId }
         return when {
             question.hasDeclareAttackersReq() ->
                 turnTime.attack(
@@ -319,7 +320,7 @@ internal class MatchClocks(
     /** Nothing runs out any more. */
     fun stop() {
         asked.clear()
-        declaringAttackers = null
+        declaringAttackers.clear()
         beforeAnswer.clear()
         watchDeadline()
     }

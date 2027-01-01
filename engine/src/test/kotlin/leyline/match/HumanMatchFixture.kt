@@ -244,6 +244,11 @@ internal class HumanMatchFixture(
             .filter { it.first == seat }
             .flatMap { it.second.greToClientEvent.greToClientMessagesList }
 
+    fun roomHistory(seat: Int): List<MatchGameRoomInfo> =
+        history
+            .filter { (receiver, message) -> receiver == seat && message.hasMatchGameRoomStateChangedEvent() }
+            .map { (_, message) -> message.matchGameRoomStateChangedEvent.gameRoomInfo }
+
     fun revealedTo(seat: Int): List<GameObjectInfo> =
         greHistory(seat).flatMap { it.gameStateMessage.gameObjectsList }.filter { it.type == GameObjectType.RevealedCard }
 

@@ -12,7 +12,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
 /**
  * Per-frame context the persistent-annotation lifecycle reads — phase /
- * active-player for turn-boundary expiries (EZTT, DamagedThisTurn), plus
+ * active seats for turn-boundary expiries, plus
  * battlefield membership for "card-left-play" expiries (ColorProduction).
  *
  * Built fresh per Diff GSM by [leyline.game.mapping.StateMapper] from the
@@ -20,7 +20,7 @@ import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
  */
 data class FrameContext(
     val phase: PhaseType?,
-    val activePlayerSeat: SeatId,
+    val activePlayerSeats: Set<SeatId>,
     /** Instance ids currently on the battlefield zone in `cur` snapshot. */
     val battlefieldIids: Set<Int>,
     /** Per-iid controller from `cur` snapshot — drives per-controller expiry
@@ -62,7 +62,7 @@ data class FrameContext(
         val INERT: FrameContext =
             FrameContext(
                 phase = null,
-                activePlayerSeat = SeatId(1),
+                activePlayerSeats = emptySet(),
                 battlefieldIids = emptySet(),
                 controllerOf = emptyMap(),
                 stackIids = emptySet(),
@@ -710,11 +710,8 @@ data object EnteredZoneThisTurnKind : PersistentAnnotationKind {
         if (phase != PhaseType.UPKEEP) return false
         val affected = ann.affectedIdsList.firstOrNull() ?: return false
         val controller = frame.controllerOf[affected]
-        // Known controller: gate on activePlayer == controller. Unknown
-        // controller (card already off-objects): expire on any Upkeep — the
-        // protocol doesn't care about a marker on an iid the client no
-        // longer tracks, and leaving it pinned grows the persistent set.
-        return controller == null || controller == frame.activePlayerSeat
+        // Unknown controllers are already off-objects, so their markers expire on any upkeep.
+        return controller == null || controller in frame.activePlayerSeats
     }
 }
 

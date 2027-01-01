@@ -45,7 +45,7 @@ class AbilityWordActivePersistentAnnotationKindTest :
                     frame =
                         FrameContext(
                             phase = PhaseType.MAIN1,
-                            activePlayerSeat = SeatId(1),
+                            activePlayerSeats = setOf(SeatId(1)),
                             battlefieldIids = emptySet(),
                             controllerOf = emptyMap(),
                             stackIids = emptySet(),

@@ -20,7 +20,10 @@ data class Seating(
     val humanSeat: SeatId,
     val familiarSeat: SeatId,
     val playerSeats: Map<Int, SeatId> = emptyMap(),
+    private val sharedTeams: Map<SeatId, Int> = emptyMap(),
 ) {
+    fun teamIdOf(seatId: SeatId): Int = sharedTeams[seatId] ?: seatId.value
+
     fun seatOf(
         playerId: Int,
         isAi: Boolean = false,

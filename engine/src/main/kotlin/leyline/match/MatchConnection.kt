@@ -621,10 +621,12 @@ class MatchConnection(
 
     private fun playerId(seat: SeatId): String = "leyline-player-${seat.value}"
 
-    private fun roomPlayers() =
-        (registry.getMatch(matchId)?.bridge?.seatIds ?: (1..tableSize).map(::SeatId)).map {
-            HandshakeMessages.RoomPlayer(playerId(it), "Player ${it.value}", it.value)
+    private fun roomPlayers(): List<HandshakeMessages.RoomPlayer> {
+        val bridge = registry.getMatch(matchId)?.bridge
+        return (bridge?.seatIds ?: (1..tableSize).map(::SeatId)).map { seat ->
+            HandshakeMessages.RoomPlayer(playerId(seat), "Player ${seat.value}", seat.value, bridge?.seating?.teamIdOf(seat) ?: seat.value)
         }
+    }
 
     private fun freshHandshake() =
         MatchHandlerState.Handshaking().also {

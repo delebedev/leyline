@@ -15,6 +15,7 @@ import leyline.game.bundle.InvariantSelection
 import leyline.game.event.FrameEventLog
 import leyline.game.mapping.FrameIdResolver
 import leyline.game.mapping.ZoneIds
+import leyline.game.snapshot.GsmSnapshot
 import leyline.game.snapshot.LinkedFaceRole
 import leyline.game.snapshot.SnapshotCapture
 import leyline.testkit.BoardTest
@@ -138,6 +139,55 @@ class AdventureCompanionTest :
                 exile.objectInstanceIdsList shouldContain newParentIid
                 exile.objectInstanceIdsList shouldNotContain companion.instanceId
             }
+        }
+
+        test("a teammate retires the old Adventure companion when its parent leaves the hand") {
+            val board = startWithBoard { _, human, _ -> addCard("Ratcatcher Trainee", human, ZoneType.Hand) }
+            val effects = board.bridge.materializeEffectProjectionFacts()
+
+            fun snapshot(id: Int) =
+                SnapshotCapture.run(board.game, board.bridge, "test", id).let { snap ->
+                    GsmSnapshot.forTest(
+                        matchId = snap.matchId,
+                        gameStateId = snap.gameStateId,
+                        seats = snap.seats.map { it.copy(teamId = 1) },
+                        zones = snap.zones,
+                        boundCards = snap.boundCards,
+                        phase = snap.phase,
+                    )
+                }
+
+            val prev = snapshot(1)
+            val before =
+                StateMapper
+                    .buildFromSnapshot(
+                        prev,
+                        1,
+                        "test",
+                        board.bridge,
+                        viewingSeatId = 2,
+                        effectFacts = effects,
+                        abilityExhaustionFacts = leyline.game.state.AbilityExhaustionFacts(),
+                    ).gsm
+            val original = before.gameObjectsList.single { it.type == GameObjectType.Adventure_a4aa }
+            exile(board.human.hand.card("Ratcatcher Trainee"), board.game)
+            val after =
+                StateMapper
+                    .buildDiff(
+                        prev,
+                        snapshot(2),
+                        FrameEventLog.EMPTY,
+                        2,
+                        "test",
+                        board.bridge,
+                        viewingSeatId = 2,
+                        effectFacts = effects,
+                        abilityExhaustionFacts = leyline.game.state.AbilityExhaustionFacts(),
+                    ).gsm
+
+            // protocol: Adventure.remap
+            after.diffDeletedInstanceIdsList shouldContain original.instanceId
+            after.gameObjectsList.single { it.type == GameObjectType.Adventure_a4aa }.parentId shouldNotBe original.parentId
         }
 
         test("creature resolution preserves companion within parent lifetime") {

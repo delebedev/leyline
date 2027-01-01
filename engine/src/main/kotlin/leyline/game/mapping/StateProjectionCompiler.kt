@@ -1098,8 +1098,8 @@ object StateProjectionCompiler {
         val originalIds = moved.associate { it.forgeCardId to it.reallocation.old }
         val replacementZones =
             listOfNotNull(
-                stagedSnapshot.zones[sourceZoneId]?.let { zoneInfo(it, editor, originalIds) },
-                stagedSnapshot.zones[destinationZoneId]?.let { zoneInfo(it, editor, originalIds) },
+                stagedSnapshot.zones[sourceZoneId]?.let { zoneInfo(it, stagedSnapshot, editor, originalIds) },
+                stagedSnapshot.zones[destinationZoneId]?.let { zoneInfo(it, stagedSnapshot, editor, originalIds) },
                 limboZoneInfo(editor),
             )
         val projection =
@@ -1201,6 +1201,7 @@ object StateProjectionCompiler {
 
     private fun zoneInfo(
         zone: ZoneSnapshot,
+        snapshot: GsmSnapshot,
         editor: ProjectionState.Editor,
         originalIds: Map<ForgeCardId, InstanceId>,
     ): ZoneInfo {
@@ -1212,7 +1213,8 @@ object StateProjectionCompiler {
                 .setVisibility(if (zone.type == ZoneType.Library) Visibility.Hidden else zone.visibility)
         zone.owner?.let { owner ->
             builder.ownerSeatId = owner.value
-            if (zone.type == ZoneType.Hand || zone.type == ZoneType.Sideboard) builder.addViewers(owner.value)
+            if (zone.type == ZoneType.Hand) builder.addAllViewers(ZoneMapper.handZoneViewers(owner, snapshot, revealHand = false))
+            if (zone.type == ZoneType.Sideboard) builder.addViewers(owner.value)
         }
         zone.contents.forEach { builder.addObjectInstanceIds((originalIds[it] ?: editor.identities.getOrAlloc(it)).value) }
         return builder.build()

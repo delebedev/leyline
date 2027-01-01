@@ -10,6 +10,7 @@ import leyline.game.mapping.ZoneIds
 import leyline.testkit.TestCardRegistry
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.MatchGameRoomStateType
 
 class TeamCommanderTest :
     FunSpec({
@@ -71,6 +72,13 @@ class TeamCommanderTest :
                     match.concede(leaver)
                     match.awaitAllCompleted()
                     match.completedOutcomes() shouldBe people.associateWith { winner }
+                    for (viewer in people) {
+                        val rooms = match.roomHistory(viewer)
+                        for (state in listOf(MatchGameRoomStateType.Playing, MatchGameRoomStateType.MatchCompleted)) {
+                            val roster = rooms.last { it.stateType == state }.gameRoomConfig.reservedPlayersList
+                            roster.map { it.systemSeatId to it.teamId } shouldBe listOf(1 to 1, 2 to 1, 3 to 2, 4 to 2)
+                        }
+                    }
                 }
             }
         }

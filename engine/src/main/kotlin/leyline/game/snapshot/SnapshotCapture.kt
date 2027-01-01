@@ -137,7 +137,7 @@ object SnapshotCapture {
                 val player = bridge.getPlayer(SeatId(seatNum)) ?: return@mapNotNull null
                 SeatSnapshot(
                     seatId = SeatId(seatNum),
-                    teamId = if (game.rules.hasSharedTeamTurns()) player.team else seatNum,
+                    teamId = bridge.seating.teamIdOf(SeatId(seatNum)),
                     life = player.life,
                     eliminated = player.hasLost(),
                     startingLife = player.startingLife,
@@ -359,6 +359,7 @@ object SnapshotCapture {
             phase = handler.phase,
             combatNumber = handler.numCombat,
             next = handler.nextPhase(),
+            activePlayers = if (handler.playerTurn == null) emptySet() else handler.activePlayers.mapNotNull(bridge::seatOf).toSet(),
         )
     }
 

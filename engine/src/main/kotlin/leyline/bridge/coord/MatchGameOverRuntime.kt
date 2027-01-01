@@ -44,8 +44,7 @@ internal class MatchGameOverRuntime(
         check(game.isGameOver) { "Engine terminal outcome requires a completed game" }
         val players =
             owner.bridge.seatIds.map { it to owner.bridge.getPlayer(it) }
-        val winner = players.firstOrNull { (_, player) -> player?.getOutcome()?.hasWon() == true }
-        val winningTeam = winner?.let { (seat, player) -> if (game.rules.hasSharedTeamTurns()) checkNotNull(player).team else seat.value }
+        val winner = players.firstOrNull { (_, player) -> player?.getOutcome()?.hasWon() == true }?.first
         val lastLoss = game.lostPlayers.lastOrNull()
         val losingPlayer =
             players.lastOut(lastLoss).takeIf { winner != null }
@@ -54,7 +53,7 @@ internal class MatchGameOverRuntime(
             seatId,
             GameOverOutcome(
                 result = if (winner == null) ResultType.Draw_a544 else ResultType.WinLoss,
-                winningTeam = winningTeam ?: 0,
+                winningTeam = winner?.let(owner.bridge.seating::teamIdOf) ?: 0,
                 reason = resultReasonFor(losingPlayer?.first, losingPlayer?.second),
                 losingPlayerSeatId = losingPlayer?.first?.value ?: 0,
                 lossReason = lossReasonFor(losingPlayer?.first, losingPlayer?.second),

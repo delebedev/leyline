@@ -166,7 +166,9 @@ object LinkedFaceCompanionProjector {
                         ?.id
                 when (zoneId) {
                     in ZoneIds.libraries -> false
-                    in ZoneIds.hands, in ZoneIds.sideboards ->
+                    in ZoneIds.hands ->
+                        viewingSeatId == 0 || viewingSeatId in ZoneMapper.handZoneViewers(bound.snapshot.owner, snap, revealHand = false)
+                    in ZoneIds.sideboards ->
                         viewingSeatId == 0 || viewingSeatId == bound.snapshot.owner.value
                     else -> true
                 }

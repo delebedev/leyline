@@ -1623,6 +1623,12 @@ class GameBridge(
                         },
                     ),
                 playerSeats = players.map { (seat, player) -> player.id to SeatId(seat) }.toMap(),
+                sharedTeams =
+                    if (g.rules.hasSharedTeamTurns()) {
+                        players.map { (seat, player) -> SeatId(seat) to player.team }.toMap()
+                    } else {
+                        emptyMap()
+                    },
             )
         log.info("GameBridge: seating resolved human={} familiar={}", seating.humanSeat.value, seating.familiarSeat.value)
     }

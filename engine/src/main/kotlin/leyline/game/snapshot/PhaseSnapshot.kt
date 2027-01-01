@@ -17,6 +17,7 @@ data class PhaseSnapshot(
     val combatNumber: Int = 0,
     /** The step that follows when nobody acts, or null when the turn ends after this one. */
     val next: PhaseType? = null,
+    val activePlayers: Set<SeatId> = setOf(activePlayer),
 ) {
     /** Whether [earlier] is this same step of this turn, whose step row the viewer already has. */
     fun continuesStepOf(earlier: PhaseSnapshot?): Boolean =

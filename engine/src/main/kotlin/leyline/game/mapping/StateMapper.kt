@@ -1046,7 +1046,7 @@ object StateMapper {
             }
         return FrameContext(
             phase = snap.phase.phase,
-            activePlayerSeat = snap.phase.activePlayer,
+            activePlayerSeats = snap.phase.activePlayers,
             battlefieldIids = battlefieldIids,
             retiredInstanceIds =
                 buildList {
