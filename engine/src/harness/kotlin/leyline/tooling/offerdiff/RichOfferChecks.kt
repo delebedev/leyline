@@ -133,6 +133,13 @@ internal class RichOfferChecks(
     }
 
     private fun mana() {
+        witness("Paid filter with a held color", "Mossfire Valley;Grizzly Bears;Hill Giant", "Forest", full = false) {
+            val firstTurn = turn()
+            val bears = human.getCardsIn(ZoneType.Hand).single { it.name == "Grizzly Bears" }
+            check(playLand("Mossfire Valley"))
+            val offered = turn() == firstTurn && actions(bears).any { it.actionType == ActionType.Cast }
+            expect("Paid filter with a held color", "cast", true, offered)
+        }
         for ((source, instant) in listOf("Tablet of Discovery" to true, "Ancient Ziggurat;Ancient Ziggurat" to false)) {
             witness("Adventure with $source", "Bonecrusher Giant;Lightning Strike", source) {
                 val giant = human.getCardsIn(ZoneType.Hand).single { it.name == "Bonecrusher Giant" }
