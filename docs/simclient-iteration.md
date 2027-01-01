@@ -431,9 +431,11 @@ priority with and without a payable spell, a named Room door and an opposing
 restriction, a granted price, access to an opposing hand, restricted and
 repeated mana abilities, and an iterative payment with cancellation. The
 Room verdict compares the chosen door with the named card, independently of
-Forge's cast-start verdict. Panel mismatches are written to `witness-gaps.txt`
-and checked against `data/offer-diff-pool/witness-gaps.txt`. Each exception is
-for one board and outcome; a new or stale mismatch fails the gate.
+Forge's cast-start verdict. The panel validates the emitted message stream,
+and writes failed witnesses and unnamed offer differences to `witness-gaps.txt`
+alongside mismatches from its explicit expectations. Each exception in
+`data/offer-diff-pool/witness-gaps.txt` covers one board and outcome; a new or
+stale mismatch fails the gate.
 
 `--affordability` replaces the diff with a check of offer affordability. An
 action's mana is offered when Forge's test payment (`ActionAvailability.canPayMana`)

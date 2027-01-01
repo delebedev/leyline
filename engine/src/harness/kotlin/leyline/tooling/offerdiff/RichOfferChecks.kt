@@ -18,6 +18,7 @@ internal class RichOfferChecks(
 ) {
     private val gaps = sortedSetOf<String>()
     private var states = 0
+    private var attempted = 0
 
     fun run(): Set<String> {
         val started = System.nanoTime()
@@ -30,11 +31,12 @@ internal class RichOfferChecks(
             "iterative payment" to ::payment,
         ).forEach { (axis, compare) ->
             val before = states
+            val beforeAttempts = attempted
             compare()
-            check(states > before) { "no offer witness ran for $axis" }
-            println("Offer witness axis: $axis, ${states - before} states")
+            if (attempted == beforeAttempts) gaps += "$axis | No witness"
+            println("Offer witness axis: $axis, ${states - before}/${attempted - beforeAttempts} completed")
         }
-        println("Offer witnesses: $states states, ${gaps.size} gaps")
+        println("Offer witnesses: $states/$attempted completed, ${gaps.size} gaps")
         println("Offer witness elapsed: ${(System.nanoTime() - started) / 1_000_000} ms")
         return gaps
     }
@@ -208,11 +210,11 @@ internal class RichOfferChecks(
         full: Boolean = true,
         block: MatchFlowHarness.() -> Unit,
     ) {
+        attempted++
         val settings = MatchFlowHarness.headlessEngineSettings()
         val harness =
             MatchFlowHarness(
                 seed = 7L,
-                validating = false,
                 cardRepositoryOverride = repository,
                 fullControl = full,
                 responseMode = HeadlessResponseMode.PolicyVisible,
@@ -241,13 +243,18 @@ internal class RichOfferChecks(
                     """.trimIndent(),
             )
             harness.block()
+            checkNotNull(harness.validatingSink).assertClean()
             val snapshot = harness.bridge.offerDiffDiagnostics.snapshot()
             check(snapshot.windows > 0 && snapshot.failures.isEmpty()) { "offer comparison did not finish: $snapshot" }
+            snapshot.unnamed.mapTo(gaps) { "$label | ${KnownGaps.offer(it.key)}" }
             states++
-        } catch (ex: Exception) {
-            throw IllegalStateException("offer witness '$label' did not complete: ${ex.message}", ex)
+        } catch (fatal: VirtualMachineError) {
+            throw fatal
+        } catch (ex: Throwable) {
+            gaps += "$label | Error | ${ex::class.simpleName}"
+            println("Offer witness '$label' did not complete: ${ex.message}")
         } finally {
-            harness.shutdown()
+            runCatching { harness.shutdown() }
         }
     }
 
