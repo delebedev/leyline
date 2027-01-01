@@ -370,6 +370,7 @@ class PlayerController(
                 currentStackSourceId = { targeting?.stackAbility?.hostCard?.id },
                 stackTargetingActive = { targeting?.stackAbility != null },
                 currentStackTargetingAbility = { targeting?.stackAbility },
+                changingTargets = { targeting?.changesTargets == true },
                 currentStackTargetIndex = {
                     targeting?.stackAbility?.let(targetingCoordinator::targetGroupIndex) ?: 1
                 },
@@ -1654,6 +1655,7 @@ class PlayerController(
         val previousTargets: TargetChoices?,
     ) {
         val stackAbility = ability.takeIf { it.getTargetRestrictions()?.getZone()?.contains(ZoneType.Stack) == true }
+        val changesTargets = previousTargets != null
     }
 
     private fun <T> withTargeting(
@@ -1693,9 +1695,7 @@ class PlayerController(
                         currentAbility.minTargets == 1 &&
                         currentAbility.maxTargets == 1 &&
                         restrictions.getNumCandidates(currentAbility) == 1
-                if (solePlayerTarget &&
-                    !targetingCoordinator.selectTargets(emptyList(), currentAbility, restrictions.isMandatory, null).isChosen
-                ) {
+                if (solePlayerTarget && !targetingCoordinator.selectTargets(emptyList(), currentAbility, true, null).isChosen) {
                     false
                 } else {
                     super.chooseTargetsFor(currentAbility) && (gui as? ClientGuiGame)?.askDeterminedDivision(currentAbility) != false
@@ -1774,7 +1774,7 @@ class PlayerController(
         filter: Predicate<GameObject>?,
         mustTargetFiltered: Boolean,
     ): TargetSelectionResult {
-        val result = targetingCoordinator.selectTargets(validTargets, sa, mandatory, numTargets, filter)
+        val result = targetingCoordinator.selectTargets(validTargets, sa, mandatory, numTargets, filter, targeting?.changesTargets == true)
         if (divisionValues != null) allocateCarriedDivision(sa, divisionValues)
         return result
     }

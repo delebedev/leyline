@@ -97,8 +97,8 @@ internal class TargetingWindowCapture(
     }
 
     /**
-     * A triggered ability's targets, and targets Forge requires, cannot be abandoned. A mandatory entity choice can only be where
-     * Forge can back out of it; an optional one is declined by cancelling.
+     * A triggered ability's targets, and a required change of targets, cannot be abandoned. A mandatory entity
+     * choice can only be where Forge can back out of it; an optional one is declined by cancelling.
      */
     private fun mayCancel(
         request: PromptRequest,

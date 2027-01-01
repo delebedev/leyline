@@ -9,6 +9,7 @@ import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
 import leyline.testkit.cancelActionReq
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
@@ -106,6 +107,30 @@ class ChangeTheTargetTest :
             ai.life shouldBe 18
         }
 
+        session(
+            "a changed 'spell or creature' target cannot stay on the same spell",
+            puzzle = puzzle("Shock;Unsubstantiate;Deflection"),
+            fullControl = true,
+        ) {
+            val bears = ai.battlefield.iid("Grizzly Bears")
+            val shock = castAt("Shock", OPPONENT_SEAT)
+            val request = newTargetRequest("Deflection", castAt("Unsubstantiate", shock))
+
+            assertSoftly {
+                request.offered() shouldContain bears
+                request.offered() shouldNotContain shock
+                request.allowCancel shouldBe AllowCancel.No_a526
+            }
+
+            refusedCancel()
+            selectTargets(listOf(bears))
+            passUntil(maxPasses = 10) { game().stack.isEmpty }.shouldBeTrue()
+            assertSoftly {
+                ai.hand.card("Grizzly Bears")
+                ai.life shouldBe 18
+            }
+        }
+
         session("optional new targets can be backed out of", puzzle = puzzle("Shock;Deflecting Swat"), fullControl = true) {
             val request = newTargetRequest("Deflecting Swat", castAt("Shock", OPPONENT_SEAT))
 
@@ -140,5 +165,33 @@ class ChangeTheTargetTest :
             cancelAction()
             game().stack.isEmpty.shouldBeTrue()
             human.hand.card("Bump in the Night")
+        }
+
+        session(
+            "the targets of a discovered spell can still be cancelled, and the card goes to hand",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanbattlefield=Hidden Courtyard;Plains;Plains;Plains;Plains;Plains
+                humanlibrary=Shock;Plains;Plains;Plains
+                aibattlefield=Grizzly Bears
+                ailibrary=Forest
+                """,
+        ) {
+            activateAbility("Hidden Courtyard").shouldBeTrue()
+            val offeredCast =
+                allMessages.last { it.hasActionsAvailableReq() }.actionsAvailableReq.actionsList.single {
+                    it.actionType == ActionType.Cast
+                }
+            submitAction(offeredCast)
+            allMessages.last { it.hasSelectTargetsReq() }.allowCancel shouldBe AllowCancel.Abort
+
+            cancelAction()
+            passUntil(maxPasses = 10) { game().stack.isEmpty }.shouldBeTrue()
+            human.hand.card("Shock")
         }
     })

@@ -908,6 +908,7 @@ class TargetingCoordinator(
         mandatory: Boolean,
         numTargets: Int?,
         filter: Predicate<GameObject>? = null,
+        changesTargets: Boolean = false,
     ): TargetSelectionResult {
         val tgt = sa.targetRestrictions ?: return TargetSelectionResult(false, true)
         val minTargets = numTargets ?: sa.minTargets
@@ -972,7 +973,7 @@ class TargetingCoordinator(
                 sourceEntityId = sa.hostCard?.id,
                 targetIndex = targetGroupIndex(sa),
                 targetPromptId = effectiveTargetPromptId(sa),
-                mandatoryTargets = mandatory,
+                mandatoryTargets = mandatory && changesTargets,
                 isTriggeredAbility = sa.isTrigger,
                 forgeAbilityId = if (sa.isTrigger) sa.id else 0,
             )

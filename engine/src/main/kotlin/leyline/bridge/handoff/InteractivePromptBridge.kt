@@ -1032,7 +1032,7 @@ data class PromptRequest(
     val targetIndex: Int = 1,
     /** Target-group prompt localization id, shared with TargetSpec. */
     val targetPromptId: Int? = null,
-    /** Forge requires this target choice, such as the new target of a spell whose target is changed. */
+    /** An effect changes the target of a spell or ability on the stack, and Forge requires the new one. */
     val mandatoryTargets: Boolean = false,
     /** Source card name when the live Forge id no longer resolves to card data. */
     val sourceCardName: String? = null,
