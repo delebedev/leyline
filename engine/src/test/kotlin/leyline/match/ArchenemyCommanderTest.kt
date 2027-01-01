@@ -90,14 +90,13 @@ class ArchenemyCommanderTest :
                         states.first { it.hasTurnInfo() && it.turnInfo.turnNumber == 1 }.turnInfo.activePlayer shouldBe 4
                     }
 
-                    val cues =
-                        states.flatMap { it.annotationsList }.filter { annotation ->
+                    val cue =
+                        states.flatMap { it.annotationsList }.single { annotation ->
                             AnnotationType.SyntheticEvent in annotation.typeList &&
                                 annotation.detailsList.any {
                                     it.key == DetailKeys.TYPE && it.valueInt32List == listOf(AnnotationConstants.SCHEME_SET_IN_MOTION)
                                 }
                         }
-                    val cue = cues.single()
                     val schemeId =
                         cue.detailsList
                             .single { it.key == DetailKeys.GRP_ID }

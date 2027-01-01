@@ -146,14 +146,8 @@ object ForgeGames {
         val commander = commanderType != null
         val rules = GameRules(gameType)
         if (commander) rules.addAppliedVariant(gameType)
-        val paired = variant.equals(TEAM_COMMANDER, ignoreCase = true)
-        val archenemy = variant.equals(ARCHENEMY_COMMANDER, ignoreCase = true)
-        val teamVariant =
-            when {
-                paired -> GameType.TwoHeadedGiant
-                archenemy -> GameType.Archenemy
-                else -> null
-            }
+        val teamVariant = resolveTeamVariant(variant)
+        val archenemy = teamVariant == GameType.Archenemy
         if (teamVariant != null) {
             require(decks.size == 4) { "${teamVariant.name} needs four decks" }
             rules.addAppliedVariant(teamVariant)
@@ -186,7 +180,7 @@ object ForgeGames {
                                     null,
                                 ).apply {
                                     teamNumber =
-                                        if (paired) {
+                                        if (teamVariant == GameType.TwoHeadedGiant) {
                                             index / 2 + 1
                                         } else if (boss) {
                                             2
@@ -240,6 +234,13 @@ object ForgeGames {
         ForgeCatalog.ensureGuiBase()
         return GuiBase.getInterface().getNewGuiGame()
     }
+
+    private fun resolveTeamVariant(variant: String?): GameType? =
+        when (variant?.lowercase()) {
+            TEAM_COMMANDER -> GameType.TwoHeadedGiant
+            ARCHENEMY_COMMANDER -> GameType.Archenemy
+            else -> null
+        }
 
     /** Map a lowercase variant string to the engine [GameType]. */
     private fun resolveCommanderVariant(variant: String): GameType =
