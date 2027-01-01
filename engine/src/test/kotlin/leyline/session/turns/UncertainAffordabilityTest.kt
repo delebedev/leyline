@@ -11,6 +11,7 @@ import leyline.testkit.annotationsOfType
 import leyline.testkit.beInZoneOf
 import leyline.testkit.beMissingFrom
 import leyline.testkit.detailInt
+import leyline.testkit.gameStateMessages
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -75,6 +76,7 @@ class UncertainAffordabilityTest :
                 val firstTurn = turn()
                 val hardy = human.getCardsIn(ZoneType.Command).single { it.name == "Hardy Outlander" }
                 val iid = bridge.instanceId(hardy)
+                val beforeLand = allMessages.size
                 check(playLand("Mossfire Valley"))
                 if (payable) {
                     assertSoftly {
@@ -102,12 +104,17 @@ class UncertainAffordabilityTest :
                     }
                 } else {
                     check(passUntil(maxPasses = 8) { turn() > firstTurn })
+                    val firstTurnStates =
+                        allMessages
+                            .gameStateMessages()
+                            .filter { it.turnInfo.turnNumber == firstTurn }
+                            .map { it.gameStateId }
+                            .toSet()
                     assertSoftly {
                         "Hardy Outlander" should beInZoneOf(ZoneType.Command, human)
                         allMessages
-                            .filter { it.hasActionsAvailableReq() }
-                            .flatMap { it.actionsAvailableReq.actionsList }
-                            .none { it.actionType == ActionType.Cast && it.instanceId == iid } shouldBe true
+                            .drop(beforeLand)
+                            .none { it.hasActionsAvailableReq() && it.gameStateId in firstTurnStates } shouldBe true
                     }
                 }
             }
