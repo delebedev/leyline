@@ -3,10 +3,13 @@ package leyline.game.data
 import forge.StaticData
 import forge.card.CardRules
 import forge.card.ICardFace
+import forge.game.card.CounterEnumType
 import forge.game.cost.Cost
 import forge.game.cost.CostDiscard
 import forge.game.cost.CostPartMana
 import forge.game.cost.CostPayLife
+import forge.game.cost.CostPutCounter
+import forge.game.cost.CostRemoveCounter
 import forge.game.cost.CostSacrifice
 import forge.game.cost.CostTap
 import forge.game.keyword.Keyword
@@ -386,7 +389,28 @@ class ForgeCardRepository private constructor(
                 manaCost = mana,
                 keyword = definition?.keyword?.toString(),
                 declaration = raw.takeIf { kind == SlotKind.Keyword },
+                loyaltyCost = printedLoyaltyCost(params),
+                roomName = params["RoomName"],
+                keywordTitle = definition?.let { declaredKeywordTitle(raw, it) },
             )
+        }
+
+        private fun printedLoyaltyCost(params: Map<String, String>): String? {
+            val cost = params["Cost"] ?: return null
+            if ("Planeswalker" !in params || "AB" !in params || "CostDesc" in params || "AlternateCost" in params) return null
+            val part = Cost(cost, true).costParts.singleOrNull()?.takeIf { it.payCostFromSource() } ?: return null
+            val sign =
+                when {
+                    part is CostPutCounter && part.counter.`is`(CounterEnumType.LOYALTY) -> "+"
+                    part is CostRemoveCounter && part.counter?.`is`(CounterEnumType.LOYALTY) == true -> "−"
+                    else -> return null
+                }
+            val amount = part.amount
+            return when {
+                amount == "0" -> "0"
+                amount == "X" || part.convertAmount()?.let { it > 0 } == true -> sign + amount
+                else -> null
+            }
         }
 
         /** Keep the effect intact. Omit the cost when only part of it can be described. */
@@ -864,8 +888,10 @@ class ForgeCardRepository private constructor(
                 ?.split(",")
                 ?.mapIndexed { index, variable ->
                     val child = identityId("$identityPrefix:mode:$keySlot:$index:$variable")
-                    val description = variables[variable]?.let(::parseParams)?.get("SpellDescription") ?: variable
-                    rows.registerAbilityLocalization(child, AbilityLocalization(description))
+                    val mode = variables[variable.trim()]?.let(::parseParams).orEmpty()
+                    val description = mode["SpellDescription"] ?: variable
+                    val title = mode["PrecostDesc"]?.takeIf { "ModeCost" in mode && it.isNotBlank() }
+                    rows.registerAbilityLocalization(child, AbilityLocalization(description, modeTitle = title))
                     child
                 }?.let { rows.registerModalOptions(cardId, ModalAbilityInfo(id, it)) }
             return id
@@ -1009,7 +1035,11 @@ class ForgeCardRepository private constructor(
         val id = identityId("$identityPrefix:granted-ability:$variable")
         val mana = granted["AB"] in listOf("Mana", "ManaReflected")
         rows.registerAbilityInfo(id, AbilityInfo(0, emptyList(), 1, if (mana) 1 else 0))
-        val effect = AbilityLocalization(granted["SpellDescription"]?.let { recipientText(it, granter) } ?: script)
+        val effect =
+            AbilityLocalization(
+                granted["SpellDescription"]?.let { recipientText(it, granter) } ?: script,
+                loyaltyCost = printedLoyaltyCost(granted),
+            )
         rows.registerAbilityLocalization(id, if (mana) manaLocalization(granted, effect) else effect)
         return id to id
     }

@@ -5,6 +5,7 @@ import forge.game.keyword.Equip
 import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.keyword.KeywordWithCost
+import forge.game.keyword.KeywordWithCostInterface
 import leyline.bridge.types.manaTokensToPairs
 
 /** Catalog definitions have no recipient; only live Forge keywords resolve recipient costs and amounts. */
@@ -66,7 +67,31 @@ internal fun declaredKeywordText(
     val name = definition.keyword.toString()
     if (definition is KeywordWithCost && takesHostCost(definition)) return name
     val title = runCatching { definition.title }.getOrNull() ?: return name
+    return withEquipLabel(declaration, definition, title)
+}
+
+/** A title that can be paired with the action's mana fee without hiding another printed cost. */
+internal fun declaredKeywordTitle(
+    declaration: String,
+    definition: KeywordInterface,
+): String? {
+    if (definition !is KeywordWithCostInterface || definition.costString in HOST_COST_KEYWORDS) return null
+    val title =
+        runCatching {
+            definition.cost
+                ?.takeIf { it.hasManaCost() && it.isOnlyManaCost }
+                ?.let { definition.titleWithoutCost.removeSuffix("—") }
+        }.getOrNull() ?: return null
+    return withEquipLabel(declaration, definition, title)
+}
+
+private fun withEquipLabel(
+    declaration: String,
+    definition: KeywordInterface,
+    title: String,
+): String {
     if (definition !is Equip) return title
+    val name = definition.keyword.toString()
     val flavor = declaration.substringAfter(":Flavor ", "").takeIf { it.isNotEmpty() }
     val recipient =
         declaration
