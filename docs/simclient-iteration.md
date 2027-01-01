@@ -420,9 +420,22 @@ the ordinary cast, with the Forge card catalog. It fails on a gap
 no longer reproduces, so the list only shrinks unless a change adds a gap
 together with its issue. Each line is one sorted gap key followed by its
 issue, `<card> | <zone> | <bucket> | <api type> | <ability> #<issue>`; copy a
-new gap's line from `gaps.txt`. The gate covers single-window states only:
-plays that need a stack, combat, a prior game action or another player's
-permanents are outside it.
+new gap's line from `gaps.txt`. The card pool covers single-window states.
+Mana and activated abilities keep their multiplicity in that comparison: one
+published binding cannot stand in for two otherwise identical abilities.
+Forge's reference includes cards in another player's hand only when Forge
+grants a play permission on them.
+
+The strict command also runs a small panel of interacting boards: default
+priority with and without a payable spell, a named Room door and an opposing
+restriction, a granted price, access to an opposing hand, restricted and
+repeated mana abilities, and an iterative payment with cancellation. The
+Room verdict compares the chosen door with the named card, independently of
+Forge's cast-start verdict. The panel validates the emitted message stream,
+and writes failed witnesses and unnamed offer differences to `witness-gaps.txt`
+alongside mismatches from its explicit expectations. Each exception in
+`data/offer-diff-pool/witness-gaps.txt` covers one board and outcome; a new or
+stale mismatch fails the gate.
 
 `--affordability` replaces the diff with a check of offer affordability. An
 action's mana is offered when Forge's test payment (`ActionAvailability.canPayMana`)

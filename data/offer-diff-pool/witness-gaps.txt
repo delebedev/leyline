@@ -1,0 +1,9 @@
+# Gaps in the bounded offer witnesses. Each line names the specific board and outcome.
+Adventure with Ancient Ziggurat;Ancient Ziggurat | Stomp cast | unexpected #2018
+Adventure with Tablet of Discovery | Stomp cast | missing #2018
+Jodah and Extus, Oriq Overlord | Extus, Oriq Overlord | Hand | EnumerationGap | Sacrifice | Spell {W}{U}{B}{R}{G}, You may sacrifice any number of creatures #1982
+Jodah and Extus, Oriq Overlord | back spell | missing #1982
+Room named Bottomless Pool | right door | missing #1878
+Room named Locker Room | left door | missing #1878
+opposing Arbiter | Leonin Arbiter | Battlefield | EnumerationGap | InternalIgnoreEffect | Ability {2} #1618
+opposing Arbiter | stackless action | missing #1618

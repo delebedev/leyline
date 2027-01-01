@@ -24,7 +24,7 @@ import wotc.mtgo.gre.external.messaging.Messages.ActionType
  *
  * - **F**: `Card.getAllPossibleAbilities(player, true)` over the cards Forge AI
  *   considers for that player ([ComputerUtilAbility.getAvailableCards]), plus
- *   every graveyard and command zone.
+ *   every graveyard and command zone, and opposing hands where Forge grants play permission.
  * - **C**: Leyline's [PriorityActionCandidates] for the window.
  * - **O**: the published offers. Active offers map back to Forge abilities
  *   through [ActionOffer.command]; inactive Casts match the signature bound to
@@ -91,10 +91,16 @@ object OfferDiff {
         game: Game,
         player: Player,
     ): List<SpellAbility> {
+        val permittedHands =
+            game.players
+                .filter { it != player }
+                .flatMap { it.getCardsIn(ZoneType.Hand) }
+                .filter { card -> card.mayPlay(player).any { it.grantsZonePermissions() } }
         val cards =
             (
                 ComputerUtilAbility.getAvailableCards(game, player) +
-                    game.getCardsIn(listOf(ZoneType.Graveyard, ZoneType.Exile, ZoneType.Command))
+                    game.getCardsIn(listOf(ZoneType.Graveyard, ZoneType.Exile, ZoneType.Command)) +
+                    permittedHands
             ).distinctBy { it.id }
         return cards.flatMap { it.getAllPossibleAbilities(player, true) }
     }
@@ -158,16 +164,38 @@ object OfferDiff {
                 .map { key.copy(signature = signature(it)) }
                 .ifEmpty { listOf(key) }
         }
+        val forgeOccurrences = forge.groupBy(::signature)
+        val offeredOccurrences = offered.groupBy(::signature)
+        val distinctBindings = offeredOccurrences.mapValues { (_, copies) -> copies.distinctBy { it.id }.size }
         val unoffered =
-            forge.distinctBy { signature(it) }.filterNot { sa ->
-                signature(sa) in offeredSignatures ||
-                    (needsVariant(sa) && hasVariant(sa, offeredByFamily)) ||
-                    (kindOf(sa) == Kind.Land && (sa.hostCard.id to isBackFace(sa)) in offeredLands)
+            forgeOccurrences.flatMap { (key, occurrences) ->
+                val sa = occurrences.first()
+                when {
+                    sa.countsOccurrences() -> occurrences.distinctBy { it.id }.drop(distinctBindings[key] ?: 0)
+                    key in offeredSignatures -> emptyList()
+                    needsVariant(sa) && hasVariant(sa, offeredByFamily) -> emptyList()
+                    kindOf(sa) == Kind.Land && (sa.hostCard.id to isBackFace(sa)) in offeredLands -> emptyList()
+                    else -> listOf(sa)
+                }
             }
+        val candidateOccurrences = candidates.distinctBy { signature(it) to it.id }.groupingBy(::signature).eachCount()
+        val missingIndex = mutableMapOf<String, Int>()
+        val (built, notBuilt) =
+            unoffered.partition { sa ->
+                if (!sa.countsOccurrences()) return@partition isCandidate(sa)
+                val key = signature(sa)
+                val observed = missingIndex.getOrDefault(key, 0) + 1
+                missingIndex[key] = observed
+                observed + distinctBindings.getOrDefault(key, 0) <= candidateOccurrences.getOrDefault(key, 0)
+            }
+        val builtMissing =
+            java.util.Collections
+                .newSetFromMap(java.util.IdentityHashMap<SpellAbility, Boolean>())
+                .apply { addAll(built) }
         // Each inactive action stands for at most one F ability; candidates claim first.
         val unclaimedInactive = inactive.groupingBy { it }.eachCount().toMutableMap()
         val claimed = java.util.IdentityHashMap<SpellAbility, InactiveOffer>()
-        for (sa in unoffered.filter(::isCandidate) + unoffered.filterNot(::isCandidate)) {
+        for (sa in built + notBuilt) {
             val key = inactiveKeys(sa).firstOrNull { (unclaimedInactive[it] ?: 0) > 0 } ?: continue
             if (isExecutable(sa)) continue
             unclaimedInactive[key] = unclaimedInactive.getValue(key) - 1
@@ -183,7 +211,7 @@ object OfferDiff {
                 val bucket =
                     when {
                         sa in claimed -> OfferDiffBucket.OfferedInactive
-                        isCandidate(sa) -> OfferDiffBucket.ProjectionDrop
+                        sa in builtMissing -> OfferDiffBucket.ProjectionDrop
                         else -> OfferDiffBucket.EnumerationGap
                     }
                 // Forge listing a play it would reject now is a contradiction, so that drop stays unnamed.
@@ -203,14 +231,22 @@ object OfferDiff {
                 )
             }
         val extra =
-            offered.distinctBy { signature(it) }.mapNotNull { sa ->
-                if (signature(sa) in forgeSignatures) return@mapNotNull null
-                entry(
-                    OfferDiffBucket.OfferedNotInForge,
-                    sa,
-                    costVariant = forgeByFamily[family(sa)].orEmpty().any { isCostVariant(sa, it) },
-                )
-            }
+            offeredOccurrences
+                .flatMap { (key, occurrences) ->
+                    if (occurrences.first().countsOccurrences()) {
+                        occurrences.drop(forgeOccurrences[key].orEmpty().distinctBy { it.id }.size)
+                    } else if (key in forgeSignatures) {
+                        emptyList()
+                    } else {
+                        occurrences.take(1)
+                    }
+                }.map { sa ->
+                    entry(
+                        OfferDiffBucket.OfferedNotInForge,
+                        sa,
+                        costVariant = forgeByFamily[family(sa)].orEmpty().any { isCostVariant(sa, it) },
+                    )
+                }
         val forgeLands = forge.filter { it.isLandAbility }.mapTo(mutableSetOf()) { it.hostCard.id to isBackFace(it) }
         val extraLands =
             offeredLands.filterNot { it in forgeLands }.mapNotNull { face ->
@@ -274,6 +310,8 @@ object OfferDiff {
             sa.isSpell -> Kind.Spell
             else -> Kind.Ability
         }
+
+    private fun SpellAbility.countsOccurrences(): Boolean = !isSpell && !isLandAbility
 
     /** Identity of one playable ability that survives Forge rebuilding its alternative-cost copies. */
     internal fun signature(sa: SpellAbility): String =
