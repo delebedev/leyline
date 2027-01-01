@@ -3258,8 +3258,9 @@ The explicit `commander-2hg` variant takes four Commander decks. Seats 1 and 2 f
 The `commander-archenemy` variant takes four Commander decks. Seats 1–3 are
 heroes on team 1 and seat 4 is an AI boss on team 2. Forge starts with the
 boss and runs one shared turn for the heroes. Both teams start at 60 life.
-Heroes see allied hands. The variant is `Archenemy` on the wire and a
-concession awards the game to the opposing team.
+Heroes see allied hands. The variant is `Archenemy` on the wire. A
+concession awards the game to the opposing team. If another hero has a
+pending decision, it completes before the concession takes effect.
 
 Only the boss has a scheme deck. A scheme in motion is a public `Card`
 with `CardType.Scheme` in Command. Its triggered ability uses the standard
