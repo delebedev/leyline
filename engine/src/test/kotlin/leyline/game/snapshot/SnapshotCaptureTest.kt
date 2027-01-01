@@ -2,6 +2,7 @@ package leyline.game.snapshot
 
 import forge.card.CardStateName
 import forge.card.GamePieceType
+import forge.deck.Deck
 import forge.game.ability.SpellAbilityEffect
 import forge.game.card.Card
 import forge.game.card.CardFactory
@@ -15,11 +16,15 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import leyline.bridge.bootstrap.ForgeGames
 import leyline.bridge.types.ForgeCardId
+import leyline.config.ARCHENEMY_COMMANDER
 import leyline.game.mapping.ObjectMapper
 import leyline.game.mapping.ZoneIds
+import leyline.game.state.GameBridge
 import leyline.testkit.BoardTest
 import leyline.testkit.FixturePinned
+import leyline.testkit.TestCardRegistry
 import leyline.testkit.humanPlayer
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
 import wotc.mtgo.gre.external.messaging.Messages.Visibility
@@ -40,6 +45,20 @@ class SnapshotCaptureTest :
             assertSoftly {
                 nextFromUpkeep(turn = 1) shouldBe PhaseType.MAIN1
                 nextFromUpkeep(turn = 2) shouldBe PhaseType.DRAW
+            }
+        }
+
+        test("the Archenemy's first upkeep leads to its draw step") {
+            // protocol: Messages.next-step
+            val game = ForgeGames.createDeckGame(List(4) { Deck() }, ARCHENEMY_COMMANDER)
+            val preview = GameBridge(cardRepository = TestCardRegistry.repo)
+            preview.wrapGame(game)
+            try {
+                game.phaseHandler.devModeSet(PhaseType.UPKEEP, game.players.last(), false, 1)
+
+                SnapshotCapture.run(game, preview, "test", 1).phase.next shouldBe PhaseType.DRAW
+            } finally {
+                preview.shutdown()
             }
         }
 

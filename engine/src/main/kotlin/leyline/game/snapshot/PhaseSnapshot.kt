@@ -30,9 +30,9 @@ data class PhaseSnapshot(
 
 /**
  * The phase this turn goes to next, in Forge's order: an added phase first, then the turn's
- * own sequence. Steps Forge will pass over are left out: the first draw of a two-player game,
- * the rest of a combat without attackers, and first-strike damage when no creature in combat
- * has first or double strike.
+ * own sequence. Steps Forge will pass over are left out: the first draw when the format
+ * skips it, the rest of a combat without attackers, and first-strike damage when no creature
+ * in combat has first or double strike.
  * An effect that skips a phase is not known until that phase begins.
  */
 internal fun PhaseHandler.nextPhase(): PhaseType? {
@@ -41,7 +41,8 @@ internal fun PhaseHandler.nextPhase(): PhaseType? {
     val next =
         PhaseType.entries.firstOrNull { hasExtraPhaseAfter(current, it) }
             ?: PhaseType.getNext(current, playerTurn.isPhasesReversed)
-    val skipsFirstDraw = playerTurn.game.players.size == 2 || playerTurn.game.rules.hasSharedTeamTurns()
+    val game = playerTurn.game
+    val skipsFirstDraw = !game.rules.isArchenemyCommander && (game.players.size == 2 || game.rules.hasSharedTeamTurns())
     val noAttackers = combat?.attackers.isNullOrEmpty()
     return when {
         next == PhaseType.DRAW && turn == 1 && skipsFirstDraw -> PhaseType.MAIN1

@@ -361,7 +361,7 @@ class GameBridge(
     val isBrawlOrCommander: Boolean
         get() = game?.let { isCommanderGame(it) } ?: false
     val isArchenemyCommander: Boolean
-        get() = game?.rules?.let { it.gameType == GameType.Commander && it.hasAppliedVariant(GameType.Archenemy) } == true
+        get() = game?.rules?.isArchenemyCommander == true
 
     private val players: MutableMap<Int, Player> = mutableMapOf()
     internal val deckPrintings = DeckPrintings()
