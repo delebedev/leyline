@@ -18,6 +18,96 @@ class ForgeCardRepositoryTest :
     FunSpec({
         tags(UnitTag)
 
+        test("mana ability IDs keep printed source costs separate from the effect and the mana fee") {
+            val repo = ForgeCardRepository.open()
+
+            fun manaRows(id: Int): List<AbilityLocalization> {
+                val data = requireNotNull(repo.findByGrpId(id))
+                return data.abilityIds
+                    .zip(data.abilityKinds)
+                    .filter { it.second == SlotKind.Mana }
+                    .map { requireNotNull(repo.findAbilityLocalization(it.first.first)) }
+            }
+
+            fun manaRows(name: String) = manaRows(requireNotNull(repo.findGrpIdByName(name)))
+
+            val heart = manaRows("Heart of Ramos")
+            val treasure = manaRows(requireNotNull(repo.findTokenGrpIdByScript("c_a_treasure_sac"))).single()
+            val signet = manaRows("Azorius Signet").single()
+            val rain = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName("Rain of Filth"))))
+            assertSoftly {
+                heart.map { it.text } shouldBe listOf("Add {R}.", "Add {R}.")
+                heart.map { it.tapsSource } shouldBe listOf(true, false)
+                heart.map { it.otherActivationCost } shouldBe listOf(null, "Sacrifice CARDNAME")
+                treasure.tapsSource shouldBe true
+                treasure.otherActivationCost shouldBe "Sacrifice this token"
+                signet.tapsSource shouldBe true
+                signet.otherActivationCost shouldBe null
+                signet.manaCost.size shouldBe 1
+                manaRows("Ashnod's Altar").single().otherActivationCost shouldBe null
+                manaRows("Lion's Eye Diamond").single().otherActivationCost shouldBe "Discard your hand, Sacrifice CARDNAME"
+                repo.findAbilityLocalization(rain.hiddenAbilityIds.single().first)?.otherActivationCost shouldBe "Sacrifice CARDNAME"
+            }
+        }
+
+        test("loyalty labels follow the ability IDs and printed order of each face") {
+            val repo = ForgeCardRepository.open()
+
+            fun card(name: String): CardData = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByNameAnyFace(name))))
+
+            fun labels(card: CardData): List<String> =
+                card.abilityIds.mapNotNull { (id, _) -> repo.findAbilityLocalization(id)?.loyaltyCost }
+
+            assertSoftly {
+                labels(card("Jace Beleren")) shouldBe listOf("+2", "−1", "−10")
+                labels(card("Wrenn and Seven")) shouldBe listOf("+1", "0", "−3", "−8")
+                labels(card("Worzel, the Protector")).firstOrNull() shouldBe "0"
+                labels(card("Ugin, the Spirit Dragon")) shouldBe listOf("+2", "−X", "−10")
+                labels(card("Rowan, Scholar of Sparks")) shouldBe listOf("+1", "−4")
+                labels(card("Will, Scholar of Frost")) shouldBe listOf("+1", "−3", "−7")
+                labels(card("Heart of Ramos")) shouldBe emptyList()
+                val way = card("Way of the Pyromancer")
+                labels(way) shouldBe emptyList()
+                repo.findAbilityLocalization(way.hiddenAbilityIds.single().first)?.loyaltyCost shouldBe "+1"
+            }
+        }
+
+        test("dungeon room IDs carry the room name separately from the ability text") {
+            val repo = ForgeCardRepository.open()
+            val dungeon = requireNotNull(repo.findTokenGrpIdByScript("lost_mine_of_phandelver"))
+            val rooms =
+                requireNotNull(repo.findByGrpId(dungeon)).abilityIds.map { (id, _) ->
+                    requireNotNull(repo.findAbilityLocalization(id))
+                }
+
+            assertSoftly {
+                rooms.map { it.roomName } shouldBe
+                    listOf("Cave Entrance", "Goblin Lair", "Mine Tunnels", "Storeroom", "Dark Pool", "Fungi Cavern", "Temple of Dumathoin")
+                rooms.first().text shouldBe "Cave Entrance — Scry 1."
+            }
+        }
+
+        test("modal child IDs carry a tier title and a separate effect") {
+            val repo = ForgeCardRepository.open()
+
+            fun modes(card: String): List<AbilityLocalization> {
+                val id = requireNotNull(repo.findGrpIdByName(card))
+                requireNotNull(repo.findByGrpId(id))
+                return requireNotNull(repo.lookupModalOptions(id)).childGrpIds.map { child ->
+                    requireNotNull(repo.findAbilityLocalization(child))
+                }
+            }
+
+            val tiered = modes("Tifa's Limit Break")
+            val spree = modes("Explosive Derailment")
+            assertSoftly {
+                tiered.map { it.modeTitle } shouldBe listOf("Somersault", "Meteor Strikes", "Final Heaven")
+                tiered[1].text shouldBe "Double target creature's power and toughness until end of turn."
+                spree.map { it.modeTitle } shouldBe listOf(null, null)
+                spree[1].text shouldBe "Destroy target artifact."
+            }
+        }
+
         test("keyword identity comes from each keyword declaration without changing printed text or other rows") {
             val repo = ForgeCardRepository.open()
             val data = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName("Atraxa, Praetors' Voice"))))
@@ -91,7 +181,7 @@ class ForgeCardRepositoryTest :
             }
         }
 
-        test("an index-opened catalog lists and resolves flavor names from the index") {
+        test("an index-opened catalog restores names and typed ability display facts") {
             val path = Files.createTempFile("catalog-index-", ".json")
             try {
                 val archiveHash = "c".repeat(64)
@@ -99,9 +189,20 @@ class ForgeCardRepositoryTest :
                 val repo = ForgeCardRepository.open(path, archiveHash)
                 val rick = requireNotNull(ForgeCardRepository.open().findGrpIdByName("Rick, Steadfast Leader"))
 
+                val ugin = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName("Ugin, the Spirit Dragon"))))
+                val loyalty = ugin.abilityIds.mapNotNull { (id, _) -> repo.findAbilityLocalization(id)?.loyaltyCost }
+                val tiered = requireNotNull(repo.findGrpIdByName("Tifa's Limit Break"))
+                requireNotNull(repo.findByGrpId(tiered))
+                val titles =
+                    requireNotNull(repo.lookupModalOptions(tiered)).childGrpIds.map { id ->
+                        repo.findAbilityLocalization(id)?.modeTitle
+                    }
+
                 assertSoftly {
                     repo.findNamesByGrpId(rick) shouldBe listOf("Rick, Steadfast Leader", "Greymond, Avacyn's Stalwart")
                     repo.findDeckGrpIdByName("Greymond, Avacyn's Stalwart") shouldBe rick
+                    loyalty shouldBe listOf("+2", "−X", "−10")
+                    titles shouldBe listOf("Somersault", "Meteor Strikes", "Final Heaven")
                 }
             } finally {
                 Files.deleteIfExists(path)
@@ -139,6 +240,12 @@ class ForgeCardRepositoryTest :
                 keywordTexts("Lion Sash") shouldBe listOf("Reconfigure {2}")
                 keywordTexts("Smuggler's Copter") shouldBe listOf("Flying", "Crew 1")
                 keywordTexts("Reaper's Scythe").last() shouldBe "Death Sickle — Equip {2}"
+                keywordRows("Wizard's Staff").map { it.keywordTitle } shouldBe listOf("Equip Wizard", "Equip")
+                keywordRows("Reaper's Scythe").last().keywordTitle shouldBe "Death Sickle — Equip"
+                keywordRows("Mental Journey").single().keywordTitle shouldBe "Basic landcycling"
+                keywordRows("Mosquito Guard").last().keywordTitle shouldBe "Reinforce 1"
+                keywordRows("Smuggler's Copter").map { it.keywordTitle } shouldBe listOf(null, null)
+                repo.findAbilityLocalization(grantedWard)?.keywordTitle shouldBe null
             }
         }
 
@@ -280,12 +387,13 @@ class ForgeCardRepositoryTest :
         test("fixed and nonmana granted costs retain Forge titles and reminder text") {
             val repo = ForgeCardRepository.open()
             val grants =
-                mapOf(
-                    "Ashling, the Limitless" to "Evoke:4",
-                    "Tectonic Reformation" to "Cycling:R",
-                    "Cultist of the Absolute" to "Ward:PayLife<3>",
+                listOf(
+                    Triple("Ashling, the Limitless", "Evoke:4", "Evoke"),
+                    Triple("Tectonic Reformation", "Cycling:R", "Cycling"),
+                    Triple("Astor, Bearer of Blades", "Equip:1", "Equip"),
+                    Triple("Cultist of the Absolute", "Ward:PayLife<3>", null),
                 )
-            grants.forEach { (name, keyword) ->
+            grants.forEach { (name, keyword, title) ->
                 val cardId = requireNotNull(repo.findDeckGrpIdByName(name))
                 val abilityId = requireNotNull(repo.findGrantedKeywordAbilityGrpId(cardId, keyword))
                 requireNotNull(repo.findByGrpId(cardId)).grantedKeywordAbilityIds.getValue(keyword) shouldBe abilityId
@@ -294,6 +402,7 @@ class ForgeCardRepositoryTest :
                 assertSoftly {
                     localization.keyword shouldBe definition.title
                     localization.text shouldBe definition.reminderText
+                    localization.keywordTitle shouldBe title
                     localization.manaCost shouldBe requireNotNull(repo.findAbilityInfo(abilityId)).manaCost
                 }
             }
@@ -304,6 +413,7 @@ class ForgeCardRepositoryTest :
             val localization = requireNotNull(localizeGrantedKeyword(keyword))
             assertSoftly {
                 localization.keyword shouldBe "Cycling"
+                localization.keywordTitle shouldBe null
                 localization.text shouldBe
                     "its mana cost, Discard this card: Draw a card. " +
                     "Its cycling cost is equal to its mana cost."

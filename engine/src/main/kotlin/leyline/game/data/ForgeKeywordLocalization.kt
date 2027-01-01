@@ -5,6 +5,7 @@ import forge.game.keyword.Equip
 import forge.game.keyword.Keyword
 import forge.game.keyword.KeywordInterface
 import forge.game.keyword.KeywordWithCost
+import forge.game.keyword.KeywordWithCostInterface
 import leyline.bridge.types.manaTokensToPairs
 
 /** Catalog definitions have no recipient; only live Forge keywords resolve recipient costs and amounts. */
@@ -15,17 +16,17 @@ internal fun localizeGrantedKeyword(keyword: String): AbilityLocalization? {
     // paid with the host card's mana cost. Forge reads the live host card for
     // that cost, and a catalog definition has none, so the definition's reminder
     // template is formatted with "its mana cost" instead.
-    if (definition !is KeywordWithCost) {
-        return AbilityLocalization(definition.reminderText, mana, definition.title, declaration = keyword)
-    }
-    val hostCostKeyword = takesHostCost(definition)
-    val symbolicCost = definition.costString == "ManaCost" || (hostCostKeyword && definition.keyword.reminderText.contains("%s"))
+    val hostCostKeyword = definition is KeywordWithCost && takesHostCost(definition)
+    val symbolicCost =
+        definition is KeywordWithCost &&
+            (definition.costString == "ManaCost" || (hostCostKeyword && definition.keyword.reminderText.contains("%s")))
     if (!symbolicCost) {
         return AbilityLocalization(
             definition.reminderText,
             mana,
             if (hostCostKeyword) definition.keyword.toString() else definition.title,
             declaration = keyword,
+            keywordTitle = keywordTitleWithoutManaCost(keyword, definition),
         )
     }
 
@@ -66,7 +67,31 @@ internal fun declaredKeywordText(
     val name = definition.keyword.toString()
     if (definition is KeywordWithCost && takesHostCost(definition)) return name
     val title = runCatching { definition.title }.getOrNull() ?: return name
+    return withEquipLabel(declaration, definition, title)
+}
+
+/** A title that can be paired with the action's mana fee without hiding another printed cost. */
+internal fun keywordTitleWithoutManaCost(
+    declaration: String,
+    definition: KeywordInterface,
+): String? {
+    if (definition !is KeywordWithCostInterface || definition.costString in HOST_COST_KEYWORDS) return null
+    val title =
+        runCatching {
+            definition.cost
+                ?.takeIf { it.hasManaCost() && it.isOnlyManaCost }
+                ?.let { definition.titleWithoutCost.removeSuffix("—") }
+        }.getOrNull() ?: return null
+    return withEquipLabel(declaration, definition, title)
+}
+
+private fun withEquipLabel(
+    declaration: String,
+    definition: KeywordInterface,
+    title: String,
+): String {
     if (definition !is Equip) return title
+    val name = definition.keyword.toString()
     val flavor = declaration.substringAfter(":Flavor ", "").takeIf { it.isNotEmpty() }
     val recipient =
         declaration
