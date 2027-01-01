@@ -1032,6 +1032,8 @@ data class PromptRequest(
     val targetIndex: Int = 1,
     /** Target-group prompt localization id, shared with TargetSpec. */
     val targetPromptId: Int? = null,
+    /** Forge requires this target choice, such as the new target of a spell whose target is changed. */
+    val mandatoryTargets: Boolean = false,
     /** Source card name when the live Forge id no longer resolves to card data. */
     val sourceCardName: String? = null,
     /** True when modal originates from a triggered ability (ETB), not spell-time. */

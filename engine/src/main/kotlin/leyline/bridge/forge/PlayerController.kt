@@ -1693,7 +1693,9 @@ class PlayerController(
                         currentAbility.minTargets == 1 &&
                         currentAbility.maxTargets == 1 &&
                         restrictions.getNumCandidates(currentAbility) == 1
-                if (solePlayerTarget && !targetingCoordinator.selectTargets(emptyList(), currentAbility, true, null).isChosen) {
+                if (solePlayerTarget &&
+                    !targetingCoordinator.selectTargets(emptyList(), currentAbility, restrictions.isMandatory, null).isChosen
+                ) {
                     false
                 } else {
                     super.chooseTargetsFor(currentAbility) && (gui as? ClientGuiGame)?.askDeterminedDivision(currentAbility) != false
@@ -1772,7 +1774,7 @@ class PlayerController(
         filter: Predicate<GameObject>?,
         mustTargetFiltered: Boolean,
     ): TargetSelectionResult {
-        val result = targetingCoordinator.selectTargets(validTargets, sa, mandatory, numTargets)
+        val result = targetingCoordinator.selectTargets(validTargets, sa, mandatory, numTargets, filter)
         if (divisionValues != null) allocateCarriedDivision(sa, divisionValues)
         return result
     }

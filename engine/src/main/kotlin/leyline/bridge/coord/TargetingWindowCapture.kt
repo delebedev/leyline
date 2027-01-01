@@ -97,7 +97,7 @@ internal class TargetingWindowCapture(
     }
 
     /**
-     * A triggered ability's targets cannot be abandoned. A mandatory entity choice can only be where
+     * A triggered ability's targets, and targets Forge requires, cannot be abandoned. A mandatory entity choice can only be where
      * Forge can back out of it; an optional one is declined by cancelling.
      */
     private fun mayCancel(
@@ -105,7 +105,7 @@ internal class TargetingWindowCapture(
         askingAbility: SpellAbility?,
     ): Boolean =
         if (request.route is ResolvedPromptRoute.Targeting) {
-            !request.isTriggeredAbility
+            !request.isTriggeredAbility && !request.mandatoryTargets
         } else {
             request.min == 0 || request.isCostSelection || owner.bridge.getGame()?.canAbandonChoice(askingAbility) == true
         }
