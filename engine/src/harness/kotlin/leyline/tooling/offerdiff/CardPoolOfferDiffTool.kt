@@ -56,10 +56,17 @@ internal object CardPoolOfferDiffTool {
         printSummary(cards, results, elapsedMs)
         val gaps = results.flatMapTo(sortedSetOf()) { KnownGaps.of(it) }
         File(options.outDir, "gaps.txt").writeText(gaps.joinToString("") { "$it #?\n" })
+        val witnessesPassed =
+            options.witnessGaps?.let { known ->
+                val rich = RichOfferChecks(repository).run()
+                File(options.outDir, "witness-gaps.txt").writeText(rich.joinToString("") { "$it #?\n" })
+                checkGaps(rich, known)
+            } ?: true
         // A run that compared nothing is broken, not clean.
         if (results.isEmpty() || results.all { it.verdict == CardPoolOfferDiff.Verdict.Error }) return 1
         if (!options.strict) return 0
-        return if (checkGaps(gaps, options.knownGaps)) 0 else 1
+        val poolPassed = checkGaps(gaps, options.knownGaps)
+        return if (poolPassed && witnessesPassed) 0 else 1
     }
 
     /**
@@ -220,6 +227,7 @@ internal object CardPoolOfferDiffTool {
         val knownGaps: File? = null,
         val affordability: Boolean = false,
         val paymentParity: Boolean = false,
+        val witnessGaps: File? = null,
     )
 
     private fun parse(args: List<String>): Options? {
@@ -231,6 +239,7 @@ internal object CardPoolOfferDiffTool {
         var affordability = false
         var paymentParity = false
         var knownGaps: File? = null
+        var witnessGaps: File? = null
         var i = 0
         while (i < args.size) {
             val value = { requireNotNull(args.getOrNull(i + 1)) { "missing value for ${args[i]}" } }
@@ -254,6 +263,10 @@ internal object CardPoolOfferDiffTool {
                     knownGaps = File(value()).also { require(it.isFile) { "no such known-gaps file: $it" } }
                     strict = true
                 }
+                "--witness-gaps" -> {
+                    witnessGaps = File(value()).also { require(it.isFile) { "no such witness-gaps file: $it" } }
+                    strict = true
+                }
                 "--cards" -> cards = cards + value().split(";").map { it.trim() }.filter { it.isNotEmpty() }
                 "--cards-file" ->
                     cards = cards + readCardsFile(File(value()))
@@ -270,6 +283,7 @@ internal object CardPoolOfferDiffTool {
         }
         require(cards.isNotEmpty()) { "no cards given: use --cards or --cards-file" }
         require(!(affordability && paymentParity)) { "--affordability and --payment-parity are separate runs" }
+        require(witnessGaps == null || !(affordability || paymentParity)) { "--witness-gaps only applies to offer diff" }
         val out =
             outDir ?: File(
                 when {
@@ -278,7 +292,7 @@ internal object CardPoolOfferDiffTool {
                     else -> "engine/build/offer-diff-pool"
                 },
             )
-        return Options(cards.distinct(), zones, catalog, out, strict, knownGaps, affordability, paymentParity)
+        return Options(cards.distinct(), zones, catalog, out, strict, knownGaps, affordability, paymentParity, witnessGaps)
     }
 
     private fun readCardsFile(file: File): List<String> {
@@ -407,5 +421,6 @@ internal object CardPoolOfferDiffTool {
   --payment-parity          Instead of the offer diff, compare each offered play's auto-tap solution with the sources
                             the automatic payment taps on the same state, on several mana bases.
   --strict                  Fail on any gap: an unnamed difference, a failed comparison or an errored state.
-  --known-gaps <path>       Strict, but accept the gaps the file lists; fail on a listed gap that no longer reproduces."""
+  --known-gaps <path>       Strict, but accept the gaps the file lists; fail on a listed gap that no longer reproduces.
+  --witness-gaps <path>     Also compare a bounded panel of interacting boards against its own known-gaps file."""
 }
