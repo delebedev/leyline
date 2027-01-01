@@ -11,7 +11,6 @@ import leyline.testkit.annotationsOfType
 import leyline.testkit.beInZoneOf
 import leyline.testkit.beMissingFrom
 import leyline.testkit.detailInt
-import leyline.testkit.gameStateMessages
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
@@ -104,17 +103,13 @@ class UncertainAffordabilityTest :
                     }
                 } else {
                     check(passUntil(maxPasses = 8) { turn() > firstTurn })
-                    val firstTurnStates =
-                        allMessages
-                            .gameStateMessages()
-                            .filter { it.turnInfo.turnNumber == firstTurn }
-                            .map { it.gameStateId }
-                            .toSet()
                     assertSoftly {
                         "Hardy Outlander" should beInZoneOf(ZoneType.Command, human)
+                        // A priority diff can omit turnInfo when the turn hasn't changed.
                         allMessages
                             .drop(beforeLand)
-                            .none { it.hasActionsAvailableReq() && it.gameStateId in firstTurnStates } shouldBe true
+                            .takeWhile { it.gameStateMessage.turnInfo.turnNumber <= firstTurn }
+                            .none { it.hasActionsAvailableReq() } shouldBe true
                     }
                 }
             }
