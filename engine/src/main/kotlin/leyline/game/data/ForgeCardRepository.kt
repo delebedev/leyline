@@ -391,7 +391,7 @@ class ForgeCardRepository private constructor(
                 declaration = raw.takeIf { kind == SlotKind.Keyword },
                 loyaltyCost = printedLoyaltyCost(params),
                 roomName = params["RoomName"],
-                keywordTitle = definition?.let { declaredKeywordTitle(raw, it) },
+                keywordTitle = definition?.let { keywordTitleWithoutManaCost(raw, it) },
             )
         }
 

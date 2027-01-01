@@ -387,12 +387,13 @@ class ForgeCardRepositoryTest :
         test("fixed and nonmana granted costs retain Forge titles and reminder text") {
             val repo = ForgeCardRepository.open()
             val grants =
-                mapOf(
-                    "Ashling, the Limitless" to "Evoke:4",
-                    "Tectonic Reformation" to "Cycling:R",
-                    "Cultist of the Absolute" to "Ward:PayLife<3>",
+                listOf(
+                    Triple("Ashling, the Limitless", "Evoke:4", "Evoke"),
+                    Triple("Tectonic Reformation", "Cycling:R", "Cycling"),
+                    Triple("Astor, Bearer of Blades", "Equip:1", "Equip"),
+                    Triple("Cultist of the Absolute", "Ward:PayLife<3>", null),
                 )
-            grants.forEach { (name, keyword) ->
+            grants.forEach { (name, keyword, title) ->
                 val cardId = requireNotNull(repo.findDeckGrpIdByName(name))
                 val abilityId = requireNotNull(repo.findGrantedKeywordAbilityGrpId(cardId, keyword))
                 requireNotNull(repo.findByGrpId(cardId)).grantedKeywordAbilityIds.getValue(keyword) shouldBe abilityId
@@ -401,6 +402,7 @@ class ForgeCardRepositoryTest :
                 assertSoftly {
                     localization.keyword shouldBe definition.title
                     localization.text shouldBe definition.reminderText
+                    localization.keywordTitle shouldBe title
                     localization.manaCost shouldBe requireNotNull(repo.findAbilityInfo(abilityId)).manaCost
                 }
             }
@@ -411,6 +413,7 @@ class ForgeCardRepositoryTest :
             val localization = requireNotNull(localizeGrantedKeyword(keyword))
             assertSoftly {
                 localization.keyword shouldBe "Cycling"
+                localization.keywordTitle shouldBe null
                 localization.text shouldBe
                     "its mana cost, Discard this card: Draw a card. " +
                     "Its cycling cost is equal to its mana cost."

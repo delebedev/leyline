@@ -16,17 +16,17 @@ internal fun localizeGrantedKeyword(keyword: String): AbilityLocalization? {
     // paid with the host card's mana cost. Forge reads the live host card for
     // that cost, and a catalog definition has none, so the definition's reminder
     // template is formatted with "its mana cost" instead.
-    if (definition !is KeywordWithCost) {
-        return AbilityLocalization(definition.reminderText, mana, definition.title, declaration = keyword)
-    }
-    val hostCostKeyword = takesHostCost(definition)
-    val symbolicCost = definition.costString == "ManaCost" || (hostCostKeyword && definition.keyword.reminderText.contains("%s"))
+    val hostCostKeyword = definition is KeywordWithCost && takesHostCost(definition)
+    val symbolicCost =
+        definition is KeywordWithCost &&
+            (definition.costString == "ManaCost" || (hostCostKeyword && definition.keyword.reminderText.contains("%s")))
     if (!symbolicCost) {
         return AbilityLocalization(
             definition.reminderText,
             mana,
             if (hostCostKeyword) definition.keyword.toString() else definition.title,
             declaration = keyword,
+            keywordTitle = keywordTitleWithoutManaCost(keyword, definition),
         )
     }
 
@@ -71,7 +71,7 @@ internal fun declaredKeywordText(
 }
 
 /** A title that can be paired with the action's mana fee without hiding another printed cost. */
-internal fun declaredKeywordTitle(
+internal fun keywordTitleWithoutManaCost(
     declaration: String,
     definition: KeywordInterface,
 ): String? {
