@@ -711,6 +711,7 @@ object ObjectMapper {
             ForgeCoreType.Instant to CardType.Instant,
             ForgeCoreType.Land to CardType.Land_a80b,
             ForgeCoreType.Planeswalker to CardType.Planeswalker,
+            ForgeCoreType.Scheme to CardType.Scheme,
             ForgeCoreType.Sorcery to CardType.Sorcery,
             ForgeCoreType.Kindred to CardType.Kindred,
             ForgeCoreType.Battle to CardType.Battle,

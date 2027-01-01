@@ -200,9 +200,10 @@ class ForgeCardRepository private constructor(
             val schemes = PreviewSchemes.deck().map { it.rules }
             val names = ordinaryNames + schemes.map { it.name }
             val ordinaryKeys =
-                (ordinaryNames.flatMap { definitionKeys(requireNotNull(StaticData.instance().commonCards.getCard(it)).rules) } +
-                    tokenScripts.flatMap(::tokenDefinitionKeys))
-                    .distinct()
+                (
+                    ordinaryNames.flatMap { definitionKeys(requireNotNull(StaticData.instance().commonCards.getCard(it)).rules) } +
+                        tokenScripts.flatMap(::tokenDefinitionKeys)
+                ).distinct()
                     .sorted()
             val keys = (ordinaryKeys + schemes.flatMap(::definitionKeys).sorted()).distinct()
             val identityIds = keys.withIndex().associate { it.value to DERIVED_ID_BASE + it.index }

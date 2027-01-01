@@ -184,7 +184,16 @@ object ForgeGames {
                                     boss,
                                     null,
                                     null,
-                                ).apply { teamNumber = if (paired) index / 2 + 1 else if (boss) 2 else 1 }
+                                ).apply {
+                                    teamNumber =
+                                        if (paired) {
+                                            index / 2 + 1
+                                        } else if (boss) {
+                                            2
+                                        } else {
+                                            1
+                                        }
+                                }
                         commander -> RegisteredPlayer.forCommander(deck)
                         else -> RegisteredPlayer(deck)
                     }

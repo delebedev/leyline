@@ -33,10 +33,11 @@ internal object PreviewSchemes {
 
     fun card(name: String): PaperCard {
         val data = StaticData.instance()
-        val card = data.variantCards.getCard(name) ?: run {
-            data.attemptToLoadCard(name)
-            data.variantCards.getCard(name)
-        }
+        val card =
+            data.variantCards.getCard(name) ?: run {
+                data.attemptToLoadCard(name)
+                data.variantCards.getCard(name)
+            }
         return checkNotNull(card?.takeIf { it.rules.type.isScheme }) { "Missing scheme: $name" }
     }
 }
