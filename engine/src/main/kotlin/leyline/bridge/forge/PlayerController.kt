@@ -367,9 +367,9 @@ class PlayerController(
         setGui(
             ClientGuiGame(
                 bridge,
-                currentStackSourceId = { targeting?.stackAbility?.hostCard?.id },
                 stackTargetingActive = { targeting?.stackAbility != null },
                 currentStackTargetingAbility = { targeting?.stackAbility },
+                changingTargets = { targeting?.changesTargets == true },
                 currentStackTargetIndex = {
                     targeting?.stackAbility?.let(targetingCoordinator::targetGroupIndex) ?: 1
                 },
@@ -1654,6 +1654,7 @@ class PlayerController(
         val previousTargets: TargetChoices?,
     ) {
         val stackAbility = ability.takeIf { it.getTargetRestrictions()?.getZone()?.contains(ZoneType.Stack) == true }
+        val changesTargets = previousTargets != null
     }
 
     private fun <T> withTargeting(
@@ -1772,7 +1773,7 @@ class PlayerController(
         filter: Predicate<GameObject>?,
         mustTargetFiltered: Boolean,
     ): TargetSelectionResult {
-        val result = targetingCoordinator.selectTargets(validTargets, sa, mandatory, numTargets)
+        val result = targetingCoordinator.selectTargets(validTargets, sa, mandatory, numTargets, filter, targeting?.changesTargets == true)
         if (divisionValues != null) allocateCarriedDivision(sa, divisionValues)
         return result
     }

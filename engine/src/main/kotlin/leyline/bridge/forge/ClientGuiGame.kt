@@ -57,9 +57,9 @@ import java.util.concurrent.CountDownLatch
 @Suppress("LargeClass") // IGuiGame adapter: override surface tracks Forge's GUI contract.
 class ClientGuiGame(
     private val bridge: InteractivePromptBridge,
-    private val currentStackSourceId: () -> Int? = { null },
     private val stackTargetingActive: () -> Boolean = { false },
     private val currentStackTargetingAbility: () -> SpellAbility? = { null },
+    private val changingTargets: () -> Boolean = { false },
     private val currentStackTargetIndex: () -> Int = { 1 },
     private val currentStackTargetPromptId: () -> Int? = { null },
     private val playerSeatOf: (Player) -> Int? = { null },
@@ -158,6 +158,7 @@ class ClientGuiGame(
                 targetingFinishOptionIndex = stackTargetOptions.finishOptionIndex,
                 targetIndex = currentStackTargetIndex(),
                 targetPromptId = currentStackTargetPromptId(),
+                mandatoryTargets = targetingCandidates.isNotEmpty() && changingTargets(),
                 isTriggeredAbility = currentStackTargetingAbility()?.isTrigger == true,
                 forgeAbilityId = currentStackTargetingAbility()?.id ?: 0,
                 askingAbility = bridge.askingAbility(currentStackTargetingAbility()),
@@ -167,11 +168,10 @@ class ClientGuiGame(
                     } else {
                         PromptRouteResolver.resolve(PromptSemantic.Generic)
                     },
-                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackSourceId() else null,
+                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackTargetingAbility()?.hostCard?.id else null,
             )
         val result = bridge.requestChoice(request, currentStackTargetingAbility().takeIf { targetingCandidates.isNotEmpty() })
-        val idx = result.firstOrNull() ?: 0
-        return choices.getOrElse(idx) { choices[0] }
+        return pickedByOne(choices, result, targeting = targetingCandidates.isNotEmpty())
     }
 
     override fun <T : Any?> one(
@@ -196,6 +196,7 @@ class ClientGuiGame(
                 targetingFinishOptionIndex = stackTargetOptions.finishOptionIndex,
                 targetIndex = currentStackTargetIndex(),
                 targetPromptId = currentStackTargetPromptId(),
+                mandatoryTargets = targetingCandidates.isNotEmpty() && changingTargets(),
                 isTriggeredAbility = currentStackTargetingAbility()?.isTrigger == true,
                 forgeAbilityId = currentStackTargetingAbility()?.id ?: 0,
                 askingAbility = bridge.askingAbility(currentStackTargetingAbility()),
@@ -205,12 +206,19 @@ class ClientGuiGame(
                     } else {
                         PromptRouteResolver.resolve(PromptSemantic.Generic)
                     },
-                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackSourceId() else null,
+                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackTargetingAbility()?.hostCard?.id else null,
             )
         val result = bridge.requestChoice(request, currentStackTargetingAbility().takeIf { targetingCandidates.isNotEmpty() })
-        val idx = result.firstOrNull() ?: 0
-        return choices.getOrElse(idx) { choices[0] }
+        return pickedByOne(choices, result, targeting = targetingCandidates.isNotEmpty())
     }
+
+    /** Forge's target lists read null from `one` as "not chosen", so a cancelled target is not replaced by the first option. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any?> pickedByOne(
+        choices: List<T>,
+        result: List<Int>,
+        targeting: Boolean,
+    ): T = if (targeting && result.isEmpty()) null as T else choices.getOrElse(result.firstOrNull() ?: 0) { choices[0] }
 
     override fun <T : Any?> oneOrNone(
         message: String,
@@ -242,7 +250,7 @@ class ClientGuiGame(
                     } else {
                         PromptRouteResolver.resolve(PromptSemantic.Generic)
                     },
-                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackSourceId() else null,
+                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackTargetingAbility()?.hostCard?.id else null,
             )
         val result = bridge.requestChoice(request, currentStackTargetingAbility().takeIf { targetingCandidates.isNotEmpty() })
         val idx = result.firstOrNull() ?: return null
@@ -481,7 +489,7 @@ class ClientGuiGame(
                     } else {
                         PromptRouteResolver.resolve(PromptSemantic.Generic)
                     },
-                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackSourceId() else null,
+                sourceEntityId = if (targetingCandidates.isNotEmpty()) currentStackTargetingAbility()?.hostCard?.id else null,
             )
         val indices = bridge.requestChoice(request, currentStackTargetingAbility().takeIf { targetingCandidates.isNotEmpty() })
         val idx = indices.firstOrNull()
@@ -985,9 +993,8 @@ class ClientGuiGame(
 
     override fun updatePlayerControl() {}
 
-    override fun enableOverlay() {}
-
-    override fun disableOverlay() {}
+    // Forge asks this only to draw its own boards and to vibrate a phone.
+    override fun isLocalPlayer(player: PlayerView): Boolean = false
 
     override fun finishGame() {}
 

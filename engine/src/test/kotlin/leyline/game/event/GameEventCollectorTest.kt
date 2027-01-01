@@ -243,7 +243,7 @@ class GameEventCollectorTest :
                     .first { it.isCreature }
             val bf = game.humanPlayer.getZone(ZoneType.Battlefield)
             val gy = game.humanPlayer.getZone(ZoneType.Graveyard)
-            game.fireEvent(GameEventCardChangeZone(creature, bf, gy))
+            game.fireEvent(GameEventCardChangeZone(creature, bf, gy, null))
 
             val events = collector.closeFrame().events
             // BF→GY via zone change now produces ZoneChanged (not CardDestroyed)
@@ -298,7 +298,7 @@ class GameEventCollectorTest :
                     .first { it.isCreature }
             val bf = game.humanPlayer.getZone(ZoneType.Battlefield)
             val hand = game.humanPlayer.getZone(ZoneType.Hand)
-            game.fireEvent(GameEventCardChangeZone(creature, bf, hand))
+            game.fireEvent(GameEventCardChangeZone(creature, bf, hand, null))
 
             val bounced = collector.closeFrame().events.filterIsInstance<GameEvent.CardBounced>()
             bounced.size shouldBe 1
@@ -320,7 +320,7 @@ class GameEventCollectorTest :
                     .first { it.isCreature }
             val bf = game.humanPlayer.getZone(ZoneType.Battlefield)
             val exile = game.humanPlayer.getZone(ZoneType.Exile)
-            game.fireEvent(GameEventCardChangeZone(creature, bf, exile))
+            game.fireEvent(GameEventCardChangeZone(creature, bf, exile, null))
 
             val exiled = collector.closeFrame().events.filterIsInstance<GameEvent.CardExiled>()
             exiled.size shouldBe 1
@@ -341,7 +341,7 @@ class GameEventCollectorTest :
                     .first()
             val hand = game.humanPlayer.getZone(ZoneType.Hand)
             val gy = game.humanPlayer.getZone(ZoneType.Graveyard)
-            game.fireEvent(GameEventCardChangeZone(card, hand, gy))
+            game.fireEvent(GameEventCardChangeZone(card, hand, gy, null))
 
             val discarded = collector.closeFrame().events.filterIsInstance<GameEvent.CardDiscarded>()
             discarded.size shouldBe 1
@@ -362,7 +362,7 @@ class GameEventCollectorTest :
                     .first()
             val lib = game.humanPlayer.getZone(ZoneType.Library)
             val gy = game.humanPlayer.getZone(ZoneType.Graveyard)
-            game.fireEvent(GameEventCardChangeZone(card, lib, gy))
+            game.fireEvent(GameEventCardChangeZone(card, lib, gy, null))
 
             val milled = collector.closeFrame().events.filterIsInstance<GameEvent.CardMilled>()
             milled.size shouldBe 1
@@ -383,7 +383,7 @@ class GameEventCollectorTest :
                     .first()
             val gy = game.humanPlayer.getZone(ZoneType.Graveyard)
             val lib = game.humanPlayer.getZone(ZoneType.Library)
-            game.fireEvent(GameEventCardChangeZone(card, gy, lib))
+            game.fireEvent(GameEventCardChangeZone(card, gy, lib, null))
 
             val zc = collector.closeFrame().events.filterIsInstance<GameEvent.ZoneChanged>()
             assertSoftly {
@@ -472,6 +472,7 @@ class GameEventCollectorTest :
                     card,
                     game.humanPlayer.getZone(ZoneType.Battlefield),
                     game.humanPlayer.getZone(ZoneType.Graveyard),
+                    null,
                 ),
             )
 

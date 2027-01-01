@@ -2,6 +2,7 @@ package leyline.bridge.coord
 
 import forge.game.Game
 import forge.game.GameEntity
+import forge.game.GameObject
 import forge.game.ability.AbilityUtils
 import forge.game.ability.ApiType
 import forge.game.card.Card
@@ -65,6 +66,7 @@ import leyline.bridge.types.toCandidateRefs
 import leyline.game.mapping.ZoneIds
 import org.apache.commons.lang3.tuple.ImmutablePair
 import org.slf4j.LoggerFactory
+import java.util.function.Predicate
 
 /**
  * Owns the user-chooses-cards override surface: targeting, entity choice,
@@ -899,11 +901,14 @@ class TargetingCoordinator(
 
     // -- Interactive target selection ------------------------------------
 
+    /** Forge has already applied [filter] to [validTargets]; players are added here, so it is applied to them here. */
     fun selectTargets(
         validTargets: List<Card>,
         sa: SpellAbility,
         mandatory: Boolean,
         numTargets: Int?,
+        filter: Predicate<GameObject>? = null,
+        changesTargets: Boolean = false,
     ): TargetSelectionResult {
         val tgt = sa.targetRestrictions ?: return TargetSelectionResult(false, true)
         val minTargets = numTargets ?: sa.minTargets
@@ -912,7 +917,7 @@ class TargetingCoordinator(
         val allCandidates: List<GameEntity> =
             buildList {
                 for (p in sa.activatingPlayer.game.players) {
-                    if (sa.canTarget(p)) add(p)
+                    if (sa.canTarget(p) && filter?.test(p) != false) add(p)
                 }
                 addAll(validTargets)
             }
@@ -968,6 +973,7 @@ class TargetingCoordinator(
                 sourceEntityId = sa.hostCard?.id,
                 targetIndex = targetGroupIndex(sa),
                 targetPromptId = effectiveTargetPromptId(sa),
+                mandatoryTargets = mandatory && changesTargets,
                 isTriggeredAbility = sa.isTrigger,
                 forgeAbilityId = if (sa.isTrigger) sa.id else 0,
             )

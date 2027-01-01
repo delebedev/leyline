@@ -155,6 +155,7 @@ class StateFrameInputCaptureTest :
                     card,
                     game.humanPlayer.getZone(ZoneType.Battlefield),
                     game.humanPlayer.getZone(ZoneType.Graveyard),
+                    null,
                 ),
             )
 
@@ -190,6 +191,7 @@ class StateFrameInputCaptureTest :
                     card,
                     game.humanPlayer.getZone(ZoneType.Battlefield),
                     game.humanPlayer.getZone(ZoneType.Graveyard),
+                    null,
                 ),
             )
 

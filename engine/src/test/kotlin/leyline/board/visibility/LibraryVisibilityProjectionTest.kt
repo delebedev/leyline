@@ -72,7 +72,7 @@ class LibraryVisibilityProjectionTest :
             val previousSnapshot = capture(board)
             val oldTop = library.cards.first()
 
-            library.reorder(oldTop, library.size() - 1)
+            library.setCards(library.cards.drop(1) + oldTop)
             board.game.action.checkStateEffects(true)
 
             val currentSnapshot = capture(board)

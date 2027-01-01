@@ -31,6 +31,7 @@ class OpeningHandEventCollectorTest :
                     card,
                     player.getZone(ZoneType.Hand),
                     player.getZone(ZoneType.Battlefield),
+                    null,
                 ),
             )
 
@@ -70,6 +71,7 @@ class OpeningHandEventCollectorTest :
                     card,
                     human.getZone(ZoneType.Hand),
                     human.getZone(ZoneType.Battlefield),
+                    null,
                 ),
             )
 
