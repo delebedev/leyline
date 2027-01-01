@@ -40,9 +40,10 @@ internal fun PhaseHandler.nextPhase(): PhaseType? {
     val next =
         PhaseType.entries.firstOrNull { hasExtraPhaseAfter(current, it) }
             ?: PhaseType.getNext(current, playerTurn.isPhasesReversed)
+    val skipsFirstDraw = playerTurn.game.players.size == 2 || playerTurn.game.rules.hasSharedTeamTurns()
     val noAttackers = combat?.attackers.isNullOrEmpty()
     return when {
-        next == PhaseType.DRAW && turn == 1 && playerTurn.game.players.size == 2 -> PhaseType.MAIN1
+        next == PhaseType.DRAW && turn == 1 && skipsFirstDraw -> PhaseType.MAIN1
         next == PhaseType.COMBAT_DECLARE_BLOCKERS && noAttackers -> PhaseType.COMBAT_END
         next == PhaseType.COMBAT_FIRST_STRIKE_DAMAGE && combat?.hasFirstStriker() != true -> PhaseType.COMBAT_DAMAGE
         else -> next

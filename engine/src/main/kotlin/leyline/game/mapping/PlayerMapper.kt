@@ -38,6 +38,7 @@ object PlayerMapper {
         if (seat != null) {
             builder
                 .setStatus(if (seat.eliminated) PlayerStatus.Removed_a1c6 else PlayerStatus.InGame_a1c6)
+                .setTeamId(seat.teamId)
                 .setLifeTotal(seat.life)
                 .setStartingLifeTotal(seat.startingLife)
                 .setMaxHandSize(seat.maxHandSize)
@@ -60,13 +61,15 @@ object PlayerMapper {
         return builder.build()
     }
 
-    fun buildTeam(seat: SeatSnapshot): TeamInfo =
-        TeamInfo
-            .newBuilder()
-            .setId(seat.seatId.value)
-            .addPlayerIds(seat.seatId.value)
-            .setStatus(if (seat.eliminated) TeamStatus.Removed_a458 else TeamStatus.InGame_a458)
-            .build()
+    fun buildTeams(seats: List<SeatSnapshot>): List<TeamInfo> =
+        seats.groupBy { it.teamId }.map { (id, members) ->
+            TeamInfo
+                .newBuilder()
+                .setId(id)
+                .addAllPlayerIds(members.map { it.seatId.value })
+                .setStatus(if (members.all { it.eliminated }) TeamStatus.Removed_a458 else TeamStatus.InGame_a458)
+                .build()
+        }
 
     /** One inactivity timer per seat, which nothing moves. */
     fun buildTimers(seats: List<Int>): List<TimerInfo> =

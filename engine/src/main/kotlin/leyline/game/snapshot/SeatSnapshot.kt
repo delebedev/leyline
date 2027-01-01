@@ -36,6 +36,7 @@ data class SeatSnapshot(
     /** Seat making this player's decisions under a player-control effect (CR 723); null while self-controlled. */
     val controllingSeat: SeatId? = null,
     val eliminated: Boolean = false,
+    val teamId: Int = seatId.value,
     val unlimitedHandSources: Set<ForgeCardId> = emptySet(),
 )
 

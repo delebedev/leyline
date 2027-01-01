@@ -41,7 +41,7 @@ class PriorityActionCandidates internal constructor(
 
     fun hasLegalNonManaAction(
         player: Player,
-        isOwnTurn: Boolean = player.game.phaseHandler.playerTurn == player,
+        isOwnTurn: Boolean = player.game.phaseHandler.isPlayerTurn(player),
     ): Boolean =
         ActionAvailability.stableTapChecks(player.game) {
             byCardId.values.any { candidate ->
@@ -84,7 +84,7 @@ class PriorityActionCandidates internal constructor(
         fun hasLegalNonManaAction(
             game: Game,
             player: Player,
-            isOwnTurn: Boolean = game.phaseHandler.playerTurn == player,
+            isOwnTurn: Boolean = game.phaseHandler.isPlayerTurn(player),
         ): Boolean {
             val handIds = player.getZone(ZoneType.Hand).cards.mapTo(mutableSetOf()) { it.id }
             return ActionAvailability.stableTapChecks(game) {

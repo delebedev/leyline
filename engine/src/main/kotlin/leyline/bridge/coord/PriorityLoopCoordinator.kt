@@ -69,7 +69,7 @@ class PriorityLoopCoordinator(
 
     private fun observePriority(priorityCandidates: PriorityActionCandidates): PriorityWindowObservation {
         val handler = game.phaseHandler
-        val isOwnTurn = handler.playerTurn?.id == player.id
+        val isOwnTurn = handler.isPlayerTurn(player)
         val promptJustResolved = actionBridge.prioritySignal?.consumePromptResolved() == true
         val hasAction = priorityCandidates.hasLegalNonManaAction(player, isOwnTurn)
         val stepStop = steps.reason(player, priorityCandidates, hasAction)

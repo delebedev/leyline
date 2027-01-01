@@ -44,16 +44,17 @@ internal class MatchGameOverRuntime(
         check(game.isGameOver) { "Engine terminal outcome requires a completed game" }
         val players =
             owner.bridge.seatIds.map { it to owner.bridge.getPlayer(it) }
-        val winningSeat = players.firstOrNull { (_, player) -> player?.getOutcome()?.hasWon() == true }?.first
+        val winner = players.firstOrNull { (_, player) -> player?.getOutcome()?.hasWon() == true }
+        val winningTeam = winner?.let { (seat, player) -> if (game.rules.hasSharedTeamTurns()) checkNotNull(player).team else seat.value }
         val lastLoss = game.lostPlayers.lastOrNull()
         val losingPlayer =
-            players.lastOut(lastLoss).takeIf { winningSeat != null }
-                ?: players.firstOrNull { (seat, _) -> seat != winningSeat && winningSeat != null }
+            players.lastOut(lastLoss).takeIf { winner != null }
+                ?: players.firstOrNull { (_, player) -> player?.hasLost() == true && winner != null }
         publish(
             seatId,
             GameOverOutcome(
-                result = if (winningSeat == null) ResultType.Draw_a544 else ResultType.WinLoss,
-                winningTeam = winningSeat?.value ?: 0,
+                result = if (winner == null) ResultType.Draw_a544 else ResultType.WinLoss,
+                winningTeam = winningTeam ?: 0,
                 reason = resultReasonFor(losingPlayer?.first, losingPlayer?.second),
                 losingPlayerSeatId = losingPlayer?.first?.value ?: 0,
                 lossReason = lossReasonFor(losingPlayer?.first, losingPlayer?.second),
@@ -132,7 +133,17 @@ internal class MatchGameOverRuntime(
         GameOverOutcome(
             result = ResultType.WinLoss,
             winningTeam =
-                if (owner.bridge.seatIds.size <= 2) {
+                if (owner.bridge
+                        .getGame()
+                        ?.rules
+                        ?.hasSharedTeamTurns() == true
+                ) {
+                    owner.bridge
+                        .getPlayer(seatId)
+                        ?.opponents
+                        ?.firstOrNull()
+                        ?.team ?: 0
+                } else if (owner.bridge.seatIds.size <= 2) {
                     seatId.opponent.value
                 } else {
                     owner.bridge.seatIds

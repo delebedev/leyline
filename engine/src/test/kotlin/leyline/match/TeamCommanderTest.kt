@@ -1,0 +1,96 @@
+package leyline.match
+
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
+import leyline.IntegrationTag
+import leyline.bridge.bootstrap.GameBootstrap
+import leyline.config.TEAM_COMMANDER
+import leyline.game.mapping.ZoneIds
+import leyline.testkit.TestCardRegistry
+import leyline.testkit.performAction
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
+
+class TeamCommanderTest :
+    FunSpec({
+        tags(IntegrationTag)
+
+        beforeSpec {
+            GameBootstrap.initializeCardDatabase(quiet = true)
+            TestCardRegistry.ensureRegistered()
+        }
+
+        fun table(people: Set<Int>) =
+            HumanMatchFixture(
+                landDeck("Ghalta, Primal Hunger", "Forest"),
+                landDeck("Etali, Primal Storm", "Mountain"),
+                variant = TEAM_COMMANDER,
+                moreDecks = listOf(landDeck("Sheoldred, Whispering One", "Swamp"), landDeck("Isamaru, Hound of Konda", "Plains")),
+                people = people,
+            )
+
+        test("partners see each other’s hands and the second seat can play a land on their first turn") {
+            val seats = setOf(1, 2, 3, 4)
+            table(seats).use { match ->
+                match.keepAll() shouldBe seats
+                val (first, prompt) = match.awaitGre { it.hasActionsAvailableReq() }
+                first shouldBe 1
+                for (viewer in seats) {
+                    val states = match.greHistory(viewer).map { it.gameStateMessage }
+                    val state = states.last { it.teamsCount > 0 }
+                    state.teamsList.map { it.playerIdsList } shouldBe listOf(listOf(1, 2), listOf(3, 4))
+                    val players = states.last { it.playersCount == 4 }.playersList.sortedBy { it.systemSeatNumber }
+                    players.map { it.teamId } shouldBe listOf(1, 1, 2, 2)
+                    players.map { it.lifeTotal } shouldBe listOf(60, 60, 60, 60)
+                    val view = match.view(viewer)
+                    for (owner in seats) {
+                        val hand = view.zones.getValue(ZoneIds.handOf(owner)).objectInstanceIdsList
+                        hand.size shouldBe 7
+                        val known = hand.count { (view.objects[it]?.grpId ?: 0) > 0 }
+                        withClue("seat $viewer inspecting seat $owner: ${hand.map { view.objects[it]?.grpId }}") {
+                            known shouldBe if (players[owner - 1].teamId == players[viewer - 1].teamId) 7 else 0
+                        }
+                    }
+                }
+                match.reply(first, prompt, performAction { actionType = ActionType.Pass })
+                val (next, second) = match.awaitGre { it.hasActionsAvailableReq() }
+                next shouldBe 2
+                val land = second.actionsAvailableReq.actionsList.first { it.actionType == ActionType.Play_add3 }
+                match.reply(next, second, performAction(land))
+                val (back, _) = match.awaitGre { it.hasActionsAvailableReq() }
+                back shouldBe 1
+                match.inZone(1, land.grpId, ZoneIds.BATTLEFIELD).size shouldBe 1
+            }
+        }
+
+        test("a concession by either partner awards the other team the match") {
+            for ((people, leaver, winner) in listOf(Triple(setOf(1), 1, 2), Triple(setOf(1, 2, 3, 4), 4, 1), Triple(setOf(1, 2), 2, 2))) {
+                table(people).use { match ->
+                    match.keepAll()
+                    match.awaitGre { it.hasActionsAvailableReq() }
+                    match.concede(leaver)
+                    match.awaitAllCompleted()
+                    match.completedOutcomes() shouldBe people.associateWith { winner }
+                }
+            }
+        }
+
+        test("an AI teammate takes its own land play before the opposing team") {
+            table(setOf(1)).use { match ->
+                match.keepAll()
+                match.playOn(3)
+                val view = match.view(1)
+                val permanents = view.zones.getValue(ZoneIds.BATTLEFIELD).objectInstanceIdsList
+                val lands = permanents.map { view.objects.getValue(it).controllerSeatId }
+                lands.containsAll(listOf(2, 3, 4)) shouldBe true
+
+                // Isamaru comes down on the other team's first turn and attacks on its second.
+                match.playOn(5)
+                val states = match.greHistory(1).map { it.gameStateMessage }.filter { it.playersCount == 4 }
+                val totals = states.map { state -> state.playersList.sortedBy { it.systemSeatNumber }.map { it.lifeTotal } }
+                withClue(states.zip(totals).map { (state, life) -> state.turnInfo.turnNumber to life }.distinct()) {
+                    totals.first { it.first() < 60 } shouldBe listOf(58, 58, 60, 60)
+                }
+            }
+        }
+    })

@@ -382,7 +382,7 @@ object GsmBuilder {
                 .setGameInfo(gameInfo)
                 // Full-state consumers require TurnInfo even before any turn or decision begins.
                 .setTurnInfo(TurnInfo.newBuilder())
-                .addAllTeams(snap.seats.map(PlayerMapper::buildTeam))
+                .addAllTeams(PlayerMapper.buildTeams(snap.seats))
                 .addAllPlayers(players)
                 .addAllZones(zones.sortedBy { it.zoneId })
                 .addAllGameObjects(gameObjects)

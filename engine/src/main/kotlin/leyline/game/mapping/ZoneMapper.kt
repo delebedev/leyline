@@ -57,7 +57,8 @@ object ZoneMapper {
         keywordSnapshot: Map<Int, List<EffectTracker.KeywordEntry>> = emptyMap(),
     ) {
         val revealAudience = revealChooser?.takeIf { lookHand }?.let(::setOf) ?: snap.seats.mapTo(mutableSetOf()) { it.seatId.value }
-        val canSeeHand = viewingSeatId == 0 || viewingSeatId == seatId.value || revealHand
+        val handViewers = teamSeats(seatId, snap)
+        val canSeeHand = viewingSeatId == 0 || viewingSeatId in handViewers || revealHand
         val handVisibility = if (revealHand && !lookHand) Visibility.Public else Visibility.Private
         val handBuilder =
             ZoneInfo
@@ -78,7 +79,7 @@ object ZoneMapper {
             // A partial reveal exposes only the supplied cards: the prompt addresses them by real
             // instance id, so each choosable card needs an object while the rest of the hand stays hidden.
             val revealViewers = if (revealHand || fid in revealedCardIds) revealAudience else emptySet()
-            val permittedViewers = inspectionViewers + seatId.value + revealViewers
+            val permittedViewers = inspectionViewers + handViewers + revealViewers
             if (canSeeHand || viewingSeatId in inspectionViewers || fid in revealedCardIds) {
                 addPlayerCardObjects(
                     snap,
@@ -249,7 +250,7 @@ object ZoneMapper {
         privateViewer: Int? = null,
     ): Set<Int> =
         buildSet {
-            add(seatId.value)
+            addAll(teamSeats(seatId, snap))
             if (revealHand) {
                 if (privateViewer != null) add(privateViewer) else snap.seats.forEach { add(it.seatId.value) }
             }
@@ -258,6 +259,14 @@ object ZoneMapper {
                 ?.controllingSeat
                 ?.let { add(it.value) }
         }
+
+    private fun teamSeats(
+        seatId: SeatId,
+        snap: GsmSnapshot,
+    ): Set<Int> {
+        val team = snap.seats.firstOrNull { it.seatId == seatId }?.teamId ?: return setOf(seatId.value)
+        return snap.seats.filter { it.teamId == team }.mapTo(mutableSetOf()) { it.seatId.value }
+    }
 
     internal fun hiddenCardObject(
         instanceId: Int,
@@ -540,7 +549,7 @@ object ZoneMapper {
                 .setType(ZoneType.Hand)
                 .setOwnerSeatId(seatId.value)
                 .setVisibility(Visibility.Private)
-                .addViewers(seatId.value)
+                .addAllViewers(teamSeats(seatId, snap))
                 .build(),
         )
         // Library — all cards (hand + library combined = full deck, pre-deal)

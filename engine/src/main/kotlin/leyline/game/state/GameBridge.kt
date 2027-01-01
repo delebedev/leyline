@@ -50,6 +50,7 @@ import leyline.bridge.types.SeatId
 import leyline.bridge.types.Seating
 import leyline.bridge.types.StackAbilityKey
 import leyline.config.EngineSettings
+import leyline.config.TEAM_COMMANDER
 import leyline.domain.deck.DeckSource
 import leyline.game.GamePlayback
 import leyline.game.annotations.AnnotationBuilder
@@ -1363,7 +1364,7 @@ class GameBridge(
     private fun requireTable(
         decks: List<DeckSource>,
         variant: String?,
-    ) = require(decks.size in 2..4 && (decks.size == 2 || variant.equals("commander", ignoreCase = true))) {
+    ) = require(decks.size in 2..4 && (decks.size == 2 || variant?.lowercase() in setOf("commander", TEAM_COMMANDER))) {
         "A match seats two players, or up to four in Commander"
     }
 

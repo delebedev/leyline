@@ -30,7 +30,7 @@ internal class StepPriority {
         val game = player.game
         val handler = game.phaseHandler
         val active = handler.playerTurn ?: return null
-        val ownTurn = active == player
+        val ownTurn = handler.isPlayerTurn(player)
         val endStep = ownTurn && handler.phase == PhaseType.END_OF_TURN
         val since = endTimestamp.takeIf { endTurn == handler.turn }
         endTurn = if (endStep) handler.turn else -1

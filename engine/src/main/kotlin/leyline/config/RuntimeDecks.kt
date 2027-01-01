@@ -4,6 +4,8 @@ import kotlinx.serialization.Serializable
 import leyline.domain.deck.DeckSource
 import java.util.concurrent.ConcurrentHashMap
 
+const val TEAM_COMMANDER = "commander-2hg"
+
 @Serializable
 data class RuntimeMatchConfig(
     val matchId: String,
@@ -43,7 +45,9 @@ data class RuntimeMatchConfig(
         require(people.size <= 1 || everySeatHasADeck) {
             "Matches between people require a deck for every seat and cannot be puzzles"
         }
-        require(additionalAiDecks.isEmpty() || (everySeatHasADeck && gameVariant?.trim().equals("commander", ignoreCase = true))) {
+        val variant = gameVariant?.trim()?.lowercase()
+        require(variant != TEAM_COMMANDER || additionalAiDecks.size == 2) { "Two-Headed Giant needs four decks" }
+        require(additionalAiDecks.isEmpty() || (everySeatHasADeck && (variant == "commander" || variant == TEAM_COMMANDER))) {
             "Additional decks require a Commander match with a deck for every seat"
         }
         require(puzzle == null || puzzleDefinition == null) { "puzzle and puzzleDefinition are mutually exclusive" }
