@@ -268,6 +268,9 @@ data class AbilityLocalization(
     val manaCost: List<Pair<ManaColor, Int>> = emptyList(),
     val keyword: String? = null,
     val declaration: String? = null,
+    /** Printed mana ability costs for display. The offered action owns the current mana fee. */
+    val tapsSource: Boolean = false,
+    val otherActivationCost: String? = null,
 )
 
 /**

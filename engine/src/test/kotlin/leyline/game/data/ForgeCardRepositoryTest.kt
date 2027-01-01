@@ -18,6 +18,38 @@ class ForgeCardRepositoryTest :
     FunSpec({
         tags(UnitTag)
 
+        test("mana ability IDs keep printed source costs separate from the effect and the mana fee") {
+            val repo = ForgeCardRepository.open()
+
+            fun manaRows(id: Int): List<AbilityLocalization> {
+                val data = requireNotNull(repo.findByGrpId(id))
+                return data.abilityIds
+                    .zip(data.abilityKinds)
+                    .filter { it.second == SlotKind.Mana }
+                    .map { requireNotNull(repo.findAbilityLocalization(it.first.first)) }
+            }
+
+            fun manaRows(name: String) = manaRows(requireNotNull(repo.findGrpIdByName(name)))
+
+            val heart = manaRows("Heart of Ramos")
+            val treasure = manaRows(requireNotNull(repo.findTokenGrpIdByScript("c_a_treasure_sac"))).single()
+            val signet = manaRows("Azorius Signet").single()
+            val rain = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName("Rain of Filth"))))
+            assertSoftly {
+                heart.map { it.text } shouldBe listOf("Add {R}.", "Add {R}.")
+                heart.map { it.tapsSource } shouldBe listOf(true, false)
+                heart.map { it.otherActivationCost } shouldBe listOf(null, "Sacrifice CARDNAME")
+                treasure.tapsSource shouldBe true
+                treasure.otherActivationCost shouldBe "Sacrifice this token"
+                signet.tapsSource shouldBe true
+                signet.otherActivationCost shouldBe null
+                signet.manaCost.size shouldBe 1
+                manaRows("Ashnod's Altar").single().otherActivationCost shouldBe null
+                manaRows("Lion's Eye Diamond").single().otherActivationCost shouldBe "Discard your hand, Sacrifice CARDNAME"
+                repo.findAbilityLocalization(rain.hiddenAbilityIds.single().first)?.otherActivationCost shouldBe "Sacrifice CARDNAME"
+            }
+        }
+
         test("keyword identity comes from each keyword declaration without changing printed text or other rows") {
             val repo = ForgeCardRepository.open()
             val data = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName("Atraxa, Praetors' Voice"))))

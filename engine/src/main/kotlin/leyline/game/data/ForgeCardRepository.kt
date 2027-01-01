@@ -3,6 +3,12 @@ package leyline.game.data
 import forge.StaticData
 import forge.card.CardRules
 import forge.card.ICardFace
+import forge.game.cost.Cost
+import forge.game.cost.CostDiscard
+import forge.game.cost.CostPartMana
+import forge.game.cost.CostPayLife
+import forge.game.cost.CostSacrifice
+import forge.game.cost.CostTap
 import forge.game.keyword.Keyword
 import forge.localinstance.properties.ForgeConstants
 import forge.util.TextUtil
@@ -374,11 +380,30 @@ class ForgeCardRepository private constructor(
         ): AbilityLocalization {
             val definition = if (kind == SlotKind.Keyword) keywordDefinition(raw) else null
             val text = definition?.let { declaredKeywordText(raw, it) } ?: abilityText(params, raw, composedText)
+            if (kind == SlotKind.Mana) return manaLocalization(params, AbilityLocalization(text, mana))
             return AbilityLocalization(
                 text = text,
                 manaCost = mana,
                 keyword = definition?.keyword?.toString(),
                 declaration = raw.takeIf { kind == SlotKind.Keyword },
+            )
+        }
+
+        /** Keep the effect intact. Omit the cost when only part of it can be described. */
+        private fun manaLocalization(
+            params: Map<String, String>,
+            effect: AbilityLocalization,
+        ): AbilityLocalization {
+            val cost = params["Cost"] ?: return effect
+            if ("CostDesc" in params || "AlternateCost" in params) return effect
+            val parts = Cost(cost, true).costParts
+            val other = parts.filterNot { it is CostPartMana || it is CostTap }
+            if (other.any { it !is CostPayLife && it !is CostDiscard && !(it is CostSacrifice && it.payCostFromSource()) }) {
+                return effect
+            }
+            return effect.copy(
+                tapsSource = parts.any { it is CostTap },
+                otherActivationCost = other.takeIf { it.isNotEmpty() }?.joinToString(),
             )
         }
 
@@ -984,7 +1009,8 @@ class ForgeCardRepository private constructor(
         val id = identityId("$identityPrefix:granted-ability:$variable")
         val mana = granted["AB"] in listOf("Mana", "ManaReflected")
         rows.registerAbilityInfo(id, AbilityInfo(0, emptyList(), 1, if (mana) 1 else 0))
-        rows.registerAbilityLocalization(id, AbilityLocalization(granted["SpellDescription"]?.let { recipientText(it, granter) } ?: script))
+        val effect = AbilityLocalization(granted["SpellDescription"]?.let { recipientText(it, granter) } ?: script)
+        rows.registerAbilityLocalization(id, if (mana) manaLocalization(granted, effect) else effect)
         return id to id
     }
 
