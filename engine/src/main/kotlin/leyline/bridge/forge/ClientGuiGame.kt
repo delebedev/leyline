@@ -985,9 +985,8 @@ class ClientGuiGame(
 
     override fun updatePlayerControl() {}
 
-    override fun enableOverlay() {}
-
-    override fun disableOverlay() {}
+    // Forge asks this only to draw its own boards and to vibrate a phone.
+    override fun isLocalPlayer(player: PlayerView): Boolean = false
 
     override fun finishGame() {}
 

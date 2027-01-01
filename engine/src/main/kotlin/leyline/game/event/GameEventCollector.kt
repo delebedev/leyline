@@ -135,7 +135,7 @@ class FrameEventLog(
 @Suppress("LargeClass")
 class GameEventCollector(
     private val bridge: GameBridge,
-) : IGameEventVisitor.Base<Unit>() {
+) : IGameEventVisitor<Unit> {
     private val log = LoggerFactory.getLogger(GameEventCollector::class.java)
 
     // Atomic frame swap: engine-thread @Subscribe handlers append; closeFrame() takes

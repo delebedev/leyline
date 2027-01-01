@@ -29,7 +29,7 @@ class GamePlayback(
     private val seatId: Int,
     /** Spectator playback captures both seats because every turn is remote to the viewer. */
     private val captureLocalActions: Boolean = false,
-) : IGameEventVisitor.Base<Unit>() {
+) : IGameEventVisitor<Unit> {
     private val log = LoggerFactory.getLogger(GamePlayback::class.java)
 
     init {
