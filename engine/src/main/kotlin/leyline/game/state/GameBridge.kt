@@ -49,6 +49,7 @@ import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.SeatId
 import leyline.bridge.types.Seating
 import leyline.bridge.types.StackAbilityKey
+import leyline.config.ARCHENEMY_COMMANDER
 import leyline.config.EngineSettings
 import leyline.config.TEAM_COMMANDER
 import leyline.domain.deck.DeckSource
@@ -359,6 +360,9 @@ class GameBridge(
     /** True when the active game uses Commander/Brawl/Oathbreaker rules. */
     val isBrawlOrCommander: Boolean
         get() = game?.let { isCommanderGame(it) } ?: false
+    val isArchenemyCommander: Boolean
+        get() = game?.rules?.isArchenemyCommander == true
+
     private val players: MutableMap<Int, Player> = mutableMapOf()
     internal val deckPrintings = DeckPrintings()
 
@@ -444,14 +448,20 @@ class GameBridge(
      * The die roll that decides who chooses the starting player, drawn once per
      * match. A seeded match draws it from its own generator seeded by the match
      * seed, never from Forge's process-wide one, so earlier games in the process
-     * and the order viewers connect in leave it unchanged. The configured winner
-     * fixes the winner when this match has that seat; the values are still drawn.
+     * and the order viewers connect in leave it unchanged. The Archenemy takes
+     * the first turn. Other matches can fix the winner to a configured seat.
      */
     val dieRoll: DieRoll by lazy {
         val seats = seatIds.size.coerceAtLeast(2)
-        val winner = engineSettings.dieRollWinner?.takeIf { it <= seats }
-        if (winner != engineSettings.dieRollWinner) {
-            log.warn("GameBridge: die-roll winner {} has no seat at a table of {}; drawing one", engineSettings.dieRollWinner, seats)
+        val boss =
+            game
+                ?.takeIf { isArchenemyCommander }
+                ?.registeredPlayers
+                ?.firstOrNull { it.registeredPlayer.schemes.any() }
+        val fixedWinner = seatOf(boss)?.value ?: engineSettings.dieRollWinner
+        val winner = fixedWinner?.takeIf { it <= seats }
+        if (winner != fixedWinner) {
+            log.warn("GameBridge: die-roll winner {} has no seat at a table of {}; drawing one", fixedWinner, seats)
         }
         DieRoll.draw(matchSeed?.let(::Random) ?: Random(), winner, seats)
     }
@@ -1364,7 +1374,9 @@ class GameBridge(
     private fun requireTable(
         decks: List<DeckSource>,
         variant: String?,
-    ) = require(decks.size in 2..4 && (decks.size == 2 || variant?.lowercase() in setOf("commander", TEAM_COMMANDER))) {
+    ) = require(
+        decks.size in 2..4 && (decks.size == 2 || variant?.lowercase() in setOf("commander", TEAM_COMMANDER, ARCHENEMY_COMMANDER)),
+    ) {
         "A match seats two players, or up to four in Commander"
     }
 

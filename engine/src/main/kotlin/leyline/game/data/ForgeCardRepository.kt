@@ -16,6 +16,7 @@ import forge.game.keyword.Keyword
 import forge.localinstance.properties.ForgeConstants
 import forge.util.TextUtil
 import leyline.bridge.bootstrap.ForgeCatalog
+import leyline.bridge.bootstrap.PreviewSchemes
 import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.manaTokensToPairs
 import leyline.game.InMemoryCardRepository
@@ -176,7 +177,7 @@ class ForgeCardRepository private constructor(
         private val descriptor: ForgeCatalogDescriptor by lazy {
             ForgeCatalog.awaitLoaded()
             StaticData.instance().ensureAllCardsLoaded()
-            val names =
+            val ordinaryNames =
                 StaticData
                     .instance()
                     .commonCards.uniqueCards
@@ -195,13 +196,19 @@ class ForgeCardRepository private constructor(
                             .sorted()
                             .toList()
                     }
-            val keys =
-                (names.flatMap(::definitionKeys) + tokenScripts.flatMap(::tokenDefinitionKeys))
-                    .distinct()
+            // Append the preview subset so existing card and ability ids keep their indices.
+            val schemes = PreviewSchemes.deck().map { it.rules }
+            val names = ordinaryNames + schemes.map { it.name }
+            val ordinaryKeys =
+                (
+                    ordinaryNames.flatMap { definitionKeys(requireNotNull(StaticData.instance().commonCards.getCard(it)).rules) } +
+                        tokenScripts.flatMap(::tokenDefinitionKeys)
+                ).distinct()
                     .sorted()
+            val keys = (ordinaryKeys + schemes.flatMap(::definitionKeys).sorted()).distinct()
             val identityIds = keys.withIndex().associate { it.value to DERIVED_ID_BASE + it.index }
-            val aliases = names.flatMap(::faceAliases)
-            val flavorNames = names.associateWith(::flavorNames).filterValues(List<FlavorName>::isNotEmpty)
+            val aliases = ordinaryNames.flatMap(::faceAliases)
+            val flavorNames = ordinaryNames.associateWith(::flavorNames).filterValues(List<FlavorName>::isNotEmpty)
             require(DERIVED_ID_BASE.toLong() + keys.size <= Int.MAX_VALUE) { "Card catalog exceeds the GRE identity range" }
             ForgeCatalogDescriptor(
                 names.withIndex().associate { it.value to it.index },
@@ -300,8 +307,7 @@ class ForgeCardRepository private constructor(
             }
         }
 
-        private fun definitionKeys(name: String): List<String> {
-            val rules = requireNotNull(StaticData.instance().commonCards.getCard(name)).rules
+        private fun definitionKeys(rules: CardRules): List<String> {
             return buildList {
                 rules.allFaces.forEachIndexed { faceIndex, face ->
                     if (faceIndex > 0 || rules.splitType.name == "Split") add(faceIdentityKey(rules, faceIndex))
@@ -613,10 +619,14 @@ class ForgeCardRepository private constructor(
         try {
             val data = StaticData.instance()
             val paper =
-                data.commonCards.getCard(name) ?: run {
-                    data.attemptToLoadCard(name)
-                    data.commonCards.getCard(name)
-                } ?: return null
+                if (name in PreviewSchemes.names) {
+                    PreviewSchemes.card(name)
+                } else {
+                    data.commonCards.getCard(name) ?: run {
+                        data.attemptToLoadCard(name)
+                        data.commonCards.getCard(name)
+                    } ?: return null
+                }
             registerRules(paper.rules, cardIndexByName[paper.rules.name] ?: catalogIndex)
             return rows.findGrpIdByName(name)
         } finally {

@@ -5,6 +5,7 @@ import leyline.domain.deck.DeckSource
 import java.util.concurrent.ConcurrentHashMap
 
 const val TEAM_COMMANDER = "commander-2hg"
+const val ARCHENEMY_COMMANDER = "commander-archenemy"
 
 @Serializable
 data class RuntimeMatchConfig(
@@ -47,7 +48,12 @@ data class RuntimeMatchConfig(
         }
         val variant = gameVariant?.trim()?.lowercase()
         require(variant != TEAM_COMMANDER || additionalAiDecks.size == 2) { "Two-Headed Giant needs four decks" }
-        require(additionalAiDecks.isEmpty() || (everySeatHasADeck && (variant == "commander" || variant == TEAM_COMMANDER))) {
+        if (variant == ARCHENEMY_COMMANDER) {
+            require(everySeatHasADeck && additionalAiDecks.size == 2) { "Archenemy Commander needs four decks" }
+            require(1 in people && 4 !in people) { "Archenemy Commander needs at least one human hero and an AI boss" }
+        }
+        val multiplayerCommander = variant in setOf("commander", TEAM_COMMANDER, ARCHENEMY_COMMANDER)
+        require(additionalAiDecks.isEmpty() || (everySeatHasADeck && multiplayerCommander)) {
             "Additional decks require a Commander match with a deck for every seat"
         }
         require(puzzle == null || puzzleDefinition == null) { "puzzle and puzzleDefinition are mutually exclusive" }

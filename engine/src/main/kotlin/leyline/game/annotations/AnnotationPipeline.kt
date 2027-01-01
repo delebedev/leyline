@@ -467,6 +467,9 @@ object AnnotationPipeline {
 
         events.forEachIndexed { index, event ->
             when (event) {
+                is GameEvent.SchemeSetInMotion -> {
+                    addPayload(0, AnnotationBuilder.schemeSetInMotion(event.seatId, event.schemeGrpId))
+                }
                 is GameEvent.CardPhased -> {
                     if (!event.phasedOut) return@forEachIndexed
                     val affector = resolvingAffector(ctx, event.affectorAbilityForgeId, event.affectorSpellCardId)

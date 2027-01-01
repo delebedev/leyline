@@ -15,6 +15,7 @@ import forge.gui.interfaces.IGuiGame
 import forge.player.LobbyPlayerHuman
 import forge.player.PlayerControllerHuman
 import leyline.bridge.types.SeatId
+import leyline.config.ARCHENEMY_COMMANDER
 import leyline.config.TEAM_COMMANDER
 import leyline.bridge.forge.PlayerController as BridgedPlayerController
 
@@ -29,7 +30,7 @@ val Game.isCommander: Boolean
 private val COMMANDER_GAME_TYPES = setOf(GameType.Commander, GameType.Brawl, GameType.Oathbreaker)
 
 /** Commander-family game type slugs (used for deck validation, game creation). */
-val COMMANDER_VARIANTS = setOf("commander", TEAM_COMMANDER, "brawl", "oathbreaker")
+val COMMANDER_VARIANTS = setOf("commander", TEAM_COMMANDER, ARCHENEMY_COMMANDER, "brawl", "oathbreaker")
 
 /** Arena Brawl starting life (vs 40 for Commander/EDH, 20 for Standard). */
 const val BRAWL_STARTING_LIFE = 25
@@ -145,36 +146,56 @@ object ForgeGames {
         val commander = commanderType != null
         val rules = GameRules(gameType)
         if (commander) rules.addAppliedVariant(gameType)
-        val paired = variant.equals(TEAM_COMMANDER, ignoreCase = true)
-        if (paired) {
-            require(decks.size == 4) { "Two-Headed Giant needs four decks" }
-            rules.addAppliedVariant(GameType.TwoHeadedGiant)
+        val teamVariant = resolveTeamVariant(variant)
+        val archenemy = teamVariant == GameType.Archenemy
+        if (teamVariant != null) {
+            require(decks.size == 4) { "${teamVariant.name} needs four decks" }
+            rules.addAppliedVariant(teamVariant)
         }
+        val bossSeat = SeatId(4)
+        if (archenemy) {
+            require(SeatId(1) in people && people.all { it.value in 1..3 }) {
+                "Archenemy Commander needs at least one human hero and an AI boss"
+            }
+        }
+        val schemes = if (archenemy) PreviewSchemes.deck() else null
         // This local Commander flow grants a free first redraw; generic two-player Commander does not.
         if (gameType == GameType.Commander) rules.setFreeFirstMulligan(true)
         var aiCount = 0
         val players =
             decks.mapIndexed { index, deck ->
+                val seat = SeatId(index + 1)
+                val boss = archenemy && seat == bossSeat
                 val registration =
                     when {
-                        paired ->
+                        teamVariant != null ->
                             RegisteredPlayer
                                 .forVariants(
                                     decks.size,
-                                    setOf(GameType.Commander, GameType.TwoHeadedGiant),
+                                    setOf(GameType.Commander, teamVariant),
                                     deck,
+                                    schemes.takeIf { boss },
+                                    boss,
                                     null,
-                                    false,
                                     null,
-                                    null,
-                                ).apply { teamNumber = index / 2 + 1 }
+                                ).apply {
+                                    teamNumber =
+                                        if (teamVariant == GameType.TwoHeadedGiant) {
+                                            index / 2 + 1
+                                        } else if (boss) {
+                                            2
+                                        } else {
+                                            1
+                                        }
+                                }
                         commander -> RegisteredPlayer.forCommander(deck)
                         else -> RegisteredPlayer(deck)
                     }
                 if (gameType == GameType.Brawl) registration.startingLife = BRAWL_STARTING_LIFE
                 registration.setPlayer(
                     when {
-                        SeatId(index + 1) in people -> if (people.size == 1) humanLobbyPlayer() else humanLobbyPlayer("Player ${index + 1}")
+                        seat in people -> if (people.size == 1) humanLobbyPlayer() else humanLobbyPlayer("Player ${seat.value}")
+                        boss -> LobbyPlayerAi("Archenemy", null)
                         decks.size == 2 && people.isNotEmpty() -> LobbyPlayerAi("AI", null)
                         else -> LobbyPlayerAi("AI ${++aiCount}", null)
                     },
@@ -214,10 +235,17 @@ object ForgeGames {
         return GuiBase.getInterface().getNewGuiGame()
     }
 
+    private fun resolveTeamVariant(variant: String?): GameType? =
+        when (variant?.lowercase()) {
+            TEAM_COMMANDER -> GameType.TwoHeadedGiant
+            ARCHENEMY_COMMANDER -> GameType.Archenemy
+            else -> null
+        }
+
     /** Map a lowercase variant string to the engine [GameType]. */
     private fun resolveCommanderVariant(variant: String): GameType =
         when (variant.lowercase()) {
-            "commander", TEAM_COMMANDER -> GameType.Commander
+            "commander", TEAM_COMMANDER, ARCHENEMY_COMMANDER -> GameType.Commander
             "brawl" -> GameType.Brawl
             "oathbreaker" -> GameType.Oathbreaker
             else -> GameType.Commander
