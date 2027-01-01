@@ -311,6 +311,24 @@ class WaterbendLifecycleTest :
             }
         }
 
+        session(
+            "Waterbend auto-pay can use the mana ability of the permanent paying for its own ability",
+            puzzle = board("Plains", "Giant Koi;Cryptolith Rite;Island;Island"),
+        ) {
+            val koi = human.battlefield.iid("Giant Koi")
+            val payment = after { activateAbility("Giant Koi", abilityIndex = 0).shouldBeTrue() }.expectOnePayCostsReq()
+            assertSoftly {
+                payment.paymentActions.actionsList
+                    .filter { it.instanceId == koi }
+                    .map { it.actionType }
+                    .toSet() shouldBe
+                    setOf(ActionType.MakePayment, ActionType.ActivateMana)
+                payment.autoTapActionsReq.autoTapSolutionsCount shouldBe 1
+            }
+            respondToAutoTap()
+            human.battlefield.card("Giant Koi").isTapped shouldBe true
+        }
+
         fun MatchFlowHarness.castWithWaterbend(spell: String): PayCostsReq {
             val offer = after { castSpellByName(spell).shouldBeTrue() }.expectOneCastingTimeOptionsReq()
             val waterbend = offer.castingTimeOptionReqList.single { it.castingTimeOptionType == CastingTimeOptionType.AdditionalCost }

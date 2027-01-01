@@ -175,8 +175,6 @@ internal class ManaSourcePaymentWindowCapture(
         // Forge's limit on how many permanents may help, such as a waterbend amount below the spell's generic cost.
         val candidates = if (selected.size < maxSelection) candidates(kind, handlesByOption, cost) else emptyList()
         val selectedIds = selected.mapTo(mutableSetOf()) { it.forgeCardId }
-        // A permanent can make mana for its own optional payment; a spell being cast cannot.
-        val spell = source.takeIf { kind != ManaSourcePaymentKind.OptionalPayment && kind != ManaSourcePaymentKind.AttackTax }
         val chosen = chosenCards(payer, selectedIds)
         val plan =
             manaPayment?.takeIf { !cost.isNoCost }?.let { (ability, player) ->
@@ -191,7 +189,10 @@ internal class ManaSourcePaymentWindowCapture(
         val offered =
             manaPayment
                 ?.let { (ability, player) ->
-                    val abilities = manaAbilities(player, selectedIds + listOfNotNull(spell), chosen)
+                    val abilities =
+                        manaAbilities(player, selectedIds, chosen).filterKeys { offer ->
+                            canOfferSourceMana(source, kind, ability, offer, planned)
+                        }
                     if (kind == ManaSourcePaymentKind.AttackTax) {
                         val pays = canHelpPay(cost, ability, player)
                         // Going back to the declaration must undo every tap, and a nested mana cost could tap a
@@ -251,6 +252,22 @@ internal class ManaSourcePaymentWindowCapture(
         return Built(value, offered)
     }
 
+    /** Forge's plan checks that the permanent can make mana for its own ability. */
+    private fun canOfferSourceMana(
+        paymentSource: ForgeCardId?,
+        kind: ManaSourcePaymentKind,
+        ability: SpellAbility,
+        offer: ManaSourcePaymentManaAbilityValue,
+        planned: Set<Pair<Int, Int>>,
+    ): Boolean {
+        if (offer.forgeCardId != paymentSource) return true
+        return when (kind) {
+            ManaSourcePaymentKind.OptionalPayment, ManaSourcePaymentKind.AttackTax -> true
+            ManaSourcePaymentKind.Waterbend -> !ability.isSpell && (offer.action.instanceId to offer.action.abilityGrpId) in planned
+            ManaSourcePaymentKind.Convoke, ManaSourcePaymentKind.Improvise -> false
+        }
+    }
+
     private fun candidates(
         kind: ManaSourcePaymentKind,
         handlesByOption: Map<Int, Card>,
@@ -258,21 +275,21 @@ internal class ManaSourcePaymentWindowCapture(
     ): List<ManaSourcePaymentCandidateValue> {
         val convoke = kind == ManaSourcePaymentKind.Convoke
         if (!convoke && cost.genericCost == 0) return emptyList()
+        // A mana activation can already have used a helper, either as its source or to pay its cost.
+        val available = handlesByOption.filterValues { !it.isTapped && it in it.game.getCardsIn(ZoneType.Battlefield) }
         // Forge picks the shards; a creature that can make mana comes last so it may pay another symbol.
         val convokeShards =
             if (convoke) {
                 ComputerUtilMana.getConvokeOrImproviseFromList(
                     cost,
-                    handlesByOption.values.sortedBy { it.manaAbilities.isNotEmpty() }.toMutableList(),
+                    available.values.sortedBy { it.manaAbilities.isNotEmpty() }.toMutableList(),
                     false,
                     true,
                 )
             } else {
                 emptyMap()
             }
-        return handlesByOption.mapNotNull { (option, card) ->
-            // Paying for another source's mana ability can have tapped or sacrificed it since the payment began.
-            if (card.isTapped || card !in card.game.getCardsIn(ZoneType.Battlefield)) return@mapNotNull null
+        return available.mapNotNull { (option, card) ->
             val shard =
                 if (convoke) {
                     convokeShards[card]
@@ -390,7 +407,10 @@ internal class ManaSourcePaymentWindowCapture(
                         card,
                         instanceId,
                         grpId,
-                        { bridge.cardRepository.findByGrpId(grpId) },
+                        { source ->
+                            val sourceId = identities[ForgeCardId(source.id)]?.value ?: 0
+                            bridge.cardRepository.findByGrpId(bridge.resolveGrpId(source, sourceId))
+                        },
                         { c, d -> bridge.abilityRegistryFor(c, d) },
                     ).filter { offer ->
                         offer.ability.payCosts

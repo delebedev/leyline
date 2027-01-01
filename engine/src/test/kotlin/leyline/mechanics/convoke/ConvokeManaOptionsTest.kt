@@ -83,4 +83,39 @@ class ConvokeManaOptionsTest :
             passUntilResolved(maxPasses = 8)
             human.graveyard.iid("Meeting of Minds") shouldBeGreaterThan 0
         }
+
+        session(
+            "Convoke assigns the green symbol to the untapped helper after another creature makes mana",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Scatter the Seeds
+                humanbattlefield=Llanowar Elves;Elvish Mystic|SummonSick;Mountain;Mountain;Mountain
+                humanlibrary=Forest;Forest;Forest
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val elves = human.battlefield.iid("Llanowar Elves")
+            val mystic = human.battlefield.iid("Elvish Mystic")
+            val initial = after { castSpellByName("Scatter the Seeds").shouldBeTrue() }.expectOnePayCostsReq()
+            val offered = initial.paymentActions.actionsList.single { it.instanceId == elves && it.actionType == ActionType.ActivateMana }
+            val rest = after { respondToActivateMana(offered) }.expectOnePayCostsReq()
+            val helper = rest.paymentActions.actionsList.single { it.instanceId == mystic && it.actionType == ActionType.MakePayment }
+            assertSoftly {
+                rest.paymentActions.actionsList.none { it.instanceId == elves } shouldBe true
+                helper.manaPaymentOptionsList
+                    .single()
+                    .manaList
+                    .single()
+                    .color shouldBe ManaColor.Green_afc9
+            }
+            respondToMakePayment(mystic)
+            respondToAutoTap()
+            passUntilResolved(maxPasses = 8)
+            human.graveyard.iid("Scatter the Seeds") shouldBeGreaterThan 0
+        }
     })

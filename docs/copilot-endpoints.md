@@ -111,7 +111,7 @@ use it to encode a step they have already chosen.
 | Intent | Fields |
 | --- | --- |
 | `play_land`, `cast`, `cast_mdfc`, `cast_adventure`, `cast_omen`, `activate`, `perform` | `card`, optional `abilityGrpId` / `alternativeGrpId` to pick one offered action, optional `holdPriority: true` to keep priority after it |
-| `perform` on a mana payment | `card` of one offered payment action, such as a convoke or waterbend creature, optional `abilityGrpId` |
+| `perform` on a mana payment | `card` of an offered payment action. When the card can both help and make mana, `card` alone chooses its helper action; supply `abilityGrpId` for the exact mana ability. |
 | `pass`, `cancel`, `keep_hand`, `choose_starting_player` | none |
 | `target` | `targetGroups` keyed by `targetIdx`, or `targets` for a single target group |
 | `attack` | `targets` (attacker ids), optional `attackRecipients` (one offered defender per listed attacker) |

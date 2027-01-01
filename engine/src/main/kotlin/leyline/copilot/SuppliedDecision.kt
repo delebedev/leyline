@@ -1,6 +1,7 @@
 package leyline.copilot
 
 import kotlinx.serialization.Serializable
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
 import wotc.mtgo.gre.external.messaging.Messages.DamageRecipient
 import wotc.mtgo.gre.external.messaging.Messages.DeclareAttackersReq
@@ -176,8 +177,15 @@ internal object SuppliedDecisionMapper {
                         (supplied.alternativeGrpId == null || action.alternativeGrpId == supplied.alternativeGrpId) &&
                         CopilotProposalRealizer.realize(SimDecision.PerformAction(action), prompt.type, seat = 0).intent == supplied.intent
                 }.distinct()
+        val offered =
+            matches.singleOrNull()
+                ?: if (prompt.hasPayCostsReq() && supplied.abilityGrpId == null) {
+                    matches.singleOrNull { it.actionType == ActionType.MakePayment }
+                } else {
+                    null
+                }
+        if (offered != null) return decision(SimDecision.PerformAction(offered, holdPriority = supplied.holdPriority == true))
         return when (matches.size) {
-            1 -> decision(SimDecision.PerformAction(matches.single(), holdPriority = supplied.holdPriority == true))
             0 -> inexpressible("prompt offers no ${supplied.intent} action for card $card")
             else ->
                 inexpressible(

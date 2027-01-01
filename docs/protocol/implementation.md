@@ -1718,7 +1718,9 @@ selections and the choices in tap-or-untap effects keep their existing routes.
     sacrifices itself, such as a Treasure, is offered only when the plan uses
     it. A helper already chosen is not offered for its mana or used to pay
     an offered ability's own mana cost; a permanent tapped or sacrificed
-    for mana is no longer offered as a helper. Forge activates the chosen ability with the colour the player picked,
+    for mana is removed before Forge assigns symbols to the remaining helpers.
+    The source of an activated waterbend ability can also supply mana when
+    Forge's plan includes that activation. Forge activates the chosen ability with the colour the player picked,
     and its mana floats; the next request asks for what the floating mana leaves, and floating mana that pays the rest ends the
     payment, as the helper that pays the last symbol does. A convoke, improvise
     or waterbend payment that floating mana already covers
