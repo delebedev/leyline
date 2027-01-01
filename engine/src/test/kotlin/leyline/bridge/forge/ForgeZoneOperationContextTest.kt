@@ -52,7 +52,7 @@ class ForgeZoneOperationContextTest :
                 event.from().zoneType() shouldBe ZoneType.Battlefield
                 event.to().zoneType() shouldBe ZoneType.Graveyard
                 GameEventCardChangeZone::class.java.recordComponents.map { it.name } shouldContainExactly
-                    listOf("card", "from", "to", "cause")
+                    listOf("card", "from", "to", "caster", "cause")
                 causeView.sourceCardId() shouldBe source.id
                 causeView.abilityId() shouldBe cause.id
                 causeView.rootAbilityId() shouldBe cause.rootAbility.id
