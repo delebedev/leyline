@@ -2,6 +2,7 @@ package leyline.game.codes
 
 /** Annotation detail key constants — single source of truth for proto detail key strings. */
 object DetailKeys {
+    const val GRP_ID = "grp_id"
     const val ZONE_SRC = "zone_src"
     const val ZONE_DEST = "zone_dest"
     const val CATEGORY = "category"

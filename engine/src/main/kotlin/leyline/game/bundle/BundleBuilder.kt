@@ -2661,7 +2661,9 @@ class BundleBuilder(
                         .setMaxDeckSize(250)
                         .setMaxSideboardSize(15),
                 ).also { info ->
-                    if (bridge.seatIds.size > 2 && bridge.isBrawlOrCommander) StateZoneProjection.configureCommanderPod(info)
+                    if (bridge.seatIds.size > 2 && bridge.isBrawlOrCommander) {
+                        StateZoneProjection.configureCommanderPod(info, bridge.isArchenemyCommander)
+                    }
                 }
 
         val gameResult =

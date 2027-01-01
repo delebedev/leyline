@@ -1020,6 +1020,7 @@ object SnapshotCapture {
             isProjectable =
                 emblem != null ||
                     card.gamePieceType == forge.card.GamePieceType.DUNGEON ||
+                    card.gamePieceType == forge.card.GamePieceType.SCHEME ||
                     card.gamePieceType == forge.card.GamePieceType.CARD ||
                     card.gamePieceType == forge.card.GamePieceType.COPIED_SPELL ||
                     card.isToken,

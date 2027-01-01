@@ -3,6 +3,7 @@ package leyline.game.event
 import forge.card.CardStateName
 import forge.game.zone.ZoneType
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 import leyline.bridge.types.ResolvedAbilityIdentity
 import leyline.bridge.types.RevealZone
@@ -467,6 +468,12 @@ sealed interface GameEvent {
     ) : GameEvent
 
     // -- Group B: annotation-producing events --
+
+    /** A scheme entered Command from the face-down scheme deck. */
+    data class SchemeSetInMotion(
+        val seatId: SeatId,
+        val schemeGrpId: GrpId,
+    ) : GameEvent
 
     /** A mana ability was activated and produced mana.
      *  Wired from GameEventManaAbilityActivated (fires in AbilityManaPart.produceMana).

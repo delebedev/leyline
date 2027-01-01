@@ -603,6 +603,20 @@ object AnnotationBuilder {
             .addDetails(int32Detail(DetailKeys.TYPE, 1))
             .build()
 
+    /** Public cue independent of how long the scheme stays in Command. */
+    fun schemeSetInMotion(
+        seatId: SeatId,
+        schemeGrpId: GrpId,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(AnnotationType.SyntheticEvent)
+            .setAffectorId(seatId.value)
+            .addAffectedIds(seatId.value)
+            .addDetails(int32Detail(DetailKeys.TYPE, AnnotationConstants.SCHEME_SET_IN_MOTION))
+            .addDetails(int32Detail(DetailKeys.GRP_ID, schemeGrpId.value))
+            .build()
+
     /** Persistent annotation: card entered a zone this turn. Client uses for summoning sickness, ETB display. */
     fun enteredZoneThisTurn(
         zoneId: Int,
