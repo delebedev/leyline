@@ -16,6 +16,8 @@ import leyline.game.state.ProjectionState
 import leyline.game.state.ProjectionViewerRole
 import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionsAvailableReq
+import wotc.mtgo.gre.external.messaging.Messages.ClientToGREMessage
+import wotc.mtgo.gre.external.messaging.Messages.FailureReason
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 import wotc.mtgo.gre.external.messaging.Messages.GREToClientMessage
 import java.util.concurrent.ConcurrentHashMap
@@ -463,6 +465,7 @@ internal class MatchActionWindowRuntime(
     fun submitDeclaration(
         actionId: String,
         responseGameStateId: Int,
+        blockSubmission: ClientToGREMessage?,
     ): Boolean =
         synchronized(owner.feedLock) {
             owner.ensureOpen()
@@ -475,7 +478,13 @@ internal class MatchActionWindowRuntime(
             ) {
                 return false
             }
-            val action = window.combat?.resolveDeclaration(pending.state.kind) ?: return false
+            val declaration = window.combat?.resolveDeclaration(pending.state.kind) ?: return false
+            val action =
+                if (declaration is PlayerAction.DeclareBlockers && blockSubmission != null) {
+                    declaration.copy(submission = PlayerAction.DeclareBlockers.Submission(window.seatId, blockSubmission))
+                } else {
+                    declaration
+                }
             val token = nextActionToken++
             val prior = owner.bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
@@ -561,6 +570,11 @@ internal class MatchActionWindowRuntime(
             val tokenBefore = nextActionToken
             val prior = owner.bridge.projectionStateSnapshot()
             val planner = LogicalSequencePlanner(prior.sequence)
+            // Another seat may now control the defender. Only the submitter gets their refusal.
+            val refusal =
+                pending.state.retryBlock?.submission?.takeIf { it.seatId == seatId }?.let {
+                    owner.illegalRequest(it.message, FailureReason.InvalidOptionSelection, planner, seatId.value)
+                }
             val intent = initialActionIntent(pending.state.kind, prior, playerSeatId)
             val prepared =
                 try {
@@ -573,13 +587,14 @@ internal class MatchActionWindowRuntime(
                         intent = intent,
                         combatant = pending.state.combatant,
                         retryAttack = pending.state.retryAttack,
+                        retryBlock = pending.state.retryBlock,
                     )
                 } catch (ex: Exception) {
                     owner.fail(ex)
                 }
             val actionPrepared = prepared.player
             val result = actionPrepared.bundle
-            val messages = result.messages
+            val messages = if (refusal == null) result.messages else listOf(refusal) + result.messages
             val promptGsId = result.actionGameStateId ?: result.messages.firstOrNull()?.gameStateId ?: planner.currentGsId()
             val created =
                 try {

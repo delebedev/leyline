@@ -441,6 +441,7 @@ class BundleBuilder(
         intent: ViewerProjectionIntent = ViewerProjectionIntent.EMPTY,
         combatant: ForgePlayerId? = null,
         retryAttack: PlayerAction.DeclareAttackers? = null,
+        retryBlock: PlayerAction.DeclareBlockers? = null,
     ): PreparedViewerCut<ActionWindowPrepared> {
         require(kind != PendingActionKind.SYNC_ONLY) { "Synchronization windows have no action presentation" }
         val frame =
@@ -449,7 +450,7 @@ class BundleBuilder(
                 counter = counter,
                 routes = routes,
                 intent = intent,
-                fullState = retryAttack != null,
+                fullState = retryAttack != null || retryBlock != null,
                 intentForViewer =
                     { viewer ->
                         intent.takeIf { viewer.role == ProjectionViewerRole.Player } ?: ViewerProjectionIntent.EMPTY
@@ -483,7 +484,19 @@ class BundleBuilder(
                 PendingActionKind.PRIORITY -> prepareInitialPriority(frame, counter, tentative, playerSeatId, priorityCandidates)
                 PendingActionKind.DECLARE_ATTACKERS,
                 PendingActionKind.DECLARE_BLOCKERS,
-                -> prepareInitialDeclaration(game, frame.gameStateId, counter, tentative, playerSeatId, kind, diff, combatant, retryAttack)
+                ->
+                    prepareInitialDeclaration(
+                        game,
+                        frame.gameStateId,
+                        counter,
+                        tentative,
+                        playerSeatId,
+                        kind,
+                        diff,
+                        combatant,
+                        retryAttack,
+                        retryBlock,
+                    )
                 PendingActionKind.SYNC_ONLY -> error("Synchronization windows have no action presentation")
             }
         val prepared =
@@ -553,6 +566,7 @@ class BundleBuilder(
         diff: FrameDiff,
         combatant: ForgePlayerId?,
         retryAttack: PlayerAction.DeclareAttackers?,
+        retryBlock: PlayerAction.DeclareBlockers?,
     ): Triple<BundleResult, ProjectionState, ActionsAvailableReq> {
         val combatantPlayer = combatantPlayer(game, combatant)
         val (projected, projectionNext) =
@@ -569,8 +583,26 @@ class BundleBuilder(
                             }
                         }
                         PendingActionKind.DECLARE_BLOCKERS -> {
-                            val req = RequestBuilder.buildDeclareBlockersReq(game, combatantPlayer, bridge)
-                            promptRequestBundle(diff, counter, diff.result.gsm, GREMessageType.DeclareBlockersReq_695e) {
+                            val assignments =
+                                retryBlock?.blockAssignments.orEmpty().entries.associate { (blocker, attackers) ->
+                                    bridge.instanceId(checkNotNull(bridge.findCard(blocker))) to
+                                        attackers.map { bridge.instanceId(checkNotNull(bridge.findCard(it))) }
+                                }
+                            val req = RequestBuilder.buildDeclareBlockersReq(game, combatantPlayer, bridge, assignments)
+                            val gsm =
+                                if (assignments.isEmpty()) {
+                                    diff.result.gsm
+                                } else {
+                                    diff.result.gsm
+                                        .toBuilder()
+                                        .clearGameObjects()
+                                        .addAllGameObjects(
+                                            diff.result.gsm.gameObjectsList.map {
+                                                it.withProvisionalCombatState(assignments[it.instanceId], null)
+                                            },
+                                        ).build()
+                                }
+                            promptRequestBundle(diff, counter, gsm, GREMessageType.DeclareBlockersReq_695e) {
                                 it.declareBlockersReq = req
                                 it.setPrompt(Prompt.newBuilder().setPromptId(PromptIds.ORDER_BLOCKERS).build())
                             }

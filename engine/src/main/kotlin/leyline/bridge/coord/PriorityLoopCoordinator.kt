@@ -66,6 +66,8 @@ class PriorityLoopCoordinator(
     /** The player's last window closed on a mana ability or a recheck, not a pass; the next one stays visible. */
     private var keepNextVisible = false
     private var submittedCast: Pair<SpellAbility, CastChoices>? = null
+    private var teamBlockCombat: Combat? = null
+    private val teamBlockSubmissions = mutableMapOf<Int, PlayerAction.DeclareBlockers>()
 
     private fun observePriority(priorityCandidates: PriorityActionCandidates): PriorityWindowObservation {
         val handler = game.phaseHandler
@@ -315,6 +317,28 @@ class PriorityLoopCoordinator(
         defender: Player,
         combat: Combat,
     ) {
+        val joint = defender.sharedTeam.size > 1
+        if (teamBlockCombat !== combat) {
+            teamBlockSubmissions.clear()
+            teamBlockCombat = combat.takeIf { joint }
+        }
+        val prior = teamBlockSubmissions.remove(defender.id)
+        val retained =
+            prior?.blockAssignments.orEmpty().flatMap { (blockerId, attackers) ->
+                val blocker = findCard(game, blockerId) ?: return@flatMap emptyList()
+                attackers.mapNotNull { attackerId ->
+                    findCard(game, attackerId)?.takeIf { combat.isBlocking(blocker, it) }?.let { it to blocker }
+                }
+            }
+        // Forge retained another legal part of this team's draft. Take this player's rows
+        // out while they edit so those blockers have their normal available block slots.
+        retained.forEach { (attacker, blocker) -> combat.removeBlockAssignment(attacker, blocker) }
+        val retry =
+            prior?.copy(
+                blockAssignments =
+                    retained.groupBy({ ForgeCardId(it.second.id) }, { ForgeCardId(it.first.id) }),
+                submission = prior.submission.takeIf { retained.size < prior.blockAssignments.values.sumOf(List<ForgeCardId>::size) },
+            )
         log.info("declareBlockers: waiting for {}", defender.name)
         owner.notifyStateChanged()
 
@@ -326,28 +350,43 @@ class PriorityLoopCoordinator(
                 priorityPlayerId = defender.id,
                 kind = PendingActionKind.DECLARE_BLOCKERS,
                 combatant = ForgePlayerId(defender.id),
+                retryBlock = retry,
             )
+        var next = state
         while (true) {
-            val assignments =
-                when (val action = actionBridge.awaitAction(state)) {
-                    is PlayerAction.DeclareBlockers -> action.blockAssignments
-                    is PlayerAction.PassPriority -> return
+            val proposal =
+                when (val action = actionBridge.awaitAction(next)) {
+                    is PlayerAction.DeclareBlockers -> action
+                    is PlayerAction.PassPriority -> {
+                        retained.forEach { (attacker, blocker) -> combat.addBlocker(attacker, blocker) }
+                        return
+                    }
                     else -> continue
                 }
-            val named = assignments.flatMap { (blocker, attackers) -> attackers.map { findCard(game, it) to findCard(game, blocker) } }
+            val named =
+                proposal.blockAssignments.flatMap { (blocker, attackers) ->
+                    attackers.map {
+                        findCard(game, it) to
+                            findCard(game, blocker)
+                    }
+                }
             val pairs =
                 named.mapNotNull { (attacker, blocker) ->
                     if (blocker?.controller == defender && attacker != null && combat.isAttacking(attacker)) attacker to blocker else null
                 }
             val refused = if (pairs.size == named.size) combat.addAcceptedBlocks(pairs) else pairs
             val validPairs = pairs.size == named.size && refused.isEmpty()
-            if (validPairs && CombatUtil.validateBlocks(combat, defender) == null) return
+            if (validPairs && CombatUtil.validateBlocks(combat, defender) == null) {
+                if (joint) teamBlockSubmissions[defender.id] = proposal
+                return
+            }
 
             // Declaration does not fire block triggers until this callback returns.
             // Undo only this proposal before publishing the next declaration window.
             for ((attacker, blocker) in pairs - refused.toSet()) combat.removeBlockAssignment(attacker, blocker)
             log.info("declareBlockers: rejected completed declaration for {}", defender.name)
             owner.notifyStateChanged()
+            next = state.copy(retryBlock = retry?.copy(submission = null))
         }
     }
 

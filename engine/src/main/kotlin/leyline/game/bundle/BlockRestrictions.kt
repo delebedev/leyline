@@ -27,8 +27,8 @@ internal class BlockRestrictions(
      */
     fun warnings(): List<Warning> {
         // A team's block is judged as a whole once all its players have declared (CR 805.10d).
-        val judgedAlone = !defender.game.rules.hasSharedTeamTurns()
-        val needOthers = blockers.filter { judgedAlone && !mayBlockWith(it, blockers) }
+        if (defender.sharedTeam.size > 1) return emptyList()
+        val needOthers = blockers.filter { !mayBlockWith(it, blockers) }
         return needOthers.map { Warning(it, BlockWarningType.CannotBlockAlone) } +
             blockers.drop(limit).map { Warning(it, BlockWarningType.None_a071) }
     }
