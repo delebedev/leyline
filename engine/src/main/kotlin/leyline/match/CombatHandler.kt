@@ -259,6 +259,7 @@ open class CombatHandler(
         bridge.cutCoordinator.submitDeclaredAction(
             pending.actionId,
             greMsg.gameStateId,
+            blockSubmission = greMsg,
         )
         return true
     }

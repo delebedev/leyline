@@ -283,6 +283,13 @@ internal class RuntimeCombatWindow(
                     .filter { it.hasSelectedDamageRecipient() }
                     .associate { it.attackerInstanceId to RuntimeAttackerSelection(it.alternativeGrpId, it.selectedDamageRecipient) },
             )
+            window.replaceBlockers(
+                blockersReq
+                    ?.blockersList
+                    .orEmpty()
+                    .filter { it.selectedAttackerInstanceIdsCount > 0 }
+                    .associate { it.blockerInstanceId to it.selectedAttackerInstanceIdsList },
+            )
             return window
         }
     }

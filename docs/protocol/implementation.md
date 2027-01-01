@@ -1422,8 +1422,11 @@ An unanswered confirmation declines the cost.
 - **`diverges`** — [DeclareBlockersReq.must-block-submit](prompts/DeclareBlockersReq.md#DeclareBlockersReq.must-block-submit)
   - Contract: a submit that leaves a block requirement unmet is refused with
     `IllegalRequest` and a fresh request.
-  - Leyline: never answers `SubmitBlockersReq` with `IllegalRequest`; it
-    hands the declaration to the engine.
+  - Leyline: hands the declaration to the engine. For a rejected combined team
+    block, the next request echoes `IllegalRequest` for the prior submit with
+    `InvalidOptionSelection`, drops the rejected assignments and keeps any
+    unrelated editable draft assignments. Per-seat drafts do not warn about
+    restrictions that apply to the final combined block.
   - Owner: `CombatHandler.onDeclareBlockers`
 - **`compat`** — [Open points](prompts/DeclareBlockersReq.md#open-points), a blocker with `maxAttackers` above `1`
   - Contract: the row shape once such a blocker blocks, and the response

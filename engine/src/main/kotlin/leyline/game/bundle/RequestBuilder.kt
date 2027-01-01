@@ -362,6 +362,7 @@ object RequestBuilder {
             }
         val requirements = BlockRequirements(combat, defender, selection)
         val restrictions = BlockRestrictions(defender, selection.map { (_, blocker) -> blocker }.distinct())
+        val joint = defender.sharedTeam.size > 1
 
         for (card in defender.getZone(ForgeZoneType.Battlefield).cards) {
             if (!card.isCreature) continue
@@ -405,7 +406,7 @@ object RequestBuilder {
             builder.setHasRestrictions(true)
             val instanceId = bridge.instanceId(attacker)
             val count = assignedCounts[instanceId] ?: 0
-            if (count in 1 until minimum) {
+            if (!joint && count in 1 until minimum) {
                 builder.addBlockWarnings(blockWarning(instanceId, BlockWarningType.InsufficientBlockers))
             }
         }
