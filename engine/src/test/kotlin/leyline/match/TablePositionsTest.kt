@@ -32,6 +32,33 @@ class TablePositionsTest :
     FunSpec({
         tags(IntegrationTag)
 
+        test("Wall of Shards can give life to different opponents for two age counters") {
+            table(
+                deck("49 Plains\n50 Wall of Shards"),
+                deck("99 Mountain"),
+                deck("99 Swamp"),
+                deck("99 Forest"),
+            ).use { match ->
+                match.keepAll()
+                val wall = grpId("Wall of Shards")
+                val play = match.castUpTo(mapOf(wall to { _ -> 1 }))
+                for (index in listOf(0, 0, 1)) {
+                    val (seat, prompt) = match.playUntil(play) { _, req -> req.hasSelectNReq() }
+                    assertSoftly {
+                        seat shouldBe 1
+                        prompt.selectNReq.minSel shouldBe 0
+                        prompt.selectNReq.idsCount shouldBe 3
+                    }
+                    match.reply(seat, prompt, selectNResp(listOf(prompt.selectNReq.getIds(index))))
+                }
+                match.playUntil(NOTHING) { _, _ -> match.lifeTotals(1).sum() == 163 }
+                assertSoftly {
+                    match.lifeTotals(1).drop(1).sorted() shouldBe listOf(40, 41, 42)
+                    match.permanents(1, 1, wall).size shouldBe 1
+                }
+            }
+        }
+
         test("two defenders each block only the creature attacking them") {
             table(
                 deck("25 Mountain\n25 Mass Hysteria\n49 Memnite"),

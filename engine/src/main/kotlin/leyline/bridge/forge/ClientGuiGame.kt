@@ -228,13 +228,21 @@ class ClientGuiGame(
         val labels = choices.map { it?.toString() ?: "(none)" }
         val stackTargetOptions = stackTargetOptions(choices)
         val targetingCandidates = stackTargetOptions.candidates
-        if (choices.size == 1 && targetingCandidates.isEmpty()) return choices[0]
+        // Named selections show the option label. A newly visible singleton also needs the
+        // question itself there so the player can tell what choosing that label will do.
+        val options =
+            if (targetingCandidates.isEmpty() && labels.size == 1 && !labels.single().isZoneCaption()) {
+                listOf("$message: ${labels.single()}")
+            } else {
+                labels
+            }
         val request =
             PromptRequest(
                 promptType = if (targetingCandidates.isNotEmpty()) "choose_cards" else "choose_one",
                 message = message,
-                options = labels,
-                min = if (stackTargetOptions.finishOptionIndex != null) 0 else 1,
+                options = options,
+                // Cancelling a required stack target cancels its action, not the target group.
+                min = if (targetingCandidates.isEmpty() || stackTargetOptions.finishOptionIndex != null) 0 else 1,
                 max = 1,
                 defaultIndex = firstSelectableIndex(labels),
                 targetingCandidates = targetingCandidates,

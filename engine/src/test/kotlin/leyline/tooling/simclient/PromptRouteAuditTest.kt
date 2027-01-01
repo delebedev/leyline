@@ -213,6 +213,16 @@ class PromptRouteAuditTest :
             isStrictFailure(statsWithFindings(emptyList()).copy(unnamedDefaultAnswers = audit.unnamedDefaultAnswers)) shouldBe true
         }
 
+        test("one label and decline are two outcomes, but headings and forced labels are not") {
+            val single = promptRecord("choose_one", outcome = PromptCallStatus.DEFAULTED_POLICY, options = listOf("Opponent"))
+            val withHeading = single.copy(options = listOf("--Players--", "Opponent"))
+            assertSoftly {
+                PromptRouteAuditor.unnamedDefaultAnswers(listOf(single.copy(min = 0))).single().count shouldBe 1
+                PromptRouteAuditor.unnamedDefaultAnswers(listOf(withHeading)) shouldBe emptyList()
+                PromptRouteAuditor.unnamedDefaultAnswers(listOf(single.copy(min = 0, options = listOf("--Players--")))) shouldBe emptyList()
+            }
+        }
+
         test("prompt option gaps group by gap, asking site and prompt kind, and fail a strict run under their key") {
             fun gap(
                 gap: PromptOptionGap,

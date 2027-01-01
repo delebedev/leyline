@@ -3357,6 +3357,10 @@ option or a finite list of numbers, is sent as a `SelectNReq` with
 one `NonLocalizedString` parameter named `Choice` per option, aligned with
 `ids`. The response selects the option by its index.
 
+For an optional label selection, `minSel=0` and an empty response declines,
+even if there is only one label. For example, declining the choice of opponent
+for Wall of Shards' upkeep declines the life payment.
+
 For a mode choice, a choice between an effect's named options, a dungeon or
 room, and a card from outside the game, `sourceId` names what asks, as Forge's stack has it at that
 moment:
