@@ -68,7 +68,7 @@ Rows are grouped by family and sorted by entity name.
 | [RoomRight](object_types/RoomRight.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [SplitLeft](object_types/SplitLeft.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [SplitRight](object_types/SplitRight.md) | `LinkedFaceCompanionProjector` | `absent` |
-| [Token](object_types/Token.md) | `SnapshotCapture` (live type line, including types chosen at creation), `ObjectMapper.buildFromSnapshot`, `AnnotationBuilder.tokenCreated`, `AnnotationBuilder.tokenDeleted` | `implemented` |
+| [Token](object_types/Token.md) | `GrpIdResolver` (copied definition, including renamed copies), `SnapshotCapture` (live type line, including types chosen at creation), `ObjectMapper.buildFromSnapshot`, `AnnotationBuilder.tokenCreated`, `AnnotationBuilder.tokenDeleted` | `implemented` |
 | [TriggerHolder](object_types/TriggerHolder.md) | `ObjectMapper.buildTriggerHolderObject`, `StateMapper` | `implemented` |
 
 For an emblem made by a granted ability, `EmblemSnapshot` uses the creating

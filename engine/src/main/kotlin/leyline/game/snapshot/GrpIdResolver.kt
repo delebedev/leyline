@@ -5,6 +5,7 @@ import forge.card.GamePieceType
 import forge.game.card.Card
 import forge.game.card.CardState
 import leyline.DevCheck
+import leyline.bridge.types.copiedFaceName
 import leyline.game.data.CardRepository
 import leyline.game.state.GameBridge
 import leyline.game.state.TokenIdentityRegistry
@@ -27,7 +28,7 @@ import org.slf4j.LoggerFactory
  *    - Cached entry in [TokenIdentityRegistry] wins (stable across diff ticks).
  *    - Prepared-spell exile copy ([PreparedSpell.isCopy]) — TOKEN-piece-typed but
  *      represents a normal castable spell; resolve as its creature's spell face.
- *    - `card.copiedPermanent != null` — copy permanent uses source's grpId.
+ *    - `card.copiedPermanent != null` — resolve the definition retained by the copy.
  *    - Source-linked token identity with the live token's script, or with its name where
  *      either side has no script; a granted ability can create a different token from its
  *      host's linked identity.
@@ -169,7 +170,7 @@ object GrpIdResolver {
                 return preparedGrpId
             }
 
-            // 3. Copy token — use source permanent's grpId
+            // 3. Copy token — resolve the definition retained by the copy.
             val copiedPermanent = card.copiedPermanent
             if (copiedPermanent != null) {
                 val sourceGrpId =
@@ -340,7 +341,12 @@ object GrpIdResolver {
         cards: CardRepository,
     ): Int? =
         if (copiedPermanent.isToken) {
-            resolveTokenByName(copiedPermanent, cards) ?: resolveByCardName(copiedPermanent, cards)
+            // Prefer the prototype's exact face: some faces share the parent
+            // card's picture, which is only a fallback if the copy was renamed.
+            resolveTokenByName(copiedPermanent, cards)
+                ?: cards.findGrpIdByNameAnyFace(copiedPermanent.currentState.name)
+                ?: copiedPermanent.copiedFaceName()?.let(cards::findGrpIdByNameAnyFace)
+                ?: resolveByCardName(copiedPermanent, cards)
         } else {
             resolveByCardName(copiedPermanent, cards)
         }
