@@ -2505,8 +2505,11 @@ is an open point.
     identifies its source and each affected seat. The player and row
     both carry 2147483647. The layer starts on application, including
     for a Room that unlocks later. Dormant layers are not preallocated.
-     Numeric modifiers, extra phases and extra turns have no rows yet.
-   - Owner: `SnapshotCapture`, `HandLimitEffects`
+  - For [MiscContinuousEffect.hand-size-finite](annotations/MiscContinuousEffect.md#MiscContinuousEffect.hand-size-finite),
+    one fixed, applied battlefield modifier also gets a row with Forge's
+    effective maximum. Overlapping or variable finite modifiers and nonbattlefield
+    sources have no rows. Extra phases and extra turns have no rows yet.
+  - Owner: `SnapshotCapture`, `HandLimitEffects`
 - **`partial`** - [MiscContinuousEffect.land-qualification](annotations/MiscContinuousEffect.md#MiscContinuousEffect.land-qualification)
    - Leyline: publishes a temporary grant of one additional land play from
      a resolving spell or a battlefield trigger with a bound ability

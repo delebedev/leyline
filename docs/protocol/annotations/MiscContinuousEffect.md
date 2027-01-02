@@ -7,7 +7,7 @@ entity: annotation/MiscContinuousEffect
 ## Meaning
 
 Some continuous effects change a player's rules rather than a card's
-characteristics: no maximum hand size, an additional land play each turn, an
+characteristics: a changed maximum hand size, an additional land play each turn, an
 additional combat phase, or an extra turn. `MiscContinuousEffect` publishes such an effect
 as a persistent row on the player. The branch is selected by which detail
 keys are present.
@@ -81,6 +81,10 @@ The card-level families, such as [ModifiedType](ModifiedType.md),
 - <a id="MiscContinuousEffect.hand-size-layered"></a>**MiscContinuousEffect.hand-size-layered.**
   A row with `MaxHandSize` `MUST` also be typed `LayeredEffect` and carry
   `effect_id`.
+- <a id="MiscContinuousEffect.hand-size-finite"></a>**MiscContinuousEffect.hand-size-finite.**
+  *(provisional)* For a lone fixed numeric battlefield rule that sets or reduces
+  a player's maximum hand size, the row's `MaxHandSize` `MUST` carry the
+  resulting limit, not the amount of the adjustment.
 - <a id="MiscContinuousEffect.land-qualification"></a>**MiscContinuousEffect.land-qualification.**
   *(provisional)* A one-turn grant of one additional land play from a spell
   or a battlefield trigger `MUST` carry both `MiscContinuousEffect` and
@@ -94,6 +98,8 @@ The card-level families, such as [ModifiedType](ModifiedType.md),
 
 - When does a hand-size row end with `LayeredEffectDestroyed`, and when
   without?
+- How do finite rows describe several modifiers on the same player or a
+  variable maximum that changes while the permanent stays on the battlefield?
 - How are permanent static grants or multiple additional land plays published?
 - When a player has several extra turns waiting, does one row count down or
   does each turn have its own?
