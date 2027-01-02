@@ -94,8 +94,8 @@ valid review.
   Loosening a conformance contract to make it pass is blocking.
   For a wrong, unclear or missing gameplay question or offer, require three
   PR lines: contract, we send, page shows. Block on wording or controls that
-  leave the request out of contract, or a new question without saying the
-  contract has no request for that decision.
+  leave the request out of contract. For an invented request, the PR must say
+  the contract has no request for that kind of decision.
 - **A new request in an existing flow.** A change that adds a request
   between two steps that used to follow each other without one gives every
   automated answerer an explicit, legal answer so no run stalls ("let the
