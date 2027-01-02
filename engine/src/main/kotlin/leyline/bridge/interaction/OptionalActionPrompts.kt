@@ -17,6 +17,7 @@ import forge.game.replacement.ReplacementType
 import forge.game.spellability.SpellAbility
 import leyline.bridge.handoff.OptionalActionPrompt
 import leyline.game.mapping.PromptIds
+import wotc.mtgo.gre.external.messaging.Messages.CardMechanicType
 
 /**
  * Chooses the client's prompt for an optional action from the Forge effect or cost, the way
@@ -69,6 +70,20 @@ object OptionalActionPrompts {
     ): OptionalActionPrompt? {
         if (cardToShow == null || sa.api != ApiType.PeekAndReveal) return null
         return OptionalPromptCatalog.revealThatCard(cardToShow).takeIf { sa.getParamOrDefault("PeekAmount", "1") == "1" }
+    }
+
+    /** Put the revealed nonland in your graveyard or leave it on top of your library. */
+    fun forExplore(
+        sa: SpellAbility,
+        cardToShow: Card?,
+    ): OptionalActionPrompt? {
+        if (sa.api != ApiType.Explore || cardToShow == null || cardToShow.isLand) return null
+        return OptionalActionPrompt(
+            PromptIds.OPTIONAL_EXPLORE_GRAVEYARD,
+            card = cardToShow,
+            effectSource = sa,
+            mechanicTypes = listOf(CardMechanicType.ZoneTransfer_a57f, CardMechanicType.Explore),
+        )
     }
 
     /**

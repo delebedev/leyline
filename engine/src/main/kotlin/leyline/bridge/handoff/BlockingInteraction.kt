@@ -1,6 +1,7 @@
 package leyline.bridge.handoff
 
 import leyline.bridge.types.ForgeCardId
+import wotc.mtgo.gre.external.messaging.Messages.CardMechanicType
 import kotlin.ConsistentCopyVisibility
 
 /** Immutable engine-thread request presented before a blocking interaction waits. */
@@ -14,7 +15,7 @@ sealed interface BlockingInteraction {
     /**
      * @property sourceAbilityForgeId Forge SpellAbility id of the resolving stack ability that
      *   owns the optional effect. When set, the request names that ability and the prompt's
-     *   first card parameter names [sourceId].
+     *   first card parameter names its projected parent (falling back to [sourceId]).
      * @property promptNumber the count [customPromptId]'s text names, sent after the source card parameter.
      * @property promptCardId the other card [customPromptId]'s text names, sent after the source card parameter.
      */
@@ -28,6 +29,7 @@ sealed interface BlockingInteraction {
         val sourceAbilityForgeId: Int? = null,
         val promptNumber: Int? = null,
         val promptCardId: ForgeCardId? = null,
+        val mechanicTypes: List<CardMechanicType> = emptyList(),
     ) : BlockingInteraction
 
     /**
