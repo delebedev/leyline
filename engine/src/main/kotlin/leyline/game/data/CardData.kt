@@ -92,11 +92,13 @@ fun CardData.spellEffectRows(): List<Int>? =
 /** The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several. */
 fun CardData.soleSpellEffectRow(): Int? = spellEffectRows()?.singleOrNull()
 
-/** Multi-clause spells name the land-play clause, not the draw or targeting clause. */
-fun CardRepository.additionalLandSpellEffectRow(data: CardData): Int? =
-    data.spellEffectRows()?.singleOrNull { row ->
+/** Names an applied land grant. A spell with several effect rows needs an unambiguous land clause. */
+fun CardRepository.additionalLandSpellEffectRow(data: CardData): Int? {
+    val rows = data.spellEffectRows().orEmpty()
+    return rows.singleOrNull() ?: rows.singleOrNull { row ->
         findAbilityLocalization(row)?.text?.let(EXTRA_LAND_CLAUSE::containsMatchIn) == true
     }
+}
 
 /**
  * The rows a face's spell and its targeting clauses take. [sole] is the face's only spell-effect row. A face with

@@ -18,6 +18,17 @@ class ForgeCardRepositoryTest :
     FunSpec({
         tags(UnitTag)
 
+        test("a spell with one effect row can name its land grant even when the row labels another clause") {
+            val repo = ForgeCardRepository.open()
+            assertSoftly {
+                for (name in listOf("Scale the Heights", "Enter the Unknown")) {
+                    val card = requireNotNull(repo.findByGrpId(requireNotNull(repo.findGrpIdByName(name))))
+                    val row = requireNotNull(card.soleSpellEffectRow())
+                    withClue(name) { repo.additionalLandSpellEffectRow(card) shouldBe row }
+                }
+            }
+        }
+
         test("mana ability IDs keep printed source costs separate from the effect and the mana fee") {
             val repo = ForgeCardRepository.open()
 
