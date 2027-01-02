@@ -117,6 +117,69 @@ class PermanentCopyOriginsTest :
         }
 
         session(
+            "Primal Clay's own mode adds no copy layer but does not replace a real entry copy",
+            fullControl = true,
+            puzzle =
+                """
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanhand=Primal Clay;Clone
+                humanbattlefield=Island;Island;Island;Island;Island;Island;Island;Island
+                humanlibrary=Island;Island;Island
+                ailibrary=Forest;Forest;Forest
+                """.trimIndent(),
+        ) {
+            watchOtherSeat()
+            val clone = human.hand.card("Clone")
+            val original = accumulator.objects.getValue(human.hand.iid(clone)).grpId
+            val mold = castSpellUntilCastingTimeOptionsReq("Primal Clay") { passUntilResolved() }.castingTimeOptionReqList.single().modalReq
+            respondModalChoice(listOf(mold.modalOptionsList.first().grpId))
+            passUntilResolved()
+            val clay = human.battlefield.iid("Primal Clay")
+            val copied = accumulator.objects.getValue(clay).grpId
+            for (states in listOf(allMessages.gameStateMessages(), guestStates())) {
+                val entry = states.firstBattlefieldState(clay)
+                assertSoftly {
+                    entry.gameObjectsList
+                        .single { it.instanceId == clay }
+                        .power.value shouldBe 3
+                    states.flatMap { it.copyRows(clay) } shouldBe emptyList()
+                }
+            }
+
+            holdNextOptionalAction()
+            val beforeCopy = messageSnapshot()
+            check(castSpellByName("Clone"))
+            check(passUntil { allMessages.lastOrNull()?.hasOptionalActionMessage() == true })
+            respondToOptionalAction(accept = true)
+            passUntilResolved()
+            if (messagesSince(beforeCopy).lastOrNull()?.hasSelectNReq() == true) {
+                respondToSelectN(listOf(clay))
+                passUntilResolved()
+            }
+            val copyMold = messagesSince(beforeCopy).single { it.hasCastingTimeOptionsReq() }.castingTimeOptionsReq
+            val wall =
+                copyMold.castingTimeOptionReqList
+                    .single()
+                    .modalReq.modalOptionsList
+                    .last()
+            respondModalChoice(listOf(wall.grpId))
+            passUntilResolved()
+            val copy = human.getZone(ZoneType.Battlefield).cards.single { it.id == clone.id }
+            val iid = human.battlefield.iid(copy)
+            for (states in listOf(messagesSince(beforeCopy).gameStateMessages(), guestStates())) {
+                val entry = states.firstBattlefieldState(iid)
+                entry.assertCopy(iid, original, copied, ENTRY_AFFECTOR, null, ENTRY_AFFECTOR)
+                entry.gameObjectsList
+                    .single { it.instanceId == iid }
+                    .toughness.value shouldBe 6
+            }
+        }
+
+        session(
             "Deepfathom Echo credits its explore trigger and keeps its counter after the copy expires",
             fullControl = true,
             turns = 4,

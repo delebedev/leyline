@@ -34,9 +34,17 @@ data class PermanentCopy(
             printing: Int? = null,
         ): PermanentCopy? {
             if (!card.isCloned || card.isFaceDown || card.gamePieceType != GamePieceType.CARD) return null
-            val (timestamp, layer) = card.cloneStates.maxBy { it.key }
-            val source = layer.source as? SpellAbility ?: return null
-            if (source.api != ApiType.Clone || source.hasParam("KeepName") || source.hasParam("NewName")) return null
+            // Forge implements some entry modes by cloning the current card onto itself.
+            // Those modes can modify a real copy but do not provide its definition or provenance.
+            val (timestamp, layer) =
+                card.cloneStates.entries
+                    .asSequence()
+                    .filter { it.value.origin.id != card.id }
+                    .maxByOrNull { it.key } ?: return null
+            val source =
+                (layer.source as? SpellAbility)?.takeIf {
+                    it.api == ApiType.Clone && !it.hasParam("KeepName") && !it.hasParam("NewName")
+                } ?: return null
             val origin = copyOrigin(card, source) ?: return null
 
             val printed = card.getOriginalState(CardStateName.Original) ?: return null

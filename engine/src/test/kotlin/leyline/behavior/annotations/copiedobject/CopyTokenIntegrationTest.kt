@@ -269,7 +269,10 @@ class CopyTokenIntegrationTest :
                     .distinct()
                     .size shouldBe state.gameObjectsCount
             }
-            human.getZone(ZoneType.Battlefield).cards.count { it.name == "Sage of the Skies" } shouldBe 2
+            assertSoftly {
+                allMessages.allPersistentAnnotations().none { AnnotationType.CopiedObject in it.typeList } shouldBe true
+                human.getZone(ZoneType.Battlefield).cards.count { it.name == "Sage of the Skies" } shouldBe 2
+            }
         }
 
         session(
