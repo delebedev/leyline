@@ -83,4 +83,45 @@ class HandLimitTest :
                 active.filter { AnnotationType.MiscContinuousEffect in it.typeList } shouldBe listOf(remaining)
             }
         }
+
+        test("a combined finite limit is not attributed to either permanent") {
+            val rings = "The Ten Rings"
+            val jin = "Jin-Gitaxias, Core Augur"
+            val board =
+                startWithBoard { _, human, ai ->
+                    addCard(rings, human, ZoneType.Hand)
+                    addCard(jin, ai, ZoneType.Hand)
+                }
+            val entered =
+                board.snapshotDiff {
+                    board.game.action.moveToPlay(board.human.hand.card(rings), null, null)
+                    board.game.action.checkStaticAbilities()
+                }
+            val row = entered.persistentAnnotationsList.single { AnnotationType.MiscContinuousEffect in it.typeList }
+            row.detailInt("MaxHandSize") shouldBe 10
+
+            val overlap =
+                board.snapshotDiff {
+                    board.game.action.moveToPlay(board.ai.hand.card(jin), null, null)
+                    board.game.action.checkStaticAbilities()
+                }
+            assertSoftly {
+                board.human.maxHandSize shouldBe 3
+                overlap.playersList.single { it.systemSeatNumber == 1 }.maxHandSize shouldBe 3
+                overlap.persistentAnnotationsList.filter { AnnotationType.MiscContinuousEffect in it.typeList } shouldBe emptyList()
+                overlap.diffDeletedPersistentAnnotationIdsList.filter { it == row.id } shouldBe listOf(row.id)
+            }
+
+            val restored =
+                board.snapshotDiff {
+                    board.game.action.moveToGraveyard(board.ai.battlefield.card(jin), null)
+                    board.game.action.checkStaticAbilities()
+                }
+            val newRow = restored.persistentAnnotationsList.single { AnnotationType.MiscContinuousEffect in it.typeList }
+            assertSoftly {
+                newRow.affectorId shouldBe row.affectorId
+                newRow.affectedIdsList shouldBe row.affectedIdsList
+                newRow.detailInt("MaxHandSize") shouldBe 10
+            }
+        }
     })

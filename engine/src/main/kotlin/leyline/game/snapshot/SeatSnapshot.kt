@@ -37,7 +37,7 @@ data class SeatSnapshot(
     val controllingSeat: SeatId? = null,
     val eliminated: Boolean = false,
     val teamId: Int = seatId.value,
-    val unlimitedHandSources: Set<ForgeCardId> = emptySet(),
+    val handLimitSources: Set<ForgeCardId> = emptySet(),
 )
 
 /** Original designation identity remains stable when the playable card changes zones. */

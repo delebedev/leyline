@@ -142,15 +142,7 @@ object SnapshotCapture {
                     eliminated = player.hasLost(),
                     startingLife = player.startingLife,
                     maxHandSize = if (player.isUnlimitedHandSize) Int.MAX_VALUE else player.maxHandSize,
-                    unlimitedHandSources =
-                        if (player.isUnlimitedHandSize) {
-                            game.staticEffects.effects
-                                .filter {
-                                    it.getParam("SetMaxHandSize") == "Unlimited" && it.source.isInPlay && player in it.affectedPlayers
-                                }.mapTo(linkedSetOf()) { ForgeCardId(it.source.id) }
-                        } else {
-                            emptySet()
-                        },
+                    handLimitSources = handLimitSources(game, player),
                     speed = player.speed,
                     ringBearer = player.ringBearer?.takeIf { it.isInPlay && it.controller == player }?.let { ForgeCardId(it.id) },
                     dungeon = DungeonSnapshot.capture(player, bridge),
@@ -212,6 +204,32 @@ object SnapshotCapture {
             dayTime = dayTime,
             activePlayerSpellsCastThisTurn = activePlayerSpellsCastThisTurn,
         )
+    }
+
+    private fun handLimitSources(
+        game: Game,
+        player: Player,
+    ): Set<ForgeCardId> {
+        val applied =
+            game.staticEffects.effects.filter {
+                player in it.affectedPlayers && (it.getParam("SetMaxHandSize") != null || it.getParam("RaiseMaxHandSize") != null)
+            }
+        if (player.isUnlimitedHandSize) {
+            return applied
+                .filter { it.getParam("SetMaxHandSize") == "Unlimited" && it.source.isInPlay }
+                .mapTo(linkedSetOf()) { ForgeCardId(it.source.id) }
+        }
+
+        // Forge exposes the resulting maximum, not the value contributed by each layer.
+        // Bind the finite result only to a lone, fixed battlefield rule.
+        val rule = applied.singleOrNull() ?: return emptySet()
+        val maximum = rule.getParam("SetMaxHandSize")
+        val adjustment = rule.getParam("RaiseMaxHandSize")
+        val amount = maximum ?: adjustment
+        if (!rule.source.isInPlay || (maximum != null && adjustment != null) || amount?.toIntOrNull() == null) {
+            return emptySet()
+        }
+        return setOf(ForgeCardId(rule.source.id))
     }
 
     /** Capture one transient card that is not yet reachable from a Forge zone. */
