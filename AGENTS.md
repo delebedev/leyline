@@ -72,6 +72,12 @@ Kotest FunSpec (JUnit Platform). Engine test guidance lives in
 
 ## Debugging
 
+- For a wrong, unclear or missing gameplay question or offer, compare the
+  [protocol contract](docs/protocol/README.md), the request Leyline sends, and what the
+  client shows. Fix the first mismatch before changing wording or controls.
+  If the contract does not cover the exact card, use its request for the same kind of
+  decision and mark the comparison unproven in the PR; that gap alone does not justify
+  keeping or inventing a request.
 - **Logs:** `logs/leyline.log` (read this, don't pipe server output)
 - **Local control API:** `:8090` exposes puzzle control, best-play queries, and full-state injection. Loopback-only by default; use maintained CLI/recipes rather than adding ad hoc endpoints. See `DebugServer.kt` KDoc.
 
