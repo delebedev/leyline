@@ -94,7 +94,7 @@ class BannerStaticChoiceTest :
             }
         }
 
-        // protocol: ChoiceResult.transient, ChoiceResult.domain-static-list, LinkInfo.type-shape
+        // protocol: ChoiceResult.transient, ChoiceResult.domain-static-list, LinkInfo.subtype-shape
         session(
             "Patchwork Banner static subtype choice emits ChoiceResult and LinkInfo",
             puzzleFile = "data/puzzles/patchwork-banner-static-choice.pzl",

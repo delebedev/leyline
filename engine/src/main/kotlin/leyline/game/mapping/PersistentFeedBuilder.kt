@@ -67,6 +67,10 @@ internal data class PersistentFeedBuildResult(
 )
 
 internal object PersistentFeedBuilder {
+    // LinkInfo's type categories are not the StaticList values used by ChoiceResult.
+    private const val LINK_CARD_TYPE = 5
+    private const val LINK_SUBTYPE = 6
+
     fun build(
         events: List<GameEvent>,
         snap: GsmSnapshot,
@@ -466,17 +470,20 @@ internal object PersistentFeedBuilder {
                         ),
                     )
                 }
-                val chosenTypeId = bound.snapshot.chosenType?.let { StaticChoiceIds.subtypeIdFor(it) }
-                if (chosenTypeId != null) {
-                    add(
-                        AnnotationBuilder.linkInfoChoice(
-                            sourceInstanceId = sourceIid,
-                            affectedIds = listOf(6, chosenTypeId),
-                            chooseLinkType = "Type",
-                            sourceAbilityGrpId = GrpId(sourceAbilityGrpId),
-                        ),
-                    )
-                }
+                bound.snapshot.chosenType
+                    ?.let { type ->
+                        StaticChoiceIds.subtypeIdFor(type)?.let { listOf(LINK_SUBTYPE, it) }
+                            ?: StaticChoiceIds.cardTypeIdFor(type)?.let { listOf(LINK_CARD_TYPE, it) }
+                    }?.let { affectedIds ->
+                        add(
+                            AnnotationBuilder.linkInfoChoice(
+                                sourceInstanceId = sourceIid,
+                                affectedIds = affectedIds,
+                                chooseLinkType = "Type",
+                                sourceAbilityGrpId = GrpId(sourceAbilityGrpId),
+                            ),
+                        )
+                    }
                 bound.snapshot.chosenColorIds.firstOrNull()?.let { colorId ->
                     add(
                         AnnotationBuilder.linkInfoChoice(
