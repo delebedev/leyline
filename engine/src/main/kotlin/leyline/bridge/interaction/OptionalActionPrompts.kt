@@ -78,9 +78,7 @@ object OptionalActionPrompts {
         cardToShow: Card?,
     ): OptionalActionPrompt? {
         if (sa.api != ApiType.Explore || cardToShow == null || cardToShow.isLand) return null
-        return OptionalActionPrompt(
-            PromptIds.OPTIONAL_EXPLORE_GRAVEYARD,
-            card = cardToShow,
+        return OptionalPromptCatalog.exploreGraveyard(cardToShow).copy(
             effectSource = sa,
             mechanicTypes = listOf(CardMechanicType.ZoneTransfer_a57f, CardMechanicType.Explore),
         )

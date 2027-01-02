@@ -274,6 +274,9 @@
     "putItIntoGraveyard": {
       "recipient": "OPTIONAL_PUT_IT_INTO_GRAVEYARD"
     },
+    "exploreGraveyard": {
+      "recipient": "OPTIONAL_EXPLORE_GRAVEYARD"
+    },
     "returnItselfToHand": {
       "recipient": "OPTIONAL_RETURN_ITSELF_TO_HAND"
     },
