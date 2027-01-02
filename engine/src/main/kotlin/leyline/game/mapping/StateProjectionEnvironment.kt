@@ -14,6 +14,7 @@ data class StateProjectionEnvironment(
 data class MatchProjectionConfig(
     val isBrawlOrCommander: Boolean,
     val freeMulliganCount: Int,
+    val isArchenemyCommander: Boolean = false,
 )
 
 /** Shell adapter that materializes the read-only state-projection environment. */
@@ -25,6 +26,7 @@ object StateProjectionEnvironmentCapture {
                 MatchProjectionConfig(
                     bridge.isBrawlOrCommander,
                     if (bridge.getGame()?.let { it.rules.hasFreeFirstMulligan(it.players.size) } == true) 1 else 0,
+                    bridge.isArchenemyCommander,
                 ),
             cardReferences = ProjectionCardReferences(bridge.cardRepository),
         )

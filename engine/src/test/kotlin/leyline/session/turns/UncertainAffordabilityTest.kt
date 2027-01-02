@@ -7,14 +7,114 @@ import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.annotationsOfType
 import leyline.testkit.beInZoneOf
 import leyline.testkit.beMissingFrom
+import leyline.testkit.detailInt
 import leyline.testkit.performAction
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
+import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.GREMessageType
 
 class UncertainAffordabilityTest :
     SessionTest({
+        for ((relics, payable) in listOf(3 to true, 2 to false)) {
+            session(
+                "the second main phase stops for an artifact spell with $relics spare relics: $payable",
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=20
+                    AILife=20
+
+                    humanhand=Mystic Forge;Ornithopter
+                    humanbattlefield=Urza, Lord High Artificer|Tapped;${List(relics) { "Darksteel Relic" }.joinToString(";")}
+                    humanlibrary=Island;Island;Island;Island
+                    aibattlefield=Grizzly Bears
+                    ailibrary=Forest;Forest;Forest;Forest
+                    """.trimIndent(),
+                turns = 3,
+            ) {
+                val firstTurn = turn()
+                check(castSpellByName("Ornithopter"))
+                check(passUntil(maxPasses = 12) { phase() == "MAIN2" || turn() > firstTurn })
+                if (payable) {
+                    assertSoftly {
+                        turn() shouldBe firstTurn
+                        phase() shouldBe "MAIN2"
+                        offersCast("Mystic Forge") shouldBe true
+                    }
+                    check(resolveSpell("Mystic Forge"))
+                    "Mystic Forge" should beInZoneOf(ZoneType.Battlefield, human)
+                } else {
+                    turn() shouldBe firstTurn + 1
+                    "Mystic Forge" should beInZoneOf(ZoneType.Hand, human)
+                }
+            }
+        }
+
+        for ((board, payable) in listOf("Forest" to true, "" to false)) {
+            session(
+                "playing a filter keeps the turn only when it can fund a cast: $payable",
+                puzzle =
+                    """
+                    ActivePlayer=Human
+                    ActivePhase=Main1
+                    HumanLife=40
+                    AILife=40
+
+                    humanhand=Mossfire Valley;Hill Giant
+                    humanbattlefield=$board
+                    humancommand=Hardy Outlander|IsCommander;Karlach, Fury of Avernus|IsCommander
+                    humanlibrary=Forest;Forest;Forest
+                    ailibrary=Island;Island;Island
+                    """.trimIndent(),
+                turns = 3,
+            ) {
+                val firstTurn = turn()
+                val hardy = human.getCardsIn(ZoneType.Command).single { it.name == "Hardy Outlander" }
+                val iid = bridge.instanceId(hardy)
+                val beforeLand = allMessages.size
+                check(playLand("Mossfire Valley"))
+                if (payable) {
+                    assertSoftly {
+                        turn() shouldBe firstTurn
+                        phase() shouldBe "MAIN1"
+                        allMessages
+                            .last { it.hasActionsAvailableReq() }
+                            .actionsAvailableReq.actionsList
+                            .any { it.actionType == ActionType.Cast && it.instanceId == iid } shouldBe true
+                    }
+                    val lands = setOf(human.battlefield.iid("Forest"), human.battlefield.iid("Mossfire Valley"))
+                    val beforeCast = allMessages.size
+                    check(castSpellByName("Hardy Outlander", ZoneType.Command))
+                    passUntilResolved()
+                    val tapped =
+                        allMessages
+                            .drop(beforeCast)
+                            .annotationsOfType(AnnotationType.TappedUntappedPermanent)
+                            .filter { it.detailInt("tapped") == 1 }
+                            .flatMap { it.affectedIdsList }
+                            .toSet()
+                    assertSoftly {
+                        "Hardy Outlander" should beInZoneOf(ZoneType.Battlefield, human)
+                        tapped shouldBe lands
+                    }
+                } else {
+                    check(passUntil(maxPasses = 8) { turn() > firstTurn })
+                    assertSoftly {
+                        "Hardy Outlander" should beInZoneOf(ZoneType.Command, human)
+                        // A priority diff can omit turnInfo when the turn hasn't changed.
+                        allMessages
+                            .drop(beforeLand)
+                            .takeWhile { it.gameStateMessage.turnInfo.turnNumber <= firstTurn }
+                            .none { it.hasActionsAvailableReq() } shouldBe true
+                    }
+                }
+            }
+        }
+
         session(
             "Vivi keeps Divination playable on the first main phase without full control",
             puzzleFile = "data/puzzles/vivi-ornitier-once-per-turn.pzl",

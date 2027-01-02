@@ -192,7 +192,7 @@ activation and the emblem's own abilities.
 | [ShouldntPlay](annotations/ShouldntPlay.md) | `AnnotationBuilder.redundantActivation`, `VehicleAttachContributor` | `partial` |
 | [Scry](annotations/Scry.md) | `AnnotationBuilder.scry`, `MechanicAnnotations` | `partial` |
 | [Shuffle](annotations/Shuffle.md) | `AnnotationBuilder.shuffle`, `StateMapper.planShuffleIdentities`, `StateMapper.applyShuffleIdentityPlans`, `LibraryArrivalShufflePlanner`, `ShuffleFollowsArrivalRule` | `partial` |
-| [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
+| [SyntheticEvent](annotations/SyntheticEvent.md) | `AnnotationBuilder.syntheticEvent`, `AnnotationBuilder.schemeSetInMotion`, `CombatAnnotations`, `AnnotationPipeline` | `partial` |
 | [TappedUntappedPermanent](annotations/TappedUntappedPermanent.md) | `AnnotationBuilder.tappedUntappedPermanent`, `SourceSacrificeCostRule`, `TransferAnnotations`, `MechanicAnnotations`, `AnnotationPipeline`, `GameEventCollector` | `partial` |
 | [TargetSpec](annotations/TargetSpec.md) | `TargetGroupShapes`, `TargetingCoordinator.recordCompletedTargetSpec`, `TargetingCoordinator.isSpellTargeting` (source card identity), `AnnotationContext.stackEntryIidByAbilityId`, `AnnotationContext.targetSpecStackAbilityIid`, `AnnotationBuilder.targetSpec`, `TargetSpecContributor`, `TargetSpecKind`, `SourcedContinuousEffects` (standing animations) | `implemented` |
 | [TemporaryPermanent](annotations/TemporaryPermanent.md) | `AnnotationBuilder.temporaryPermanent`, `PersistentTemporaryFeedBuilder` | `implemented` |
@@ -2705,7 +2705,7 @@ is an open point.
 
 - **`absent`** — [Variants](annotations/SyntheticEvent.md#variants), `type` `3`
   - Contract: an object-scoped cue exists as `type` `3`.
-  - Leyline: builds only `type` `1`.
+  - Leyline: implements `type` `1` and has a [separate preview extension](#archenemy-commander-preview).
   - Owner: `AnnotationBuilder.syntheticEvent`
 - **`absent`** — [Meaning](annotations/SyntheticEvent.md#meaning), `type` `1` for a spell's or ability's effect
   - Contract: a resolving spell or ability can be the `type` `1` source of a
@@ -3254,6 +3254,25 @@ The defender on each attack is its chosen player or permanent. Blocker offers fo
 
 The explicit `commander-2hg` variant takes four Commander decks. Seats 1 and 2 form team 1, seats 3 and 4 form team 2. The room roster and the game state use those same team IDs. Each seat keeps its controller, prompts, timer, hand and battlefield objects. Forge runs shared turns and supplies the shared life total (initially 60), repeated on both player rows. Both partners can take main-phase actions and use their active-player clocks on their team’s turn. A partner may see the other hand, including Adventure and Omen companions. Its staged hand rows retain both viewers. Libraries and sideboards retain their ordinary visibility. Priority requests still address only the player making a decision. A concession loses the match for that team. The result names the winning team ID.
 
+#### Archenemy Commander preview
+
+The `commander-archenemy` variant takes four Commander decks. Seats 1–3 are
+heroes on team 1 and seat 4 is an AI boss on team 2. Forge starts with the
+boss and runs one shared turn for the heroes. Both teams start at 60 life.
+Heroes see allied hands. The variant is `Archenemy` on the wire. A
+concession awards the game to the opposing team. If another hero has a
+pending decision, it completes before the concession takes effect.
+
+Only the boss has a scheme deck. A scheme in motion is a public `Card`
+with `CardType.Scheme` in Command. Its triggered ability uses the standard
+stack `Ability` shape and names the scheme's catalog ID. The face-down
+scheme deck has no zone or card objects in the projection.
+
+Each scheme set in motion emits a transient `SyntheticEvent` with Int32
+`type` 1000 and Int32 `grp_id` identifying the scheme. Its `affectorId` and
+only `affectedIds` entry are the boss seat. This cue also covers schemes
+that return to their deck before the next projected board.
+
 #### Tables that only the AI plays
 
 With `RuntimeMatchConfig.people` empty, Forge's AI plays seat 1 too, and the one connection watches from it with that seat's private cards. The initial state comes before the deal. No mulligan, starting-player or action request is sent. The game goes on after seat 1 is eliminated and ends with Forge's own result.
@@ -3357,6 +3376,10 @@ option or a finite list of numbers, is sent as a `SelectNReq` with
 `idType=PromptParameterIndex` and one-based `ids`. The inner prompt carries
 one `NonLocalizedString` parameter named `Choice` per option, aligned with
 `ids`. The response selects the option by its index.
+
+For an optional label selection, `minSel=0` and an empty response declines,
+even if there is only one label. For example, declining the choice of opponent
+for Wall of Shards' upkeep declines the life payment.
 
 For a mode choice, a choice between an effect's named options, a dungeon or
 room, and a card from outside the game, `sourceId` names what asks, as Forge's stack has it at that

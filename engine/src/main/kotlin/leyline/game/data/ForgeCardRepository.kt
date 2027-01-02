@@ -3,10 +3,20 @@ package leyline.game.data
 import forge.StaticData
 import forge.card.CardRules
 import forge.card.ICardFace
+import forge.game.card.CounterEnumType
+import forge.game.cost.Cost
+import forge.game.cost.CostDiscard
+import forge.game.cost.CostPartMana
+import forge.game.cost.CostPayLife
+import forge.game.cost.CostPutCounter
+import forge.game.cost.CostRemoveCounter
+import forge.game.cost.CostSacrifice
+import forge.game.cost.CostTap
 import forge.game.keyword.Keyword
 import forge.localinstance.properties.ForgeConstants
 import forge.util.TextUtil
 import leyline.bridge.bootstrap.ForgeCatalog
+import leyline.bridge.bootstrap.PreviewSchemes
 import leyline.bridge.types.ManaColorMapping
 import leyline.bridge.types.manaTokensToPairs
 import leyline.game.InMemoryCardRepository
@@ -167,7 +177,7 @@ class ForgeCardRepository private constructor(
         private val descriptor: ForgeCatalogDescriptor by lazy {
             ForgeCatalog.awaitLoaded()
             StaticData.instance().ensureAllCardsLoaded()
-            val names =
+            val ordinaryNames =
                 StaticData
                     .instance()
                     .commonCards.uniqueCards
@@ -186,13 +196,19 @@ class ForgeCardRepository private constructor(
                             .sorted()
                             .toList()
                     }
-            val keys =
-                (names.flatMap(::definitionKeys) + tokenScripts.flatMap(::tokenDefinitionKeys))
-                    .distinct()
+            // Append the preview subset so existing card and ability ids keep their indices.
+            val schemes = PreviewSchemes.deck().map { it.rules }
+            val names = ordinaryNames + schemes.map { it.name }
+            val ordinaryKeys =
+                (
+                    ordinaryNames.flatMap { definitionKeys(requireNotNull(StaticData.instance().commonCards.getCard(it)).rules) } +
+                        tokenScripts.flatMap(::tokenDefinitionKeys)
+                ).distinct()
                     .sorted()
+            val keys = (ordinaryKeys + schemes.flatMap(::definitionKeys).sorted()).distinct()
             val identityIds = keys.withIndex().associate { it.value to DERIVED_ID_BASE + it.index }
-            val aliases = names.flatMap(::faceAliases)
-            val flavorNames = names.associateWith(::flavorNames).filterValues(List<FlavorName>::isNotEmpty)
+            val aliases = ordinaryNames.flatMap(::faceAliases)
+            val flavorNames = ordinaryNames.associateWith(::flavorNames).filterValues(List<FlavorName>::isNotEmpty)
             require(DERIVED_ID_BASE.toLong() + keys.size <= Int.MAX_VALUE) { "Card catalog exceeds the GRE identity range" }
             ForgeCatalogDescriptor(
                 names.withIndex().associate { it.value to it.index },
@@ -291,8 +307,7 @@ class ForgeCardRepository private constructor(
             }
         }
 
-        private fun definitionKeys(name: String): List<String> {
-            val rules = requireNotNull(StaticData.instance().commonCards.getCard(name)).rules
+        private fun definitionKeys(rules: CardRules): List<String> {
             return buildList {
                 rules.allFaces.forEachIndexed { faceIndex, face ->
                     if (faceIndex > 0 || rules.splitType.name == "Split") add(faceIdentityKey(rules, faceIndex))
@@ -374,11 +389,51 @@ class ForgeCardRepository private constructor(
         ): AbilityLocalization {
             val definition = if (kind == SlotKind.Keyword) keywordDefinition(raw) else null
             val text = definition?.let { declaredKeywordText(raw, it) } ?: abilityText(params, raw, composedText)
+            if (kind == SlotKind.Mana) return manaLocalization(params, AbilityLocalization(text, mana))
             return AbilityLocalization(
                 text = text,
                 manaCost = mana,
                 keyword = definition?.keyword?.toString(),
                 declaration = raw.takeIf { kind == SlotKind.Keyword },
+                loyaltyCost = printedLoyaltyCost(params),
+                roomName = params["RoomName"],
+                keywordTitle = definition?.let { keywordTitleWithoutManaCost(raw, it) },
+            )
+        }
+
+        private fun printedLoyaltyCost(params: Map<String, String>): String? {
+            val cost = params["Cost"] ?: return null
+            if ("Planeswalker" !in params || "AB" !in params || "CostDesc" in params || "AlternateCost" in params) return null
+            val part = Cost(cost, true).costParts.singleOrNull()?.takeIf { it.payCostFromSource() } ?: return null
+            val sign =
+                when {
+                    part is CostPutCounter && part.counter.`is`(CounterEnumType.LOYALTY) -> "+"
+                    part is CostRemoveCounter && part.counter?.`is`(CounterEnumType.LOYALTY) == true -> "−"
+                    else -> return null
+                }
+            val amount = part.amount
+            return when {
+                amount == "0" -> "0"
+                amount == "X" || part.convertAmount()?.let { it > 0 } == true -> sign + amount
+                else -> null
+            }
+        }
+
+        /** Keep the effect intact. Omit the cost when only part of it can be described. */
+        private fun manaLocalization(
+            params: Map<String, String>,
+            effect: AbilityLocalization,
+        ): AbilityLocalization {
+            val cost = params["Cost"] ?: return effect
+            if ("CostDesc" in params || "AlternateCost" in params) return effect
+            val parts = Cost(cost, true).costParts
+            val other = parts.filterNot { it is CostPartMana || it is CostTap }
+            if (other.any { it !is CostPayLife && it !is CostDiscard && !(it is CostSacrifice && it.payCostFromSource()) }) {
+                return effect
+            }
+            return effect.copy(
+                tapsSource = parts.any { it is CostTap },
+                otherActivationCost = other.takeIf { it.isNotEmpty() }?.joinToString(),
             )
         }
 
@@ -564,10 +619,14 @@ class ForgeCardRepository private constructor(
         try {
             val data = StaticData.instance()
             val paper =
-                data.commonCards.getCard(name) ?: run {
-                    data.attemptToLoadCard(name)
-                    data.commonCards.getCard(name)
-                } ?: return null
+                if (name in PreviewSchemes.names) {
+                    PreviewSchemes.card(name)
+                } else {
+                    data.commonCards.getCard(name) ?: run {
+                        data.attemptToLoadCard(name)
+                        data.commonCards.getCard(name)
+                    } ?: return null
+                }
             registerRules(paper.rules, cardIndexByName[paper.rules.name] ?: catalogIndex)
             return rows.findGrpIdByName(name)
         } finally {
@@ -839,8 +898,10 @@ class ForgeCardRepository private constructor(
                 ?.split(",")
                 ?.mapIndexed { index, variable ->
                     val child = identityId("$identityPrefix:mode:$keySlot:$index:$variable")
-                    val description = variables[variable]?.let(::parseParams)?.get("SpellDescription") ?: variable
-                    rows.registerAbilityLocalization(child, AbilityLocalization(description))
+                    val mode = variables[variable.trim()]?.let(::parseParams).orEmpty()
+                    val description = mode["SpellDescription"] ?: variable
+                    val title = mode["PrecostDesc"]?.takeIf { "ModeCost" in mode && it.isNotBlank() }
+                    rows.registerAbilityLocalization(child, AbilityLocalization(description, modeTitle = title))
                     child
                 }?.let { rows.registerModalOptions(cardId, ModalAbilityInfo(id, it)) }
             return id
@@ -984,7 +1045,12 @@ class ForgeCardRepository private constructor(
         val id = identityId("$identityPrefix:granted-ability:$variable")
         val mana = granted["AB"] in listOf("Mana", "ManaReflected")
         rows.registerAbilityInfo(id, AbilityInfo(0, emptyList(), 1, if (mana) 1 else 0))
-        rows.registerAbilityLocalization(id, AbilityLocalization(granted["SpellDescription"]?.let { recipientText(it, granter) } ?: script))
+        val effect =
+            AbilityLocalization(
+                granted["SpellDescription"]?.let { recipientText(it, granter) } ?: script,
+                loyaltyCost = printedLoyaltyCost(granted),
+            )
+        rows.registerAbilityLocalization(id, if (mana) manaLocalization(granted, effect) else effect)
         return id to id
     }
 

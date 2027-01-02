@@ -5,6 +5,9 @@ import leyline.bridge.types.InstanceId
 
 /** Universal content-side grpIds that annotations reference directly. */
 object AnnotationConstants {
+    /** Leyline-defined SyntheticEvent type for the Archenemy Commander preview. */
+    const val SCHEME_SET_IN_MOTION = 1000
+
     /** Ability grpId used by the `TemporaryPermanent` annotation to mark EOT-sacrifice tokens. */
     val EOT_SACRIFICE_GRP_ID: GrpId = GrpId(192424)
 

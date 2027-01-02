@@ -68,13 +68,16 @@ object StateZoneProjection {
                     .setMaxCommanderSize(1),
             )
         }
-        if (isBrawl && seatCount > 2) configureCommanderPod(builder)
+        if (isBrawl && seatCount > 2) configureCommanderPod(builder, config.isArchenemyCommander)
         return builder.build()
     }
 
-    fun configureCommanderPod(info: GameInfo.Builder) {
+    fun configureCommanderPod(
+        info: GameInfo.Builder,
+        isArchenemyCommander: Boolean,
+    ) {
         info.type = GameType.MultiPlayer
-        info.variant = GameVariant.Commander
+        info.variant = if (isArchenemyCommander) GameVariant.Archenemy else GameVariant.Commander
         info.deckConstraintInfo =
             DeckConstraintInfo
                 .newBuilder()

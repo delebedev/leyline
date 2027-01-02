@@ -155,7 +155,7 @@ class MatchConnection(
             coordinator = coordinator,
             cardRepository = cardRepository,
             puzzleHandler = puzzleHandler,
-            createMatchSession = ::createAndRegisterMatchSession,
+            createMatchSession = { createAndRegisterMatchSession(it).session },
             createFamiliarSession = ::createAndRegisterFamiliarSession,
             createSpectatorSession = ::createAndRegisterSpectatorSession,
             sendRoomState = ::sendRoomState,
@@ -212,8 +212,21 @@ class MatchConnection(
 
     /** Arm delivery after the initial client-owned horizon has been bound. */
     fun armRuntimeDeliveryObserver() {
-        stopRuntimeDeliveryObserver()
         val active = session as? MatchSession ?: return
+        armRuntimeDeliveryObserver(active)
+    }
+
+    @Synchronized
+    private fun armRuntimeDeliveryObserver(
+        active: MatchSession,
+        onlyIfUnarmed: Boolean = false,
+    ) {
+        val registration = connected?.registration ?: return
+        // Replacement stops the previous observer under this same monitor. Never
+        // rearm a session superseded while its bundle was being written.
+        if (registration.session !== active || !registry.isCurrent(registration)) return
+        if (onlyIfUnarmed && runtimeDeliveryObserver != null) return
+        stopRuntimeDeliveryObserver()
         val generation = MatchRuntimeDeliveryGeneration()
         runtimeDeliveryGeneration = generation
         runtimeDeliveryObserver =
@@ -224,6 +237,7 @@ class MatchConnection(
             ).also { it.start() }
     }
 
+    @Synchronized
     internal fun stopRuntimeDeliveryObserver() {
         runtimeDeliveryGeneration?.invalidate()
         runtimeDeliveryObserver?.stop()
@@ -325,14 +339,22 @@ class MatchConnection(
             }
     }
 
+    private data class PlayerAttachment(
+        val session: MatchSession,
+        val reattaching: Boolean,
+    )
+
     /** Create and register a [MatchSession] bound to [bridge]. */
-    private fun createAndRegisterMatchSession(bridge: GameBridge): MatchSession =
-        registry
-            .registerSession(matchId, SeatId(seatId), this) {
+    private fun createAndRegisterMatchSession(bridge: GameBridge): PlayerAttachment {
+        val seat = SeatId(seatId)
+        var reattaching = false
+        val registration =
+            registry.registerSession(matchId, seat, this) {
+                reattaching = registry.getConnection(matchId, seat) != null
                 val sink = MatchOutputMessageSink(output)
                 val connection =
                     ConnectionState(
-                        seatId = SeatId(seatId),
+                        seatId = seat,
                         matchId = matchId,
                         sink = sink,
                         registry = registry,
@@ -349,7 +371,9 @@ class MatchConnection(
                     gameBridge = bridge,
                     paceDelayMs = engineSettings.paceDelayMs,
                 )
-            }.session as MatchSession
+            }
+        return PlayerAttachment(registration.session as MatchSession, reattaching)
+    }
 
     /** Create and register a read-only familiar session. */
     private fun createAndRegisterFamiliarSession(): FamiliarSession =
@@ -570,7 +594,7 @@ class MatchConnection(
         Tap.outboundTemplate("room_state", matchId = matchId, seat = seatId)
     }
 
-    private fun sendInitialBundle() {
+    private fun sendInitialBundle(reattaching: Boolean = false) {
         val s = session ?: return
         val bridge = registry.getMatch(matchId)?.bridge ?: return
         val seat = SeatId(seatId)
@@ -602,11 +626,13 @@ class MatchConnection(
             armRuntimeDeliveryObserver()
         } else {
             mulliganHandler.startFamiliarIfReady()
+            // Rebinding a seat needs delivery even when its one-time startup has already run.
+            if (reattaching && s is MatchSession) armRuntimeDeliveryObserver(s, onlyIfUnarmed = true)
         }
     }
 
     private fun onLocalPlayerConnected(bridge: GameBridge) {
-        createAndRegisterMatchSession(bridge)
+        val (_, reattaching) = createAndRegisterMatchSession(bridge)
         mulliganHandler.seat1Hand = bridge.getHandGrpIds(SeatId(1))
         mulliganHandler.seat2Hand = bridge.getHandGrpIds(SeatId(2))
         log.info(
@@ -616,7 +642,7 @@ class MatchConnection(
             mulliganHandler.seat2Hand.size,
         )
         sendRoomState()
-        sendInitialBundle()
+        sendInitialBundle(reattaching)
     }
 
     private fun playerId(seat: SeatId): String = "leyline-player-${seat.value}"

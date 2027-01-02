@@ -268,6 +268,16 @@ data class AbilityLocalization(
     val manaCost: List<Pair<ManaColor, Int>> = emptyList(),
     val keyword: String? = null,
     val declaration: String? = null,
+    /** Printed mana ability costs for display. The offered action owns the current mana fee. */
+    val tapsSource: Boolean = false,
+    val otherActivationCost: String? = null,
+    /** Printed loyalty label, without any changes to the price in play. */
+    val loyaltyCost: String? = null,
+    val roomName: String? = null,
+    /** A keyword's title without its printed mana cost, for display alongside the live cost. */
+    val keywordTitle: String? = null,
+    /** A modal child's title, separate from the effect in [text]. */
+    val modeTitle: String? = null,
 )
 
 /**

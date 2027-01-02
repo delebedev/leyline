@@ -8,6 +8,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import leyline.game.mapping.PromptIds
 import leyline.testkit.SessionTest
 import wotc.mtgo.gre.external.messaging.Messages.AllowCancel
@@ -66,6 +67,38 @@ class CumulativeUpkeepTest :
                 battlefield.filter { it.name == "Island" }.none { it.isTapped }.shouldBeTrue()
                 battlefield.count { it.name == "Island" } shouldBe 3
                 graveyard shouldContain "Mystic Remora"
+            }
+        }
+
+        for (accept in listOf(false, true)) {
+            session(
+                "Wall of Shards offers its life payment with one opponent (accept=$accept)",
+                puzzle = puzzle().replace("Mystic Remora", "Wall of Shards"),
+            ) {
+                val wall = human.battlefield.card("Wall of Shards")
+                val prior = allMessages.size
+                holdNextOptionalAction()
+                passUntil(maxPasses = 40) { ai.life != 20 || allMessages.drop(prior).any { it.hasSelectNReq() } }
+                val questions = allMessages.drop(prior).filter { it.hasSelectNReq() }
+                questions.size shouldBe 1
+                val request = questions.single().selectNReq
+                val option = request.idsList.single()
+                assertSoftly {
+                    request.minSel shouldBe 0
+                    request.maxSel shouldBe 1
+                    request.prompt.parametersList
+                        .single()
+                        .stringValue shouldContain "Choose an opponent to gain 1 life"
+                    wall.getCounters(CounterEnumType.AGE) shouldBe 1
+                    ai.life shouldBe 20
+                }
+
+                respondToSelectN(if (accept) listOf(option) else emptyList())
+                passUntilResolved()
+                assertSoftly {
+                    wall.zone.zoneType shouldBe if (accept) ZoneType.Battlefield else ZoneType.Graveyard
+                    ai.life shouldBe if (accept) 21 else 20
+                }
             }
         }
 

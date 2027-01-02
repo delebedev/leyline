@@ -1065,6 +1065,14 @@ class GameEventCollector(
         val event =
             if (seat != null && from != null) {
                 when {
+                    from == ZoneType.SchemeDeck && to == ZoneType.Command -> {
+                        val grpId = bridge.cardRepository.findGrpIdByName(card.name)
+                        if (grpId != null) {
+                            GameEvent.SchemeSetInMotion(seat, GrpId(grpId))
+                        } else {
+                            GameEvent.ZoneChanged(ForgeCardId(card.id), Zone.Other, Zone.Command)
+                        }
+                    }
                     from == ZoneType.Battlefield && to == ZoneType.Graveyard && isLegendRuleVictim(card.id) ->
                         GameEvent.LegendRuleDeath(ForgeCardId(card.id), seat)
                     // BF→GY without legend rule: fall through to ZoneChanged.

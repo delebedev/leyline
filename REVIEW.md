@@ -94,12 +94,14 @@ valid review.
   Loosening a conformance contract to make it pass is blocking.
 - **A new request in an existing flow.** A change that adds a request
   between two steps that used to follow each other without one gives every
-  automated answerer an explicit default that keeps the old outcome ("let the
+  automated answerer an explicit, legal answer so no run stalls ("let the
   game decide", never "the first id"): `DefaultDecisions` and
   `PromptDecisionValidator`, the session harness's pass helpers, the
-  acceptance runner and the timeout path. The PR says which consumers outside
-  this repository answer requests automatically (the browser host's journey
-  support) and that they need the same default before the change reaches them.
+  acceptance runner and the timeout path. Keep the old outcome when it was
+  correct. When the fault was that the game acted without asking, a different
+  legal answer is fine. The PR states the answer, what changes in automated
+  games, and which consumers outside this repository answer requests
+  automatically (the browser host's journey support).
 - **A removed or redefined field.** A change that stops sending a field, or
   changes what it means, names every reader of it, the browser host's views
   included, in the PR. A reader the change leaves dead or wrong is a coupled
