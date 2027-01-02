@@ -125,10 +125,19 @@ interface CardRepository {
     /**
      * The ability that makes a choice the permanent remembers, such as "As this
      * enters, choose a creature type" (CR 607), or null when none is known.
-     * The client's card database files that ability as the card's first static.
+     * [requireEntryChoice] requires positive identification of the chooser.
+     * The legacy lookup uses the card's first static as a positional fallback.
      */
-    fun findChoiceAbilityGrpId(data: CardData): Int? =
-        data.abilityIds.firstOrNull { (abilityGrpId, _) -> findAbilityInfo(abilityGrpId)?.category == STATIC_ABILITY_CATEGORY }?.first
+    fun findChoiceAbilityGrpId(
+        data: CardData,
+        requireEntryChoice: Boolean = false,
+    ): Int? {
+        if (requireEntryChoice) return null
+        return data.abilityIds
+            .firstOrNull { (abilityGrpId, _) ->
+                findAbilityInfo(abilityGrpId)?.category == STATIC_ABILITY_CATEGORY
+            }?.first
+    }
 
     /** Raw localized text and owned cost metadata for one ability row. */
     fun findAbilityLocalization(abilityGrpId: Int): AbilityLocalization? = null

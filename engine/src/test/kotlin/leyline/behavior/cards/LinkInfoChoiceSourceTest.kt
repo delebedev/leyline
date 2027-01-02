@@ -98,7 +98,7 @@ class LinkInfoChoiceSourceTest :
             val linkInfo = linkInfoFor("Cavern of Souls")
             val cavern = ai.getZone(ZoneType.Battlefield).cards.single { it.name == "Cavern of Souls" }
             assertSoftly {
-                // protocol: LinkInfo.type-shape
+                // protocol: LinkInfo.subtype-shape
                 linkInfo.affectedIdsList shouldBe listOf(6, StaticChoiceIds.subtypeIdFor(cavern.chosenType))
                 // protocol: LinkInfo.choice-kind
                 linkInfo.detailString(DetailKeys.CHOOSE_LINK_TYPE) shouldBe "Type"
