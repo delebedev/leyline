@@ -41,6 +41,7 @@ import leyline.game.state.QualificationKind
 import leyline.game.state.RingBearerKind
 import leyline.game.state.SeatDesignationKind
 import leyline.game.state.TemporaryPermanentKind
+import leyline.game.state.TimedQualificationSources
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 
 /** Snap- or event-derived persistent annotation inputs for one GSM build. */
@@ -63,7 +64,7 @@ internal data class PersistentFeedSet(
 internal data class PersistentFeedBuildResult(
     val feeds: PersistentFeedSet,
     val currentHolders: List<HolderRecord>,
-    val timedQualificationSourceIds: Map<ForgeCardId, InstanceId>,
+    val timedQualificationSources: TimedQualificationSources,
 )
 
 internal object PersistentFeedBuilder {
@@ -81,13 +82,13 @@ internal object PersistentFeedBuilder {
         promptFacts: PromptProjectionFacts = PromptProjectionFacts(),
         persistentFeedFacts: PersistentFeedFacts = PersistentFeedFacts(),
         references: ProjectionCardReferences,
-        previousTimedQualificationSourceIds: Map<ForgeCardId, InstanceId> = emptyMap(),
+        previousTimedQualificationSources: TimedQualificationSources = TimedQualificationSources(),
     ): PersistentFeedBuildResult {
         val qualification = buildQualificationAnnotations(snap, frameIds, persistentFeedFacts)
         val timedQualifications =
             TimedQualificationProjection.build(
                 persistentFeedFacts,
-                previousTimedQualificationSourceIds,
+                previousTimedQualificationSources,
                 transferResult,
                 frameIds,
             )
@@ -157,7 +158,7 @@ internal object PersistentFeedBuilder {
                         ) + designations,
                 ),
             currentHolders = temporaryPermanent.currentHolders,
-            timedQualificationSourceIds = timedQualifications.sourceIds,
+            timedQualificationSources = timedQualifications.sources,
         )
     }
 

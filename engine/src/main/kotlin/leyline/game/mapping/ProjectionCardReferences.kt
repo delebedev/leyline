@@ -3,8 +3,8 @@ package leyline.game.mapping
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.data.additionalLandSpellEffectRow
 import leyline.game.data.soleSpellEffectRow
-import leyline.game.data.spellEffectRows
 
 /** Narrow read-only card metadata used by state projection. */
 class ProjectionCardReferences internal constructor(
@@ -37,14 +37,7 @@ class ProjectionCardReferences internal constructor(
     /** A spell grant can name a catalog effect only if that source has exactly one such row. */
     fun soleSpellEffectAbilityGrpId(cardGrpId: Int): Int? = cards.findByGrpId(cardGrpId)?.soleSpellEffectRow()
 
-    /** Multi-clause spells name the land-play clause, not the draw or targeting clause. */
-    fun additionalLandSpellEffectGrpId(cardGrpId: Int): Int? =
-        cards
-            .findByGrpId(cardGrpId)
-            ?.spellEffectRows()
-            ?.singleOrNull { row ->
-                cards.findAbilityLocalization(row)?.text?.let(EXTRA_LAND_CLAUSE::containsMatchIn) == true
-            }
+    fun additionalLandSpellEffectGrpId(cardGrpId: Int): Int? = cards.findByGrpId(cardGrpId)?.let(cards::additionalLandSpellEffectRow)
 
     fun collectEvidenceAbilityGrpId(cardName: String): Int {
         val grpId = cards.findGrpIdByName(cardName) ?: return 0
@@ -68,7 +61,6 @@ class ProjectionCardReferences internal constructor(
     }
 
     private companion object {
-        val EXTRA_LAND_CLAUSE = Regex("""\bplay an additional land this turn\b""", RegexOption.IGNORE_CASE)
         const val TRIGGERED_ABILITY_CATEGORY = 2
         const val CASE_SOLVE_SUBCATEGORY = 27
         const val STATIC_ABILITY_CATEGORY = 3

@@ -14,6 +14,7 @@ data class PersistentFeedFacts private constructor(
     val exilePlayPermissions: List<ExilePlayPermission> = emptyList(),
     val returningExiles: List<ReturningExile> = emptyList(),
     val landPlayPermissions: List<LandPlayPermission> = emptyList(),
+    val pendingTriggerParents: Map<Int, ForgeCardId?> = emptyMap(),
 ) {
     companion object {
         operator fun invoke(
@@ -23,6 +24,7 @@ data class PersistentFeedFacts private constructor(
             exilePlayPermissions: List<ExilePlayPermission> = emptyList(),
             returningExiles: List<ReturningExile> = emptyList(),
             landPlayPermissions: List<LandPlayPermission> = emptyList(),
+            pendingTriggerParents: Map<Int, ForgeCardId?> = emptyMap(),
         ): PersistentFeedFacts =
             PersistentFeedFacts(
                 unmodifiable(combatQualifications),
@@ -31,6 +33,7 @@ data class PersistentFeedFacts private constructor(
                 unmodifiable(exilePlayPermissions),
                 unmodifiable(returningExiles),
                 unmodifiable(landPlayPermissions),
+                java.util.Collections.unmodifiableMap(pendingTriggerParents.toMap()),
             )
 
         private fun <T> unmodifiable(values: List<T>): List<T> = java.util.Collections.unmodifiableList(values.toList())
@@ -97,7 +100,7 @@ data class PersistentFeedFacts private constructor(
         val sourceForgeId: ForgeCardId,
         val seat: SeatId,
         val grantGrpId: Int,
-        val fromSpell: Boolean,
+        val triggerRootId: Int?,
         val sourceStillOnBattlefield: Boolean,
     )
 

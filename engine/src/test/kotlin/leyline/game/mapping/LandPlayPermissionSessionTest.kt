@@ -69,7 +69,7 @@ class LandPlayPermissionSessionTest :
         }
 
         session(
-            "Azusa's chapter grants a land play that outlasts its battlefield source until cleanup",
+            "Azusa's chapter names its original parent even if it leaves before resolution",
             puzzle = """
                 ActivePlayer=Human
                 ActivePhase=Main1
@@ -85,25 +85,34 @@ class LandPlayPermissionSessionTest :
         ) {
             playLand("Mountain") shouldBe true
             castSpellByName("Azusa's Many Journeys") shouldBe true
-            val resolved = after { passUntil { human.maxLandPlays == 2 } }.messages
-            human.maxLandPlays shouldBe 2
+            passUntil {
+                game()
+                    .stack
+                    .peek()
+                    ?.spellAbility
+                    ?.isTrigger == true
+            }
+            val saga = human.battlefield.card("Azusa's Many Journeys")
             val source = human.battlefield.iid("Azusa's Many Journeys")
-            val row = resolved.persistentAnnotationsOfType(AnnotationType.MiscContinuousEffect).single()
-            assertLandGrant(row, source)
-            val chapter = resolved.annotationsOfType(AnnotationType.ResolutionComplete).last()
-            row.detailInt(DetailKeys.GRPID) shouldBe chapter.detailInt(DetailKeys.GRPID)
-
             val destroyed =
                 after {
                     castSpellByName("Disenchant") shouldBe true
                     selectTargetsIterative(listOf(source))
                     submitTargets()
-                    passUntilResolved()
+                    passUntil { human.getZone(human.graveyard.zone).cards.any { it.id == saga.id } }
                 }.messages
             assertSoftly {
                 (human.graveyard.iid("Azusa's Many Journeys") == source) shouldBe false
-                destroyed.deletedPersistentAnnotationIds() shouldNotContain row.id
+                human.maxLandPlays shouldBe 1
                 destroyed.persistentAnnotationsOfType(AnnotationType.MiscContinuousEffect) shouldBe emptyList()
+            }
+            val resolved = after { passUntil { human.maxLandPlays == 2 } }.messages
+            human.maxLandPlays shouldBe 2
+            val row = resolved.persistentAnnotationsOfType(AnnotationType.MiscContinuousEffect).single()
+            assertLandGrant(row, source)
+            val chapter = resolved.annotationsOfType(AnnotationType.ResolutionComplete).last()
+            row.detailInt(DetailKeys.GRPID) shouldBe chapter.detailInt(DetailKeys.GRPID)
+            assertSoftly {
                 playLand("Island") shouldBe true
                 playLand("Plains") shouldBe false
             }
