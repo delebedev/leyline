@@ -2295,9 +2295,18 @@ Suppression changes the public row without ending the installed effect.
     face and the copied definition, including a copied token. For a resolving ability
     the row keeps the source instance at activation, even if it left the battlefield.
     A copied Room keeps its parent as the copied definition while its doors open.
-    The row retires with the layer. Copy-as-enters,
-    spell- and trigger-created effects, copy name exceptions and overlapping copy layers
-    are not covered. The optional `Duration` encoding is unconfirmed and omitted.
+    The row retires with the layer.
+  - Owner: `PermanentCopy`, `ObjectMapper`, `PermanentCopyEffects`
+- **`partial`** — [entry replacement](annotations/CopiedObject.md#CopiedObject.entry-birth) and
+  [resolving trigger](annotations/CopiedObject.md#CopiedObject.trigger-affector), a face-up nontoken permanent
+  - Leyline: a permanent's own copy-as-enters replacement publishes a layer in
+    its first Battlefield state, with a system affector and no ability definition.
+    Entry modes that only modify the permanent itself do not add a copy layer.
+    A resolving trigger uses the trigger's source permanent on the persistent
+    row, including an already published source that left before resolution.
+    `LayeredEffectCreated` names the resolving trigger's stack instance.
+    The optional `Duration` encoding is unconfirmed and omitted. Spell-created
+    effects, copy name exceptions and overlapping copy layers remain out of scope.
   - Owner: `PermanentCopy`, `ObjectMapper`, `PermanentCopyEffects`
 
 #### Counter

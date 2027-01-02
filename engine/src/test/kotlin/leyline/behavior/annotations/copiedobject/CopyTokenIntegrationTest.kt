@@ -184,7 +184,7 @@ class CopyTokenIntegrationTest :
         }
 
         session(
-            "a nontoken clone shows the copied card plus its copy exception, through the same path as a cloned token",
+            "Phantasmal Image keeps its printed definition and publishes the copy exception with the overlay",
             puzzle =
                 """
                 [state]
@@ -198,6 +198,7 @@ class CopyTokenIntegrationTest :
                 ailibrary=Mountain;Mountain;Mountain;Mountain;Mountain
                 """.trimIndent(),
         ) {
+            val original = accumulator.objects.getValue(human.hand.iid("Phantasmal Image")).grpId
             holdNextOptionalAction()
             castSpellByName("Phantasmal Image").shouldBeTrue()
             passUntil(maxPasses = 10) { allMessages.any { it.hasOptionalActionMessage() } }.shouldBeTrue()
@@ -212,9 +213,14 @@ class CopyTokenIntegrationTest :
                     .flatMap { it.gameStateMessage.gameObjectsList }
                     .last { it.instanceId == imageIid }
             assertSoftly {
-                shown.grpId shouldBe bearsGrpId
+                shown.grpId shouldBe original
+                shown.overlayGrpId shouldBe bearsGrpId
                 shown.subtypesList shouldContain SubType.Bear
                 shown.subtypesList shouldContain SubType.Illusion
+                allMessages
+                    .allPersistentAnnotations()
+                    .single { AnnotationType.CopiedObject in it.typeList && imageIid in it.affectedIdsList }
+                    .detailInt(DetailKeys.COPY_FROM_GRPID) shouldBe bearsGrpId
             }
         }
 
@@ -263,7 +269,10 @@ class CopyTokenIntegrationTest :
                     .distinct()
                     .size shouldBe state.gameObjectsCount
             }
-            human.getZone(ZoneType.Battlefield).cards.count { it.name == "Sage of the Skies" } shouldBe 2
+            assertSoftly {
+                allMessages.allPersistentAnnotations().none { AnnotationType.CopiedObject in it.typeList } shouldBe true
+                human.getZone(ZoneType.Battlefield).cards.count { it.name == "Sage of the Skies" } shouldBe 2
+            }
         }
 
         session(

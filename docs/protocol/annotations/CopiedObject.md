@@ -20,7 +20,8 @@ effect.
 
 Persistent only, typed `CopiedObject` and `LayeredEffect`, with
 `LayeredEffectType` `CopyObject`. A copy made by a resolving ability carries
-`sourceAbilityGRPID`; a copy effect with a duration also carries `Duration`.
+`sourceAbilityGRPID`. Omni-Changeling's own entry replacement has a system
+affector and no ability definition. `Duration` can be present on a timed copy.
 
 ## Fields
 
@@ -43,9 +44,10 @@ identity. The affected object's `grpId` stays its own card; its
 
 ## Lifecycle
 
-1. The copy effect begins, typically as an ability resolves:
-   `LayeredEffectCreated` introduces the identity, the row appears and the
-   permanent is republished with `overlayGrpId`, in one GSM.
+1. The copy effect begins: `LayeredEffectCreated` introduces the identity,
+   the row appears and the permanent is published with `overlayGrpId`, in one
+   GSM. For Omni-Changeling this is its first Battlefield state. For
+   Deepfathom Echo and Secret Invasion it is the trigger's resolution.
 2. The row stays while the copy effect applies.
 3. When the effect ends, `LayeredEffectDestroyed` names the identity and the
    row is deleted.
@@ -72,6 +74,25 @@ row.
   `LayeredEffectCreated` introduced in the same GSM or an earlier one. An
   object hidden from the receiving seat is not covered; see
   [LayeredEffectCreated](LayeredEffectCreated.md#open-points).
+- <a id="CopiedObject.entry-birth"></a>**CopiedObject.entry-birth.**
+  *(provisional)* When Omni-Changeling enters as a copy, the GSM that first
+  publishes it on the Battlefield `MUST` carry its `CopiedObject` row.
+- <a id="CopiedObject.entry-affector"></a>**CopiedObject.entry-affector.**
+  *(provisional)* For Omni-Changeling's entry copy, the row's `affectorId`
+  `MUST` be the system value `4294967293`, also used by its `LayeredEffectCreated`.
+- <a id="CopiedObject.entry-without-ability"></a>**CopiedObject.entry-without-ability.**
+  *(provisional)* For Omni-Changeling's entry copy, the row `MUST NOT` carry
+  `sourceAbilityGRPID`.
+- <a id="CopiedObject.trigger-affector"></a>**CopiedObject.trigger-affector.**
+  *(provisional)* For a copy from Deepfathom Echo's or Secret Invasion's
+  trigger, the row's `affectorId` `MUST` name the trigger's source permanent
+  (Echo or the Aura), not the card it copies.
+- <a id="CopiedObject.trigger-ability"></a>**CopiedObject.trigger-ability.**
+  *(provisional)* For these two triggered copies, `sourceAbilityGRPID` `MUST`
+  name the trigger's ability definition.
+- <a id="CopiedObject.trigger-creation-affector"></a>**CopiedObject.trigger-creation-affector.**
+  *(provisional)* For these two triggered copies, `LayeredEffectCreated`
+  `MUST` name the resolving trigger's stack instance as `affectorId`.
 - <a id="CopiedObject.ends-with-destroyed"></a>**CopiedObject.ends-with-destroyed.**
   *(provisional)* When the copy effect ends, the GSM that deletes the row
   `MUST` carry `LayeredEffectDestroyed` for its `effect_id`.
@@ -81,5 +102,5 @@ row.
 - What does `Duration` encode?
 - When two copy effects apply to one object at once, are both rows live, and
   which `copyFromGrpid` does `overlayGrpId` follow?
-- How are copy-as-enters effects, such as a Clone, published?
-- What does an `affectorId` that is not an object identify?
+- Do entry copies granted by another permanent use the same system affector?
+- Which affector does a copy from a resolving instant or sorcery use?

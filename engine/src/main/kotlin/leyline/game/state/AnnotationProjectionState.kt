@@ -44,7 +44,8 @@ data class AnnotationProjectionState(
     ) {
         private val openResolutions = initial.openResolutions.toMutableSet()
         private val libraryArrangements = initial.libraryArrangements.toMutableMap()
-        private var abilityLineage = initial.abilityLineage
+        private val initialAbilityLineage = initial.abilityLineage
+        private var abilityLineage = initialAbilityLineage
         private var pendingSpellCasts = initial.pendingSpellCasts
         private var pendingSpellResolutions = initial.pendingSpellResolutions
         private val paradigmSourceStackIids = initial.paradigmSourceStackIids.toMutableMap()
@@ -83,6 +84,9 @@ data class AnnotationProjectionState(
         }
 
         fun ability(abilityIid: Int): AbilityWireIdentity? = abilityLineage.find(abilityIid)
+
+        /** Source identity for effects projected after this frame consumes the stack ability. */
+        fun abilityAtFrameStart(abilityIid: Int): AbilityWireIdentity? = initialAbilityLineage.find(abilityIid)
 
         fun recordSpellCast(
             event: GameEvent.SpellCast,
