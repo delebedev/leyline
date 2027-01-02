@@ -41,6 +41,7 @@ import leyline.game.state.QualificationKind
 import leyline.game.state.RingBearerKind
 import leyline.game.state.SeatDesignationKind
 import leyline.game.state.TemporaryPermanentKind
+import leyline.game.state.TimedQualificationSources
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 
 /** Snap- or event-derived persistent annotation inputs for one GSM build. */
@@ -63,7 +64,7 @@ internal data class PersistentFeedSet(
 internal data class PersistentFeedBuildResult(
     val feeds: PersistentFeedSet,
     val currentHolders: List<HolderRecord>,
-    val exilePlaySourceIds: Map<ForgeCardId, InstanceId>,
+    val timedQualificationSources: TimedQualificationSources,
 )
 
 internal object PersistentFeedBuilder {
@@ -81,13 +82,13 @@ internal object PersistentFeedBuilder {
         promptFacts: PromptProjectionFacts = PromptProjectionFacts(),
         persistentFeedFacts: PersistentFeedFacts = PersistentFeedFacts(),
         references: ProjectionCardReferences,
-        previousExilePlaySourceIds: Map<ForgeCardId, InstanceId> = emptyMap(),
+        previousTimedQualificationSources: TimedQualificationSources = TimedQualificationSources(),
     ): PersistentFeedBuildResult {
         val qualification = buildQualificationAnnotations(snap, frameIds, persistentFeedFacts)
-        val exilePlay =
-            ExilePlayPermissionProjection.build(
-                persistentFeedFacts.exilePlayPermissions,
-                previousExilePlaySourceIds,
+        val timedQualifications =
+            TimedQualificationProjection.build(
+                persistentFeedFacts,
+                previousTimedQualificationSources,
                 transferResult,
                 frameIds,
             )
@@ -128,7 +129,7 @@ internal object PersistentFeedBuilder {
                                         )
                                     }
                                 },
-                            QualificationKind to (qualification + exilePlay.annotations),
+                            QualificationKind to (qualification + timedQualifications.annotations),
                             ImprintDisplayKind to buildImprintDisplays(snap, frameIds),
                             TemporaryPermanentKind to temporaryPermanent.temporaryPermanent,
                             DelayedTriggerAffecteesKind to temporaryPermanent.delayedTriggerAffectees,
@@ -157,7 +158,7 @@ internal object PersistentFeedBuilder {
                         ) + designations,
                 ),
             currentHolders = temporaryPermanent.currentHolders,
-            exilePlaySourceIds = exilePlay.sourceIds,
+            timedQualificationSources = timedQualifications.sources,
         )
     }
 

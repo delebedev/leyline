@@ -171,7 +171,7 @@ activation and the emblem's own abilities.
 | [LoopCount](annotations/LoopCount.md) | — | `absent` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
-| [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | `SnapshotCapture`, `HandLimitEffects`, `AnnotationBuilder.handLimit` | `partial` |
+| [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | `SnapshotCapture`, `HandLimitEffects`, `TimedQualificationProjection` | `partial` |
 | [ModifiedColor](annotations/ModifiedColor.md) | `ContinuousEffectCapture`, `SourcedContinuousEffects`, `AnnotationBuilder.modifiedColorLayeredEffect` | `partial` (literal color Set through `AffectedDefined$ Enchanted`; Add, dynamic and perpetual branches not emitted) |
 | [ModifiedCost](annotations/ModifiedCost.md) | `RoomState`, `EffectTracker`, `AnnotationBuilder.removeAbility`, `ObjectMapper` | `partial` |
 | [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (gain source, resolving loss and life cost payer), `InvariantChecker`, `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
@@ -186,7 +186,7 @@ activation and the emblem's own abilities.
 | [PhasedOut](annotations/PhasedOut.md) | `AnnotationBuilder.phasedPermanent`, `AnnotationPipeline`, `StateZoneProjection` | `partial` |
 | [PlayerSubmittedTargets](annotations/PlayerSubmittedTargets.md) | `AnnotationBuilder.playerSubmittedTargets`, `StateProjectionCompiler` | `implemented` |
 | [PredictedDirectDamage](annotations/PredictedDirectDamage.md) | `AnnotationBuilder.predictedDirectDamage`, `PredictedDirectDamageContributor`, `PredictedDirectDamageKind`, `PredictedDamage` (marked ability and Forge's NumDmg amount, read with the stack) | `implemented` |
-| [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `PersistentFeedFactsCapture`, `ExilePlayPermissionProjection`, `QualificationKind`, `QualificationType` | `partial` |
+| [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `PersistentFeedFactsCapture`, `TimedQualificationProjection`, `QualificationKind`, `QualificationType` | `partial` |
 | [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `AnnotationPipeline.abilityRemovalAnnotations`, `KeywordGrpIds` (the row a lost keyword removes), `ObjectMapper` | `partial` |
 | [ReplacementEffect](annotations/ReplacementEffect.md) | `AnnotationBuilder.replacementEffect`, `BlockingInteractionMaterializer.etbPayLifeOptional`, `EtbReplacementEffectKind` | `partial` |
 | [ResolutionComplete](annotations/ResolutionComplete.md) | `AnnotationBuilder.resolutionComplete`, `TransferAnnotations.annotationsForTransfer`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
@@ -2505,9 +2505,15 @@ is an open point.
     identifies its source and each affected seat. The player and row
     both carry 2147483647. The layer starts on application, including
     for a Room that unlocks later. Dormant layers are not preallocated.
-    Numeric modifiers, temporary land permissions, extra phases and
-    extra turns have no rows yet.
-  - Owner: `SnapshotCapture`, `HandLimitEffects`
+     Numeric modifiers, extra phases and extra turns have no rows yet.
+   - Owner: `SnapshotCapture`, `HandLimitEffects`
+- **`partial`** - [MiscContinuousEffect.land-qualification](annotations/MiscContinuousEffect.md#MiscContinuousEffect.land-qualification)
+   - Leyline: publishes a temporary grant of one additional land play from
+     a resolving spell or a battlefield trigger with a bound ability
+     definition. It keeps the original source while the Forge effect lives,
+     independent of the available actions. It does not cover permanent static
+     grants, other amounts, or spells without a tracked stack-to-zone resolution.
+   - Owner: `PersistentFeedFactsCapture`, `TimedQualificationProjection`
 
 #### ModifiedCost
 
@@ -2613,17 +2619,18 @@ is an open point.
 
 #### Qualification
 
-- **`absent`** — [Variants](annotations/Qualification.md#variants), predicates other than combat restrictions, combat keywords and supported exile play permissions
+- **`absent`** — [Variants](annotations/Qualification.md#variants), predicates other than combat restrictions, combat keywords and supported play permissions
   - Leyline: publishes `QualificationType` `30`, `31`, `32` and `40`, and
     `47` for Adventure and visible exiled cards covered by a spell-created
     play permission with a tracked stack-to-zone resolution and a unique
-    catalog effect row. The supported shape excludes copied spells that
-    cease to exist on resolution.
-  - Owner: `PersistentFeedBuilder`, `QualificationType`, `ExilePlayPermissionProjection`
+     catalog effect row. The supported shape excludes copied spells that
+     cease to exist on resolution. It also publishes `66` for the supported
+     [temporary land grant](#misccontinuouseffect).
+   - Owner: `PersistentFeedBuilder`, `QualificationType`, `TimedQualificationProjection`
 - **`absent`** — [Lifecycle](annotations/Qualification.md#lifecycle), expiry warning
   - Leyline: the grant row remains until Forge's permission ends and then
     retires. The row carries no `durationWarning` update.
-  - Owner: `ExilePlayPermissionProjection`
+   - Owner: `TimedQualificationProjection`
 - **`diverges`** — [Qualification.source-left](annotations/Qualification.md#Qualification.source-left) *(provisional statement)*, a combat restriction that outlasts its source
   - Contract: a row whose effect outlasts its source keeps naming the
     source's old instance ID.

@@ -9,6 +9,7 @@ import leyline.UnitTag
 import leyline.bridge.bootstrap.GameBootstrap
 import leyline.bridge.types.manaTokensToPairs
 import leyline.game.InMemoryCardRepository
+import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
 
 class CardRepositoryTest :
@@ -24,6 +25,26 @@ class CardRepositoryTest :
 
         beforeEach {
             repo = InMemoryCardRepository()
+        }
+
+        test("the additional land clause is selected even when the draw row comes first") {
+            val data =
+                CardData(
+                    grpId = 3000,
+                    titleId = 0,
+                    power = "",
+                    toughness = "",
+                    colors = emptyList(),
+                    types = listOf(CardType.Sorcery.number),
+                    subtypes = emptyList(),
+                    supertypes = emptyList(),
+                    abilityIds = listOf(4100 to 0, 4101 to 0),
+                    abilityCategories = List(2) { SPELL_EFFECT_ABILITY_CATEGORY },
+                    manaCost = emptyList(),
+                )
+            repo.registerAbilityLocalization(4100, AbilityLocalization("Draw a card."))
+            repo.registerAbilityLocalization(4101, AbilityLocalization("You may play an additional land this turn."))
+            repo.additionalLandSpellEffectRow(data) shouldBe 4101
         }
 
         test("granted keyword uses the source hidden row with matching keyword and cost") {

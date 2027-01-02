@@ -92,6 +92,14 @@ fun CardData.spellEffectRows(): List<Int>? =
 /** The face's only spell-effect row; none when the catalog does not list every row's kind or the face has several. */
 fun CardData.soleSpellEffectRow(): Int? = spellEffectRows()?.singleOrNull()
 
+/** Names an applied land grant. A spell with several effect rows needs an unambiguous land clause. */
+fun CardRepository.additionalLandSpellEffectRow(data: CardData): Int? {
+    val rows = data.spellEffectRows().orEmpty()
+    return rows.singleOrNull() ?: rows.singleOrNull { row ->
+        findAbilityLocalization(row)?.text?.let(EXTRA_LAND_CLAUSE::containsMatchIn) == true
+    }
+}
+
 /**
  * The rows a face's spell and its targeting clauses take. [sole] is the face's only spell-effect row. A face with
  * several, such as one that also draws a card, names its targets in [targeting], in clause order, and the only row
@@ -116,6 +124,7 @@ fun CardRepository.spellFaceRows(data: CardData): SpellFaceRows {
 
 private val TARGET_WORD = Regex("\\btargets?\\b", RegexOption.IGNORE_CASE)
 private val FREE_CAST = Regex("\\bmay cast\\b.*\\bwithout paying\\b", RegexOption.IGNORE_CASE)
+private val EXTRA_LAND_CLAUSE = Regex("""\bplay an additional land this turn\b""", RegexOption.IGNORE_CASE)
 
 /** The face is an instant or a sorcery, the only kind of face whose spell has a spell-effect row. */
 val CardData.isInstantOrSorcery: Boolean get() = types.any { it in INSTANT_OR_SORCERY }

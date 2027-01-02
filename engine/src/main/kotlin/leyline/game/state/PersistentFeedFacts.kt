@@ -1,6 +1,7 @@
 package leyline.game.state
 
 import leyline.bridge.types.ForgeCardId
+import leyline.bridge.types.SeatId
 import leyline.game.codes.QualificationType
 import kotlin.ConsistentCopyVisibility
 
@@ -12,6 +13,8 @@ data class PersistentFeedFacts private constructor(
     val endStepTokenSources: List<EndStepTokenSource> = emptyList(),
     val exilePlayPermissions: List<ExilePlayPermission> = emptyList(),
     val returningExiles: List<ReturningExile> = emptyList(),
+    val landPlayPermissions: List<LandPlayPermission> = emptyList(),
+    val pendingTriggerParents: Map<Int, ForgeCardId?> = emptyMap(),
 ) {
     companion object {
         operator fun invoke(
@@ -20,6 +23,8 @@ data class PersistentFeedFacts private constructor(
             endStepTokenSources: List<EndStepTokenSource> = emptyList(),
             exilePlayPermissions: List<ExilePlayPermission> = emptyList(),
             returningExiles: List<ReturningExile> = emptyList(),
+            landPlayPermissions: List<LandPlayPermission> = emptyList(),
+            pendingTriggerParents: Map<Int, ForgeCardId?> = emptyMap(),
         ): PersistentFeedFacts =
             PersistentFeedFacts(
                 unmodifiable(combatQualifications),
@@ -27,6 +32,8 @@ data class PersistentFeedFacts private constructor(
                 unmodifiable(endStepTokenSources),
                 unmodifiable(exilePlayPermissions),
                 unmodifiable(returningExiles),
+                unmodifiable(landPlayPermissions),
+                java.util.Collections.unmodifiableMap(pendingTriggerParents.toMap()),
             )
 
         private fun <T> unmodifiable(values: List<T>): List<T> = java.util.Collections.unmodifiableList(values.toList())
@@ -85,6 +92,16 @@ data class PersistentFeedFacts private constructor(
         val affectedForgeId: ForgeCardId,
         val sourceGrpId: Int,
         val grantGrpId: Int,
+    )
+
+    /** An applied temporary +1 land-play effect. A trigger names its battlefield parent, not its stack ability. */
+    data class LandPlayPermission(
+        val effectForgeId: ForgeCardId,
+        val sourceForgeId: ForgeCardId,
+        val seat: SeatId,
+        val grantGrpId: Int,
+        val triggerRootId: Int?,
+        val sourceStillOnBattlefield: Boolean,
     )
 
     /** A null source preserves the generic end-step cleanup projection. */

@@ -3,6 +3,7 @@ package leyline.game.bundle
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.card.CardLists
+import forge.game.trigger.WrappedAbility
 import forge.game.zone.ZoneType
 import leyline.bridge.types.ForgeCardId
 import leyline.game.mapping.ProjectionCardReferences
@@ -32,6 +33,8 @@ object PersistentFeedFactsCapture {
             endStepTokenSources = endStepTokenSources(snapshot, bridge),
             exilePlayPermissions = exilePlayPermissions(snapshot, bridge, environment.cardReferences),
             returningExiles = returningExiles(snapshot, bridge),
+            landPlayPermissions = landPlayPermissions(bridge, environment.cardReferences),
+            pendingTriggerParents = pendingTriggerParents(bridge),
         )
 
     private fun collectEvidence(
@@ -149,4 +152,59 @@ object PersistentFeedFactsCapture {
                 )
             }
         }
+
+    private fun landPlayPermissions(
+        bridge: GameBridge,
+        references: ProjectionCardReferences,
+    ): List<PersistentFeedFacts.LandPlayPermission> =
+        bridge
+            .getGame()
+            ?.staticEffects
+            ?.effects
+            ?.asSequence()
+            .orEmpty()
+            .filter { it.getParam("AdjustLandPlays") == "1" && it.affectedPlayers.isNotEmpty() }
+            .sortedBy { it.source.id }
+            .flatMap { applied ->
+                val effect = applied.source
+                val grant =
+                    effect.effectSourceAbility?.takeIf {
+                        it.api == ApiType.Effect && it.getParamOrDefault("Duration", "EndOfTurn") == "EndOfTurn"
+                    } ?: return@flatMap emptyList()
+                val root = grant.rootAbility
+                val source = root.hostCard
+                val sourceId = ForgeCardId(source.id)
+                val grpId =
+                    when {
+                        root.isSpell -> references.additionalLandSpellEffectGrpId(bridge.resolveGrpId(source))
+                        root.isTrigger -> bridge.resolveAbilityIdentity(source, root)?.abilityGrpId
+                        else -> null
+                    } ?: return@flatMap emptyList()
+                val live = if (root.isTrigger) bridge.findCard(sourceId) else null
+                applied.affectedPlayers.mapNotNull { player ->
+                    val seat = bridge.seatOf(player) ?: return@mapNotNull null
+                    PersistentFeedFacts.LandPlayPermission(
+                        effectForgeId = ForgeCardId(effect.id),
+                        sourceForgeId = sourceId,
+                        seat = seat,
+                        grantGrpId = grpId,
+                        triggerRootId = root.id.takeIf { root.isTrigger },
+                        sourceStillOnBattlefield = live != null && live.isInPlay && source.equalsWithGameTimestamp(live),
+                    )
+                }
+            }.toList()
+
+    /** Effect cards point to the executed ability inside Forge's stack wrapper. */
+    private fun pendingTriggerParents(bridge: GameBridge): Map<Int, ForgeCardId?> {
+        val stack = bridge.getGame()?.stack ?: return emptyMap()
+        return (stack.map { it.spellAbility } + stack.resolvingAbility)
+            .filterIsInstance<WrappedAbility>()
+            .associate { wrapper ->
+                val root = wrapper.wrappedAbility.rootAbility
+                val source = root.hostCard
+                val fid = ForgeCardId(source.id)
+                val live = bridge.findCard(fid)
+                root.id to fid.takeIf { live != null && live.isInPlay && source.equalsWithGameTimestamp(live) }
+            }
+    }
 }

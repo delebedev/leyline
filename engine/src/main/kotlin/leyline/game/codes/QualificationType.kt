@@ -22,4 +22,7 @@ enum class QualificationType(
 
     /** Adventure or a granted permission to play a card from exile. */
     PlayFromExile(47),
+
+    /** A temporary grant of an additional land play to a player. */
+    AdditionalLandPlay(66),
 }

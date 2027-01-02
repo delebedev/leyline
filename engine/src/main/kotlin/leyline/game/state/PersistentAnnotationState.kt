@@ -11,8 +11,7 @@ data class PersistentAnnotationState(
     val nextPersistentId: Int,
     val nextCounterIdentity: Int = PersistentAnnotationStore.INITIAL_COUNTER_IDENTITY,
     val imprintDisplayIds: Set<Int> = emptySet(),
-    /** Original stack identity for each live spell-created exile permission effect. */
-    val exilePlaySourceIds: Map<ForgeCardId, InstanceId> = emptyMap(),
+    val timedQualificationSources: TimedQualificationSources = TimedQualificationSources(),
     /** Installed layered grant rows omitted from the last public projection. */
     val suppressedGrantIds: Set<Int> = emptySet(),
 ) {
@@ -25,3 +24,10 @@ data class PersistentAnnotationState(
             )
     }
 }
+
+data class TimedQualificationSources(
+    /** Original source instance for each live Forge effect. */
+    val effects: Map<ForgeCardId, InstanceId> = emptyMap(),
+    /** Original battlefield parent per pending Forge trigger execution. */
+    val triggerParents: Map<Int, InstanceId> = emptyMap(),
+)

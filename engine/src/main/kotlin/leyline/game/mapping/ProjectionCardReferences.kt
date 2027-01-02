@@ -3,6 +3,7 @@ package leyline.game.mapping
 import leyline.game.data.CardData
 import leyline.game.data.CardRepository
 import leyline.game.data.KeywordAbilityIds
+import leyline.game.data.additionalLandSpellEffectRow
 import leyline.game.data.soleSpellEffectRow
 
 /** Narrow read-only card metadata used by state projection. */
@@ -35,6 +36,8 @@ class ProjectionCardReferences internal constructor(
 
     /** A spell grant can name a catalog effect only if that source has exactly one such row. */
     fun soleSpellEffectAbilityGrpId(cardGrpId: Int): Int? = cards.findByGrpId(cardGrpId)?.soleSpellEffectRow()
+
+    fun additionalLandSpellEffectGrpId(cardGrpId: Int): Int? = cards.findByGrpId(cardGrpId)?.let(cards::additionalLandSpellEffectRow)
 
     fun collectEvidenceAbilityGrpId(cardName: String): Int {
         val grpId = cards.findGrpIdByName(cardName) ?: return 0
