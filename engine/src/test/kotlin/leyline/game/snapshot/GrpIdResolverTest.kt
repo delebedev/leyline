@@ -1,6 +1,7 @@
 package leyline.game.snapshot
 
 import forge.ImageKeys
+import forge.StaticData
 import forge.card.CardStateName
 import forge.card.GamePieceType
 import forge.game.card.Card
@@ -92,6 +93,21 @@ class GrpIdResolverTest :
             copy.setCopiedPermanent(source)
 
             GrpIdResolver.resolve(copy, repo) shouldBe 104161
+        }
+
+        test("a copy token keeps the specialized face that shares its original card's artwork") {
+            GameBootstrap.initializeCardDatabase(quiet = true)
+            val repo = ForgeCardRepository.open()
+            val paper = StaticData.instance().commonCards.getUniqueByName("Klement, Novice Acolyte")
+            val prototype = Card(1, null, null)
+            prototype.name = "Klement, Life Acolyte"
+            prototype.setImageKey(paper.getImageKey(false) + ImageKeys.SPECFACE_W)
+            prototype.setGamePieceType(GamePieceType.TOKEN)
+            val token = Card(2, null, null)
+            token.setGamePieceType(GamePieceType.TOKEN)
+            token.setCopiedPermanent(prototype)
+
+            GrpIdResolver.resolve(token, repo) shouldBe checkNotNull(repo.findGrpIdByNameAnyFace(prototype.name))
         }
 
         test("resolves cloned cards through their clone origin") {

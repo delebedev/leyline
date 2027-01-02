@@ -21,6 +21,7 @@ import leyline.bridge.types.AbilityLookup
 import leyline.bridge.types.AbilityLookupMiss
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.ResolvedAbilityIdentity
+import leyline.bridge.types.copiedFaceName
 import leyline.bridge.types.copyChain
 import leyline.game.codes.SlotEntry
 import leyline.game.codes.SlotKind
@@ -566,12 +567,14 @@ class AbilityRegistry private constructor(
                     card.copiedPermanent,
                     card.copyChain().firstOrNull(),
                 )
-            val declaredFace =
+            val faces =
                 declarationCards
                     .asSequence()
                     .mapNotNull { it.rules }
                     .flatMap { it.allFaces.asSequence() }
-                    .firstOrNull { it.name == card.currentState.name }
+            val declaredFace =
+                faces.firstOrNull { it.name == card.currentState.name }
+                    ?: card.copiedPermanent?.copiedFaceName()?.let { name -> faces.firstOrNull { it.name == name } }
                     ?: card.rules?.mainPart
             val abilityIds = cardData.abilityIds
             val keywordStrings = declaredFace?.keywords?.toList().orEmpty()

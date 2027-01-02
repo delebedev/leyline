@@ -55,7 +55,7 @@ Rows are grouped by family and sorted by entity name.
 
 | Entity | Owner | Status |
 |---|---|---|
-| [Ability](object_types/Ability.md) | `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot`, `ZoneTransferDetector.detectStackAbilityAppearances` | `partial` |
+| [Ability](object_types/Ability.md) | `AbilityRegistry` (copied face's ability slots), `ObjectMapper.buildAbilityObject`, `ZoneMapper.addStackAbilitiesFromSnapshot`, `ZoneTransferDetector.detectStackAbilityAppearances` | `partial` |
 | [Adventure](object_types/Adventure.md) | `LinkedFaceCompanionProjector`, `ObjectMapper.buildLinkedFaceObject` | `implemented` |
 | [Boon](object_types/Boon.md) | — | `absent` |
 | [Card](object_types/Card.md) | `DeckPrintings` (submitted printing per starting card), `GrpIdResolver` (active face), `SnapshotCapture` (live colors, subtypes, type-derived mana and catalog titles for overwritten names), `ObjectMapper.buildFromSnapshot`, `LinkedFaceCompanionProjector`, `CardProtoBuilder`, `StateMapper.retainCombatDefenders` | `implemented` |
@@ -68,7 +68,7 @@ Rows are grouped by family and sorted by entity name.
 | [RoomRight](object_types/RoomRight.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [SplitLeft](object_types/SplitLeft.md) | `LinkedFaceCompanionProjector` | `absent` |
 | [SplitRight](object_types/SplitRight.md) | `LinkedFaceCompanionProjector` | `absent` |
-| [Token](object_types/Token.md) | `SnapshotCapture` (live type line, including types chosen at creation), `ObjectMapper.buildFromSnapshot`, `AnnotationBuilder.tokenCreated`, `AnnotationBuilder.tokenDeleted` | `implemented` |
+| [Token](object_types/Token.md) | `GrpIdResolver` (copied definition, including renamed copies), `SnapshotCapture` (live type line, including types chosen at creation), `ObjectMapper.buildFromSnapshot`, `AnnotationBuilder.tokenCreated`, `AnnotationBuilder.tokenDeleted` | `implemented` |
 | [TriggerHolder](object_types/TriggerHolder.md) | `ObjectMapper.buildTriggerHolderObject`, `StateMapper` | `implemented` |
 
 For an emblem made by a granted ability, `EmblemSnapshot` uses the creating
