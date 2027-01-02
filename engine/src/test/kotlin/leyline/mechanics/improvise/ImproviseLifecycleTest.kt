@@ -1,5 +1,6 @@
 package leyline.mechanics.improvise
 
+import forge.game.zone.ZoneType
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -11,10 +12,12 @@ import leyline.game.codes.DetailKeys
 import leyline.game.data.KeywordAbilityIds
 import leyline.testkit.SessionTest
 import leyline.testkit.after
+import leyline.testkit.beInZoneOf
 import leyline.testkit.detailInt
 import leyline.testkit.hasDetail
 import leyline.testkit.haveManaCost
 import leyline.testkit.persistentAnnotationsOfType
+import wotc.mtgo.gre.external.messaging.Messages.Action
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.ManaColor
@@ -94,7 +97,7 @@ class ImproviseLifecycleTest :
         }
 
         session(
-            "No auto-pay plan when Forge taps a candidate for more mana than its improvise payment pays",
+            "Auto-pay names Sol Ring's two-mana ability, not its one-mana improvise payment",
             puzzle =
                 """
                 ActivePlayer=Human
@@ -111,16 +114,70 @@ class ImproviseLifecycleTest :
             val solRing = human.battlefield.iid("Sol Ring")
             after { castSpellByName("Ironheart, Clever Champion").shouldBeTrue() }.expectOnePayCostsReq()
             val rest = after { respondToMakePayment(human.battlefield.iid("Ornithopter")) }.expectOnePayCostsReq()
+            val offers = rest.paymentActions.actionsList.filter { it.instanceId == solRing }
             assertSoftly {
-                // Forge taps Sol Ring for {C}{C}; improvising with it pays one generic.
-                rest.paymentActions.actionsList
-                    .single { it.instanceId == solRing }
-                    .actionType shouldBe ActionType.MakePayment
-                rest.autoTapActionsReq.autoTapSolutionsList.shouldBeEmpty()
+                offers.map { it.actionType }.toSet() shouldBe setOf(ActionType.MakePayment, ActionType.ActivateMana)
+                rest.autoTapActionsReq.autoTapSolutionsCount shouldBe 1
             }
-
-            respondToPaymentDone()
+            val mana = offers.single { it.actionType == ActionType.ActivateMana }
+            val step =
+                rest.autoTapActionsReq
+                    .getAutoTapSolutions(0)
+                    .autoTapActionsList
+                    .single { it.instanceId == solRing }
+            assertSoftly {
+                step.abilityGrpId shouldBe mana.abilityGrpId
+                step.manaPaymentOption shouldBe mana.manaPaymentOptionsList.single()
+                step.manaPaymentOption.manaList.sumOf { it.count } shouldBe 2
+            }
+            respondToAutoTap()
             passUntilResolved(maxPasses = 8)
             human.battlefield.iid("Ironheart, Clever Champion") shouldBeGreaterThan 0
+        }
+
+        session(
+            "Reverse Engineer can use Sol Ring for mana or as an improvise helper, but not both",
+            puzzle =
+                """
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+
+                humanhand=Reverse Engineer
+                humanbattlefield=Island;Island;Island;Sol Ring
+                humanlibrary=Island;Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val ring = human.battlefield.iid("Sol Ring")
+
+            fun tapIslands(): Action {
+                var payment = after { castSpellByName("Reverse Engineer").shouldBeTrue() }.expectOnePayCostsReq()
+                repeat(3) {
+                    val land =
+                        payment.paymentActions.actionsList.first {
+                            it.actionType == ActionType.ActivateMana && it.instanceId != ring
+                        }
+                    payment = after { respondToActivateMana(land) }.expectOnePayCostsReq()
+                }
+                payment.manaCostList.sumOf { it.count } shouldBe 2
+                payment.paymentActions.actionsList.any { it.instanceId == ring && it.actionType == ActionType.MakePayment } shouldBe true
+                return payment.paymentActions.actionsList.single { it.instanceId == ring && it.actionType == ActionType.ActivateMana }
+            }
+            tapIslands()
+            val remaining = after { respondToMakePayment(ring) }.expectOnePayCostsReq()
+            assertSoftly {
+                remaining.manaCostList.sumOf { it.count } shouldBe 1
+                remaining.paymentActions.actionsList.none { it.instanceId == ring } shouldBe true
+                remaining.autoTapActionsReq.autoTapSolutionsCount shouldBe 0
+            }
+            cancelAction()
+            human.battlefield.card("Sol Ring").isTapped shouldBe false
+
+            respondToActivateMana(tapIslands())
+            passUntilResolved(maxPasses = 8)
+            human.battlefield.card("Sol Ring").isTapped shouldBe true
+            "Island" should beInZoneOf(ZoneType.Hand, human, count = 3)
         }
     })

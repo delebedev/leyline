@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldNotBe
 import leyline.SimClientTag
 import leyline.bridge.types.SeatId
 import leyline.testkit.MatchFlowHarness
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AutoPassPriority
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionReq
 import wotc.mtgo.gre.external.messaging.Messages.CastingTimeOptionType
@@ -199,11 +200,24 @@ class SuppliedCastDecisionTest :
                         payment.payCostsReq.manaCostList.sumOf { it.count } - 1
                 }
 
-                listOf(
-                    "Grizzly Bears",
-                    "Sol Ring",
-                    "Manalith",
-                ).forEach { deliver(SuppliedDecision(intent = "perform", card = human.battlefield.iid(it))) }
+                deliver(SuppliedDecision(intent = "perform", card = human.battlefield.iid("Grizzly Bears")))
+                val ring = human.battlefield.iid("Sol Ring")
+                val ringOffers =
+                    pendingPrompt()
+                        .shouldNotBeNull()
+                        .payCostsReq.paymentActions.actionsList
+                        .filter { it.instanceId == ring }
+                val mana = ringOffers.single { it.actionType == ActionType.ActivateMana }
+                matchSession()
+                    .copilotRealize(SuppliedDecision(intent = "perform", card = ring, abilityGrpId = mana.abilityGrpId))
+                    .decodedResponses()
+                    .single()
+                    .performActionResp.actionsList shouldBe listOf(mana)
+                deliver(SuppliedDecision(intent = "perform", card = ring))
+                    .decodedResponses()
+                    .single()
+                    .performActionResp.actionsList shouldBe listOf(ringOffers.single { it.actionType == ActionType.MakePayment })
+                deliver(SuppliedDecision(intent = "perform", card = human.battlefield.iid("Manalith")))
                 deliver(SuppliedDecision(intent = "pass"))
                 passUntilResolved(maxPasses = 8)
                 human.graveyard.card("Ruinous Waterbending").shouldNotBeNull()

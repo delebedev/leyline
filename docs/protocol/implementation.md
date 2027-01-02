@@ -1710,12 +1710,17 @@ selections and the choices in tap-or-untap effects keep their existing routes.
     resolves (see `PayCostsReq.resolving-optional` below), which offers the
     payer's mana abilities as `Activate_Mana` steps with floating mana. Convoke,
     improvise and waterbend offer the player's other untapped mana sources
-    the same way. Every request offers only abilities whose cost is the
+    the same way, including a mana ability on a permanent that can also
+    `Make_Payment`. How the Arena client presents those two choices on one
+    permanent is unconfirmed. Every request offers only abilities whose cost is the
     source's own tap, its own sacrifice or mana, and only those whose mana can
     pay part of what is left or that Forge's plan uses; a source that
     sacrifices itself, such as a Treasure, is offered only when the plan uses
-    it. A helper already chosen does not pay an offered ability's own mana cost, and a
-    source used for one is no longer a helper. Forge activates the chosen ability with the colour the player picked,
+    it. A helper already chosen is not offered for its mana or used to pay
+    an offered ability's own mana cost; a permanent tapped or sacrificed
+    for mana is removed before Forge assigns symbols to the remaining helpers.
+    The source of an activated waterbend ability can also supply mana when
+    Forge's plan includes that activation. Forge activates the chosen ability with the colour the player picked,
     and its mana floats; the next request asks for what the floating mana leaves, and floating mana that pays the rest ends the
     payment, as the helper that pays the last symbol does. A convoke, improvise
     or waterbend payment that floating mana already covers
@@ -1743,13 +1748,9 @@ selections and the choices in tap-or-untap effects keep their existing routes.
     the client accepts with `PerformAutoTapActionsResp`.
   - Leyline: convoke, improvise and waterbend requests carry one solution, Forge's
     plan for the rest of the cost without the cards already chosen; an optional payment carries Forge's plan
-    for the whole cost. Each step names an offered action, as the client applies no plan with any other step. A step that taps a
-    candidate for one mana its payment pays names the candidate's
-    `Make_Payment` ability and payment option, that option's mana without
-    the `FromCreature` spec, the shape of a convoke step in Arena's own
-    plans. A plan with any other step is dropped: one on a source the
-    request does not offer, or a candidate step that made other mana (two mana, or a
-    colour a coloured symbol needs that the candidate does not pay).
+    for the whole cost. Each step names the offered `Activate_Mana` ability,
+    even when the same permanent is also a `Make_Payment` candidate. A plan
+    with an unoffered mana ability or an ambiguous mana option is dropped.
     Every mana in the request's actions carries a `manaId` of its own, and
     each step carries the payment option of the action it names, `manaId`
     included, the option that makes the step's mana when one does. The
