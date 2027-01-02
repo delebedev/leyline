@@ -1,6 +1,7 @@
 package leyline.game.snapshot
 
 import forge.ImageKeys
+import forge.StaticData
 import forge.card.GamePieceType
 import forge.game.card.Card
 import forge.game.card.CardState
@@ -344,6 +345,15 @@ object GrpIdResolver {
             // Prefer the prototype's exact face: some faces share the parent
             // card's picture, which is only a fallback if the copy was renamed.
             resolveTokenByName(copiedPermanent, cards)
+                ?: tokenScript(copiedPermanent)
+                    ?.let {
+                        StaticData
+                            .instance()
+                            .allTokens
+                            .getTokenRules(it)
+                            ?.mainPart
+                            ?.name
+                    }?.let(cards::findTokenGrpIdByName)
                 ?: cards.findGrpIdByNameAnyFace(copiedPermanent.currentState.name)
                 ?: copiedPermanent.copiedFaceName()?.let(cards::findGrpIdByNameAnyFace)
                 ?: resolveByCardName(copiedPermanent, cards)

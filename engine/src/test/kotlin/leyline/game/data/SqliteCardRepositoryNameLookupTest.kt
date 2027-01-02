@@ -1,10 +1,15 @@
 package leyline.game.data
 
+import forge.ImageKeys
+import forge.card.GamePieceType
+import forge.game.card.Card
 import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import leyline.UnitTag
+import leyline.bridge.bootstrap.GameBootstrap
+import leyline.game.snapshot.GrpIdResolver
 import org.jetbrains.exposed.v1.jdbc.Database
 import java.io.File
 import java.sql.DriverManager
@@ -82,6 +87,35 @@ class SqliteCardRepositoryNameLookupTest :
                 insertCard(url, grpId = 201, titleId = 2, name = "Dual Print", expansion = "ABC", isPrimary = 1)
 
                 repo.findGrpIdByNameAndSet("Dual Print", "ABC") shouldBe 201
+            }
+        }
+
+        test("any-face lookup still prefers a primary row when names match") {
+            withDb { repo, url ->
+                insertCard(url, grpId = 200, titleId = 1, name = "Dual Print", expansion = "ABC", isPrimary = 1)
+                insertCard(url, grpId = 201, titleId = 2, name = "Dual Print", expansion = "ABC", isPrimary = 0)
+
+                repo.findGrpIdByNameAnyFace("Dual Print") shouldBe 200
+            }
+        }
+
+        test("a copy with a new name can resolve a script token in a name-only catalog") {
+            withDb { repo, url ->
+                GameBootstrap.initializeCardDatabase(quiet = true)
+                insertCard(url, grpId = 200, titleId = 1, name = "Treasure", expansion = "ABC", isPrimary = 0)
+                DriverManager.getConnection(url).use { db ->
+                    db.createStatement().use { it.executeUpdate("UPDATE Cards SET IsToken=1 WHERE GrpId=200") }
+                }
+                val prototype = Card(1, null, null)
+                prototype.name = "Mishra's Warform"
+                prototype.setImageKey(ImageKeys.TOKEN_PREFIX + "c_a_treasure_sac")
+                prototype.setGamePieceType(GamePieceType.TOKEN)
+                val copy = Card(2, null, null)
+                copy.name = prototype.name
+                copy.setGamePieceType(GamePieceType.TOKEN)
+                copy.setCopiedPermanent(prototype)
+
+                GrpIdResolver.resolve(copy, repo) shouldBe 200
             }
         }
 

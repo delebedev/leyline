@@ -12,6 +12,7 @@ import leyline.testkit.allAnnotations
 import leyline.testkit.allGameObjects
 import leyline.testkit.allPersistentAnnotations
 import leyline.testkit.gameStateMessages
+import wotc.mtgo.gre.external.messaging.Messages.ActionType
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 import wotc.mtgo.gre.external.messaging.Messages.GameObjectType
@@ -44,7 +45,7 @@ class RenamedCopyTokenTest :
             return targeting.sourceId
         }
 
-        fun MatchFlowHarness.firstCatalogTrigger(
+        fun MatchFlowHarness.firstCatalogAbility(
             grpId: Int,
             effect: String,
         ): Int {
@@ -63,7 +64,7 @@ class RenamedCopyTokenTest :
             val wellspring = human.battlefield.iid("Ichor Wellspring")
             val copiedGrpId = accumulator.objects.getValue(wellspring).grpId
             // Wellspring declares its entry trigger before its identically worded death trigger.
-            val drawGrpId = firstCatalogTrigger(copiedGrpId, "draw a card")
+            val drawGrpId = firstCatalogAbility(copiedGrpId, "draw a card")
             val hand = human.getZone(ZoneType.Hand)
             val handBefore = hand.size()
             chooseCopyTarget(wellspring)
@@ -108,7 +109,7 @@ class RenamedCopyTokenTest :
             val mirrorIid = human.battlefield.iid(mirror)
             val spine = human.battlefield.iid("Spine of Ish Sah")
             val copiedGrpId = accumulator.objects.getValue(spine).grpId
-            val destroyGrpId = firstCatalogTrigger(copiedGrpId, "destroy target permanent")
+            val destroyGrpId = firstCatalogAbility(copiedGrpId, "destroy target permanent")
             activateAbility("Mirage Mirror").shouldBeTrue()
             selectTargets(listOf(spine))
             check(passUntil { mirror.isCloned })
@@ -135,5 +136,32 @@ class RenamedCopyTokenTest :
                 accumulator.objects.getValue(tokenIid).grpId shouldBe copiedGrpId
                 ai.graveyard.card("Forest").name shouldBe "Forest"
             }
+        }
+
+        session(
+            "a renamed copy of an artifact's back face offers that face's activated ability",
+            puzzle = board("Braided Net|Transformed;Island;Island;Island;Island"),
+            fullControl = true,
+        ) {
+            fun offeredActivation(iid: Int) =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .single { it.instanceId == iid && it.actionType == ActionType.Activate_add3 }
+
+            val quipu = human.battlefield.iid("Braided Quipu")
+            val original = offeredActivation(quipu)
+            val row = firstCatalogAbility(accumulator.objects.getValue(quipu).grpId, "Draw a card for each artifact")
+            original.abilityGrpId shouldBe row
+            chooseCopyTarget(quipu)
+            check(passUntil { allMessages.allAnnotations().any { AnnotationType.TokenCreated in it.typeList } })
+
+            val copy = offeredActivation(human.battlefield.iid("Mishra's Warform"))
+            copy.abilityGrpId shouldBe row
+            val hand = human.getZone(ZoneType.Hand)
+            val before = hand.size()
+            submitAction(copy)
+            check(passUntil { hand.size() > before })
+            hand.size() shouldBe before + 2
         }
     })

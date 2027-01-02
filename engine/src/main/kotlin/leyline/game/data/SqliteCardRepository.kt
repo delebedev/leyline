@@ -438,7 +438,7 @@ internal class SqliteCardRepository(
             null
         }
 
-    /** Like [queryGrpIdByName] but without isPrimaryCard filter — finds adventure/DFC back faces. */
+    /** Prefers a primary row like [queryGrpIdByName], but also finds adventure/DFC back faces. */
     private fun queryGrpIdByNameAnyFace(cardName: String): Int? =
         try {
             transaction(database) {
@@ -449,7 +449,8 @@ internal class SqliteCardRepository(
                         (Localizations.formatted eq 1) and
                             locMatches(cardName) and
                             (Cards.isToken eq 0)
-                    }.orderBy(Cards.isDigitalOnly)
+                    }.orderBy(Cards.isPrimaryCard, order = SortOrder.DESC)
+                    .orderBy(Cards.isDigitalOnly)
                     .orderBy(Cards.isRebalanced)
                     .orderBy(Cards.grpId, order = SortOrder.DESC)
                     .firstOrNull()
