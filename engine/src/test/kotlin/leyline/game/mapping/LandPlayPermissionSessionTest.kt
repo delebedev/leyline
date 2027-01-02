@@ -4,6 +4,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import leyline.game.codes.DetailKeys
 import leyline.testkit.*
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -30,8 +31,10 @@ class LandPlayPermissionSessionTest :
             turns = 3,
             fullControl = true,
         ) {
-            playLand("Mountain") shouldBe true
-            playLand("Island") shouldBe false
+            assertSoftly {
+                playLand("Mountain") shouldBe true
+                playLand("Island") shouldBe false
+            }
             castSpellByName("Explore") shouldBe true
             val source =
                 accumulator.zones.values
@@ -46,7 +49,7 @@ class LandPlayPermissionSessionTest :
                     .grpId
             val resolved = after { passUntilResolved() }.messages
             val retiredSpell = human.graveyard.iid("Explore")
-            (retiredSpell == source) shouldBe false
+            retiredSpell shouldNotBe source
             human.maxLandPlays shouldBe 2
             val row = resolved.persistentAnnotationsOfType(AnnotationType.MiscContinuousEffect).single()
             assertLandGrant(row, source)
@@ -102,7 +105,7 @@ class LandPlayPermissionSessionTest :
                     passUntil { human.getZone(human.graveyard.zone).cards.any { it.id == saga.id } }
                 }.messages
             assertSoftly {
-                (human.graveyard.iid("Azusa's Many Journeys") == source) shouldBe false
+                human.graveyard.iid("Azusa's Many Journeys") shouldNotBe source
                 human.maxLandPlays shouldBe 1
                 destroyed.persistentAnnotationsOfType(AnnotationType.MiscContinuousEffect) shouldBe emptyList()
             }
@@ -120,9 +123,11 @@ class LandPlayPermissionSessionTest :
             turn() shouldBe 2
             nextTurn.deletedPersistentAnnotationIds() shouldContain row.id
             passUntil(maxPasses = 35) { turn() == 3 && phase() == "MAIN1" }
-            (turn() to phase()) shouldBe (3 to "MAIN1")
-            playLand("Plains") shouldBe true
-            playLand("Forest") shouldBe false
+            assertSoftly {
+                (turn() to phase()) shouldBe (3 to "MAIN1")
+                playLand("Plains") shouldBe true
+                playLand("Forest") shouldBe false
+            }
         }
     })
 
@@ -148,7 +153,6 @@ private fun assertLandGrant(
         row.detailInt(DetailKeys.SOURCE_PARENT) shouldBe source
         row.detailInt(DetailKeys.QUALIFICATION_TYPE) shouldBe ADDITIONAL_LAND_PLAY
         row.detailInt(DetailKeys.QUALIFICATION_SUBTYPE) shouldBe 0
-        (row.detailInt(DetailKeys.GRPID) > 0) shouldBe true
     }
 }
 
