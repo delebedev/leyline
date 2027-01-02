@@ -1,16 +1,23 @@
 package leyline.match
 
+import com.google.common.eventbus.Subscribe
 import com.google.protobuf.ByteString
+import forge.game.event.GameEventPlayerPriority
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeLessThan
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.netty.channel.ChannelHandlerContext
+import io.netty.channel.ChannelOutboundHandlerAdapter
+import io.netty.channel.ChannelPromise
 import io.netty.channel.embedded.EmbeddedChannel
 import leyline.IntegrationTag
 import leyline.bridge.bootstrap.GameBootstrap
@@ -56,6 +63,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration.Companion.seconds
 
 private const val DECK = "60 Forest"
 
@@ -612,6 +620,21 @@ class MatchDoorMulliganFlowTest :
             }
         }
 
+        suspend fun assertFamiliarDiffs(
+            familiar: EmbeddedChannel,
+            throughGameStateId: Int,
+        ) {
+            val updates = mutableListOf<GREToClientMessage>()
+            eventually(3.seconds) {
+                updates += greOutbound(familiar)
+                updates.count { it.hasGameStateMessage() && it.gameStateId == throughGameStateId } shouldBe 1
+            }
+            assertSoftly {
+                updates.map { it.msgId }.distinct() shouldBe updates.map { it.msgId }
+                updates.filter { it.hasGameStateMessage() }.map { it.gameStateMessage.type }.toSet() shouldBe setOf(GameStateType.Diff)
+            }
+        }
+
         test("web reconnect after keep receives the current action horizon") {
             val registry = MatchRegistry()
             val matchId = "post-keep-reconnect"
@@ -641,6 +664,7 @@ class MatchDoorMulliganFlowTest :
                 local.writeInbound(connect(matchId, seatId = 1, requestId = 8))
                 val reconnect = greOutbound(local)
                 val reconnectPrompt = reconnect.last { it.hasActionsAvailableReq() }
+                greOutbound(familiar).shouldBeEmpty()
 
                 local.writeInbound(greServiceMessage(passPriority(reconnectPrompt), 9))
                 val postReconnect = greOutbound(local)
@@ -655,10 +679,114 @@ class MatchDoorMulliganFlowTest :
                     reconnectPrompt.gameStateId shouldNotBe priorPrompt.gameStateId
                     reconnectPrompt.actionsAvailableReq shouldBe priorPrompt.actionsAvailableReq
                     postReconnect.map { it.type } shouldContain GREMessageType.GameStateMessage_695e
-                    greOutbound(familiar) shouldBe emptyList()
                 }
+                assertFamiliarDiffs(familiar, postReconnect.last { it.hasGameStateMessage() }.gameStateId)
             } finally {
                 local.close()
+                familiar.close()
+            }
+        }
+
+        for (reconnects in 0..2) {
+            test("a slow move delivers its next decision once after $reconnects reconnects") {
+                val registry = MatchRegistry()
+                val matchId = "slow-move-$reconnects"
+                val (local, familiar) = connectPair(registry, matchId, drainInitial = false)
+                val enginePaused = CountDownLatch(1)
+                val releaseEngine = CountDownLatch(1)
+
+                try {
+                    val keep = greOutbound(local).single { it.hasMulliganReq() }
+                    local.writeInbound(greServiceMessage(mulliganDecision(MulliganOption.AcceptHand, keep.msgId), 6))
+                    var decision = greOutbound(local).last { it.hasActionsAvailableReq() }
+                    repeat(reconnects) {
+                        local.writeInbound(auth("local-player", 7))
+                        local.writeInbound(connect(matchId, seatId = 1, requestId = 8))
+                        val resync = greOutbound(local)
+                        resync.single { it.hasGameStateMessage() }.gameStateMessage.type shouldBe GameStateType.Full
+                        decision = resync.single { it.hasActionsAvailableReq() }
+                    }
+
+                    val bridge = registry.getMatch(matchId).shouldNotBeNull().bridge
+                    bridge.getGame().shouldNotBeNull().subscribeToEvents(
+                        object {
+                            @Subscribe
+                            fun beforePriority(event: GameEventPlayerPriority) {
+                                enginePaused.countDown()
+                                check(releaseEngine.await(10, TimeUnit.SECONDS)) { "Timed out waiting to finish the move: $event" }
+                            }
+                        },
+                    )
+                    bridge.priorityWaitMs = 25
+                    greOutbound(familiar)
+                    local.writeInbound(greServiceMessage(passPriority(decision), 9))
+                    enginePaused.await(5, TimeUnit.SECONDS) shouldBe true
+                    val duringReply = greOutbound(local)
+                    duringReply.filter { it.hasActionsAvailableReq() }.shouldBeEmpty()
+
+                    releaseEngine.countDown()
+                    val late = mutableListOf<GREToClientMessage>()
+                    eventually(3.seconds) {
+                        late += greOutbound(local)
+                        late.any { it.hasActionsAvailableReq() } shouldBe true
+                    }
+                    val next = late.single { it.hasActionsAvailableReq() }
+                    assertSoftly {
+                        next.msgId shouldBeGreaterThan decision.msgId
+                        late.last { it.hasGameStateMessage() }.gameStateId shouldBe next.gameStateId
+                        late.map { it.msgId }.distinct() shouldBe late.map { it.msgId }
+                    }
+                    if (reconnects == 0) {
+                        assertFamiliarDiffs(familiar, next.gameStateId)
+                    }
+                } finally {
+                    releaseEngine.countDown()
+                    local.close()
+                    familiar.close()
+                }
+            }
+        }
+
+        test("a superseded attachment cannot rearm while returning from its resync delivery") {
+            val registry = MatchRegistry()
+            val matchId = "superseded-resync"
+            val (first, familiar) = connectPair(registry, matchId, drainInitial = false)
+            val replacementHandler = handler(registry)
+            val replacement = EmbeddedChannel(replacementHandler)
+            try {
+                val keep = greOutbound(first).single { it.hasMulliganReq() }
+                first.writeInbound(greServiceMessage(mulliganDecision(MulliganOption.AcceptHand, keep.msgId), 6))
+                greOutbound(first).any { it.hasActionsAvailableReq() } shouldBe true
+                first.pipeline().addFirst(
+                    object : ChannelOutboundHandlerAdapter() {
+                        override fun write(
+                            ctx: ChannelHandlerContext,
+                            msg: Any,
+                            promise: ChannelPromise,
+                        ) {
+                            ctx.write(msg, promise)
+                            if ((msg as MatchServiceToClientMessage).greToClientEvent.greToClientMessagesList.any { it.hasConnectResp() }) {
+                                replacement.writeInbound(auth("local-player", 7))
+                                replacement.writeInbound(connect(matchId, seatId = 1, requestId = 8))
+                            }
+                        }
+                    },
+                )
+
+                first.writeInbound(auth("local-player", 7))
+                first.writeInbound(connect(matchId, seatId = 1, requestId = 8))
+                // Both attachments published a resync; only the second owns autonomous delivery.
+                // Inspect the live workers: two drainers can race without producing a duplicate message.
+                val observer = MatchConnection::class.java.getDeclaredField("runtimeDeliveryObserver").apply { isAccessible = true }
+                assertSoftly {
+                    greOutbound(first).count { it.hasConnectResp() } shouldBe 1
+                    greOutbound(replacement).count { it.hasConnectResp() } shouldBe 1
+                    observer.get(first.pipeline().get(MatchHandler::class.java).connection) shouldBe null
+                    (observer.get(replacementHandler.connection) as? MatchRuntimeDeliveryObserver)?.isAlive shouldBe true
+                }
+            } finally {
+                replacement.close()
+                first.close()
                 familiar.close()
             }
         }
