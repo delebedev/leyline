@@ -172,10 +172,10 @@ activation and the emblem's own abilities.
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | `SnapshotCapture`, `HandLimitEffects`, `AnnotationBuilder.handLimit` | `partial` |
-| [ModifiedColor](annotations/ModifiedColor.md) | `ContinuousEffectCapture`, `SourcedContinuousEffects`, `AnnotationBuilder.modifiedColorLayeredEffect` | `partial` (literal color Set on attached permanents; Add, dynamic and perpetual branches not emitted) |
+| [ModifiedColor](annotations/ModifiedColor.md) | `ContinuousEffectCapture`, `SourcedContinuousEffects`, `AnnotationBuilder.modifiedColorLayeredEffect` | `partial` (literal color Set through `AffectedDefined$ Enchanted`; Add, dynamic and perpetual branches not emitted) |
 | [ModifiedCost](annotations/ModifiedCost.md) | `RoomState`, `EffectTracker`, `AnnotationBuilder.removeAbility`, `ObjectMapper` | `partial` |
 | [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (gain source, resolving loss and life cost payer), `InvariantChecker`, `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
-| [ModifiedName](annotations/ModifiedName.md) | `SourcedContinuousEffects`, `AnnotationBuilder.modifiedNameLayeredEffect` (literal Aura names with a known title), `AnnotationBuilder.removeAbility` (locked Room doors), `SnapshotCapture`, `ObjectMapper` | `partial` (other name effects not emitted) |
+| [ModifiedName](annotations/ModifiedName.md) | `SourcedContinuousEffects`, `AnnotationBuilder.modifiedNameLayeredEffect` (literal Aura names with a known title), `AnnotationBuilder.removeAbility` (locked Room doors), `SnapshotCapture`, `ObjectMapper` | `partial` (no row without a title identity, including Honest Work's Humble Merchant if absent from the catalog) |
 | [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations`, `SourcedContinuousEffects` | `partial` |
 | [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations`, `SourcedContinuousEffects` | `partial` |
 | [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind`, `SourcedContinuousEffects` | `partial` |
@@ -2548,11 +2548,11 @@ is an open point.
   - Contract: `ModifiedPower` and `ModifiedToughness` appear only as
     persistent co-types of a `Counter` or `LayeredEffect` row.
   - Leyline: carries them that way for tracked boosts, temporary base stats set by
-    `Animate` on permanents with exactly the Artifact and Creature card types, base stats set by an Aura,
-    `+1/+1` and `-1/-1` counters,
-    and earthbend. Other sources,
-    including characteristic-defining abilities, P/T switches and other
-    counter types, can produce bare transient `ModifiedPower` and
+    `Animate` on permanents with exactly the Artifact and Creature card types,
+    base stats set by an Aura with `AffectedDefined$ Enchanted`, `+1/+1` and
+    `-1/-1` counters, and earthbend. Other sources, including `EnchantedBy`
+    statics such as Cursed Role, characteristic-defining abilities, P/T switches
+    and other counter types, can produce bare transient `ModifiedPower` and
     `ModifiedToughness` rows.
   - Owner: `MechanicAnnotations`, `AnnotationPipeline`, `SourcedContinuousEffects`
 
@@ -2569,7 +2569,8 @@ is an open point.
     `temporaryCardType` value once and emits a subtype row when the
     contribution adds a subtype. Other `Animate` type lines, including
     animated lands and artifact enchantments, other temporary-card-type shapes,
-    Spacecraft thresholds, perpetual, add-only Aura type changes and the co-typed basic-land
+    Spacecraft thresholds, perpetual, add-only Aura type changes, subtype-only
+    Aura replacements (such as Noggle the Mind), and the co-typed basic-land
     replacement branch remain absent.
   - Owner: `VehicleAttachContributor`, `EarthbendEmitter`, `SourcedContinuousEffects`
 - **`diverges`** — [Variants](annotations/ModifiedType.md#variants), reconfigure on the plain branch
