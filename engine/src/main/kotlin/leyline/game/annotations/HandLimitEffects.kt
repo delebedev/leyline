@@ -7,11 +7,12 @@ import leyline.game.codes.DetailKeys
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationType
 
-/** Reuse the committed layer for each source and recipient until that pair disappears. */
+/** Reuse the committed layer while the source, recipient and published maximum still match. */
 internal object HandLimitEffects {
     private data class Grant(
         val source: InstanceId,
         val seat: SeatId,
+        val maximum: Int,
     )
 
     data class Changes(
@@ -32,14 +33,15 @@ internal object HandLimitEffects {
                 continue
             }
             val id = row.detailsList.single { it.key == DetailKeys.EFFECT_ID }.getValueInt32(0)
-            remaining[Grant(InstanceId(row.affectorId), SeatId(row.affectedIdsList.single()))] = EffectId(id)
+            val maximum = row.detailsList.single { it.key == DetailKeys.MAX_HAND_SIZE }.getValueInt32(0)
+            remaining[Grant(InstanceId(row.affectorId), SeatId(row.affectedIdsList.single()), maximum)] = EffectId(id)
         }
         val transient = mutableListOf<AnnotationInfo>()
         val added = mutableListOf<AnnotationInfo>()
         for (seat in ctx.snap.seats) {
-            for (card in seat.unlimitedHandSources) {
+            for (card in seat.handLimitSources) {
                 val source = ctx.frameIds.cardIid(card)
-                if (remaining.remove(Grant(source, seat.seatId)) != null) continue
+                if (remaining.remove(Grant(source, seat.seatId, seat.maxHandSize)) != null) continue
                 val id = EffectId(ctx.effects.effects.nextEffectId())
                 transient.add(AnnotationBuilder.layeredEffectCreated(id, source))
                 added.add(AnnotationBuilder.handLimit(source, seat.seatId, seat.maxHandSize, id))
