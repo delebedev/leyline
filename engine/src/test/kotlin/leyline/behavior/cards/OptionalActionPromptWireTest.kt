@@ -181,7 +181,7 @@ class OptionalActionPromptWireTest :
             puzzle = board("Forest", hand = "Cenote Scout", library = "Island;Forest;Forest"),
         ) {
             holdNextOptionalAction()
-            castSpellByName("Cenote Scout").shouldBeTrue()
+            check(castSpellByName("Cenote Scout")) { "Cenote Scout must be cast before it can explore" }
             passUntil { human.getCardsIn(ZoneType.Hand).any { it.name == "Island" } }.shouldBeTrue()
             assertSoftly {
                 allMessages.count { it.hasOptionalActionMessage() } shouldBe 0
