@@ -136,20 +136,20 @@ object ConfirmActionPlanner {
                 sa.hasParam("Optional") &&
                 (mode == null || mode == PlayerActionConfirmMode.ChangeZoneGeneral) ->
                 ConfirmActionPlan.OptionalAction(hostCard, false, true, "confirmAction:OptionalZoneChange", effectPrompt(sa, message))
-            else -> askPlan(options, hostCard, effectPrompt(sa, message))
+            else -> askPlan(options, hostCard, effectPrompt(sa, message, cardToShow))
         }
     }
 
-    /** The prompt of [message] when it is the effect's own "you may" question, such as "Do you want to mill a card?". */
+    /** The effect's own question, identified by its callback shape or its localized template. */
     private fun effectPrompt(
         sa: SpellAbility?,
         message: String?,
-    ): OptionalActionPrompt? =
-        when {
-            sa == null -> null
-            ForgeMessages.asksForEffect(sa.api, message) -> OptionalActionPrompts.forEffect(sa)
-            else -> null
-        }
+        cardToShow: Card? = null,
+    ): OptionalActionPrompt? {
+        if (sa == null) return null
+        OptionalActionPrompts.forExplore(sa, cardToShow)?.let { return it }
+        return if (ForgeMessages.asksForEffect(sa.api, message)) OptionalActionPrompts.forEffect(sa) else null
+    }
 
     private fun askPlan(
         options: List<String>?,

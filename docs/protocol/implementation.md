@@ -1547,6 +1547,14 @@ permanent tapped on decline. When the seat has a failsafe, a timeout uses
 Forge's supplied default. Ordinary untaps need no answer. Restricted untap
 selections and the choices in tap-or-untap effects keep their existing routes.
 
+For [Explore](prompts/OptionalActionMessage.md#explore), `ConfirmActionPlanner`
+uses `OptionalActionPrompts` to ask prompt `115`: put the revealed nonland
+into your graveyard or keep it on top of your library. The optional-action
+gate keeps the existing answer path and declines on timeout. A resolving
+ability uses its stack object and that object's parent; a resolving spell
+or replacement uses the source card. The revealed card is the second
+parameter and sole recipient, with `ZoneTransfer` and `Explore` hints.
+
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), optional life payment
   - Leyline: asks only if Forge allows the player to pay. Declining or a
     refused payment takes the unpaid branch. An entering land gets its
@@ -1563,9 +1571,10 @@ selections and the choices in tap-or-untap effects keep their existing routes.
     parameter is its source card.
   - Leyline: sets `sourceId` and the `CardId` parameter both to the host
     card, so the ability on the stack is not named. The exception is a
-    resolving ability's unless cost of counters on its source, such as
-    Fabricate: there `sourceId` is the ability on the stack and the
-    `CardId` parameter is its source card.
+    resolving ability's Explore choice: `sourceId` is the ability on the
+    stack and the first `CardId` parameter is its parent. A resolving
+    ability's unless cost of counters on its source, such as Fabricate,
+    also names the stack ability, but has no prompt.
   - Owner: `OptionalActionGate`, `BlockingInteractionMaterializer`
 - **`diverges`** — [OptionalActionMessage.source-card](prompts/OptionalActionMessage.md#OptionalActionMessage.source-card)
   - Contract: the first `CardId` parameter equals `sourceId` when `sourceId`

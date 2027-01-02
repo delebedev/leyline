@@ -55,6 +55,7 @@ internal class BlockingInteractionMaterializer(
     // protocol: OptionalActionMessage.recipient. The recipient is the card the prompt names; a prompt
     // that names a count has no prompt card.
     private fun optionalMessage(
+        interaction: BlockingInteraction.Optional,
         sourceId: Int,
         promptCardId: Int?,
         untapForTurn: Boolean = false,
@@ -68,8 +69,24 @@ internal class BlockingInteractionMaterializer(
                     addOptionalActionTypes(CardMechanicType.UntapPermanent)
                 } else {
                     promptCardId?.let { addRecipientIds(it) }
+                    addAllOptionalActionTypes(interaction.mechanicTypes)
                 }
             }.build()
+
+    /** An ability's published parent survives an activation cost moving its original source. */
+    private fun promptSourceCard(
+        state: ProjectionState,
+        sourceId: Int,
+        abilityId: Int?,
+    ): Int =
+        abilityId?.let { id ->
+            state.viewerCursors[SeatId(seatId)]
+                ?.fullState
+                ?.gameObjectsList
+                ?.firstOrNull { it.instanceId == id }
+                ?.parentId
+                ?.takeIf { it != 0 }
+        } ?: sourceId
 
     fun generalOptional(
         prior: ProjectionState,
@@ -86,8 +103,8 @@ internal class BlockingInteractionMaterializer(
                     editor.identities.peek(StackAbilityKey.FromAbility(it))?.value
                 }
             val promptCardId = interaction.promptCardId?.let { editor.identities.getOrAlloc(it).value }
-            val optional = optionalMessage(abilityId ?: sourceId, promptCardId)
-            val prompt = optionalPrompt(interaction, sourceId, promptCardId)
+            val optional = optionalMessage(interaction, abilityId ?: sourceId, promptCardId)
+            val prompt = optionalPrompt(interaction, promptSourceCard(prior, sourceId, abilityId), promptCardId)
             val gameStateId = counter.nextGsId()
             val pending = pendingRequestState(gameStateId)
             BundleBuilder.BundleResult(
@@ -275,8 +292,8 @@ internal class BlockingInteractionMaterializer(
                     ?.value
                     ?: error("Optional prompt card has no projected identity")
             }
-        val optional = optionalMessage(abilityId ?: sourceId, promptCardId, untapForTurn = untapState != null)
-        val prompt = optionalPrompt(interaction, sourceId, promptCardId)
+        val optional = optionalMessage(interaction, abilityId ?: sourceId, promptCardId, untapForTurn = untapState != null)
+        val prompt = optionalPrompt(interaction, promptSourceCard(transition.nextState, sourceId, abilityId), promptCardId)
         return Prepared(
             BundleBuilder.BundleResult(
                 stateMessages +

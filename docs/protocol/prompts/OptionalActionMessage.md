@@ -86,6 +86,17 @@ The response does not repeat the source or the hints.
    [SelectTargetsReq](SelectTargetsReq.md); a declined effect is skipped and
    resolution continues.
 
+### Explore
+
+A revealed nonland prompts the player to put that card into their graveyard
+or leave it on top of their library. The choice names the revealed card,
+which is still in the library. A revealed land goes to hand without asking.
+
+For a resolving stack ability, such as a Map activation, the first `CardId`
+names the ability's parent, not the exploring creature. A resolving spell
+names the spell card. A permanent that replaces the explore with its own
+scry-and-explore effect can name itself instead of the original ability.
+
 ### Optional normal untap
 
 During the untap step, a tapped permanent such as The Blackstaff of Waterdeep
@@ -143,6 +154,14 @@ can instead require a selection among candidates.
   The server `MUST` treat `Allow_Yes` as accepting the effect and
   `OptionResponse_Cancel_No` as declining it, and `MUST NOT` treat a decline
   as cancelling the enclosing spell or ability.
+- <a id="OptionalActionMessage.explore-prompt"></a>**OptionalActionMessage.explore-prompt.**
+  Explore's nonland choice `MUST` use prompt `115` with `ZoneTransfer` and
+  `Explore` hints. The revealed nonland `MUST` be the second `CardId` parameter
+  and the sole recipient.
+- <a id="OptionalActionMessage.explore-source"></a>**OptionalActionMessage.explore-source.**
+  When another creature explores because of a Map activation, `sourceId`
+  `MUST` name the Map ability and the first `CardId` `MUST` name the Map, not
+  the creature.
 - <a id="OptionalActionMessage.untap-for-turn-prompt"></a>**OptionalActionMessage.untap-for-turn-prompt.**
   For a tapped permanent whose controller may leave it tapped during their
   untap step, the request `MUST` use prompt `137` with the permanent as its
@@ -158,6 +177,8 @@ can instead require a selection among candidates.
 ## Open points
 
 - Which prompt ID belongs to which optional effect?
+- Does an Explore replacement use its permanent as source when it replaces
+  an explore from a different card?
 - What does `highlight` emphasise, and when is it sent?
 - Is `CardMechanicType_None` in `optionalActionTypes` different from sending
   no hint?
