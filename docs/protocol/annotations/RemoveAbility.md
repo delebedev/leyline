@@ -25,7 +25,7 @@ Persistent only, typed `RemoveAbility` and `LayeredEffect`.
 
 | Variant | Value of each instance key | Examples | Co-types |
 |---|---|---|---|
-| Loses all abilities | The string `all` | Frozen in Ice, Witness Protection, Oko, Thief of Crowns, Harbinger of the Seas | `ModifiedType` when the same effect changes type; `AddAbility` when it grants a replacement ability, as Honest Work does |
+| Loses all abilities | The string `all` | Frozen in Ice, Witness Protection, Oko, Thief of Crowns, Harbinger of the Seas | `ModifiedType` on the co-typed basic-land replacement branch, not on Witness Protection; `AddAbility` for some replacements, as Honest Work does |
 | Loses specific abilities | The removed ability grpIds, as Int32 values | A Room's locked door | `ModifiedCost`, `TextChange`, `ModifiedName` |
 
 ## Fields
@@ -106,6 +106,9 @@ does, but it does not remove abilities.
   `MUST` carry `LayeredEffectDestroyed` for its `effect_id`. When no other
   effect still removes or grants abilities of that permanent, the same GSM
   `MUST` republish the object with its printed abilities.
+- <a id="RemoveAbility.aura-retirement-source"></a>**RemoveAbility.aura-retirement-source.**
+  When Witness Protection's ability-removal row ends, its
+  `LayeredEffectDestroyed` marker `MUST` name the Aura's battlefield instance.
 
 ## Open points
 

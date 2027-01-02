@@ -817,10 +817,7 @@ object SnapshotCapture {
         val renamedTitleId =
             resolvedName
                 .takeIf { onBf && card.hasNameOverwrite() }
-                ?.let(bridge.cardRepository::findGrpIdByNameAnyFace)
-                ?.let(bridge.cardRepository::findByGrpId)
-                ?.titleId
-                ?.takeIf { it > 0 }
+                ?.let(bridge.cardRepository::findTitleIdForOverwrittenName)
 
         // Tokens can start with a chosen subtype or copy exceptions without a type-changing effect.
         val copyToken = card.isToken && card.copiedPermanent != null

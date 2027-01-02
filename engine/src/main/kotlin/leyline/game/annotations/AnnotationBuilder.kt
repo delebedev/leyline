@@ -1917,11 +1917,37 @@ object AnnotationBuilder {
             .apply { saddleSourceInstanceIds.forEach { addAffectedIds(it.value) } }
             .build()
 
-    /**
-     * Persistent: vehicle became a creature via crew (type change). Types: [ModifiedType, LayeredEffect].
-     * Shape: affectedIds = [vehicleInstanceId], effect_id, sourceAbilityGRPID (crew ability grpId).
-     * Emitted when crew resolves and vehicle gains Creature type; removed on expiry.
-     */
+    fun modifiedNameLayeredEffect(
+        target: InstanceId,
+        effectId: EffectId,
+        source: InstanceId?,
+    ): AnnotationInfo = characteristicLayer(AnnotationType.ModifiedName, target, effectId, source).build()
+
+    fun modifiedColorLayeredEffect(
+        target: InstanceId,
+        effectId: EffectId,
+        source: InstanceId?,
+        colors: List<Int>,
+    ): AnnotationInfo =
+        characteristicLayer(AnnotationType.ModifiedColor, target, effectId, source)
+            .addDetails(int32ListDetail(DetailKeys.COLOR, colors))
+            .addDetails(typedStringDetail(DetailKeys.MODIFICATION_TYPE, "Set"))
+            .build()
+
+    private fun characteristicLayer(
+        type: AnnotationType,
+        target: InstanceId,
+        effectId: EffectId,
+        source: InstanceId?,
+    ): AnnotationInfo.Builder =
+        AnnotationInfo
+            .newBuilder()
+            .addType(type)
+            .addType(AnnotationType.LayeredEffect)
+            .addAffectedIds(target.value)
+            .addDetails(int32Detail(DetailKeys.EFFECT_ID, effectId.value))
+            .setOptionalAffector(source)
+
     fun modifiedTypeLayeredEffect(
         instanceId: InstanceId,
         effectId: EffectId,
@@ -1929,13 +1955,7 @@ object AnnotationBuilder {
         sourceAbilityGrpId: GrpId? = null,
         temporaryCardTypes: List<Int> = emptyList(),
     ): AnnotationInfo =
-        AnnotationInfo
-            .newBuilder()
-            .addType(AnnotationType.ModifiedType)
-            .addType(AnnotationType.LayeredEffect)
-            .addAffectedIds(instanceId.value)
-            .addDetails(int32Detail(DetailKeys.EFFECT_ID, effectId.value))
-            .setOptionalAffector(affectorId)
+        characteristicLayer(AnnotationType.ModifiedType, instanceId, effectId, affectorId)
             .apply {
                 if (temporaryCardTypes.isNotEmpty()) {
                     addDetails(int32ListDetail(DetailKeys.TEMPORARY_CARD_TYPE, temporaryCardTypes))

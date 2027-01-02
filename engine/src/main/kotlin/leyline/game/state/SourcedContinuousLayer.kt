@@ -4,7 +4,7 @@ import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
 import leyline.bridge.types.InstanceId
 
-/** One Forge layer on one battlefield incarnation. Multiple layers can come from one resolution. */
+/** One continuous contribution to one battlefield incarnation. */
 data class SourcedContinuousLayer(
     val key: Key,
     val source: Source,
@@ -15,15 +15,18 @@ data class SourcedContinuousLayer(
         val incarnation: Long,
         val timestamp: Long,
         val layer: Layer,
+        val staticId: Long = 0,
+        // A text change can replace a static's color operand without changing its Forge identity.
+        val setColors: List<Int> = emptyList(),
     )
 
-    enum class Layer { Type, Subtype, Power, Toughness, Controller }
+    enum class Layer { Type, Subtype, Power, Toughness, Controller, BaseStats, Color, Name }
 
     data class Source(
         val card: ForgeCardId,
-        val originalInstanceId: InstanceId?,
-        val resolvingAbilityId: Int?,
-        val abilityGrpId: GrpId?,
-        val keepsTargetWhileTapped: Boolean,
+        val originalInstanceId: InstanceId? = null,
+        val resolvingAbilityId: Int? = null,
+        val abilityGrpId: GrpId? = null,
+        val keepsTargetWhileTapped: Boolean = false,
     )
 }
