@@ -10,7 +10,10 @@ class ProjectionCardReferences internal constructor(
     private val cards: CardRepository,
 ) {
     /** The ability that made the choice a permanent remembers, as `LinkInfo` names it. */
-    fun choiceSourceAbilityGrpId(data: CardData?): Int? = data?.let(cards::findChoiceAbilityGrpId)
+    fun choiceSourceAbilityGrpId(
+        data: CardData?,
+        requireEntryChoice: Boolean = false,
+    ): Int? = data?.let { cards.findChoiceAbilityGrpId(it, requireEntryChoice) }
 
     /** A permanent's first static ability: an enters-with-payment replacement's row. */
     fun firstStaticAbilityGrpId(data: CardData?): Int? =

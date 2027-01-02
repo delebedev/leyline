@@ -457,42 +457,44 @@ internal object PersistentFeedBuilder {
             if (bound.snapshot.chosenType == null && bound.snapshot.chosenColorIds.isEmpty() && bound.snapshot.chosenName == null) {
                 return@flatMap emptyList()
             }
-            val sourceAbilityGrpId = references.choiceSourceAbilityGrpId(bound.data) ?: return@flatMap emptyList()
+            val sourceAbilityGrpId = references.choiceSourceAbilityGrpId(bound.data)
             val sourceIid = frameIds.cardIid(bound.forgeCardId)
             buildList {
-                bound.snapshot.chosenName?.let(references::titleId)?.let { titleId ->
+                fun remember(
+                    kind: String,
+                    affectedIds: List<Int>,
+                    abilityGrpId: Int,
+                ) {
                     add(
                         AnnotationBuilder.linkInfoChoice(
                             sourceInstanceId = sourceIid,
-                            affectedIds = listOf(titleId),
-                            chooseLinkType = "CardName",
-                            sourceAbilityGrpId = GrpId(sourceAbilityGrpId),
+                            affectedIds = affectedIds,
+                            chooseLinkType = kind,
+                            sourceAbilityGrpId = GrpId(abilityGrpId),
                         ),
                     )
                 }
-                bound.snapshot.chosenType
-                    ?.let { type ->
-                        StaticChoiceIds.subtypeIdFor(type)?.let { listOf(LINK_SUBTYPE, it) }
-                            ?: StaticChoiceIds.cardTypeIdFor(type)?.let { listOf(LINK_CARD_TYPE, it) }
-                    }?.let { affectedIds ->
-                        add(
-                            AnnotationBuilder.linkInfoChoice(
-                                sourceInstanceId = sourceIid,
-                                affectedIds = affectedIds,
-                                chooseLinkType = "Type",
-                                sourceAbilityGrpId = GrpId(sourceAbilityGrpId),
-                            ),
-                        )
+                if (sourceAbilityGrpId != null) {
+                    bound.snapshot.chosenName
+                        ?.let(references::titleId)
+                        ?.let { remember("CardName", listOf(it), sourceAbilityGrpId) }
+                }
+                bound.snapshot.chosenType?.let { type ->
+                    val subtypeId = StaticChoiceIds.subtypeIdFor(type)
+                    if (subtypeId != null) {
+                        sourceAbilityGrpId?.let { remember("Type", listOf(LINK_SUBTYPE, subtypeId), it) }
+                    } else {
+                        StaticChoiceIds.cardTypeIdFor(type)?.let { typeId ->
+                            references.choiceSourceAbilityGrpId(bound.data, requireEntryChoice = true)?.let {
+                                remember("Type", listOf(LINK_CARD_TYPE, typeId), it)
+                            }
+                        }
                     }
-                bound.snapshot.chosenColorIds.firstOrNull()?.let { colorId ->
-                    add(
-                        AnnotationBuilder.linkInfoChoice(
-                            sourceInstanceId = sourceIid,
-                            affectedIds = listOf(colorId),
-                            chooseLinkType = "Color",
-                            sourceAbilityGrpId = GrpId(sourceAbilityGrpId),
-                        ),
-                    )
+                }
+                if (sourceAbilityGrpId != null) {
+                    bound.snapshot.chosenColorIds
+                        .firstOrNull()
+                        ?.let { remember("Color", listOf(it), sourceAbilityGrpId) }
                 }
             }
         }
