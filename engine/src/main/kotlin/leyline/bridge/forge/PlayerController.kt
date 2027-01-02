@@ -724,6 +724,11 @@ class PlayerController(
                     defaultOnTimeout = plan.defaultOnTimeout,
                     logContext = plan.logContext,
                     prompt = plan.prompt,
+                    sourceAbilityForgeId =
+                        plan.prompt
+                            ?.effectSource
+                            ?.takeUnless { it.isReplacementAbility }
+                            ?.let(::currentStackAbilityId),
                     question = { it.confirmAction(sa, mode, message, options, cardToShow, params) },
                 )
             is ConfirmActionPlan.SearchZones ->

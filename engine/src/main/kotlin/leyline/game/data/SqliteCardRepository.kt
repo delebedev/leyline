@@ -86,6 +86,7 @@ internal class SqliteCardRepository(
     private fun stripTags(name: String): String = name.replace(tagRegex, "")
 
     private val tagRegex = Regex("</?[a-zA-Z][^>]*>")
+    private val entryChoice = Regex("""^As [^.\r\n]+ enters(?: the battlefield)?, [^.\r\n]*\bchoose\b""", RegexOption.IGNORE_CASE)
 
     // --- In-memory caches ---
 
@@ -204,6 +205,18 @@ internal class SqliteCardRepository(
         val localization = queryAbilityLocalization(abilityGrpId)
         abilityLocalizationCache[abilityGrpId] = java.util.Optional.ofNullable(localization)
         return localization
+    }
+
+    override fun findChoiceAbilityGrpId(
+        data: CardData,
+        requireEntryChoice: Boolean,
+    ): Int? {
+        if (!requireEntryChoice) return super.findChoiceAbilityGrpId(data, requireEntryChoice = false)
+        return data.abilityIds
+            .singleOrNull { (id, _) ->
+                findAbilityInfo(id)?.category == STATIC_ABILITY_CATEGORY &&
+                    findAbilityLocalization(id)?.text?.let(entryChoice::containsMatchIn) == true
+            }?.first
     }
 
     private fun queryAbilityLocalization(abilityGrpId: Int): AbilityLocalization? =

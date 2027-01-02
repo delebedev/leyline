@@ -1180,7 +1180,10 @@ class ForgeCardRepository private constructor(
     }
 
     /** Forge's statics are never the choosing ability, so no static stands in for it. */
-    override fun findChoiceAbilityGrpId(data: CardData): Int? = data.abilityIds.firstOrNull { (id, _) -> id in choiceAbilityIds }?.first
+    override fun findChoiceAbilityGrpId(
+        data: CardData,
+        requireEntryChoice: Boolean,
+    ): Int? = data.abilityIds.firstOrNull { (id, _) -> id in choiceAbilityIds }?.first
 
     @Synchronized
     override fun findAbilityLocalization(abilityGrpId: Int): AbilityLocalization? = rows.findAbilityLocalization(abilityGrpId)

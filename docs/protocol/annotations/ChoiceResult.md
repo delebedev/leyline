@@ -7,10 +7,11 @@ entity: annotation/ChoiceResult
 ## Meaning
 
 Many effects ask a player to choose something as they resolve or as a
-permanent enters: an object to sacrifice, a color, a creature type, a card
-name. `ChoiceResult` publishes the committed choice in the GSM where it takes
-effect, so the client can show what was chosen. The prompt response carries
-the same value earlier; the annotation is the public record of it.
+permanent enters: an object to sacrifice, a color, a card type, a creature
+type, a card name. `ChoiceResult` publishes the committed choice in the GSM
+where it takes effect, so the client can show what was chosen. The prompt
+response carries the same value earlier; the annotation is the public record
+of it.
 
 ## Variants
 
@@ -25,9 +26,9 @@ Transient only, never combined with another type.
 | No choice | `Choice_Value` `-1` | Nothing was chosen, for example a declined optional choice. |
 
 One choice of several values produces one row per value. A choice another
-player made, such as the opponent's creature type or color, reaches the
-player as the same row, naming the chooser's seat, though the player was
-never prompted.
+player made, such as the opponent's card type, creature type or color,
+reaches the player as the same row, naming the chooser's seat, though the
+player was never prompted.
 
 ## Fields
 
@@ -36,7 +37,7 @@ never prompted.
 | `affectorId` | The card or permanent whose effect asked for the choice. A triggered ability's source card is named, not the ability instance. |
 | `affectedIds` | The seat of the player who chose, as a one-element list. |
 | `Choice_Value` | The chosen value, in the domain of its branch. |
-| `Choice_Domain` | The string `number` for a chosen number; otherwise a `StaticList` value naming the list the value comes from: `1` CardColors, `5` SubTypes, `6` Colors, `9` BasicLandTypes, `13` CardNames, `14` Parities. |
+| `Choice_Domain` | The string `number` for a chosen number; otherwise a `StaticList` value naming the list the value comes from: `1` CardColors, `4` CardTypes, `5` SubTypes, `6` Colors, `9` BasicLandTypes, `13` CardNames, `14` Parities. |
 | `Choice_Sentiment` | A small integer classifying the choice. Static-list and number rows carry `2`; object rows carry `1` or `2`; a random number carries `5`. |
 | `Choice_Options` | On a number chosen at random only: `1`. |
 
@@ -86,6 +87,9 @@ before the result GSM but is not part of the state stream.
 - <a id="ChoiceResult.domain-static-list"></a>**ChoiceResult.domain-static-list.**
   When the choice answered a `SelectNReq` with a `staticList`, the row `MUST`
   carry `Choice_Domain` equal to that list's value.
+- <a id="ChoiceResult.card-type-domain"></a>**ChoiceResult.card-type-domain.**
+  *(provisional)* For an entry choice from a `CardTypes` list, the row `MUST`
+  carry `Choice_Domain` `4` and the chosen `CardType` as `Choice_Value`.
 - <a id="ChoiceResult.domain-sentiment"></a>**ChoiceResult.domain-sentiment.**
   *(provisional)* A row with `Choice_Domain` `MUST` carry `Choice_Sentiment`
   `2`.
@@ -102,6 +106,8 @@ before the result GSM but is not part of the state stream.
   `ChoiceResult` `MUST` precede it.
 
 ## Open points
+
+- What row does a card-type choice constrained to the types shared by other cards produce?
 
 - What does `Choice_Sentiment` classify?
 - What does `Choice_Options` count, and does a random number of another

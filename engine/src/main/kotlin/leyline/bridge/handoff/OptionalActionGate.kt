@@ -85,7 +85,7 @@ class OptionalActionGate(
                 hostCard,
                 defaultOnTimeout,
                 BlockingInteraction.Optional(
-                    sourceId = ForgeCardId(hostCard.id),
+                    sourceId = ForgeCardId((prompt?.effectSource?.hostCard ?: hostCard).id),
                     forceSnapshotBeforePrompt = forceSnapshotBeforePrompt,
                     customPromptId = prompt?.promptId,
                     promptNumber = prompt?.number,
@@ -94,6 +94,7 @@ class OptionalActionGate(
                     freeCast = freeCast,
                     etbPayLifeReplacement = etbPayLifeReplacement,
                     sourceAbilityForgeId = sourceAbilityForgeId,
+                    mechanicTypes = prompt?.mechanicTypes.orEmpty(),
                 ),
             )
         } finally {

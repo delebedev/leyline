@@ -260,12 +260,24 @@ class ConfirmActionPlannerTest :
                 .options shouldBe listOf("Yes", "No")
         }
 
-        test("explore and optional sacrifice confirmations ask about the shown card or ability source") {
+        test("Explore uses the resolving effect as source and the shown card as recipient without inspecting text") {
             val revealed = confirmCard(42)
-            ConfirmActionPlanner
-                .plan(confirmAbility(ApiType.Explore), null, "[Explore] Put it in your graveyard?", null, revealed)
-                .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
-                .hostCard shouldBe revealed
+            val explore = confirmAbility(ApiType.Explore)
+            val plan =
+                ConfirmActionPlanner
+                    .plan(explore, null, null, null, revealed)
+                    .shouldBeInstanceOf<ConfirmActionPlan.OptionalAction>()
+            assertSoftly {
+                plan.hostCard shouldBe revealed
+                plan.prompt?.effectSource shouldBe explore
+                plan.prompt?.card shouldBe revealed
+                plan.prompt?.promptId shouldBe PromptIds.OPTIONAL_EXPLORE_GRAVEYARD
+                plan.defaultOnTimeout shouldBe false
+                plan.forceSnapshotBeforePrompt shouldBe true
+            }
+        }
+
+        test("optional sacrifice confirmations without a shown card ask about the ability host") {
             val sacrifice = confirmAbility(ApiType.Sacrifice, mapOf("Optional" to "True"))
             ConfirmActionPlanner
                 .plan(sacrifice, null, "Do you want to sacrifice?", null, null)

@@ -167,7 +167,7 @@ activation and the emblem's own abilities.
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `OpponentKnowledgeTracker`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
 | [LayeredEffect](annotations/LayeredEffect.md) | `SourcedContinuousEffects` (resolved animation, control and static Aura characteristics), `AnnotationPipeline.computeRemainingAnnotations` (resolving pumps), `MechanicAnnotations.effectAnnotations`, `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked` | `partial` |
 | [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet), `SourcedContinuousEffects` (resolved animation, control and static Aura characteristics) | `implemented` |
-| [LinkInfo](annotations/LinkInfo.md) | `ProjectionCardReferences.titleId` (single named choice), `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `AnnotationPipeline`, `PersistentFeedBuilder`, `CardRepository.findChoiceAbilityGrpId`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
+| [LinkInfo](annotations/LinkInfo.md) | `ProjectionCardReferences.titleId` (single named choice), `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `AnnotationPipeline`, `PersistentFeedBuilder`, `CardRepository.findChoiceAbilityGrpId`, `SqliteCardRepository.findChoiceAbilityGrpId`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
 | [LoopCount](annotations/LoopCount.md) | — | `absent` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
@@ -1547,6 +1547,14 @@ permanent tapped on decline. When the seat has a failsafe, a timeout uses
 Forge's supplied default. Ordinary untaps need no answer. Restricted untap
 selections and the choices in tap-or-untap effects keep their existing routes.
 
+For [Explore](prompts/OptionalActionMessage.md#explore), `ConfirmActionPlanner`
+uses `OptionalActionPrompts` to ask prompt `115`: put the revealed nonland
+into your graveyard or keep it on top of your library. The optional-action
+gate keeps the existing answer path and declines on timeout. A resolving
+ability uses its stack object and that object's parent; a resolving spell
+or replacement uses the source card. The revealed card is the second
+parameter and sole recipient, with `ZoneTransfer` and `Explore` hints.
+
 - **`compat`** — [Prompt](prompts/OptionalActionMessage.md#prompt), optional life payment
   - Leyline: asks only if Forge allows the player to pay. Declining or a
     refused payment takes the unpaid branch. An entering land gets its
@@ -1563,9 +1571,10 @@ selections and the choices in tap-or-untap effects keep their existing routes.
     parameter is its source card.
   - Leyline: sets `sourceId` and the `CardId` parameter both to the host
     card, so the ability on the stack is not named. The exception is a
-    resolving ability's unless cost of counters on its source, such as
-    Fabricate: there `sourceId` is the ability on the stack and the
-    `CardId` parameter is its source card.
+    resolving ability's Explore choice: `sourceId` is the ability on the
+    stack and the first `CardId` parameter is its parent. A resolving
+    ability's unless cost of counters on its source, such as Fabricate,
+    also names the stack ability, but has no prompt.
   - Owner: `OptionalActionGate`, `BlockingInteractionMaterializer`
 - **`diverges`** — [OptionalActionMessage.source-card](prompts/OptionalActionMessage.md#OptionalActionMessage.source-card)
   - Contract: the first `CardId` parameter equals `sourceId` when `sourceId`
@@ -2250,8 +2259,8 @@ Suppression changes the public row without ending the installed effect.
     declined optional choice with `Choice_Value` `-1`, also produce a row.
   - Leyline: records a choice result only from a static-list `SelectNReq`,
     from a card-selection `SelectNReq`, for a chosen pile (one row per
-    card in it, `-1` for an empty pile), whoever chooses, for a type,
-    colour or protection colour that another player or a random result chose,
+    card in it, `-1` for an empty pile), whoever chooses, for a card type,
+    subtype, colour or protection colour chosen by another player or at random,
     and for a number chosen for a `ChooseNumber` effect, by a player or at
     random, except a secretly chosen number and a guess at it (The
     Toymaker's Trap), an amount of energy, life or mana to pay (Harnessed
@@ -2259,6 +2268,8 @@ Suppression changes the public row without ending the installed effect.
     Hellion's damage, unconfirmed), which publish nothing. Chosen
     players, modes or actions picked as an effect resolves (only an object
     picked gets a row), dungeon rooms, and X costs correctly get no row.
+    A shared card-type choice (Apex Observatory) does not use the `CardTypes`
+    result path.
   - Owner: `MatchStaticChoiceInteractionRuntime`, `MatchCardSelectInteractionRuntime`,
     `recordChosenPile`, `recordAnnouncedChoice`, `recordChosenNumber`
 
@@ -2465,14 +2476,14 @@ is an open point.
   - Owner: `AnnotationPipeline`
 - **`absent`** — [Variants](annotations/LinkInfo.md#variants), `Parity` and `Amount` choices
   - Contract: parity and amount choices are remembered under `LinkType` `3`.
-  - Leyline: remembers only a chosen creature type and the first chosen
-    color.
+  - Leyline: remembers a chosen card type or subtype, a named card and the
+    first chosen color, but not parity or amount.
   - Owner: `PersistentFeedBuilder`
 - **`diverges`** — [LinkInfo.choice-with-result](annotations/LinkInfo.md#LinkInfo.choice-with-result) *(provisional statement)*
   - Contract: the row first appears with the choice's `ChoiceResult`.
-  - Leyline: derives the row from the permanent's remembered choice, and
-    records no `ChoiceResult` for a type with no list value, so such a
-    choice produces the row with no `ChoiceResult`.
+  - Leyline: derives the row from the permanent's remembered choice. A
+    shared card-type choice (Apex Observatory) can resolve to a remembered
+    `CardType` even though its choice route cannot publish that result.
   - Owner: `PersistentFeedBuilder`, `MatchStaticChoiceInteractionRuntime`
 
 #### LoopCount

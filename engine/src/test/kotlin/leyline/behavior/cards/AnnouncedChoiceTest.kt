@@ -9,6 +9,7 @@ import leyline.bridge.types.StaticChoiceIds
 import leyline.game.codes.DetailKeys
 import leyline.testkit.SessionTest
 import leyline.testkit.detailInt
+import leyline.testkit.gameStateMessages
 import leyline.tooling.headless.MatchFlowHarness
 import leyline.tooling.headless.ScriptedAction
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
@@ -154,7 +155,7 @@ class AnnouncedChoiceTest :
         }
 
         session(
-            "the opponent's Cloud Key card type names CardTypes",
+            "the opponent's Cloud Key card type has a CardTypes result and a remembered link",
             turns = 3,
             puzzle = puzzle("Cloud Key", aiBattlefield = "Forest;Forest;Forest"),
             aiScript = listOf(ScriptedAction.CastSpell("Cloud Key")),
@@ -167,6 +168,12 @@ class AnnouncedChoiceTest :
                 StaticList.CardTypes,
                 StaticChoiceIds.cardTypeIdFor(key.chosenType),
             )
+            val birth = allMessages.gameStateMessages().single { rows.single() in it.annotationsList }
+            val link =
+                birth.persistentAnnotationsList.single {
+                    AnnotationType.LinkInfo in it.typeList && it.affectorId == rows.single().affectorId
+                }
+            link.affectedIdsList shouldBe listOf(5, checkNotNull(StaticChoiceIds.cardTypeIdFor(key.chosenType)))
         }
 
         session("the player's own Uncharted Haven color has one row, from its prompt", puzzle = humanPuzzle("Uncharted Haven")) {
