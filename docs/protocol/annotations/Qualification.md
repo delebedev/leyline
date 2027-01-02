@@ -28,12 +28,13 @@ the branches below are those with a known meaning:
 | `32` | Can't be blocked | `CantBeBlockedByObjects` when limited to listed blockers | A creature that can't be blocked this turn |
 | `40` | Combat keyword | none | Menace |
 | `47` | May be played from exile | `parent_grpid` on a spell-created grant, with `durationWarning` on an expiry warning | An Adventure in exile or a card exiled by Reckless Impulse |
+| `66` | One additional land play this turn | `additional_lands` on the combined [MiscContinuousEffect](MiscContinuousEffect.md) row | Explore |
 | `21` | Doesn't untap | none | Colossus of Sardia |
 | `10` | Can't be countered | none | A spell that can't be countered |
 | `1` | Cost change | none | A cost reduction for a class of spells |
 
-Other values occur with branch keys such as `must_attack`, `must_be_blocked`,
-`affectedType` and `additional_lands`, and with
+Other values occur with branch keys such as `must_attack`, `must_be_blocked`
+and `affectedType`, and with
 the duration keys `Duration`, `durationContinues` and `durationWarning`.
 `QualificationSubtype` is `0` on most rows; see Open points.
 

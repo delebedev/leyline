@@ -89,6 +89,7 @@ object DetailKeys {
     const val THRESHOLD = "threshold"
     const val QUALIFICATION_TYPE = "QualificationType"
     const val QUALIFICATION_SUBTYPE = "QualificationSubtype"
+    const val ADDITIONAL_LANDS = "additional_lands"
     const val SOURCE_PARENT = "SourceParent"
     const val PARENT_GRP_ID = "parent_grpid"
     const val CANT_BLOCK_OBJECTS = "CantBlockObjects"

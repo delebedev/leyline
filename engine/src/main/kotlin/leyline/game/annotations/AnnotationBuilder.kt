@@ -1154,6 +1154,24 @@ object AnnotationBuilder {
             .addDetails(qualificationDetail(DetailKeys.PARENT_GRP_ID, sourceGrpId.value))
             .build()
 
+    fun additionalLandPlay(
+        seat: SeatId,
+        source: InstanceId,
+        grantGrpId: GrpId,
+    ): AnnotationInfo =
+        AnnotationInfo
+            .newBuilder()
+            .addType(AnnotationType.MiscContinuousEffect)
+            .addType(AnnotationType.Qualification)
+            .setAffectorId(source.value)
+            .addAffectedIds(seat.value)
+            .addDetails(qualificationDetail(DetailKeys.ADDITIONAL_LANDS, 1))
+            .addDetails(qualificationDetail(DetailKeys.SOURCE_PARENT, source.value))
+            .addDetails(qualificationDetail(DetailKeys.GRPID, grantGrpId.value))
+            .addDetails(qualificationDetail(DetailKeys.QUALIFICATION_SUBTYPE, 0))
+            .addDetails(qualificationDetail(DetailKeys.QUALIFICATION_TYPE, QualificationType.AdditionalLandPlay.wireValue))
+            .build()
+
     // -- Tier 1 state annotations (abilities, effects, designations) --
 
     /** Granted ability state. client type 9 (AddAbility_af5a). */

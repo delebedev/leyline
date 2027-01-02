@@ -154,7 +154,7 @@ object StateMapper {
     private class PersistentFeedPlan(
         val transferResult: TransferResult,
         val persistentFeeds: PersistentFeedSet,
-        val exilePlaySourceIds: Map<ForgeCardId, InstanceId>,
+        val timedQualificationSourceIds: Map<ForgeCardId, InstanceId>,
         val holderBatch: HolderBatch,
         val postDiffActiveIids: Set<Int>,
         val delayedTriggerAffectorReplacements: Map<Int, Int>,
@@ -477,7 +477,7 @@ object StateMapper {
                 actingSeat,
             )
 
-        editor.recordPublishedFrame(transferResult, remaining.batch, holderBatch, feedPlan.exilePlaySourceIds, suppressedGrantIds)
+        editor.recordPublishedFrame(transferResult, remaining.batch, holderBatch, feedPlan.timedQualificationSourceIds, suppressedGrantIds)
 
         // ═══ COLLECT assembly metadata (always) ═══
         return Draft(
@@ -519,7 +519,7 @@ object StateMapper {
         transferResult: TransferResult,
         batch: PersistentAnnotationStore.BatchResult,
         holderBatch: HolderBatch,
-        exilePlaySourceIds: Map<ForgeCardId, InstanceId>,
+        timedQualificationSourceIds: Map<ForgeCardId, InstanceId>,
         suppressedGrantIds: Set<Int>,
     ) {
         holderBatch.removed.forEach(delayedTriggerHolders::remove)
@@ -531,7 +531,7 @@ object StateMapper {
                 nextPersistentId = batch.nextPersistentId,
                 nextCounterIdentity = batch.nextCounterIdentity,
                 imprintDisplayIds = batch.imprintDisplayIds,
-                exilePlaySourceIds = exilePlaySourceIds,
+                timedQualificationSourceIds = timedQualificationSourceIds,
                 suppressedGrantIds = suppressedGrantIds,
             )
         transientTransferObjectIds =
@@ -937,7 +937,7 @@ object StateMapper {
                 promptFacts = promptFacts,
                 persistentFeedFacts = persistentFeedFacts,
                 references = environment.cardReferences,
-                previousExilePlaySourceIds = persistentState.exilePlaySourceIds,
+                previousTimedQualificationSourceIds = persistentState.timedQualificationSourceIds,
             )
         val activeHolderRecords = editor.delayedTriggerHolders.toMap()
         val carriedHolders =
@@ -989,7 +989,7 @@ object StateMapper {
         return PersistentFeedPlan(
             transferResult,
             persistentFeeds,
-            persistentFeedResult.exilePlaySourceIds,
+            persistentFeedResult.timedQualificationSourceIds,
             holderBatch,
             postDiffActiveIids,
             delayedTriggerAffectorReplacements,

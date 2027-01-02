@@ -28,7 +28,7 @@ defaulted, on another.
 
 | Field | Role |
 |---|---|
-| `affectorId` | The source: the permanent with the static ability, or the ability instance on the stack for an extra phase. Absent on an extra turn. |
+| `affectorId` | The source: the permanent for a hand-size rule, the resolving spell or trigger's parent for a temporary land grant, or the stack ability for an extra phase. Absent on an extra turn. |
 | `affectedIds` | The seat of the affected player, as a one-element list. |
 | `MaxHandSize` | The maximum hand size. "No maximum hand size" is `2147483647`. |
 | `effect_id` | The effect identity introduced by [LayeredEffectCreated](LayeredEffectCreated.md). |
@@ -61,6 +61,12 @@ An extra-turn row appears inside the resolution of the effect that grants the
 turn, between its `ResolutionStart` and `ResolutionComplete` in `id` order. It
 is deleted in the first GSM of the extra turn.
 
+A one-turn land grant from a spell names the spell's stack instance, not its
+graveyard instance. A grant from a triggered ability such as the first chapter
+of Azusa's Many Journeys names the parent permanent, not the triggered ability
+instance. Playing the extra land does not retire the row. The row survives
+the source's departure and is removed when the grant expires.
+
 ## Sibling shapes
 
 The card-level families, such as [ModifiedType](ModifiedType.md),
@@ -76,7 +82,8 @@ The card-level families, such as [ModifiedType](ModifiedType.md),
   A row with `MaxHandSize` `MUST` also be typed `LayeredEffect` and carry
   `effect_id`.
 - <a id="MiscContinuousEffect.land-qualification"></a>**MiscContinuousEffect.land-qualification.**
-  *(provisional)* A row with `additional_lands` `MUST` also be typed
+  *(provisional)* A one-turn grant of one additional land play from a spell
+  or a battlefield trigger `MUST` carry both `MiscContinuousEffect` and
   `Qualification`, with `SourceParent` equal to `affectorId`.
 - <a id="MiscContinuousEffect.extra-turn"></a>**MiscContinuousEffect.extra-turn.**
   *(provisional)* A row with `extra_turns` `MUST NOT` carry an `affectorId`,
@@ -87,6 +94,7 @@ The card-level families, such as [ModifiedType](ModifiedType.md),
 
 - When does a hand-size row end with `LayeredEffectDestroyed`, and when
   without?
+- How are permanent static grants or multiple additional land plays published?
 - When a player has several extra turns waiting, does one row count down or
   does each turn have its own?
 - How are other player-level effects published?

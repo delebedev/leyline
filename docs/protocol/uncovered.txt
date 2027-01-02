@@ -255,7 +255,6 @@ Messages.queued-other-seat
 Messages.queued-shape
 Messages.undo-full
 MiscContinuousEffect.extra-turn
-MiscContinuousEffect.land-qualification
 Mobilize.ability-ids
 Mobilize.cleanup-rows
 Mobilize.sacrifice
