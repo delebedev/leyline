@@ -39,8 +39,9 @@ data class PermanentCopy(
             val (timestamp, layer) =
                 card.cloneStates.entries
                     .asSequence()
-                    .filter { it.value.origin.id != card.id }
-                    .maxByOrNull { it.key } ?: return null
+                    .filterNot { (_, layer) ->
+                        layer.origin.id == card.id && (layer.source as? SpellAbility)?.isReplacementAbility == true
+                    }.maxByOrNull { it.key } ?: return null
             val source =
                 (layer.source as? SpellAbility)?.takeIf {
                     it.api == ApiType.Clone && !it.hasParam("KeepName") && !it.hasParam("NewName")

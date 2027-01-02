@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldBe
 import leyline.game.codes.DetailKeys
 import leyline.testkit.MatchFlowHarness
 import leyline.testkit.SessionTest
+import leyline.testkit.allPersistentAnnotations
 import leyline.testkit.detailInt
 import leyline.testkit.gameStateMessages
 import wotc.mtgo.gre.external.messaging.Messages.ActionType
@@ -121,6 +122,57 @@ class PermanentCopyLifecycleTest :
             passUntilResolved()
             human.graveyard.card("Thespian's Stage").name shouldBe "Thespian's Stage"
             assertCopyRetired(layer)
+        }
+
+        session(
+            "an activated self-copy retains the copied definition after the earlier layer expires",
+            fullControl = true,
+            turns = 5,
+            puzzle =
+                """
+                [state]
+                ActivePlayer=Human
+                ActivePhase=Main1
+                HumanLife=20
+                AILife=20
+                humanbattlefield=Mirage Mirror;Thespian's Stage;Island;Island;Island;Island
+                humanlibrary=Island;Island;Island
+                ailibrary=Mountain;Mountain;Mountain
+                """.trimIndent(),
+        ) {
+            val mirror = human.battlefield.card("Mirage Mirror")
+            val iid = human.battlefield.iid(mirror)
+            val original = accumulator.objects.getValue(iid).grpId
+            val stage = human.battlefield.iid("Thespian's Stage")
+            val copied = accumulator.objects.getValue(stage).grpId
+            check(activateAbility("Mirage Mirror"))
+            selectTargets(listOf(stage))
+            check(passUntil { mirror.isCloned })
+            val activation =
+                allMessages
+                    .last { it.hasActionsAvailableReq() }
+                    .actionsAvailableReq.actionsList
+                    .single { it.actionType == ActionType.Activate_add3 && it.instanceId == iid }
+            submitAction(activation)
+            selectTargets(listOf(iid))
+            check(passUntil { mirror.cloneStates.size == 2 })
+            check(passUntil(maxPasses = 45) { mirror.cloneStates.size == 1 })
+            val state = accumulator.objects.getValue(iid)
+            val annotations = allMessages.allPersistentAnnotations()
+            val deleted = allMessages.gameStateMessages().flatMap { it.diffDeletedPersistentAnnotationIdsList }.toSet()
+            val live =
+                annotations.filter {
+                    AnnotationType.CopiedObject in it.typeList &&
+                        it.affectedIdsList == listOf(iid) &&
+                        it.id !in deleted
+                }
+            assertSoftly {
+                mirror.cloneStates.size shouldBe 1
+                mirror.name shouldBe "Thespian's Stage"
+                state.grpId shouldBe original
+                state.overlayGrpId shouldBe copied
+                live.single().detailInt(DetailKeys.COPY_FROM_GRPID) shouldBe copied
+            }
         }
 
         session(
