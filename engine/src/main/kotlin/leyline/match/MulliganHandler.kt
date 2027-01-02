@@ -222,8 +222,7 @@ class MulliganHandler(
     private fun sendDealHand(diffDeletedInstanceIds: List<Int> = emptyList()) {
         val s = session ?: return
         val bridge = s.gameBridge
-        bridge.cutCoordinator.lifecycle.publishDealHand(seatId, diffDeletedInstanceIds)
-        deliverTemplate(s, bridge, "deal_hand")
+        publishAndDeliver(s, bridge, "deal_hand") { bridge.cutCoordinator.lifecycle.publishDealHand(seatId, diffDeletedInstanceIds) }
     }
 
     /**
@@ -238,8 +237,9 @@ class MulliganHandler(
     ) {
         val s = session ?: return
         val bridge = s.gameBridge
-        bridge.cutCoordinator.lifecycle.publishMulliganRequest(seatId, reportedMulliganCount, numCards)
-        deliverTemplate(s, bridge, "mulligan_request")
+        publishAndDeliver(s, bridge, "mulligan_request") {
+            bridge.cutCoordinator.lifecycle.publishMulliganRequest(seatId, reportedMulliganCount, numCards)
+        }
     }
 
     private fun sendMulliganRedraw(facts: MulliganRedrawFacts) {
@@ -257,8 +257,8 @@ class MulliganHandler(
     }
 
     /**
-     * Publish a lifecycle cut answering this connection's response and deliver it
-     * before the response returns.
+     * Publish and deliver a mulligan lifecycle cut without letting the observer
+     * take it first, including when a returning seat attaches before the deal.
      *
      * A player connection's runtime delivery observer stays armed during
      * mulligans so an engine auto-keep reaches the client. It drains under

@@ -100,11 +100,12 @@ publication and delivery, or tears down the registered match through
 `MatchRegistry` and `Match.close`. Cleanup preserves the original exception and
 suppresses a cleanup failure; interruption is restored after resource release.
 Engine readiness waits at this pre-game boundary do not hold `sessionLock`.
-Publication and delivery of the accepted redraw or tuck cut do: the connection's
-delivery observer is armed from startup so an engine auto-keep still reaches the
-client, and it drains under that lock, so holding it keeps the response's batch
-on the response. A successful final keep or tuck delegates once to
-`MatchSession.onMulliganKeep`, the sole post-keep horizon waiter and drainer.
+Publication and delivery of the player's deal, mulligan request, and accepted
+redraw or tuck cuts do: the observer drains under that lock, so it cannot take a
+mulligan batch before the caller sends it. The observer is armed from startup
+or reattachment so an engine auto-keep still reaches the client. A successful
+final keep or tuck delegates once to `MatchSession.onMulliganKeep`, the sole
+post-keep horizon waiter and drainer.
 
 The response boundary retains its original session identity and bridge before
 waiting. Failure teardown conditionally detaches registrations under the existing
@@ -219,8 +220,8 @@ Projection and delivery have separate timelines:
 
 A transport must keep the order of `MessageSink.send` calls whichever thread makes
 them. After startup, `sessionLock` sets that order for a player's `MatchSession`.
-Startup sends such as the dealt hand, and the spectator pump, call the sink without
-that lock. On the native head, calls come from the channel's event loop and from
+Familiar startup sends and the spectator pump call the sink without that lock.
+On the native head, calls come from the channel's event loop and from
 other threads, such as the delivery observer and the spectator pump, so
 `NettyMatchOutput` passes every call through one queue that only the event loop
 empties.

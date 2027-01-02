@@ -791,6 +791,44 @@ class MatchDoorMulliganFlowTest :
             }
         }
 
+        test("reconnecting before Familiar join still delivers the opening hand before the mulligan request") {
+            val registry = MatchRegistry()
+            val matchId = "reconnect-before-familiar"
+            runtimeMatchConfigs.put(
+                RuntimeMatchConfig(matchId = matchId, seat1 = DeckSource.ForgeText(DECK), seat2 = DeckSource.ForgeText(DECK)),
+            )
+            val local = EmbeddedChannel(handler(registry))
+            val familiar = EmbeddedChannel(handler(registry))
+            try {
+                repeat(2) {
+                    local.writeInbound(auth("local-player", 1))
+                    local.writeInbound(connect(matchId, seatId = 1, requestId = 2))
+                    greOutbound(local).filter { it.hasMulliganReq() }.shouldBeEmpty()
+                }
+                val session = registry.activeHumanSession().shouldNotBeNull()
+                val protectedPublications = mutableListOf<Boolean>()
+                session.gameBridge.cutCoordinator.setBeforeBatchEnqueue(SeatId(1)) { _, _ ->
+                    protectedPublications += Thread.holdsLock(session.connection.sessionLock)
+                }
+
+                familiar.writeInbound(auth("local-player_Familiar", 3))
+                familiar.writeInbound(connect(matchId, seatId = 2, requestId = 4))
+
+                val startup = greOutbound(local)
+                val mulligan = startup.single { it.hasMulliganReq() }
+                val states = startup.filter { it.hasGameStateMessage() }
+                assertSoftly {
+                    protectedPublications shouldBe listOf(true, true)
+                    states.size shouldBe 2
+                    states.last().gameStateMessage.prevGameStateId shouldBe states.first().gameStateId
+                    startup.last() shouldBe mulligan
+                }
+            } finally {
+                local.close()
+                familiar.close()
+            }
+        }
+
         test("familiar channel ignores mirrored stale gameplay responses") {
             val registry = MatchRegistry()
             val matchId = "familiar-stale-gameplay-response"
