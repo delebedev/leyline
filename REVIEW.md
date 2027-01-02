@@ -92,6 +92,10 @@ valid review.
   matches its siblings in field presence, identity and instance-id
   reallocation, ordering, lifecycle and retirement, not only in type name.
   Loosening a conformance contract to make it pass is blocking.
+  For a wrong, unclear or missing gameplay question or offer, require three
+  PR lines: contract, we send, page shows. Block on wording or controls that
+  leave the request out of contract, or a new question without saying the
+  contract has no request for that decision.
 - **A new request in an existing flow.** A change that adds a request
   between two steps that used to follow each other without one gives every
   automated answerer an explicit, legal answer so no run stalls ("let the
