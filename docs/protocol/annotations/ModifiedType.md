@@ -28,7 +28,7 @@ Branches are told apart by their extra detail keys:
 
 | Branch | Discriminator | Examples |
 |---|---|---|
-| Plain | `effect_id` only | Static type changes: a Spacecraft at its station threshold, an attached reconfigure Equipment that is not a creature, an impending permanent that is not a creature. |
+| Plain | `effect_id` only | Static type changes: a Spacecraft at its station threshold, an attached reconfigure Equipment that is not a creature, an impending permanent that is not a creature, Witness Protection, Imprisoned in the Moon. |
 | Ability-sourced | `sourceAbilityGRPID` | A land animated by a resolving ability. |
 | Temporary card type | `temporaryCardType`, usually with `sourceAbilityGRPID` | An artifact that becomes an artifact creature until end of turn. |
 | Perpetual | `perpetualAffectedId` with `perpetualSuperType` or `perpetualSubType` | A digital-only effect that perpetually adds a supertype or subtype. |
@@ -53,9 +53,9 @@ Branches are told apart by their extra detail keys:
 `sourceAbilityGRPID` is an ability definition. `effect_id` is an effect
 identity, shared with the `LayeredEffectCreated` and `LayeredEffectDestroyed`
 that bracket it. An effect that changes type and power together publishes
-separate rows, each with its own `effect_id`. A type replacement that also
-removes abilities is one row, typed `ModifiedType` and `RemoveAbility`, with
-one `effect_id`.
+separate rows, each with its own `effect_id`. Witness Protection and Imprisoned
+in the Moon also separate the type change from ability removal. The basic-land
+type replacement variant co-types `ModifiedType` and `RemoveAbility` instead.
 For an end-of-turn artifact animation that also adds a creature subtype,
 the subtype row has a separate `effect_id` and carries no
 `temporaryCardType` detail.
@@ -84,8 +84,8 @@ the subtype row has a separate `effect_id` and carries no
 - `ModifiedPower`, `ModifiedToughness` and [AddAbility](AddAbility.md)
   publish other layers of the same rules operation under their own
   `effect_id`.
-- [RemoveAbility](RemoveAbility.md) shares a row with `ModifiedType` only when
-  one effect both replaces types and removes abilities.
+- [RemoveAbility](RemoveAbility.md) shares a row with `ModifiedType` on the
+  co-typed basic-land replacement branch.
 - `CrewedThisTurn` records that a Vehicle was crewed; the type change itself
   is this row.
 
@@ -116,6 +116,10 @@ the subtype row has a separate `effect_id` and carries no
   *(provisional)* When an activated ability animates a permanent with only Artifact
   and Creature as card types and a new creature subtype until end of turn, the
   subtype row `MUST` use a distinct `effect_id` from the card type row.
+- <a id="ModifiedType.aura-plain"></a>**ModifiedType.aura-plain.**
+  Witness Protection's and Imprisoned in the Moon's type replacements
+  `MUST` have a plain `ModifiedType` and `LayeredEffect` row carrying only an
+  `effect_id` detail, separate from other effects of the Aura.
 
 ## Open points
 

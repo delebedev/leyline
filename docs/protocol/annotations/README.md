@@ -149,8 +149,8 @@ the type's page. Types without a page are described only by their row.
 | [AddAbility](AddAbility.md) | persistent | `UniqueAbilityId`, `grpid`, `originalAbilityObjectZcid`, `effect_id` | A continuous effect grants an ability or keyword to an object. |
 | [RemoveAbility](RemoveAbility.md) | persistent | `effect_id` | A continuous effect removes abilities from an object. |
 | [ModifiedType](ModifiedType.md) | persistent | `effect_id` | A continuous effect changed an object's types, subtypes or supertypes. |
-| `ModifiedColor` | persistent | `color`, `modificationType`, `effect_id` | A continuous effect changed an object's color; `modificationType` distinguishes setting from adding. |
-| `ModifiedName` | persistent | `effect_id` | A continuous effect changed an object's name. |
+| [ModifiedColor](ModifiedColor.md) | persistent | `color`, `modificationType`, `effect_id` | A continuous effect changed an object's color; `modificationType` distinguishes setting from adding. |
+| [ModifiedName](ModifiedName.md) | persistent | `effect_id` | A continuous effect changed an object's name. |
 | `TextChange` | persistent | `effect_id` | A continuous effect changed an object's rules text. |
 | [ModifiedPower](ModifiedPower.md) | persistent | none | An object's power is modified; counter-based rows carry `counter_type` and `count`, effect-based rows carry `effect_id`. |
 | [ModifiedToughness](ModifiedPower.md) | persistent | none | An object's toughness is modified, with the same branches as `ModifiedPower`. |

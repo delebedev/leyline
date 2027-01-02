@@ -165,15 +165,17 @@ activation and the emblem's own abilities.
 | [FaceDown](annotations/FaceDown.md) | `AnnotationBuilder.faceDownPersistent`, `PersistentFeedBuilder` | `partial` |
 | [GroupedIds](annotations/GroupedIds.md) | — | `absent` |
 | [InstanceRevealedToOpponent](annotations/InstanceRevealedToOpponent.md) | `AnnotationBuilder.instanceRevealedToOpponent`, `OpponentKnowledgeTracker`, `RevealStateContributor`, `InstanceRevealedToOpponentKind` | `partial` |
-| [LayeredEffect](annotations/LayeredEffect.md) | `SourcedContinuousEffects` (resolved animation and control), `AnnotationPipeline.computeRemainingAnnotations` (resolving pumps), `MechanicAnnotations.effectAnnotations`, `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked` | `partial` |
-| [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet), `SourcedContinuousEffects` (resolved animation and control) | `implemented` |
+| [LayeredEffect](annotations/LayeredEffect.md) | `SourcedContinuousEffects` (resolved animation, control and static Aura characteristics), `AnnotationPipeline.computeRemainingAnnotations` (resolving pumps), `MechanicAnnotations.effectAnnotations`, `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.addAbilityPacked` | `partial` |
+| [LayeredEffectCreated](annotations/LayeredEffectCreated.md) | `AnnotationBuilder.layeredEffectCreated`, `AnnotationBuilder.layeredEffectDestroyed`, `AnnotationBuilder.layeredEffect`, `ResolutionLifecycleRule` (permanent entry), `EffectTracker.diffBoosts` (identities of statics that do not apply yet), `SourcedContinuousEffects` (resolved animation, control and static Aura characteristics) | `implemented` |
 | [LinkInfo](annotations/LinkInfo.md) | `ProjectionCardReferences.titleId` (single named choice), `AnnotationBuilder.linkInfoChoice`, `AnnotationBuilder.linkInfoActivatedAbility`, `AnnotationPipeline`, `PersistentFeedBuilder`, `CardRepository.findChoiceAbilityGrpId`, `LinkInfoChoiceKind`, `LinkInfoStackAbilityKind` | `partial` |
 | [LoopCount](annotations/LoopCount.md) | — | `absent` |
 | [LoyaltyActivationsRemaining](annotations/LoyaltyActivationsRemaining.md) | `SnapshotCapture.captureCard`, `PersistentFeedBuilder`, `LoyaltyActivationsRemainingKind` | emitted |
 | [ManaPaid](annotations/ManaPaid.md) | `AnnotationBuilder.manaPaid`, `TransferAnnotations`, `GameEventCollector`, `SacrificeManaPlan` | `implemented` |
 | [MiscContinuousEffect](annotations/MiscContinuousEffect.md) | `SnapshotCapture`, `HandLimitEffects`, `AnnotationBuilder.handLimit` | `partial` |
+| [ModifiedColor](annotations/ModifiedColor.md) | `ContinuousEffectCapture`, `SourcedContinuousEffects`, `AnnotationBuilder.modifiedColorLayeredEffect` | `partial` (literal color Set on attached permanents; Add, dynamic and perpetual branches not emitted) |
 | [ModifiedCost](annotations/ModifiedCost.md) | `RoomState`, `EffectTracker`, `AnnotationBuilder.removeAbility`, `ObjectMapper` | `partial` |
 | [ModifiedLife](annotations/ModifiedLife.md) | `AnnotationBuilder.modifiedLife`, `AnnotationPipeline`, `GameEventCollector` (gain source, resolving loss and life cost payer), `InvariantChecker`, `AbilityCreationFirstRule`, `CombatAnnotations` | `partial` |
+| [ModifiedName](annotations/ModifiedName.md) | `SourcedContinuousEffects`, `AnnotationBuilder.modifiedNameLayeredEffect` (literal Aura names with a known title), `AnnotationBuilder.removeAbility` (locked Room doors), `SnapshotCapture`, `ObjectMapper` | `partial` (other name effects not emitted) |
 | [ModifiedPower](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedPowerLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations`, `SourcedContinuousEffects` | `partial` |
 | [ModifiedToughness](annotations/ModifiedPower.md) | `AnnotationBuilder.layeredEffect`, `AnnotationBuilder.counter`, `AnnotationBuilder.earthbendModifiedToughnessLayeredEffect`, `EarthbendEmitter`, `MechanicAnnotations`, `SourcedContinuousEffects` | `partial` |
 | [ModifiedType](annotations/ModifiedType.md) | `AnnotationBuilder.modifiedTypeLayeredEffect`, `AnnotationBuilder.earthbendModifiedTypeLayeredEffect`, `VehicleAttachContributor`, `EarthbendEmitter`, `ModifiedTypeForCrewKind`, `SourcedContinuousEffects` | `partial` |
@@ -185,7 +187,7 @@ activation and the emblem's own abilities.
 | [PlayerSubmittedTargets](annotations/PlayerSubmittedTargets.md) | `AnnotationBuilder.playerSubmittedTargets`, `StateProjectionCompiler` | `implemented` |
 | [PredictedDirectDamage](annotations/PredictedDirectDamage.md) | `AnnotationBuilder.predictedDirectDamage`, `PredictedDirectDamageContributor`, `PredictedDirectDamageKind`, `PredictedDamage` (marked ability and Forge's NumDmg amount, read with the stack) | `implemented` |
 | [Qualification](annotations/Qualification.md) | `AnnotationBuilder.qualification`, `PersistentFeedBuilder`, `PersistentFeedFactsCapture`, `ExilePlayPermissionProjection`, `QualificationKind`, `QualificationType` | `partial` |
-| [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `MechanicAnnotations.abilityRemovalAnnotations`, `KeywordGrpIds` (the row a lost keyword removes), `ObjectMapper` | `partial` |
+| [RemoveAbility](annotations/RemoveAbility.md) | `AnnotationBuilder.removeAbility`, `AnnotationPipeline.abilityRemovalAnnotations`, `KeywordGrpIds` (the row a lost keyword removes), `ObjectMapper` | `partial` |
 | [ReplacementEffect](annotations/ReplacementEffect.md) | `AnnotationBuilder.replacementEffect`, `BlockingInteractionMaterializer.etbPayLifeOptional`, `EtbReplacementEffectKind` | `partial` |
 | [ResolutionComplete](annotations/ResolutionComplete.md) | `AnnotationBuilder.resolutionComplete`, `TransferAnnotations.annotationsForTransfer`, `ResolutionLifecycleRule` (permanent entry) | `implemented` |
 | [ResolutionStart](annotations/ResolutionStart.md) | `AnnotationBuilder.resolutionStart`, `TransferAnnotations.annotationsForTransfer`, `SnapshotCapture.captureStack` (executing ability), `StateProjectionCompiler`, `AnnotationPipeline` | `partial` |
@@ -220,8 +222,6 @@ the table above when its page is written.
 | `LoseDesignation` | `AnnotationBuilder.loseDesignation` | emitted |
 | `LossOfGame` | `AnnotationBuilder.lossOfGame` | emitted |
 | `ManaDetails` | `AnnotationBuilder.manaDetails` | emitted |
-| `ModifiedColor` | — | `absent` |
-| `ModifiedName` | `AnnotationBuilder.removeAbility` | emitted on locked Room doors |
 | `MultistepEffectComplete` | `AnnotationPipeline` | `partial` |
 | [MultistepEffectStarted](annotations/MultistepEffectStarted.md) | `BundleBuilder.prepareGroupingWindow`, `StateProjectionCompiler` | `partial` |
 | `NewTurnStarted` | `AnnotationBuilder.newTurnStarted`, `AnnotationPipeline` | emitted |
@@ -277,7 +277,7 @@ Leyline cannot play at all is `absent`.
 | [Discover](mechanics/Discover.md) | `PlayerController.playSaFromPlayEffect`, `BlockingInteractionMaterializer`, `StackAbilityGrpIdResolver`, `ZoneTransferDetector` | `partial` |
 | [Disguise](mechanics/Disguise.md) | `CastRails`, `ActionMapper.addSpecialTurnFaceUpActions`, `PersistentFeedBuilder` | `partial` |
 | [Disturb](mechanics/Disturb.md) | `CastRails`, `ActionMapper`, `ZoneMapper.addDisturbBackObject`, `GameEventCollector` | `partial` |
-| [DoubleTeam](mechanics/DoubleTeam.md) | `AbilityRemoval`, `MechanicAnnotations.abilityRemovalAnnotations`, `ObjectMapper` | `partial` |
+| [DoubleTeam](mechanics/DoubleTeam.md) | `AbilityRemoval`, `AnnotationPipeline.abilityRemovalAnnotations`, `ObjectMapper` | `partial` |
 | [Earthbend](mechanics/Earthbend.md) | `EarthbendEmitter`, `EarthbendTracker` | `implemented` |
 | [Emerge](mechanics/Emerge.md) | `CastRails`, `TargetingCoordinator.choosePermanentsToSacrifice` | `partial` |
 | [EmpowerJace](mechanics/EmpowerJace.md) | `GameEventCollector`, `SnapshotCapture`, `StateMapper`, `ObjectMapper.buildFromSnapshot` | `partial` |
@@ -2548,7 +2548,8 @@ is an open point.
   - Contract: `ModifiedPower` and `ModifiedToughness` appear only as
     persistent co-types of a `Counter` or `LayeredEffect` row.
   - Leyline: carries them that way for tracked boosts, temporary base stats set by
-    `Animate` on permanents with exactly the Artifact and Creature card types, `+1/+1` and `-1/-1` counters,
+    `Animate` on permanents with exactly the Artifact and Creature card types, base stats set by an Aura,
+    `+1/+1` and `-1/-1` counters,
     and earthbend. Other sources,
     including characteristic-defining abilities, P/T switches and other
     counter types, can produce bare transient `ModifiedPower` and
@@ -2562,12 +2563,14 @@ is an open point.
     row, including animated lands and artifacts, Spacecraft thresholds and
     perpetual and type-replacement effects.
   - Leyline: emits `ModifiedType` for temporary `Animate` with exactly Artifact
-    and Creature as the resulting card types, crew, reconfigure and earthbend. A single Forge type contribution that
+    and Creature as the resulting card types, static Aura card-type replacement without a basic land
+    type, crew, reconfigure and earthbend. A single Forge type contribution that
     lasts until end of turn or depends on a tapped source includes each
     `temporaryCardType` value once and emits a subtype row when the
     contribution adds a subtype. Other `Animate` type lines, including
     animated lands and artifact enchantments, other temporary-card-type shapes,
-    Spacecraft thresholds, perpetual and type-replacement branches remain absent.
+    Spacecraft thresholds, perpetual, add-only Aura type changes and the co-typed basic-land
+    replacement branch remain absent.
   - Owner: `VehicleAttachContributor`, `EarthbendEmitter`, `SourcedContinuousEffects`
 - **`diverges`** — [Variants](annotations/ModifiedType.md#variants), reconfigure on the plain branch
   - Contract: an attached reconfigure Equipment's row is a plain row, with
@@ -2637,6 +2640,13 @@ is an open point.
   - Owner: `PlayerController.confirmReplacementEffect`, `BundleBuilder.prepareModalChoiceWindow`, `BundleBuilder.prepareCardSelectWindow`
 
 #### RemoveAbility
+
+- **`diverges`** — [AddAbility](annotations/AddAbility.md), a removal that grants a replacement ability
+  - Contract: Imprisoned in the Moon uses one row co-typed `RemoveAbility`
+    and `AddAbility`, with a list of removed ability definitions.
+  - Leyline: removal and grant use the existing separate projection paths.
+    The Aura's distinct type and color rows do not depend on either path.
+  - Owner: `AnnotationPipeline`, `MechanicAnnotations`
 
 - **`compat`** — [Open points](annotations/RemoveAbility.md#open-points), face-down permanent
   - Contract: unknown whether a face-down permanent that loses its abilities

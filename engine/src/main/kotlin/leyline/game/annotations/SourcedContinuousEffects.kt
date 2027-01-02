@@ -11,7 +11,7 @@ import leyline.game.state.SourcedContinuousLayer
 import leyline.game.state.SourcedContinuousLayer.Layer
 import wotc.mtgo.gre.external.messaging.Messages.AnnotationInfo
 
-/** Projects resolved effects from Forge's active layers, with separate IDs for type, stats and control. */
+/** Projects Forge's active continuous layers, retaining each contribution's identity until it ends. */
 internal object SourcedContinuousEffects {
     data class Result(
         val transient: List<AnnotationInfo>,
@@ -57,7 +57,8 @@ internal object SourcedContinuousEffects {
             val id = EffectId(allocation.effectId)
             val target = ctx.frameIds.cardIid(key.target)
             val resolution = resolutions[source.resolvingAbilityId]
-            val stack = resolvingInstance(ctx, source, resolvingSpells)
+            val staticSource = if (key.staticId != 0L) ctx.frameIds.cardIid(source.card) else null
+            val stack = if (staticSource == null) resolvingInstance(ctx, source, resolvingSpells) else null
             if (stack != null) ctx.effects.sourcedLayerStackInstances[id.value] = stack
             val sourceObject =
                 if (source.resolvingAbilityId == null) {
@@ -66,11 +67,11 @@ internal object SourcedContinuousEffects {
                     resolution?.sourceInstanceIdAtCast ?: source.originalInstanceId
                 }
             val ability = resolution?.abilityGrpId?.takeIf { it != 0 }?.let(::GrpId) ?: source.abilityGrpId
-            transient += AnnotationBuilder.layeredEffectCreated(id, stack)
+            transient += AnnotationBuilder.layeredEffectCreated(id, staticSource ?: stack)
             val changed = key.layer == Layer.Controller && controlChanges.remove(key.target)
             if (changed && stack != null) transient += AnnotationBuilder.controllerChanged(stack, target)
             if (key.layer.isStat) statTargets += target.value
-            persistent += persistentRow(observed, target, id, sourceObject, ability)
+            persistent += persistentRow(observed, target, id, staticSource ?: sourceObject, ability)
         }
         return Result(
             transient,
@@ -99,7 +100,8 @@ internal object SourcedContinuousEffects {
             if (key.layer == Layer.Controller) controlledCards += key.target
             val oldRow = oldRows[id]
             val source = ctx.effects.sourcedLayerStackInstances.remove(id)
-            transient += AnnotationBuilder.layeredEffectDestroyed(EffectId(id), source)
+            val staticSource = oldRow?.affectorId?.takeIf { key.staticId != 0L && it != 0 }?.let(::InstanceId)
+            transient += AnnotationBuilder.layeredEffectDestroyed(EffectId(id), staticSource ?: source)
             retiringAnimationSource(ctx, key, oldRow, source)?.let { (stack, card) -> endedAnimations[stack] = card }
             if (key.layer.isStat) statTargets.addAll(oldRow?.affectedIdsList.orEmpty())
         }
@@ -174,18 +176,20 @@ internal object SourcedContinuousEffects {
         when (observed.key.layer) {
             Layer.Type, Layer.Subtype ->
                 AnnotationBuilder.modifiedTypeLayeredEffect(target, id, source, ability, observed.temporaryCardTypes)
+            Layer.Name -> AnnotationBuilder.modifiedNameLayeredEffect(target, id, source)
+            Layer.Color -> AnnotationBuilder.modifiedColorLayeredEffect(target, id, source, observed.key.setColors)
             Layer.Controller -> AnnotationBuilder.controllerChangedEffect(source ?: InstanceId(0), target, id, ability)
-            Layer.Power, Layer.Toughness ->
+            Layer.Power, Layer.Toughness, Layer.BaseStats ->
                 AnnotationBuilder.statLayeredEffect(
                     listOf(target),
                     id,
-                    modifiesPower = observed.key.layer == Layer.Power,
-                    modifiesToughness = observed.key.layer == Layer.Toughness,
+                    modifiesPower = observed.key.layer != Layer.Toughness,
+                    modifiesToughness = observed.key.layer != Layer.Power,
                     source,
                     ability,
                 )
         }
 
     private val Layer.isStat: Boolean
-        get() = this == Layer.Power || this == Layer.Toughness
+        get() = this == Layer.Power || this == Layer.Toughness || this == Layer.BaseStats
 }

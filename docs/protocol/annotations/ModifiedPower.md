@@ -31,7 +31,8 @@ Persistent only. The other type on the row picks the branch:
 An effect row carries only the co-types for the characteristics it changes.
 For example, a +2/+0 pump has `ModifiedPower` but no `ModifiedToughness`.
 An animation that sets both base stats of an artifact can publish a separate
-identity for each stat.
+identity for each stat. Witness Protection uses both stat types on one row,
+separate from the Aura's other effects.
 
 ## Fields
 
@@ -78,6 +79,9 @@ starts. `ModifiedPower` describes the standing state.
   Creature on its type line until end of turn or while its source remains tapped and sets both its base
   power and toughness, the persistent power and toughness rows `MUST`
   have distinct `effect_id` values.
+- <a id="ModifiedPower.aura-base-stats"></a>**ModifiedPower.aura-base-stats.**
+  Witness Protection's base power and toughness changes `MUST` share one
+  `LayeredEffect` row carrying both stat co-types.
 
 ## Open points
 

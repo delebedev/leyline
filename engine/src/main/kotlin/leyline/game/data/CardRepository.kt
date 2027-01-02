@@ -82,6 +82,13 @@ interface CardRepository {
     /** Like [findGrpIdByName] but includes secondary faces and derived forms. */
     fun findGrpIdByNameAnyFace(name: String): Int? = findGrpIdByName(name)
 
+    /** Title of an overwritten name. Some effect-defined titles have no card definition. */
+    fun findTitleIdForOverwrittenName(name: String): Int? =
+        when (name) {
+            "Legitimate Businessperson" -> 567965
+            else -> findGrpIdByNameAnyFace(name)?.let(::findByGrpId)?.titleId?.takeIf { it > 0 }
+        }
+
     /** Token-only name lookup. Forge often appends " Token" to the DB display name. */
     fun findTokenGrpIdByName(name: String): Int? = null
 

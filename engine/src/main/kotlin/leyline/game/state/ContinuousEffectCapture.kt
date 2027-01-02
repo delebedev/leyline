@@ -6,13 +6,17 @@ import forge.game.ContinuousEffectObserver.Application
 import forge.game.ContinuousEffectObserver.EndCondition
 import forge.game.ContinuousEffectObserver.Kind
 import forge.game.Game
+import forge.game.StaticEffect
 import forge.game.ability.ApiType
 import forge.game.card.Card
 import forge.game.zone.ZoneType
 import leyline.bridge.types.ForgeCardId
 import leyline.bridge.types.GrpId
+import leyline.bridge.types.WubrgColorMapping
+import leyline.game.data.BasicLandAbilities
 import leyline.game.state.EffectProjectionFacts.LegacyControlObservation
 import leyline.game.state.SourcedContinuousLayer.Layer
+import wotc.mtgo.gre.external.messaging.Messages.CardColor
 import wotc.mtgo.gre.external.messaging.Messages.CardType
 
 /** Retains only source observations for layers Forge still holds on their original targets. */
@@ -87,11 +91,68 @@ internal class ContinuousEffectCapture(
     }
 
     fun activeLayers(): List<SourcedContinuousLayer> {
-        if (applications.isEmpty()) return emptyList()
-        val current = battlefieldById()
-        applications.keys.removeIf { !isActive(it, current[it.target.value]) }
-        return applications.values.toList()
+        if (applications.isNotEmpty()) {
+            val current = battlefieldById()
+            applications.keys.removeIf { !isActive(it, current[it.target.value]) }
+        }
+        return applications.values + activeAuraCharacteristics()
     }
+
+    /** Forge has already selected and applied these statics. Read contributions, not their net result. */
+    private fun activeAuraCharacteristics(): List<SourcedContinuousLayer> =
+        game.staticEffects.effects
+            .flatMap(::auraCharacteristicLayers)
+            .sortedWith(compareBy({ it.key.timestamp }, { it.key.staticId }, { it.key.layer }))
+
+    private fun auraCharacteristicLayers(effect: StaticEffect): List<SourcedContinuousLayer> {
+        val aura = effect.source
+        if (!aura.isAura || !aura.isInZone(ZoneType.Battlefield) || effect.getParam("AffectedDefined") != "Enchanted") return emptyList()
+        val target = aura.attachedTo ?: return emptyList()
+        if (!target.isInZone(ZoneType.Battlefield) || target !in effect.affectedCards) return emptyList()
+        // The applied effect retains the exact parameter map of its static ability.
+        val staticId =
+            aura.staticAbilities
+                .firstOrNull { it.mapParams === effect.params }
+                ?.id
+                ?.toLong() ?: return emptyList()
+        val timestamp = effect.timestamp
+        val source = SourcedContinuousLayer.Source(ForgeCardId(aura.id))
+        val targetId = ForgeCardId(target.id)
+        val setPt = target.setPTTable.get(timestamp, staticId)
+        return buildList {
+            fun addLayer(
+                layer: Layer,
+                colors: List<Int> = emptyList(),
+            ) {
+                val key = SourcedContinuousLayer.Key(targetId, target.gameTimestamp, timestamp, layer, staticId, colors)
+                add(SourcedContinuousLayer(key, source))
+            }
+
+            if (effect.plainTypeReplacement() && target.hasChangedCardTypes(timestamp, staticId)) addLayer(Layer.Type)
+            when {
+                setPt?.left != null && setPt.right != null -> addLayer(Layer.BaseStats)
+                setPt?.left != null -> addLayer(Layer.Power)
+                setPt?.right != null -> addLayer(Layer.Toughness)
+            }
+            effect.getParam("SetColor")?.let(::literalSetColors)?.let { addLayer(Layer.Color, it) }
+            val name = effect.getParam("SetName")?.takeUnless { it.isBlank() || it == "ChosenName" }
+            if (name != null && target.hasNameOverwrite() && bridge.cardRepository.findTitleIdForOverwrittenName(name) != null) {
+                addLayer(Layer.Name)
+            }
+        }
+    }
+
+    /** The plain Aura branch replaces card types without setting a basic land type. */
+    private fun StaticEffect.plainTypeReplacement(): Boolean =
+        hasParam("RemoveCardTypes") &&
+            getParam("AddType")?.split(" & ")?.let(BasicLandAbilities::byForgeSubtypeNames) == null
+
+    private fun literalSetColors(value: String): List<Int>? =
+        if (value == "Colorless") {
+            listOf(CardColor.Colorless_a3b0.number)
+        } else {
+            value.split(" & ").map { WubrgColorMapping.staticIdForName(it) ?: return null }
+        }
 
     fun activeLegacyControlLayers(): List<LegacyControlObservation> {
         if (legacyControlObservations.isNotEmpty()) {
@@ -128,6 +189,7 @@ internal class ContinuousEffectCapture(
             Layer.Type, Layer.Subtype -> target.hasChangedCardTypes(key.timestamp, 0L)
             Layer.Controller -> target.hasTemporaryController(key.timestamp)
             Layer.Power, Layer.Toughness -> target.setPTTable.contains(key.timestamp, 0L)
+            Layer.BaseStats, Layer.Color, Layer.Name -> false // Read directly from the active Aura, not retained applications.
         }
     }
 }

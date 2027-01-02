@@ -1009,19 +1009,48 @@ object AnnotationPipeline {
         }
     }
 
-    /** RemoveAbility rows; a static names its host, a resolving ability names its source card and ability. */
-
+    /** RemoveAbility lifecycle. Unlocking a Room door only retires its combined row. */
     private fun abilityRemovalAnnotations(
         removalDiff: EffectTracker.RemovalDiffResult,
         events: List<GameEvent>,
         frameIds: FrameIdResolver,
         resolution: MechanicAnnotations.FrameResolution?,
+        previousRows: Collection<AnnotationInfo>,
     ): Pair<List<AnnotationInfo>, List<AnnotationInfo>> {
         val lastResolved = events.filterIsInstance<GameEvent.SpellResolved>().lastOrNull()
-        return MechanicAnnotations.abilityRemovalAnnotations(removalDiff) { removal ->
-            removal.sourceForgeCardId?.let { frameIds.cardIid(it) to null }
-                ?: (lastResolved?.let { frameIds.cardIid(it.cardId) } to resolution?.abilityGrpId)
+        val transient = mutableListOf<AnnotationInfo>()
+        val persistent =
+            removalDiff.created.map { removal ->
+                val effectId = EffectId(removal.syntheticId)
+                val (affector, ability) =
+                    removal.sourceForgeCardId?.let { frameIds.cardIid(it) to null }
+                        ?: (lastResolved?.let { frameIds.cardIid(it.cardId) } to resolution?.abilityGrpId)
+                transient.add(AnnotationBuilder.layeredEffectCreated(effectId, affector))
+                AnnotationBuilder.removeAbility(
+                    instanceId = InstanceId(removal.cardInstanceId),
+                    effectId = effectId,
+                    removedAbilityGrpIds = removal.removedAbilityGrpIds,
+                    lockedDoor = removal.fingerprint.door != null,
+                    affectorId = affector,
+                    sourceAbilityGrpId = ability,
+                )
+            }
+        val retired = removalDiff.destroyed.filter { it.fingerprint.door == null }
+        val oldSources =
+            if (retired.any { it.sourceForgeCardId != null }) {
+                previousRows.filter { AnnotationType.RemoveAbility in it.typeList }.associateBy { it.detailInt(DetailKeys.EFFECT_ID) }
+            } else {
+                emptyMap()
+            }
+        for (removal in retired) {
+            // The former battlefield source can already have a new zone instance.
+            val source =
+                removal.sourceForgeCardId?.let {
+                    oldSources[removal.syntheticId]?.affectorId?.takeIf { it != 0 }?.let(::InstanceId)
+                }
+            transient.add(AnnotationBuilder.layeredEffectDestroyed(EffectId(removal.syntheticId), source))
         }
+        return transient to persistent
     }
 
     private fun boostSourceResolver(
@@ -1265,7 +1294,8 @@ object AnnotationPipeline {
                 },
             )
         annotations.addAll(effectTransient)
-        val (removalTransient, removalPersistent) = abilityRemovalAnnotations(removalDiff, events, frameIds, resolution)
+        val (removalTransient, removalPersistent) =
+            abilityRemovalAnnotations(removalDiff, events, frameIds, resolution, persistSnapshot.values)
         annotations.addAll(removalTransient)
         val handLimits = HandLimitEffects.diff(ctx, persistSnapshot.values)
         annotations.addAll(handLimits.transient)
